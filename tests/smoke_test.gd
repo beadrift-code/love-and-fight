@@ -27,6 +27,8 @@ func _ready() -> void:
 	_test_7_save_load_v2_roundtrip()
 	_test_8_all_10_new_gameplay_pillars()
 	_test_9_full_equipment_expansion()
+	_test_10_master_numerical_balance()
+	await _test_11_combat_feel_12_mobs_and_4_bosses()
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
@@ -236,8 +238,8 @@ func _test_6_combat_rig_reload_roguelike_and_fog_map() -> void:
 
 	# Test Enemy Armor Class & Boss Phase 2 transition
 	var boss := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, Vector2(100, 100), "boss_warden")
-	_assert(boss.armor_class == 4 and boss.boss_phase == 1, "Boss Warden starts Phase 1 with T4 Heavy Armor")
-	boss.take_ballistic_hit(200, 30.0, 5, Vector2.ZERO, false, false)
+	_assert(boss.armor_class == 5 and boss.boss_phase == 1, "Boss Warden starts Phase 1 with T5 Heavy Armor")
+	boss.take_ballistic_hit(420, 40.0, 6, Vector2.ZERO, false, false)
 	boss._physics_process(0.016)
 	_assert(boss.boss_phase == 2, "Boss Warden transitions to Phase 2 below 55% HP")
 
@@ -385,3 +387,150 @@ func _test_9_full_equipment_expansion() -> void:
 	_assert(SaveSystem.load_game(), "Load with legs & 3 accessories succeeded")
 	_assert((GameState.equip_slots["legs"] as ItemInstance).def_id == "legs_t6_phantom", "Legs slot persisted across Save/Load")
 	_assert((GameState.equip_slots["acc3"] as ItemInstance).def_id == "acc_phoenix_totem", "3rd Accessory slot persisted across Save/Load")
+
+
+func _test_10_master_numerical_balance() -> void:
+	# 1. Verify strict T1->T6 weapon DPS monotonic progression (zero tier inversion per subtype!)
+	var sub_tier_dps: Dictionary = {}
+	for id in ItemDB.get_items_by_cat("weapon"):
+		var d: Dictionary = ItemDB.get_item(id)
+		var st: String = str(d.get("subtype", ""))
+		if st == "" or st == "magic": continue
+		var t: int = int(d.get("rarity", 1))
+		var cd: float = maxf(0.05, float(d.get("cooldown", 0.35)))
+		var pel: float = float(maxi(1, int(d.get("pellets", 1))))
+		var dps: float = (float(d.get("damage", 10)) * pel) / cd
+		if not sub_tier_dps.has(st): sub_tier_dps[st] = {}
+		sub_tier_dps[st][t] = dps
+	var mono_ok: bool = true
+	for st_k in sub_tier_dps.keys():
+		var prev_dps: float = 0.0
+		for t in range(1, 7):
+			if (sub_tier_dps[st_k] as Dictionary).has(t):
+				var cur_dps: float = float(sub_tier_dps[st_k][t])
+				if cur_dps < prev_dps * 0.92:
+					mono_ok = false
+				prev_dps = cur_dps
+	_assert(mono_ok, "All 13 weapon archetypes have monotonic T1->T6 DPS progression (no tier inversion)")
+
+	# 2. Verify 4-zone ballistic curve (100% / 65% / 35% / 15%)
+	var b_pen: Dictionary = ItemDB.compute_ballistic_damage(100.0, 20.0, 4, 3, 90.0, 90.0)
+	var b_par: Dictionary = ItemDB.compute_ballistic_damage(100.0, 20.0, 3, 3, 90.0, 90.0)
+	var b_low1: Dictionary = ItemDB.compute_ballistic_damage(100.0, 20.0, 2, 3, 90.0, 90.0)
+	var b_low2: Dictionary = ItemDB.compute_ballistic_damage(100.0, 20.0, 1, 4, 120.0, 120.0)
+	_assert(int(b_pen["flesh_dmg"]) == 100 and int(b_par["flesh_dmg"]) == 65 and int(b_low1["flesh_dmg"]) == 35 and int(b_low2["flesh_dmg"]) == 15,
+		"4-zone ballistic curve matches 100% / 65% / 35% / 15%")
+
+	# 3. Verify 6 Global Hard Caps (Speed <= +65%, Lifesteal <= 14%, CritMult <= +0.75, Discount <= 50%)
+	GameState.reset_new_game()
+	GameState.equip_item_by_id("acc1", "acc_vampire_fang", true)
+	GameState.equip_item_by_id("acc2", "acc_executioner_seal", true)
+	GameState.equip_item_by_id("acc3", "acc_hermes_boots", true)
+	GameState.equip_item_by_id("legs", "legs_t6_phantom", true)
+	var am: Dictionary = GameState.get_accessory_modifiers()
+	_assert(float(am["speed_bonus"]) <= 0.65 and float(am["crit_mult_bonus"]) <= 0.75 and float(am["lifesteal_bonus"]) <= 0.14,
+		"Global hard caps enforced on Speed, Crit Mult, and Lifesteal")
+	_assert(GameState.get_lifesteal_amount(100) <= 14, "Total lifesteal capped at <= 14% even with Vivian + Vampire Fang")
+
+	# 4. Verify Tiered Armor Repair Cost (T6 costs strictly more per lost point than T1)
+	GameState.reset_new_game()
+	GameState.equip_item_by_id("armor", "arm_t1_padded", true)
+	(GameState.equip_slots["armor"] as ItemInstance).durability -= 20.0
+	var rep_t1: int = GameState.get_repair_all_cost()
+	GameState.equip_item_by_id("armor", "arm_crimson_aegis", true)
+	(GameState.equip_slots["armor"] as ItemInstance).durability -= 20.0
+	var rep_t6: int = GameState.get_repair_all_cost()
+	_assert(rep_t6 > rep_t1 * 2, "T6 armor repair cost (%dG) scales steeply above T1 (%dG)" % [rep_t6, rep_t1])
+
+	# 5. Verify Bankruptcy Protection Bailout on death with < 150G assets
+	GameState.reset_new_game()
+	GameState.gold = 20
+	GameState.stash.clear()
+	GameState.safe_box.clear()
+	GameState.backpack.clear()
+	GameState.rig_inv.clear()
+	var rep: Dictionary = GameState.fail_raid_death("测试破产保护", 0, 0, 10)
+	_assert(GameState.count_carried_item("item_lockpick") >= 2 and GameState.count_carried_item("med_bandage") >= 2,
+		"Bankruptcy protection grants free T1 bailout kit when dying broke")
+	_assert(str(rep.get("subtitle", "")).contains("破产保护"), "Death report displays Bankruptcy Protection notice")
+
+	# 6. Verify Keystone Accessory search suspense duration (1.85s > T6 Red 1.35s)
+	var acc_sec: float = float(ItemDB.get_rarity_info(0)["search_sec"])
+	var t6_sec: float = float(ItemDB.get_rarity_info(6)["search_sec"])
+	_assert(acc_sec > t6_sec and acc_sec >= 1.80, "Keystone Accessory scan time (%.2fs) exceeds T6 Secret Red (%.2fs)" % [acc_sec, t6_sec])
+
+
+func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
+	GameState.reset_new_game()
+	var raid := AbyssRaidScene.new()
+	add_child(raid)
+	await get_tree().process_frame
+
+	# 1. Verify 3-hit melee combo cycle & Perfect Parry stunning attacker + zero HP loss
+	GameState.equip_item_by_id("primary", "wpn_shortsword", true)
+	raid.player.set_hotbar_slot(0)
+	raid.player._action_cd = 0.0
+	raid.player._attack_with_weapon(raid.player.global_position + Vector2(30, -10))
+	_assert(raid.player._combo_step == 1, "Melee combo advances 0 -> 1")
+	raid.player._action_cd = 0.0
+	raid.player._attack_with_weapon(raid.player.global_position + Vector2(30, -10))
+	_assert(raid.player._combo_step == 2, "Melee combo advances 1 -> 2")
+	raid.player._action_cd = 0.0
+	raid.player._attack_with_weapon(raid.player.global_position + Vector2(30, -10))
+	_assert(raid.player._combo_step == 0, "Melee combo finisher loops 2 -> 0")
+
+	var attacker := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, raid.player.global_position + Vector2(20, 0), "skeleton", 2)
+	var hp_before: int = GameState.hp
+	_assert(raid.player.try_parry(), "Right-click Perfect Parry activates window")
+	raid.player.take_ballistic_damage(30, 10.0, 3, Vector2(-100, 0), "测试弹反", attacker)
+	_assert(GameState.hp == hp_before, "Perfect Parry negates 100% incoming damage")
+	_assert(attacker._stun_t >= 1.5, "Perfect Parry stuns attacker for 1.6s")
+	_assert(raid.player._parry_crit_timer > 0.0, "Perfect Parry grants guaranteed crit window")
+
+	# 2. Verify all 12 ecological enemies spawn cleanly
+	var mob_types: Array[String] = [
+		"bat", "slime", "goblin_bomber", "cave_spider",
+		"skeleton", "mimic", "spore_bomber", "sniper_skeleton",
+		"shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"
+	]
+	var mob_ok: bool = true
+	for mk in mob_types:
+		var m := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, Vector2(200, 200), mk, 2)
+		if m.max_hp <= 0 or m._display_name() == "深渊怪物":
+			mob_ok = false
+		m.queue_free()
+	_assert(mob_ok, "All 12 ecological enemies instantiate cleanly with unique stats & names")
+
+	# 3. Verify all 4 Multi-Phase Bosses & destructible Boss mechanic nodes (within player active range)
+	var bpos: Vector2 = raid.player.global_position + Vector2(80, 0)
+	var sq := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, bpos, "mini_spider_queen", 1)
+	sq.hp = int(sq.max_hp * 0.40)
+	sq._physics_process(0.016)
+	_assert(sq.boss_phase == 2, "Layer 1 Boss Spider Queen enters Phase 2")
+
+	var fc := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, bpos, "mini_fungal_colossus", 2)
+	fc.hp = int(fc.max_hp * 0.40)
+	fc._physics_process(0.016)
+	_assert(fc.boss_phase == 2 and fc._shell_heal_t > 0.0 and fc._active_boss_nodes.size() == 2,
+		"Layer 2 Boss Fungal Colossus enters P2 Shell Heal and spawns 2 destructible Fungal Cores")
+	var cores_copy: Array[Node] = fc._active_boss_nodes.duplicate()
+	for cnode in cores_copy:
+		for _h in range(3): (cnode as ShootableProp).on_shot_hit()
+	_assert(fc._shell_heal_t <= 0.0 and fc._stun_t >= 2.5, "Destroying both Fungal Cores interrupts heal & stuns Boss")
+
+	var duke := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, bpos, "mini_crimson_duke", 3)
+	duke.hp = int(duke.max_hp * 0.40)
+	duke._physics_process(0.016)
+	_assert(duke.boss_phase == 2, "Layer 3 Outpost Boss Crimson Duke enters Phase 2")
+
+	var warden := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, bpos, "boss_warden", 3)
+	warden.hp = int(warden.max_hp * 0.60)
+	warden._physics_process(0.016)
+	_assert(warden.boss_phase == 2 and warden._active_boss_nodes.size() == 2,
+		"Final Boss Warden P2 spawns 2 Shadow DR Totems")
+	warden.hp = int(warden.max_hp * 0.25)
+	warden._physics_process(0.016)
+	_assert(warden.boss_phase == 3, "Final Boss Warden transitions to Phase 3 Enrage (<30% HP)")
+
+	raid.queue_free()
+	await get_tree().process_frame

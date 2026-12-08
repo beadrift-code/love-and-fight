@@ -5,24 +5,35 @@ extends RefCounted
 ## + 6 阶装备袋/战术胸挂 (T1~T6：决定弹药/医疗快捷格容量与换弹/打药提速)
 
 
+# 6 阶标准护甲基准耐久与三件套生命上限曲线（头/胸/腿合计: +25/+55/+95/+145/+210/+290）
+const HELM_STD_DUR: Dictionary = {1: 35.0, 2: 50.0, 3: 70.0, 4: 95.0, 5: 125.0, 6: 160.0}
+const CHEST_STD_DUR: Dictionary = {1: 45.0, 2: 65.0, 3: 90.0, 4: 120.0, 5: 155.0, 6: 200.0}
+const LEGS_STD_DUR: Dictionary = {1: 35.0, 2: 50.0, 3: 70.0, 4: 95.0, 5: 125.0, 6: 160.0}
+const HELM_STD_HP: Dictionary = {1: 5, 2: 12, 3: 22, 4: 34, 5: 50, 6: 70}
+const CHEST_STD_HP: Dictionary = {1: 14, 2: 30, 3: 52, 4: 80, 5: 115, 6: 160}
+const LEGS_STD_HP: Dictionary = {1: 6, 2: 13, 3: 21, 4: 31, 5: 45, 6: 60}
+
+
 static func _helm(id: String, name: String, tier: int, weight: float, price: int,
-		dur: float, light_b: float, hp_b: int, note: String) -> Dictionary:
+		_dur: float, light_b: float, _hp_b: int, note: String) -> Dictionary:
 	var req_rep: int = 1 if tier <= 2 else (2 if tier <= 4 else 3)
+	var dur: float = float(HELM_STD_DUR[clampi(tier, 1, 6)])
+	var hp_b: int = int(HELM_STD_HP[clampi(tier, 1, 6)])
 	return {
 		"id": id, "name": name, "cat": "helmet", "rarity": tier, "req_rep": req_rep,
 		"w": 2, "h": 2, "max_stack": 1, "weight": weight,
 		"price": price, "sell_value": int(round(float(price) * 0.46)),
 		"armor_class": tier, "max_durability": dur, "light_bonus": light_b, "hp_bonus": hp_b,
 		"icon": "res://assets/sprites/items/ico_helmet_t%d.png" % tier,
-		"desc": "2×2 | T%d 头盔 · 防护%d级 · 耐久%.0f%s | %s" % [
-			tier, tier, dur, (" · 生命+%d" % hp_b) if hp_b > 0 else "", note
-		]
+		"desc": "2×2 | T%d 头盔 · 防护%d级 · 耐久%.0f · 生命+%d | %s" % [tier, tier, dur, hp_b, note]
 	}
 
 
 static func _chest(id: String, name: String, tier: int, weight: float, price: int,
-		dur: float, hp_b: int, note: String) -> Dictionary:
+		_dur: float, _hp_b: int, note: String) -> Dictionary:
 	var req_rep: int = 1 if tier <= 2 else (2 if tier <= 4 else 3)
+	var dur: float = float(CHEST_STD_DUR[clampi(tier, 1, 6)])
+	var hp_b: int = int(CHEST_STD_HP[clampi(tier, 1, 6)])
 	return {
 		"id": id, "name": name, "cat": "armor", "rarity": tier, "req_rep": req_rep,
 		"w": 2, "h": 2, "max_stack": 1, "weight": weight,
@@ -34,8 +45,10 @@ static func _chest(id: String, name: String, tier: int, weight: float, price: in
 
 
 static func _legs(id: String, name: String, tier: int, weight: float, price: int,
-		dur: float, hp_b: int, spd_b: float, note: String) -> Dictionary:
+		_dur: float, _hp_b: int, spd_b: float, note: String) -> Dictionary:
 	var req_rep: int = 1 if tier <= 2 else (2 if tier <= 4 else 3)
+	var dur: float = float(LEGS_STD_DUR[clampi(tier, 1, 6)])
+	var hp_b: int = int(LEGS_STD_HP[clampi(tier, 1, 6)])
 	var spd_txt: String = (" · 移速+%d%%" % int(round(spd_b * 100.0))) if spd_b > 0.0 else ""
 	return {
 		"id": id, "name": name, "cat": "legs", "rarity": tier, "req_rep": req_rep,

@@ -15,6 +15,9 @@ var is_crescent_beam: bool = false
 var gravity_scale: float = 0.0
 var blast_radius: float = 0.0
 var crit_mult: float = 1.5
+var bounce_dmg_bonus: float = 0.0
+var is_web_slow: bool = false
+var is_homing: bool = false
 var proj_color: Color = Color("#fae078")
 var tile_world: TileWorld = null
 var life: float = 2.4
@@ -25,7 +28,8 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 		p_dmg: int, p_kb: float, p_col: Color, p_from_player: bool = true,
 		p_bounces: int = 0, p_pierce: int = 0, p_beam: bool = false,
 		p_pen: int = 1, p_armor_dmg: float = 10.0, p_crit: float = 0.10,
-		p_grav: float = 0.0, p_blast: float = 0.0, p_crit_mult: float = 1.5) -> Projectile:
+		p_grav: float = 0.0, p_blast: float = 0.0, p_crit_mult: float = 1.5,
+		p_bounce_dmg_bonus: float = 0.0) -> Projectile:
 	var pr := Projectile.new()
 	pr.tile_world = world
 	pr.position = pos
@@ -42,7 +46,8 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 	pr.crit_chance = p_crit
 	pr.gravity_scale = p_grav
 	pr.blast_radius = p_blast
-	pr.crit_mult = p_crit_mult
+	pr.crit_mult = minf(2.25, p_crit_mult)
+	pr.bounce_dmg_bonus = p_bounce_dmg_bonus
 	pr.rotation = p_vel.angle()
 	parent.add_child(pr)
 	return pr
@@ -76,6 +81,13 @@ func _physics_process(delta: float) -> void:
 	if gravity_scale > 0.0:
 		vel.y += 520.0 * gravity_scale * delta
 		rotation = vel.angle()
+	if is_homing and not from_player:
+		var pns: Array[Node] = get_tree().get_nodes_in_group("player")
+		if not pns.is_empty():
+			var tgt: Vector2 = (pns[0] as Node2D).global_position + Vector2(0, -16)
+			var want: Vector2 = (tgt - global_position).normalized() * vel.length()
+			vel = vel.lerp(want, clampf(delta * 3.2, 0.0, 1.0))
+			rotation = vel.angle()
 
 	var next_pos: Vector2 = position + vel * delta
 	if tile_world != null:
@@ -83,6 +95,8 @@ func _physics_process(delta: float) -> void:
 		if tile_world.is_solid(tc_next.x, tc_next.y):
 			if bounces_left > 0:
 				bounces_left -= 1
+				if bounce_dmg_bonus > 0.0:
+					damage = int(round(float(damage) * (1.0 + bounce_dmg_bonus)))
 				var tc_x: Vector2i = tile_world.world_to_tile(Vector2(next_pos.x, position.y))
 				var tc_y: Vector2i = tile_world.world_to_tile(Vector2(position.x, next_pos.y))
 				var hit_x: bool = tile_world.is_solid(tc_x.x, tc_x.y)
@@ -144,6 +158,20 @@ func _physics_process(delta: float) -> void:
 		for p in get_tree().get_nodes_in_group("player"):
 			var p2d := p as Node2D
 			if global_position.distance_to(p2d.global_position + Vector2(0, -16)) <= 13.0:
+				# Perfect Parry reflects enemy projectiles back at 2x damage!
+				if p.has_method("is_parry_active") and bool(p.call("is_parry_active")):
+					p.call("on_parry_success", null)
+					from_player = true
+					vel = -vel * 1.45
+					damage = maxi(20, damage * 2)
+					pen_level = maxi(4, pen_level + 1)
+					proj_color = Color("#fae078")
+					rotation = vel.angle()
+					life = 2.0
+					return
+				if is_web_slow and p.get("slow_timer") != null:
+					p.set("slow_timer", 3.5)
+					Fx.float_text(get_parent(), p2d.global_position + Vector2(0, -24), "蛛网减速!", Color("#cfa8f5"))
 				if p.has_method("take_ballistic_damage"):
 					p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, "怪物投射物")
 				elif p.has_method("take_damage"):

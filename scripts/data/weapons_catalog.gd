@@ -27,17 +27,29 @@ static func _icon_for(subtype: String, tier: int) -> String:
 	return "res://assets/sprites/items/ico_%s_t%d.png" % [subtype, clampi(tier, 1, 6)]
 
 
+# 6 阶标准基准 DPS 锚点（公比 ×1.38）与 13 类武器生态位修正系数
+const TIER_BASE_DPS: Dictionary = {1: 50.0, 2: 70.0, 3: 96.0, 4: 132.0, 5: 182.0, 6: 250.0}
+const ARCHETYPE_DPS_MULT: Dictionary = {
+	"shortbow": 0.92, "longbow": 1.05, "crossbow": 1.00, "matchlock": 1.12, "handcannon": 1.22,
+	"blade": 1.02, "sword": 1.00, "dagger": 1.08, "mace": 0.94,
+	"flail": 0.96, "axe": 1.12, "spear": 0.95, "shield": 0.62,
+}
+
+
 static func _ranged(id: String, name: String, subtype: String, tier: int, w: int, h: int,
-		weight: float, price: int, dmg: int, admg: float, pen: int, crit: float,
+		weight: float, price: int, _raw_dmg: int, admg: float, pen: int, crit: float,
 		cd: float, mag: int, reload: float, pellets: int, pspd: float, kb: float,
 		noise: float, pcol: String, extra: Dictionary = {}) -> Dictionary:
 	var req_rep: int = 1 if tier <= 2 else (2 if tier <= 4 else 3)
+	var target_dps: float = float(TIER_BASE_DPS[clampi(tier, 1, 6)]) * float(ARCHETYPE_DPS_MULT.get(subtype, 1.0))
+	var eff_cycle: float = cd + (reload / maxf(1.0, float(mag))) * 0.35
+	var norm_dmg: int = maxi(4, int(round((target_dps * eff_cycle) / float(maxi(1, pellets)))))
 	var d: Dictionary = {
 		"id": id, "name": name, "cat": "weapon", "wtype": "ranged", "subtype": subtype,
 		"rarity": tier, "req_rep": req_rep,
 		"w": w, "h": h, "max_stack": 1, "weight": weight,
 		"price": price, "sell_value": int(round(float(price) * 0.48)),
-		"damage": dmg, "armor_dmg": admg, "pen_level": pen, "crit_chance": crit,
+		"damage": norm_dmg, "armor_dmg": admg, "pen_level": pen, "crit_chance": crit,
 		"cooldown": cd, "mag_size": mag, "reload_time": reload, "pellets": pellets,
 		"proj_speed": pspd, "knockback": kb, "noise": noise, "proj_color": pcol,
 		"icon": _icon_for(subtype, tier),
@@ -46,22 +58,26 @@ static func _ranged(id: String, name: String, subtype: String, tier: int, w: int
 		d[k] = extra[k]
 	var tag: String = str(SUBTYPE_LABELS.get(subtype, "远程"))
 	var note: String = str(extra.get("note", ""))
-	d["desc"] = "%d×%d | T%d %s · 伤害%d · 穿甲%d · 弹匣%d%s" % [
-		w, h, tier, tag, dmg, pen, mag, (" | " + note) if note != "" else ""
+	d["desc"] = "%d×%d | T%d %s · 伤害%d%s · 穿甲%d · 弹匣%d%s" % [
+		w, h, tier, tag, norm_dmg, ("×%d" % pellets) if pellets > 1 else "", pen, mag,
+		(" | " + note) if note != "" else ""
 	]
 	return d
 
 
 static func _melee(id: String, name: String, subtype: String, tier: int, w: int, h: int,
-		weight: float, price: int, dmg: int, admg: float, pen: int, crit: float,
+		weight: float, price: int, _raw_dmg: int, admg: float, pen: int, crit: float,
 		cd: float, reach: float, kb: float, stam: float, extra: Dictionary = {}) -> Dictionary:
 	var req_rep: int = 1 if tier <= 2 else (2 if tier <= 4 else 3)
+	var target_dps: float = float(TIER_BASE_DPS[clampi(tier, 1, 6)]) * float(ARCHETYPE_DPS_MULT.get(subtype, 1.0))
+	var norm_dmg: int = maxi(5, int(round(target_dps * cd)))
+	var norm_admg: float = admg * (2.0 if subtype == "mace" else 1.0)
 	var d: Dictionary = {
 		"id": id, "name": name, "cat": "weapon", "wtype": "melee", "subtype": subtype,
 		"rarity": tier, "req_rep": req_rep,
 		"w": w, "h": h, "max_stack": 1, "weight": weight,
 		"price": price, "sell_value": int(round(float(price) * 0.48)),
-		"damage": dmg, "armor_dmg": admg, "pen_level": pen, "crit_chance": crit,
+		"damage": norm_dmg, "armor_dmg": norm_admg, "pen_level": pen, "crit_chance": crit,
 		"cooldown": cd, "reach": reach, "knockback": kb, "stamina_cost": stam,
 		"beam": bool(extra.get("beam", false)),
 		"icon": _icon_for(subtype, tier),
@@ -71,7 +87,7 @@ static func _melee(id: String, name: String, subtype: String, tier: int, w: int,
 	var tag: String = str(SUBTYPE_LABELS.get(subtype, "近战"))
 	var note: String = str(extra.get("note", ""))
 	d["desc"] = "%d×%d | T%d %s · 伤害%d · 穿甲%d · 射程%.0f%s" % [
-		w, h, tier, tag, dmg, pen, reach, (" | " + note) if note != "" else ""
+		w, h, tier, tag, norm_dmg, pen, reach, (" | " + note) if note != "" else ""
 	]
 	return d
 

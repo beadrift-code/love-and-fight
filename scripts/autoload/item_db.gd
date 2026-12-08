@@ -3,7 +3,7 @@ extends Node
 
 # 暗区突围·无限风格 6 阶品质色板与名称 + 0阶泰拉式无阶唯一奇物饰品
 const RARITY_META: Dictionary = {
-	0: {"name": "无阶奇物", "tag": "奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.94), "search_sec": 1.15},
+	0: {"name": "无阶奇物", "tag": "奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.96), "search_sec": 1.85},
 	1: {"name": "普通", "tag": "T1", "color": Color("#ded5d8"), "bg": Color(0.22, 0.21, 0.27, 0.90), "search_sec": 0.45},
 	2: {"name": "精良", "tag": "T2", "color": Color("#6ee08a"), "bg": Color(0.14, 0.30, 0.22, 0.90), "search_sec": 0.55},
 	3: {"name": "稀有", "tag": "T3", "color": Color("#49a6bf"), "bg": Color(0.13, 0.26, 0.38, 0.90), "search_sec": 0.68},
@@ -112,14 +112,14 @@ const BASE_ITEMS: Dictionary = {
 	},
 	"ammo_silver_ap": {
 		"id": "ammo_silver_ap", "name": "T3 穿甲猎魔银弹", "cat": "ammo", "rarity": 3, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 40, "weight": 0.05, "price": 9, "sell_value": 4,
+		"w": 1, "h": 1, "max_stack": 40, "weight": 0.05, "price": 10, "sell_value": 4,
 		"pen_level": 3, "dmg_mult": 1.12, "armor_dmg_mult": 1.35,
 		"icon": "res://assets/sprites/items/ammo_silver_ap.png",
 		"desc": "穿甲3 | 中层必备穿甲弹，可稳定击穿骨戟卫士与3级重甲！"
 	},
 	"ammo_abyss_tungsten": {
 		"id": "ammo_abyss_tungsten", "name": "T5 深渊钨芯穿甲弹", "cat": "ammo", "rarity": 5, "req_rep": 2,
-		"w": 1, "h": 1, "max_stack": 40, "weight": 0.06, "price": 24, "sell_value": 11,
+		"w": 1, "h": 1, "max_stack": 40, "weight": 0.06, "price": 28, "sell_value": 12,
 		"pen_level": 5, "dmg_mult": 1.25, "armor_dmg_mult": 1.75,
 		"icon": "res://assets/sprites/items/ammo_abyss_tungsten.png",
 		"desc": "穿甲5 | 传说级黑科技穿甲弹，直接撕碎深渊守坛骑士 4~5 级重甲！"
@@ -383,30 +383,30 @@ const BASE_ITEMS: Dictionary = {
 	},
 	"relic_idol": {
 		"id": "relic_idol", "name": "暗月古神金像", "cat": "loot", "rarity": 5,
-		"w": 2, "h": 2, "max_stack": 1, "weight": 4.2, "price": 490, "sell_value": 410, "buyback_tag": "antique",
+		"w": 2, "h": 2, "max_stack": 1, "weight": 4.2, "price": 660, "sell_value": 560, "buyback_tag": "antique",
 		"gift_affection": 30, "fav_girl": "luna",
 		"icon": "res://assets/sprites/items/relic_idol.png",
-		"desc": "2×2 | T5 传说大金 | 刚好可塞入 2×2 安全箱带回（410G）！"
+		"desc": "2×2 | T5 传说大金 | 刚好可塞入 2×2 安全箱带回（560G）！"
 	},
 	"relic_abyss_core": {
 		"id": "relic_abyss_core", "name": "深渊传送晶核", "cat": "loot", "rarity": 5,
-		"w": 1, "h": 1, "max_stack": 3, "weight": 0.9, "price": 560, "sell_value": 460, "buyback_tag": "ore",
+		"w": 1, "h": 1, "max_stack": 3, "weight": 0.9, "price": 580, "sell_value": 480, "buyback_tag": "ore",
 		"icon": "res://assets/sprites/items/relic_abyss_core.png",
-		"desc": "1×1 | T5 传说晶核 | 可开启底层深渊传送圣坛或激活肉鸽祭坛祝福。"
+		"desc": "1×1 | T5 传说晶核 | 480G/格极高密度，可开启底层深渊传送圣坛！"
 	},
 	"relic_painting": {
 		"id": "relic_painting", "name": "绝密·血族始祖古画", "cat": "loot", "rarity": 6,
-		"w": 2, "h": 3, "max_stack": 1, "weight": 5.5, "price": 1050, "sell_value": 880, "buyback_tag": "antique",
+		"w": 2, "h": 3, "max_stack": 1, "weight": 6.2, "price": 1580, "sell_value": 1350, "buyback_tag": "antique",
 		"gift_affection": 55, "fav_girl": "vivian",
 		"icon": "res://assets/sprites/items/relic_painting.png",
-		"desc": "2×3 | T6 绝密大红！价值 880G（家具古董商溢价收购 1050G，赠薇薇安+65好感）！"
+		"desc": "2×3 | T6 绝密大红！价值 1350G（家具古董商溢价收购 1620G，赠薇薇安+65好感）！"
 	},
 	"relic_heart_of_moon": {
 		"id": "relic_heart_of_moon", "name": "绝密·暗月之心宝石", "cat": "loot", "rarity": 6,
-		"w": 2, "h": 2, "max_stack": 1, "weight": 2.2, "price": 1480, "sell_value": 1250, "buyback_tag": "antique",
+		"w": 2, "h": 2, "max_stack": 1, "weight": 2.4, "price": 2100, "sell_value": 1800, "buyback_tag": "antique",
 		"gift_affection": 65, "fav_girl": "any",
 		"icon": "res://assets/sprites/items/relic_heart_of_moon.png",
-		"desc": "2×2 | T6 终极绝密大红！刚好塞入 2×2 安全箱，价值 1250G！"
+		"desc": "2×2 | T6 终极绝密大红！刚好塞入 2×2 安全箱，价值 1800G！"
 	},
 }
 
@@ -615,27 +615,31 @@ static func compute_ballistic_damage(raw_dmg: float, armor_dmg: float, pen_level
 	var diff: float = float(pen_level) - eff_class
 
 	if diff >= 0.5:
-		# 击穿护甲：92%~100% 肉伤 + 中等耐久磨损
-		var mult: float = clampf(0.92 + diff * 0.04, 0.92, 1.05)
+		# 击穿护甲：100% 肉伤 + 中等耐久磨损
 		return {
-			"flesh_dmg": maxi(2, int(round(raw_dmg * mult))),
+			"flesh_dmg": maxi(2, int(round(raw_dmg * 1.00))),
 			"armor_wear": armor_dmg * 0.70,
 			"outcome": "pen"
 		}
-	elif diff >= -0.6:
-		# 半穿：58%~78% 肉伤 + 严重耐久磨损
-		var mult2: float = clampf(0.68 + diff * 0.16, 0.52, 0.84)
+	elif diff >= -0.5:
+		# 同阶半穿：65% 肉伤 + 严重耐久磨损
 		return {
-			"flesh_dmg": maxi(2, int(round(raw_dmg * mult2))),
+			"flesh_dmg": maxi(2, int(round(raw_dmg * 0.65))),
 			"armor_wear": armor_dmg * 1.15,
 			"outcome": "partial"
 		}
-	else:
-		# 护甲防弹格挡：仅 18%~30% 钝伤 + 较高甲伤削减耐久
-		var blunt: float = clampf(0.28 + diff * 0.05, 0.16, 0.30)
+	elif diff >= -1.5:
+		# 低 1 阶防弹：35% 钝伤 + 高甲伤磨甲
 		return {
-			"flesh_dmg": maxi(1, int(round(raw_dmg * blunt))),
+			"flesh_dmg": maxi(1, int(round(raw_dmg * 0.35))),
 			"armor_wear": armor_dmg * 1.35,
+			"outcome": "block"
+		}
+	else:
+		# 低 2 阶以上：15% 刮痧钝伤（逼迫切穿甲弹/钉头锤/绕开）
+		return {
+			"flesh_dmg": maxi(1, int(round(raw_dmg * 0.15))),
+			"armor_wear": armor_dmg * 1.45,
 			"outcome": "block"
 		}
 

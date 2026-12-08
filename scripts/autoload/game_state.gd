@@ -264,7 +264,7 @@ func slot_for_item_cat(cat: String) -> String:
 func get_accessory_modifiers() -> Dictionary:
 	var m: Dictionary = {
 		"speed_bonus": 0.0, "extra_jumps": 0, "jump_bonus": 0.0, "no_fall_dmg": false,
-		"roll_cd_mult": 1.0, "roll_iframe_bonus": 0.0, "grapple_range_bonus": 0.0,
+		"roll_cd_mult": 1.0, "roll_iframe_bonus": 0.0, "roll_crit_window": 0.0, "grapple_range_bonus": 0.0,
 		"low_gravity": 0.0, "roll_stam_mult": 1.0, "wall_slide": false,
 		"no_knockback": false, "hp_bonus": 0, "immune_poison": false,
 		"immune_bleed": false, "immune_fracture": false, "immune_spike": false,
@@ -272,10 +272,10 @@ func get_accessory_modifiers() -> Dictionary:
 		"revive_totem": false, "lifesteal_bonus": 0.0, "med_speed_bonus": 0.0,
 		"heal_bonus": 0.0, "melee_spd_bonus": 0.0, "melee_kb_bonus": 0.0,
 		"melee_reach_bonus": 0.0, "ranged_crit_bonus": 0.0, "proj_speed_bonus": 0.0,
-		"bow_dmg_bonus": 0.0, "ammo_save_chance": 0.0, "gun_dmg_bonus": 0.0,
+		"bow_dmg_bonus": 0.0, "ammo_save_chance": 0.0, "gun_dmg_bonus": 0.0, "gun_explosive_rounds": false,
 		"blast_bonus": 0.0, "pen_bonus": 0, "all_dmg_bonus": 0.0,
 		"all_crit_bonus": 0.0, "reload_bonus": 0.0, "pierce_bonus": 0,
-		"bounce_bonus": 0, "crit_mult_bonus": 0.0, "low_hp_dmg_bonus": 0.0,
+		"bounce_bonus": 0, "bounce_dmg_bonus": 0.0, "crit_mult_bonus": 0.0, "low_hp_dmg_bonus": 0.0, "low_hp_spd_bonus": 0.0,
 		"armor_dmg_bonus": 0.0, "noise_mult": 1.0, "mine_bonus": 0.0,
 		"reach_bonus": 0.0, "light_bonus": 0.0, "chest_sonar": false,
 		"loot_luck": 0.0, "lockpick_speed": 0.0, "lockpick_save": 0.0,
@@ -308,6 +308,13 @@ func get_accessory_modifiers() -> Dictionary:
 	var legs_inst: ItemInstance = equip_slots.get("legs")
 	if legs_inst != null:
 		m["speed_bonus"] = float(m["speed_bonus"]) + float(ItemDB.get_item(legs_inst.def_id).get("speed_bonus", 0.0))
+	# 全局 6 条属性硬上限（防数值崩坏）
+	m["speed_bonus"] = minf(0.65, float(m["speed_bonus"]))
+	m["crit_mult_bonus"] = minf(0.75, float(m["crit_mult_bonus"]))
+	m["lifesteal_bonus"] = minf(0.14, float(m["lifesteal_bonus"]))
+	m["shop_discount"] = minf(0.50, float(m["shop_discount"]))
+	m["repair_discount"] = minf(0.50, float(m["repair_discount"]))
+	m["insure_discount"] = minf(0.50, float(m["insure_discount"]))
 	return m
 
 
@@ -745,7 +752,7 @@ func reload_primary_weapon() -> Dictionary:
 	return {"ok": true, "loaded": taken, "ammo_id": chosen, "mag_count": int(primary_mag["count"])}
 
 
-## 铁匠维修所有已装备护甲/头盔/腿甲
+## 铁匠维修所有已装备护甲/头盔/腿甲（阶梯维修费：lost_dur * (0.8 + 0.45 * tier)）
 func get_repair_all_cost() -> int:
 	var cost: int = 0
 	for k in ["helmet", "armor", "legs"]:
@@ -753,9 +760,11 @@ func get_repair_all_cost() -> int:
 		if inst != null:
 			var md: float = inst.get_max_durability()
 			if md > 0.0 and inst.durability < md:
-				cost += maxi(8, int(round((md - inst.durability) * 1.4)))
+				var tier: int = maxi(1, ItemDB.get_item_rarity(inst.def_id))
+				var rate: float = 0.8 + 0.45 * float(tier)
+				cost += maxi(8, int(round((md - inst.durability) * rate)))
 	var disc: float = float(get_accessory_modifiers()["repair_discount"])
-	return maxi(0, int(round(float(cost) * (1.0 - clampf(disc, 0.0, 0.75)))))
+	return maxi(0, int(round(float(cost) * (1.0 - clampf(disc, 0.0, 0.50)))))
 
 
 func repair_all_equipped() -> Dictionary:
@@ -900,6 +909,8 @@ func get_lifesteal_amount(damage_dealt: int) -> int:
 	ratio += float(wdef.get("lifesteal", 0.0))
 	if active_partner_id == "vivian":
 		ratio += 0.08 + float(get_affection_tier("vivian")) * 0.03
+	# 生命偷取全局硬上限 14%
+	ratio = minf(0.14, ratio)
 	if ratio <= 0.0:
 		return 0
 	return maxi(1, int(round(float(damage_dealt) * ratio)))
@@ -1290,9 +1301,21 @@ func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: 
 		equip_slots["rig"] = ItemInstance.create("rig_scout", 1, true)
 	_refresh_container_capacities()
 
+	# 破产保护机制：阵亡后若金币 + 仓库总资产 < 150G，自动发放免费 T1 跑刀救急包，永不卡死！
+	var total_assets: int = gold + stash.total_sell_value() + safe_box.total_sell_value()
+	var bailout_txt: String = ""
+	if total_assets < 150:
+		if count_carried_item("item_lockpick") < 2:
+			rig_inv.add_item_auto("item_lockpick", 2, true)
+		if count_carried_item("med_bandage") < 2:
+			rig_inv.add_item_auto("med_bandage", 2)
+		if count_carried_item("item_torch") < 6:
+			backpack.add_item_auto("item_torch", 6)
+		bailout_txt = " | 触发领地破产保护：已补发免费跑刀救急包！"
+
 	last_raid_report = {
 		"extracted": false, "title": "深渊失陷 · 紧急救回",
-		"subtitle": "%s（安全箱与已投保装备已保全，遗失 %d 件未投保物资）" % [cause, lost_count],
+		"subtitle": "%s（安全箱与已投保装备已保全，遗失 %d 件未投保物资%s）" % [cause, lost_count, bailout_txt],
 		"kills": kills, "blocks_mined": blocks_mined, "max_depth_m": max_depth_m,
 		"loot_value": safe_box.total_sell_value(), "lost_items": lost_count, "day_completed": day,
 	}

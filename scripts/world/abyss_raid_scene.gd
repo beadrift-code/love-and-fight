@@ -292,6 +292,12 @@ func generate_underground(seed_val: int) -> void:
 	mb2.killed.connect(_on_enemy_killed)
 	_spawn_explosive_barrel(Vector2(114.0 * 16.0, 80.0 * 16.0))
 
+	# 3层前哨 Boss：猩红大公爵（血族祭廊 ~128m）
+	_carve_chamber_with_floor(36, 122, 16, 8, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_CRIMSON_VELVET)
+	var mb3: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(44.0 * 16.0, 129.0 * 16.0), "mini_crimson_duke", 3)
+	mb3.killed.connect(_on_enemy_killed)
+	_spawn_typed_container(rng, Vector2(40.0 * 16.0, 129.0 * 16.0), "high", 3, false)
+
 	var barrels_placed: int = 0
 	for bi in range(180):
 		if barrels_placed >= 8: break
@@ -535,17 +541,18 @@ func _populate_rich_containers_and_enemies(rng: RandomNumberGenerator) -> void:
 					g.killed.connect(_on_enemy_killed)
 				continue
 
-		# Spawn enemies STRICTLY outside the 16-tile spawn safe zone, scaled by depth!
+		# Spawn 12 ecological enemies STRICTLY outside the 16-tile spawn safe zone, scaled by depth!
 		if not _is_in_safe_zone(tx, ty) and int(mob_counts[d_tier]) < int(mob_caps[d_tier]):
 			var mkind: String = "slime"
 			if d_tier == 1:
-				mkind = "bat" if rng.randf() < 0.45 else ("slime" if rng.randf() < 0.82 else "skeleton")
+				var l1_pool: Array[String] = ["bat", "slime", "goblin_bomber", "cave_spider"]
+				mkind = l1_pool[rng.randi_range(0, l1_pool.size() - 1)]
 			elif d_tier == 2:
-				var r2: float = rng.randf()
-				mkind = "mimic" if r2 < 0.16 else ("skeleton" if r2 < 0.65 else ("bat" if r2 < 0.85 else "slime"))
+				var l2_pool: Array[String] = ["skeleton", "sniper_skeleton", "spore_bomber", "mimic", "skeleton"]
+				mkind = l2_pool[rng.randi_range(0, l2_pool.size() - 1)]
 			else:
-				var r3: float = rng.randf()
-				mkind = "skeleton" if r3 < 0.62 else ("mimic" if r3 < 0.82 else "bat")
+				var l3_pool: Array[String] = ["shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"]
+				mkind = l3_pool[rng.randi_range(0, l3_pool.size() - 1)]
 			var enemy: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, wpos, mkind, d_tier)
 			enemy.killed.connect(_on_enemy_killed)
 			mob_counts[d_tier] = int(mob_counts[d_tier]) + 1
@@ -632,12 +639,31 @@ func _pick_random_from(rng: RandomNumberGenerator, arr: Array[String]) -> String
 	return arr[rng.randi_range(0, arr.size() - 1)]
 
 
+func _pick_weighted_accessory(rng: RandomNumberGenerator) -> String:
+	var all_acc: Array[String] = ItemDB.get_all_accessories()
+	if all_acc.is_empty():
+		return ""
+	var total_w: float = 0.0
+	var weights: Array[float] = []
+	for aid in all_acc:
+		# Smart duplicate protection: already-discovered accessories get 0.3x weight!
+		var w: float = 0.30 if GameState.discovered_items.has(aid) else 1.0
+		weights.append(w)
+		total_w += w
+	var roll: float = rng.randf() * total_w
+	var acc: float = 0.0
+	for i in range(all_acc.size()):
+		acc += weights[i]
+		if roll <= acc:
+			return all_acc[i]
+	return all_acc[all_acc.size() - 1]
+
+
 func _roll_container_loot(rng: RandomNumberGenerator, cat: String, d_tier: int) -> Array[String]:
 	var luck: float = (1.45 if GameState.has_raid_modifier("blood_moon") else 1.0) * (1.0 + GameState.get_loot_luck_bonus())
 	var out: Array[String] = []
 	var min_t: int = 1 if d_tier == 1 else (2 if d_tier == 2 else 3)
 	var max_t: int = 2 if d_tier == 1 else (4 if d_tier == 2 else 6)
-	var all_acc: Array[String] = ItemDB.get_all_accessories()
 
 	if cat == "normal":
 		if d_tier == 1:
@@ -655,8 +681,9 @@ func _roll_container_loot(rng: RandomNumberGenerator, cat: String, d_tier: int) 
 		if rng.randf() < 0.22:
 			var g_id: String = _pick_random_from(rng, ItemDB.get_weapons_by_tier(min_t, max_t) if rng.randf() < 0.5 else ItemDB.get_armors_by_tier(min_t, max_t))
 			if g_id != "": out.append(g_id)
-		if rng.randf() < 0.04 * luck:
-			var a_id: String = _pick_random_from(rng, all_acc)
+		# Ultra-rare Keystone Accessory (0.25% base!)
+		if rng.randf() < 0.0025 * luck:
+			var a_id: String = _pick_weighted_accessory(rng)
 			if a_id != "": out.append(a_id)
 	elif cat == "special":
 		out = [
@@ -668,8 +695,9 @@ func _roll_container_loot(rng: RandomNumberGenerator, cat: String, d_tier: int) 
 			var pool_s: Array[String] = ItemDB.get_weapons_by_tier(min_t, max_t) if rng.randf() < 0.5 else ItemDB.get_bags_rigs_by_tier(min_t, max_t)
 			var g2: String = _pick_random_from(rng, pool_s)
 			if g2 != "": out.append(g2)
-		if rng.randf() < 0.09 * luck:
-			var a2: String = _pick_random_from(rng, all_acc)
+		# Ultra-rare Keystone Accessory (0.75% base!)
+		if rng.randf() < 0.0075 * luck:
+			var a2: String = _pick_weighted_accessory(rng)
 			if a2 != "": out.append(a2)
 	elif cat == "high":
 		out = ["relic_chalice", "ore_gold" if d_tier < 3 else "ore_bloodstone", "ammo_silver_ap"]
@@ -679,8 +707,9 @@ func _roll_container_loot(rng: RandomNumberGenerator, cat: String, d_tier: int) 
 			out.append("relic_idol")
 		if d_tier >= 2 and rng.randf() < 0.22 * luck:
 			out.append("relic_painting")
-		if rng.randf() < 0.14 * luck:
-			var a3: String = _pick_random_from(rng, all_acc)
+		# Ultra-rare Keystone Accessory (1.8% base!)
+		if rng.randf() < 0.018 * luck:
+			var a3: String = _pick_weighted_accessory(rng)
 			if a3 != "": out.append(a3)
 	elif cat in ["locked_safe", "locked_vault"]:
 		out = ["relic_idol", "gift_blood_wine", "ammo_abyss_tungsten"]
@@ -688,23 +717,26 @@ func _roll_container_loot(rng: RandomNumberGenerator, cat: String, d_tier: int) 
 		if lk_g != "": out.append(lk_g)
 		if rng.randf() < (0.30 * float(d_tier) * luck):
 			out.append("relic_heart_of_moon" if rng.randf() < 0.5 else "relic_painting")
-		if rng.randf() < 0.24 * luck:
-			var a4: String = _pick_random_from(rng, all_acc)
+		# Ultra-rare Keystone Accessory (3.5% base!)
+		if rng.randf() < 0.035 * luck:
+			var a4: String = _pick_weighted_accessory(rng)
 			if a4 != "": out.append(a4)
 	elif cat == "puzzle_vault":
 		out = ["relic_idol", "gift_blood_wine", "relic_heart_of_moon" if (d_tier >= 2 or rng.randf() < 0.55) else "relic_painting", "ammo_abyss_tungsten"]
 		var pz_g: String = _pick_random_from(rng, ItemDB.get_weapons_by_tier(4, 6))
 		if pz_g != "": out.append(pz_g)
-		if rng.randf() < 0.34 * luck:
-			var a5: String = _pick_random_from(rng, all_acc)
+		# Ultra-rare Keystone Accessory (7.5% base!)
+		if rng.randf() < 0.075 * luck:
+			var a5: String = _pick_weighted_accessory(rng)
 			if a5 != "": out.append(a5)
 	elif cat == "boss_room":
 		var boss_w: String = _pick_random_from(rng, ItemDB.get_weapons_by_tier(5, 6))
 		var boss_a: String = _pick_random_from(rng, ItemDB.get_armors_by_tier(5, 6))
 		out = ["relic_heart_of_moon", "relic_painting", boss_w if boss_w != "" else "wpn_bloodsword", "relic_abyss_core"]
 		if boss_a != "": out.append(boss_a)
-		if rng.randf() < 0.55 * luck:
-			var a6: String = _pick_random_from(rng, all_acc)
+		# Ultra-rare Keystone Accessory (7.5% in Red-Card/Boss Chest!)
+		if rng.randf() < 0.075 * luck:
+			var a6: String = _pick_weighted_accessory(rng)
 			if a6 != "": out.append(a6)
 	return out
 
@@ -842,33 +874,37 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 	if kind == "boss_warden":
 		boss_defeated = true
 		Fx.float_text(self, player.global_position, "深渊守坛骑士已讨伐！圣坛传送门解锁！", Color("#fae078"))
-	# 精英怪、区域小Boss、宝箱怪与终极Boss击杀后生成【可摸索尸体战利品袋】！
-	if kind in ["skeleton", "mimic", "mini_spider_queen", "mini_fungal_colossus", "boss_warden"]:
+	# 精英怪、区域Boss、宝箱怪与终极Boss击杀后生成【可摸索尸体战利品袋】！
+	if kind in ["skeleton", "sniper_skeleton", "mimic", "shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem", "mini_spider_queen", "mini_fungal_colossus", "mini_crimson_duke", "boss_warden"]:
 		var cinv := GridInventory.new(4, 3)
 		var luck: float = 1.0 + GameState.get_loot_luck_bonus()
-		var all_acc_c: Array[String] = ItemDB.get_all_accessories()
-		var rand_acc: String = all_acc_c[randi() % all_acc_c.size()] if not all_acc_c.is_empty() else "acc_hermes_boots"
-		if kind == "skeleton":
-			cinv.add_item_auto("ammo_silver_ap", 10, false, false)
-			cinv.add_item_auto("relic_chalice" if randf() < 0.55 * luck else "ore_iron", 1, false, false)
+		var crng := RandomNumberGenerator.new()
+		crng.randomize()
+		if kind in ["skeleton", "sniper_skeleton", "shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"]:
+			cinv.add_item_auto("ammo_abyss_tungsten" if kind in ["abyss_shieldbearer", "lava_golem"] else "ammo_silver_ap", 10, false, false)
+			cinv.add_item_auto("relic_chalice" if randf() < 0.55 * luck else "ore_gold", 1, false, false)
 			if randf() < 0.25 * luck: cinv.add_item_auto("key_dungeon_gold", 1, false, false)
-			if randf() < 0.06 * luck: cinv.add_item_auto(rand_acc, 1, false, false)
+			if randf() < 0.008 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
 		elif kind == "mimic":
 			cinv.add_item_auto("gift_blood_wine", 1, false, false)
 			cinv.add_item_auto("relic_idol", 1, false, false)
-			if randf() < 0.28 * luck: cinv.add_item_auto(rand_acc, 1, false, false)
+			if randf() < 0.035 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
 		elif kind == "mini_spider_queen":
 			cinv.add_item_auto("key_dungeon_gold", 1, false, false)
-			cinv.add_item_auto(rand_acc, 1, false, false)
 			cinv.add_item_auto("gift_silk_amber", 2, false, false)
+			if randf() < 0.10 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
 		elif kind == "mini_fungal_colossus":
 			cinv.add_item_auto("key_crimson_red", 1, false, false)
-			cinv.add_item_auto(rand_acc, 1, false, false)
 			cinv.add_item_auto("relic_idol", 1, false, false)
+			if randf() < 0.10 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
+		elif kind == "mini_crimson_duke":
+			cinv.add_item_auto("key_crimson_red", 1, false, false)
+			cinv.add_item_auto("relic_painting", 1, false, false)
+			if randf() < 0.12 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
 		elif kind == "boss_warden":
 			cinv.add_item_auto("relic_abyss_core", 1, false, false)
 			cinv.add_item_auto("relic_heart_of_moon", 1, false, false)
-			cinv.add_item_auto(rand_acc, 1, false, false)
+			if randf() < 0.18 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
 		var cspr := Sprite2D.new()
 		cspr.texture = load("res://assets/sprites/items/bag_delver.png") as Texture2D
 		cspr.scale = Vector2(0.75, 0.75)

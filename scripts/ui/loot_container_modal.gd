@@ -174,8 +174,14 @@ func _process(delta: float) -> void:
 			GameState.discover_item(_searching_inst.def_id)
 			var d: Dictionary = ItemDB.get_item(_searching_inst.def_id)
 			var r: int = int(d.get("rarity", 1))
-			if r >= 5:
+			if r == 0:
+				AudioManager.play_sfx("sfx_bell", -1.0, 0.04)
+				AudioManager.play_sfx("sfx_reveal_high", -1.0, 0.04)
+				_status_lbl.add_theme_color_override("font_color", Color("#68f2e8"))
+				_status_lbl.text = "★★★ 天选出货！核心奇物【%s】！快塞安全箱并围绕它构筑流派！！" % str(d.get("name", ""))
+			elif r >= 5:
 				AudioManager.play_sfx("sfx_reveal_high", -2.0, 0.05)
+				_status_lbl.add_theme_color_override("font_color", Color("#ff5c6c") if r == 6 else Color("#fae078"))
 				_status_lbl.text = "★ 爆出%s！【%s】估值 %dG！！" % [
 					str(ItemDB.get_rarity_info(r)["name"]), str(d.get("name", "")), int(d.get("sell_value", 0))
 				]
