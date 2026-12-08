@@ -7,6 +7,7 @@ extends CharacterBody2D
 ## - 4 大 Boss：mini_spider_queen(2阶), mini_fungal_colossus(2阶缩壳菌核), mini_crimson_duke(2阶瞬移居合), boss_warden(3阶图腾+落雷)
 
 signal killed(kind: String, pos: Vector2)
+signal boss_event(kind: String, stage: String)
 
 const BOSS_KINDS: Array[String] = ["mini_spider_queen", "mini_fungal_colossus", "mini_crimson_duke", "boss_warden"]
 
@@ -25,9 +26,13 @@ var alert_timer: float = 0.0
 var dormant_mimic: bool = false
 var boss_phase: int = 1
 var is_split_child: bool = false
+var _boss_intro_done: bool = false
 
+var _bat_windup := 0.0
+var _bat_dive := 0.0
+var _bat_heading := Vector2.RIGHT
+var _strike_pose := 0.0
 var _spr: Sprite2D = null
-var _base_tint: Color = Color.WHITE
 var _anim_t: float = 0.0
 var _act_cd: float = 0.0
 var _telegraph_t: float = 0.0
@@ -68,9 +73,11 @@ func on_boss_node_destroyed(node_ref: Node) -> void:
 	if kind == "mini_fungal_colossus" and _active_boss_nodes.is_empty() and _shell_heal_t > 0.0:
 		_shell_heal_t = 0.0
 		apply_stun(3.0)
+		boss_event.emit(kind, "phase2_break")
 		Fx.float_text(get_parent(), global_position + Vector2(0, -34), "★ 菌核全毁！打断回血进入虚弱！", Color("#6ee08a"))
 	elif kind == "boss_warden" and _active_boss_nodes.is_empty():
 		apply_stun(2.2)
+		boss_event.emit(kind, "phase2_break")
 		Fx.float_text(get_parent(), global_position + Vector2(0, -40), "★ 暗影图腾已破！减伤解除！", Color("#6ee08a"))
 
 
@@ -80,8 +87,6 @@ func _ready() -> void:
 	collision_mask = 1 | 2
 
 	_spr = Sprite2D.new()
-	_spr.hframes = 4
-	_spr.vframes = 1
 	_spr.z_index = 4
 
 	var hp_mult: float = (1.20 if GameState.has_raid_modifier("blood_moon") else 1.0) * (1.0 if depth_tier == 1 else (2.15 if depth_tier == 2 else 3.85))
@@ -94,100 +99,88 @@ func _ready() -> void:
 			max_hp = int(38.0 * hp_mult); contact_dmg = 10 + dmg_bonus
 			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 20); attack_pen = mini(5, depth_tier)
 			hit_radius = 12.0; shape.size = Vector2(14, 14)
-			_spr.texture = load("res://assets/sprites/monsters/mob_bat.png") as Texture2D
-			_spr.position = Vector2(0, -14); collision_mask = 1
+			collision_mask = 1
 		"slime":
 			max_hp = int((24.0 if is_split_child else 52.0) * hp_mult); contact_dmg = 13 + dmg_bonus
 			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 24); attack_pen = mini(5, depth_tier + 1)
 			hit_radius = 10.0 if is_split_child else 13.0; shape.size = Vector2(16, 14)
-			_spr.texture = load("res://assets/sprites/monsters/mob_slime.png") as Texture2D
 			if is_split_child: _spr.scale = Vector2(0.7, 0.7)
-			_spr.position = Vector2(0, -15)
+
 		"goblin_bomber":
 			max_hp = int(46.0 * hp_mult); contact_dmg = 11 + dmg_bonus
 			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 20); attack_pen = mini(5, depth_tier + 1)
 			hit_radius = 14.0; shape.size = Vector2(14, 24)
-			_spr.texture = load("res://assets/sprites/monsters/mob_skeleton.png") as Texture2D
-			_base_tint = Color("#6ee08a"); _spr.scale = Vector2(0.82, 0.82); _spr.position = Vector2(0, -20)
+
 		"cave_spider":
 			max_hp = int(44.0 * hp_mult); contact_dmg = 12 + dmg_bonus
 			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 18); attack_pen = mini(5, depth_tier)
 			hit_radius = 13.0; shape.size = Vector2(16, 14)
-			_spr.texture = load("res://assets/sprites/monsters/mob_mimic.png") as Texture2D
-			_base_tint = Color("#cfa8f5"); _spr.scale = Vector2(0.85, 0.75); _spr.position = Vector2(0, -12)
+
 		"skeleton":
 			max_hp = int(68.0 * hp_mult); armor_class = mini(5, 1 + arm_bonus); max_armor_dur = 42.0 + float(arm_bonus * 24)
 			contact_dmg = 17 + dmg_bonus; attack_pen = mini(5, 1 + depth_tier)
 			hit_radius = 16.0; shape.size = Vector2(14, 32)
-			_spr.texture = load("res://assets/sprites/monsters/mob_skeleton.png") as Texture2D
-			_spr.position = Vector2(0, -24)
+
 		"mimic":
 			max_hp = int(96.0 * hp_mult); armor_class = mini(5, 2 + arm_bonus); max_armor_dur = 52.0 + float(arm_bonus * 25)
 			contact_dmg = 24 + dmg_bonus; attack_pen = mini(5, 2 + depth_tier)
 			hit_radius = 15.0; dormant_mimic = true; shape.size = Vector2(18, 18)
-			_spr.texture = load("res://assets/sprites/monsters/mob_mimic.png") as Texture2D
-			_spr.position = Vector2(0, -15)
+
 		"spore_bomber":
 			max_hp = int(56.0 * hp_mult); armor_class = mini(4, arm_bonus); max_armor_dur = 25.0
 			contact_dmg = 30 + dmg_bonus; attack_pen = 3
 			hit_radius = 14.0; shape.size = Vector2(16, 16)
-			_spr.texture = load("res://assets/sprites/monsters/mob_slime.png") as Texture2D
-			_base_tint = Color("#b980f0"); _spr.position = Vector2(0, -15)
+
 		"sniper_skeleton":
 			max_hp = int(58.0 * hp_mult); armor_class = mini(5, 1 + arm_bonus); max_armor_dur = 35.0
 			contact_dmg = 15 + dmg_bonus; attack_pen = mini(5, 2 + depth_tier)
 			hit_radius = 15.0; shape.size = Vector2(14, 30)
-			_spr.texture = load("res://assets/sprites/monsters/mob_skeleton.png") as Texture2D
-			_base_tint = Color("#49a6bf"); _spr.position = Vector2(0, -24)
+
 		"shadow_assassin":
 			max_hp = int(78.0 * hp_mult); armor_class = 3; max_armor_dur = 55.0
 			contact_dmg = 28 + dmg_bonus; attack_pen = 4
 			hit_radius = 15.0; shape.size = Vector2(14, 30)
-			_spr.texture = load("res://assets/sprites/monsters/mob_skeleton.png") as Texture2D
-			_base_tint = Color(0.55, 0.35, 0.78, 0.65); _spr.position = Vector2(0, -24)
+
 		"abyss_shieldbearer":
 			max_hp = int(115.0 * hp_mult); armor_class = 5; max_armor_dur = 110.0
 			contact_dmg = 24 + dmg_bonus; attack_pen = 4
 			hit_radius = 17.0; shape.size = Vector2(18, 34)
-			_spr.texture = load("res://assets/sprites/monsters/mob_skeleton.png") as Texture2D
-			_base_tint = Color("#fae078"); _spr.scale = Vector2(1.18, 1.12); _spr.position = Vector2(0, -26)
+
 		"crimson_warlock":
 			max_hp = int(84.0 * hp_mult); armor_class = 3; max_armor_dur = 60.0
 			contact_dmg = 20 + dmg_bonus; attack_pen = 4
 			hit_radius = 15.0; shape.size = Vector2(16, 26); collision_mask = 1
-			_spr.texture = load("res://assets/sprites/monsters/mob_bat.png") as Texture2D
-			_base_tint = Color("#ff5c6c"); _spr.scale = Vector2(1.35, 1.35); _spr.position = Vector2(0, -18)
+
 		"lava_golem":
 			max_hp = int(145.0 * hp_mult); armor_class = 5; max_armor_dur = 135.0
 			contact_dmg = 34 + dmg_bonus; attack_pen = 5
 			hit_radius = 20.0; shape.size = Vector2(22, 36)
-			_spr.texture = load("res://assets/sprites/monsters/mob_slime.png") as Texture2D
-			_base_tint = Color("#ff7043"); _spr.scale = Vector2(1.45, 1.45); _spr.position = Vector2(0, -22)
+
 		"mini_spider_queen":
 			max_hp = 260; armor_class = 2; max_armor_dur = 65.0; contact_dmg = 22; attack_pen = 3
 			hit_radius = 20.0; shape.size = Vector2(22, 24)
-			_spr.texture = load("res://assets/sprites/monsters/mob_mimic.png") as Texture2D
-			_base_tint = Color("#cfa8f5"); _spr.scale = Vector2(1.30, 1.30); _spr.position = Vector2(0, -18)
+
 		"mini_fungal_colossus":
 			max_hp = 420; armor_class = 3; max_armor_dur = 100.0; contact_dmg = 28; attack_pen = 4
 			hit_radius = 22.0; shape.size = Vector2(24, 38)
-			_spr.texture = load("res://assets/sprites/monsters/mob_slime.png") as Texture2D
-			_base_tint = Color("#49a6bf"); _spr.scale = Vector2(1.55, 1.55); _spr.position = Vector2(0, -24)
+
 		"mini_crimson_duke":
 			max_hp = 540; armor_class = 4; max_armor_dur = 130.0; contact_dmg = 34; attack_pen = 5
 			hit_radius = 20.0; shape.size = Vector2(18, 38)
-			_spr.texture = load("res://assets/sprites/monsters/boss_warden.png") as Texture2D
-			_base_tint = Color("#ff5c6c"); _spr.scale = Vector2(0.88, 0.88); _spr.position = Vector2(0, -26)
+
 		"boss_warden":
 			max_hp = int(720.0 * (1.20 if GameState.has_raid_modifier("blood_moon") else 1.0))
 			armor_class = 5; max_armor_dur = 180.0; contact_dmg = 38; attack_pen = 5
 			hit_radius = 24.0; shape.size = Vector2(24, 46)
-			_spr.texture = load("res://assets/sprites/monsters/boss_warden.png") as Texture2D
-			_spr.position = Vector2(0, -30)
+
 		_:
 			max_hp = 45; contact_dmg = 12; shape.size = Vector2(16, 16)
-			_spr.texture = load("res://assets/sprites/monsters/mob_slime.png") as Texture2D
-			_spr.position = Vector2(0, -15)
+	var filename := kind if is_boss() else "mob_" + kind
+	var path := "res://assets/sprites/monsters/%s.png" % filename
+	_spr.texture = load(path) if ResourceLoader.exists(path) else preload("res://assets/sprites/monsters/mob_slime.png")
+	_spr.hframes = 8
+	_spr.vframes = 3 if kind == "boss_warden" else (2 if is_boss() else 1)
+	_spr.position.y = -float(_spr.texture.get_height()) / (2.0 * _spr.vframes) * _spr.scale.y
 
 	hp = max_hp
 	armor_dur = max_armor_dur
@@ -211,6 +204,7 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(_active_boss_nodes[i]):
 			_active_boss_nodes.remove_at(i)
 
+	_strike_pose = maxf(0.0, _strike_pose - delta)
 	if _hurt_flash > 0.0:
 		_hurt_flash -= delta
 		_spr.modulate = Color(2.4, 2.4, 2.4, 1.0)  # Crisp pure-white impact flash!
@@ -221,7 +215,7 @@ func _physics_process(delta: float) -> void:
 	elif kind == "boss_warden" and boss_phase >= 2:
 		_spr.modulate = Color(1.35, 0.72, 0.78, 1.0)
 	else:
-		_spr.modulate = _base_tint
+		_spr.modulate = Color.WHITE
 
 	if _act_cd > 0.0: _act_cd -= delta
 	if alert_timer > 0.0: alert_timer -= delta
@@ -241,6 +235,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if _stun_t > 0.0:
+		_combat_art(6)
 		_stun_t -= delta
 		velocity.x = move_toward(velocity.x, 0.0, 500.0 * delta)
 		if kind not in ["bat", "crimson_warlock"]:
@@ -258,10 +253,14 @@ func _physics_process(delta: float) -> void:
 			Fx.float_text(get_parent(), global_position, "宝箱怪!!", Color("#e85d68"))
 		return
 
+	if is_boss() and not _boss_intro_done and player != null and dist_to_p <= 260.0:
+		_boss_intro_done = true
+		boss_event.emit(kind, "encounter")
 	_check_boss_phase_transitions(delta, player)
 
 	# Fungal Colossus P2 Shell Heal channel
 	if _shell_heal_t > 0.0:
+		_combat_art(7)
 		_shell_heal_t -= delta
 		hp = mini(max_hp, hp + int(round(22.0 * delta)))
 		velocity.x = 0.0
@@ -280,7 +279,9 @@ func _physics_process(delta: float) -> void:
 	var aggro_range: float = 280.0 if is_boss() else (200.0 if alert_timer <= 0.0 else 340.0)
 	_aim_line_end = Vector2.ZERO
 
-	if kind in ["bat", "crimson_warlock"]:
+	if kind == "bat":
+		_fly_bat(delta, to_p, dist_to_p, aggro_range)
+	elif kind == "crimson_warlock":
 		_anim_t += delta * 10.0
 		_spr.frame = int(_anim_t) % 4
 		if dist_to_p < aggro_range and player != null:
@@ -291,6 +292,7 @@ func _physics_process(delta: float) -> void:
 			_spr.flip_h = (to_p.x < 0.0)
 			if kind == "crimson_warlock" and _act_cd <= 0.0:
 				_act_cd = 2.6
+				_strike_pose = 0.16
 				var orb := Projectile.spawn(get_parent(), tile_world, global_position + Vector2(0, -18),
 					to_p.normalized() * 145.0, 22, 110.0, Color("#ff5c6c"), false, 0, 0, false, 4, 12.0, 0.0)
 				orb.is_homing = true
@@ -359,14 +361,57 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	if player != null and dist_to_p <= hit_radius + 9.0:
+	if player != null and dist_to_p <= hit_radius + 9.0 and (kind != "bat" or _bat_dive > 0.0):
 		var kb_dir: Vector2 = Vector2(signf(to_p.x) if absf(to_p.x) > 1.0 else 1.0, -0.75).normalized()
 		player.take_ballistic_damage(contact_dmg, float(contact_dmg) * 0.55, attack_pen, kb_dir * 185.0, _display_name(), self)
 		if kind in ["slime", "mini_fungal_colossus", "spore_bomber"] and randf() < 0.45:
 			GameState.poison_time = maxf(GameState.poison_time, 14.0)
 		elif kind in ["skeleton", "mimic", "mini_spider_queen", "shadow_assassin", "mini_crimson_duke", "boss_warden"] and randf() < 0.40:
 			GameState.bleeding_time = maxf(GameState.bleeding_time, 14.0)
+	var pose := _spr.frame_coords.x
+	if _hurt_flash > 0.0:
+		pose = 6
+	elif _fuse_t > 0.0:
+		pose = 7 if _fuse_t < 0.36 else 4
+	elif _strike_pose > 0.0 or _bat_dive > 0.0:
+		pose = 5
+	elif _telegraph_t > 0.0 or _bat_windup > 0.0:
+		pose = 4
+	elif kind == "mimic" and velocity.y < -30.0:
+		pose = 5
+	elif kind == "mimic" and is_on_floor() and _act_cd < 0.18 and dist_to_p < aggro_range:
+		pose = 4
+	elif kind == "crimson_warlock" and _act_cd < 0.30 and dist_to_p < aggro_range:
+		pose = 4
+	_combat_art(pose)
 	queue_redraw()
+
+
+func _combat_art(pose: int) -> void:
+	_spr.frame_coords = Vector2i(pose, clampi(boss_phase - 1, 0, _spr.vframes - 1))
+
+
+func _fly_bat(delta: float, to_player: Vector2, distance: float, aggro: float) -> void:
+	_anim_t += delta * 9.0
+	_spr.frame = int(_anim_t) % 4
+	if _bat_windup > 0.0:
+		_bat_windup = maxf(0.0, _bat_windup - delta)
+		velocity = velocity.move_toward(Vector2.ZERO, 410.0 * delta)
+		if _bat_windup == 0.0:
+			_bat_dive = 0.38
+	elif _bat_dive > 0.0:
+		_bat_dive = maxf(0.0, _bat_dive - delta)
+		velocity = _bat_heading * 155.0
+	else:
+		var desired := Vector2(cos(_anim_t * 0.25) * 32.0, sin(_anim_t * 0.5) * 20.0)
+		if distance < aggro:
+			_spr.flip_h = to_player.x < 0
+			desired = (to_player + Vector2(0, -28)).normalized() * 90.0
+			if distance < 85.0 and _act_cd <= 0.0:
+				_bat_heading = to_player.normalized()
+				_bat_windup = 0.3
+				_act_cd = 1.45
+		velocity = velocity.move_toward(desired, 240.0 * delta)
 
 
 func _get_chase_speed() -> float:
@@ -395,10 +440,12 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 	var hp_ratio: float = float(hp) / maxf(1.0, float(max_hp))
 	if kind == "mini_spider_queen" and boss_phase == 1 and hp_ratio <= 0.50:
 		boss_phase = 2
+		boss_event.emit(kind, "phase2")
 		Fx.camera_shake(get_tree(), 4.5, 0.2)
 		Fx.float_text(get_parent(), global_position, "★ 织影蛛后进入狂暴二阶段！", Color("#cfa8f5"))
 	elif kind == "mini_fungal_colossus" and boss_phase == 1 and hp_ratio <= 0.50:
 		boss_phase = 2
+		boss_event.emit(kind, "phase2")
 		_shell_heal_t = 7.0
 		Fx.camera_shake(get_tree(), 5.0, 0.2)
 		Fx.float_text(get_parent(), global_position + Vector2(0, -34), "★ 腐菌巨像缩壳回血！快打爆两侧菌核！", Color("#6ee08a"))
@@ -407,11 +454,13 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 			_active_boss_nodes.append(core)
 	elif kind == "mini_crimson_duke" and boss_phase == 1 and hp_ratio <= 0.50:
 		boss_phase = 2
+		boss_event.emit(kind, "phase2")
 		Fx.camera_shake(get_tree(), 5.0, 0.22)
 		Fx.float_text(get_parent(), global_position, "★ 猩红大公爵血雾升空！二阶段！", Color("#ff5c6c"))
 	elif kind == "boss_warden":
 		if boss_phase == 1 and hp_ratio <= 0.65:
 			boss_phase = 2
+			boss_event.emit(kind, "phase2")
 			AudioManager.play_sfx("sfx_explosion", -3.0, 0.05)
 			Fx.play_vfx(get_parent(), "fire-ring", global_position + Vector2(0, -24), 0.55)
 			Fx.camera_shake(get_tree(), 5.5, 0.25)
@@ -421,6 +470,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 				_active_boss_nodes.append(tot)
 		elif boss_phase == 2 and hp_ratio <= 0.30:
 			boss_phase = 3
+			boss_event.emit(kind, "phase3")
 			AudioManager.play_sfx("sfx_explosion", -2.0, 0.05)
 			Fx.camera_shake(get_tree(), 6.5, 0.30)
 			Fx.float_text(get_parent(), global_position, "★★★ 守坛骑士三阶段狂暴！注意落雷！", Color("#ff5c6c"))
@@ -440,6 +490,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 
 
 func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide) -> void:
+	_strike_pose = 0.16
 	match kind:
 		"goblin_bomber":
 			AudioManager.play_sfx("sfx_slash", -6.0, 0.1)
@@ -524,7 +575,7 @@ func _draw() -> void:
 		draw_line(lt_loc + Vector2(0, -120), lt_loc, Color(1.0, 0.88, 0.35, 0.7), 2.2)
 		draw_circle(lt_loc, 16.0, Color(1.0, 0.35, 0.42, 0.35))
 	var bw: float = 34.0 if is_boss() else 18.0
-	var y_off: float = -56.0 if kind == "boss_warden" else (-40.0 if is_boss() or kind in ["skeleton", "sniper_skeleton", "abyss_shieldbearer", "shadow_assassin"] else -26.0)
+	var y_off := _spr.position.y - _spr.get_rect().size.y * _spr.scale.y * 0.5 - 4.0
 	if hp < max_hp or is_boss():
 		var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off - 1.0, bw + 2.0, 4.0), Color("#100c16"))
@@ -597,7 +648,7 @@ func take_ballistic_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_ve
 
 	if out_str == "block":
 		AudioManager.play_sfx("sfx_parry", -6.0, 0.14)
-		Fx.play_vfx(get_parent(), "shield-block", global_position + Vector2(0, -16), 0.34)
+		Fx.play_vfx(get_parent(), "hunter-parry", global_position + Vector2(0, -16), 0.34)
 		Fx.float_text(get_parent(), global_position + Vector2(0, -14), "弹开 -%d" % final_dmg, Color("#8ce6eb"))
 	else:
 		AudioManager.play_sfx("sfx_hit", -6.0, 0.14)
@@ -627,6 +678,7 @@ func _die() -> void:
 	GameState.discover_mob(kind)
 	GameState.record_quest_progress("kill_mobs", 1)
 	if is_big:
+		boss_event.emit(kind, "death")
 		GameState.record_quest_progress("kill_boss", 1)
 	# Slime splits into 2 mini-slimes on death!
 	if kind == "slime" and not is_split_child and randf() < 0.45 and get_parent() != null:

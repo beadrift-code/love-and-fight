@@ -11,6 +11,8 @@ const SPAWN_TILE := Vector2i(80, 10)
 const FIRST_MINE_CHEST := Vector2i(72, 29)
 const CAVERN_Y := 60
 const ABYSS_Y := 120
+const CHEST_KINDS := ["normal", "special", "high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]
+const GATE_SHEET := preload("res://assets/sprites/furniture/vault_gates.png")
 const HATCH_DEPTHS := [35, 70, 105, 140]
 const NIGHT_SECONDS := 720.0
 const SAFE_ZONE_TILES: int = 16
@@ -22,6 +24,7 @@ var hud: HudBar = null
 var inv_modal: InventoryModal = null
 var loot_modal: LootContainerModal = null
 var map_overlay: RaidMapOverlay = null
+var story_banner: StoryBanner = null
 var prop_layer: Node2D = null
 var entity_layer: Node2D = null
 var ui_overlay: Node2D = null
@@ -55,6 +58,8 @@ var generated_pois: Array[String] = []
 
 # 当前正在撬锁交互的目标（上锁容器或上锁铁门）
 var _active_lock_target: Dictionary = {}
+var _gate_segments: Dictionary = {}
+var _cave_details: Dictionary = {}
 var _open_chest: Dictionary = {}
 var _holdout_wave_spawned: int = 0
 var _miasma_tick: float = 0.0
@@ -62,6 +67,9 @@ var _map_refresh_t: float = 0.0
 var _pressure_timer: float = 16.0
 var _night_sky: TextureRect
 var _ambient: CanvasModulate
+var _visited_biomes: Dictionary = {}
+var _camp_greeted: bool = false
+var _miasma_warn_stage: int = 0
 
 
 func _ready() -> void:
@@ -126,8 +134,12 @@ func _ready() -> void:
 	loot_modal.item_dropped_to_world.connect(_on_item_dropped)
 	add_child(loot_modal)
 
+	story_banner = StoryBanner.new()
+	add_child(story_banner)
+
 	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), extractions, chests, 14)
 	_update_terraria_cave_lighting()
+	_show_raid_intro_banner()
 
 
 func _setup_cave_backdrop_and_darkness() -> void:
@@ -175,6 +187,9 @@ func get_biome_at(tx: int, ty: int) -> String:
 
 func generate_underground(seed_val: int) -> void:
 	tile_world.setup_world(MAP_W, MAP_H, true, true, true)
+	for node: Node in _gate_segments.values() + _cave_details.values(): node.queue_free()
+	_gate_segments.clear()
+	_cave_details.clear()
 	chests.clear()
 	locked_doors.clear()
 	red_card_doors.clear()
@@ -325,8 +340,7 @@ func generate_underground(seed_val: int) -> void:
 		_register_extraction(
 			"ext_lock_%d" % dm, "%dm 应急小锁撤离闸" % dm,
 			Vector2(float(htx * 16), float(hty * 16)),
-			"lockpick_hatch", 2.8,
-			"res://assets/sprites/furniture/prop_elevator_cage.png", Vector2(0, -32)
+			"lockpick_hatch", 2.8
 		)
 
 	# Mid-Layer Noisy Holdout Rail Elevator + No-Backpack Emergency Escape Hatch!
@@ -334,12 +348,12 @@ func generate_underground(seed_val: int) -> void:
 	_carve_chamber_with_floor(rail_tx - 5, 89, 11, 6, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_DUNGEON_WALL)
 	tile_world.set_tile(rail_tx - 3, 92, TileWorld.T_LANTERN)
 	_register_extraction("ext_rail", "中层轨道守点梯", Vector2(float(rail_tx * 16), 95.0 * 16.0),
-		"noisy_holdout", 18.0, "res://assets/sprites/furniture/prop_elevator_cage.png", Vector2(0, -32))
+		"noisy_holdout", 18.0)
 
 	_carve_chamber_with_floor(76, 82, 9, 5, TileWorld.T_MOSS_COBBLE, TileWorld.BG_DUNGEON_WALL)
 	tile_world.set_tile(80, 84, TileWorld.T_LANTERN)
 	_register_extraction("ext_nobag", "丢包应急逃生井(免锁/丢弃背包)", Vector2(80.0 * 16.0, 87.0 * 16.0),
-		"no_bag_hatch", 4.0, "res://assets/sprites/furniture/prop_elevator_cage.png", Vector2(0, -32))
+		"no_bag_hatch", 4.0)
 
 	# 4. 上锁密室 + 红卡绝密房 (Layer 2)
 	var vault_locs: Array[Vector2i] = [Vector2i(36, 48), Vector2i(78, 66), Vector2i(118, 92)]
@@ -359,17 +373,20 @@ func generate_underground(seed_val: int) -> void:
 	_carve_chamber_with_floor(28, 38, 14, 7, TileWorld.T_MOSS_COBBLE, TileWorld.BG_CAVE_ROCK)
 	var mb1: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(36.0 * 16.0, 44.0 * 16.0), "mini_spider_queen", 1)
 	mb1.killed.connect(_on_enemy_killed)
+	mb1.boss_event.connect(_on_boss_event)
 	_spawn_explosive_barrel(Vector2(32.0 * 16.0, 44.0 * 16.0))
 
 	_carve_chamber_with_floor(110, 74, 14, 7, TileWorld.T_FUNGAL_ROCK, TileWorld.BG_DUNGEON_WALL)
 	var mb2: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(118.0 * 16.0, 80.0 * 16.0), "mini_fungal_colossus", 2)
 	mb2.killed.connect(_on_enemy_killed)
+	mb2.boss_event.connect(_on_boss_event)
 	_spawn_explosive_barrel(Vector2(114.0 * 16.0, 80.0 * 16.0))
 
 	# 3层前哨 Boss：猩红大公爵（血族祭廊 ~128m）
 	_carve_chamber_with_floor(36, 122, 16, 8, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_CRIMSON_VELVET)
 	var mb3: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(44.0 * 16.0, 129.0 * 16.0), "mini_crimson_duke", 3)
 	mb3.killed.connect(_on_enemy_killed)
+	mb3.boss_event.connect(_on_boss_event)
 	_spawn_typed_container(rng, Vector2(40.0 * 16.0, 129.0 * 16.0), "high", 3, false)
 
 	var barrels_placed: int = 0
@@ -406,9 +423,10 @@ func generate_underground(seed_val: int) -> void:
 		tile_world.set_tile(px_col, 160, TileWorld.T_PLATFORM)
 		tile_world.set_tile(px_col + 1, 160, TileWorld.T_PLATFORM)
 	_register_extraction("ext_altar", "底层深渊传送圣坛", Vector2(80.0 * 16.0, 165.0 * 16.0),
-		"abyss_altar", 4.5, "res://assets/sprites/furniture/prop_abyss_altar.png", Vector2(0, -24))
+		"abyss_altar", 4.5)
 	var boss: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(86.0 * 16.0, 165.0 * 16.0), "boss_warden", 3)
 	boss.killed.connect(_on_enemy_killed)
+	boss.boss_event.connect(_on_boss_event)
 	_spawn_typed_container(rng, Vector2(72.0 * 16.0, 165.0 * 16.0), "boss_room", 3, false)
 
 	# Join the final doors to the main galleries after the rooms have stamped their walls.
@@ -422,7 +440,52 @@ func generate_underground(seed_val: int) -> void:
 
 	# 8. 高密度填充普通/特殊/高级/上锁容器 + 安全区外深度分级重兵！
 	_populate_rich_containers_and_enemies(rng)
+	_place_cave_details(seed_val)
 	tile_world.finish_generation()
+
+
+func _place_cave_details(seed_val: int) -> void:
+	for y in range(SURFACE_Y + 8, MAP_H - 2, 3):
+		for x in range(4, MAP_W - 4, 4):
+			var variant := absi(hash(Vector3i(x, y, seed_val)))
+			if variant % 5 != 0 or tile_world.get_bg(x, y) in [TileWorld.BG_NONE, TileWorld.BG_DUNGEON_WALL, TileWorld.BG_ASTRAL_WALL]:
+				continue
+			if tile_world.get_tile(x, y) != TileWorld.T_EMPTY or not tile_world.is_solid(x, y + 1):
+				continue
+			var detail := Sprite2D.new()
+			var zone := 2 if y >= ABYSS_Y else (1 if y >= CAVERN_Y else 0)
+			detail.texture = load("res://assets/sprites/furniture/mine_details_%d.png" % zone)
+			detail.hframes = 3
+			detail.frame = (variant / 5) % 3
+			detail.z_index = -3
+			detail.position = Vector2(x * 16 + 8, (y + 1) * 16 - 13)
+			prop_layer.add_child(detail)
+			_cave_details[Vector2i(x,y)] = detail
+
+
+func _fit_gate(tiles: Array[Vector2i], column: int) -> void:
+	for row in range(tiles.size()):
+		var coord := tiles[row]
+		var part := Sprite2D.new()
+		part.texture = GATE_SHEET
+		part.region_enabled = true
+		part.region_rect = Rect2(column * 16, row * 16, 16, 16)
+		part.centered = false
+		part.position = Vector2(coord * TileWorld.TILE_SIZE)
+		prop_layer.add_child(part)
+		_gate_segments[coord] = part
+
+
+func _refresh_fittings() -> void:
+	for vault: Dictionary in puzzle_vaults:
+		var near := player.position.distance_to(vault.gate_pos) < 180.0
+		vault.hint_lbl.visible = near
+		for post: Dictionary in vault.pillars:
+			post.lbl.visible = near and not vault.solved
+	for tc: Vector2i in _gate_segments:
+		_gate_segments[tc].visible = tile_world.get_tile(tc.x, tc.y) == TileWorld.T_DUNGEON_BRICK
+	for tc: Vector2i in _cave_details:
+		_cave_details[tc].visible = tile_world.get_tile(tc.x, tc.y) == TileWorld.T_EMPTY and tile_world.is_solid(tc.x, tc.y + 1)
 
 
 func _connect_exit_shaft(top: Vector2i, shaft_x: int, bottom: Vector2i) -> void:
@@ -557,6 +620,8 @@ func use_underground_camp() -> Dictionary:
 				AudioManager.play_sfx("sfx_bell", -3.0, 0.08)
 				var nm: String = str(ItemDB.get_item(best_it.def_id).get("name", ""))
 				Fx.float_text(self, underground_camp["pos"], "★ 索道快递成功！【%s】已直达主宅仓库！" % nm, Color("#6ee08a"))
+				if story_banner != null:
+					story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["courier_ok"], "#6ee08a", 4.5, "", true)
 				return {"ok": true, "mode": "courier", "item": best_it.def_id}
 	# Priority 2: Emergency Field Supply Kit (65G -> 2 Bandages + 1 Lockpick)
 	if GameState.gold >= 65:
@@ -565,8 +630,12 @@ func use_underground_camp() -> Dictionary:
 		GameState.rig_inv.add_item_auto("item_lockpick", 1, true)
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		Fx.float_text(self, underground_camp["pos"], "购入地底应急包(绷带×2+开锁器×1) -65G", Color("#fae078"))
+		if story_banner != null:
+			story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["supply_ok"], "#fae078", 4.5, "", true)
 		return {"ok": true, "mode": "supply"}
 	Fx.float_text(self, underground_camp["pos"], "金币不足（应急补给需65G / 索道快递需180G）", Color("#e85d68"))
+	if story_banner != null:
+		story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["no_gold"], "#e85d68", 3.8, "", true)
 	return {"ok": false, "msg": "金币不足"}
 
 
@@ -633,6 +702,7 @@ func _build_locked_vault(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
 				door_tiles.append(Vector2i(xx, yy))
 
 	var dpos := Vector2(float(vx * 16), float((vy + vh - 1) * 16))
+	_fit_gate(door_tiles, 0)
 	locked_doors.append({"pos": dpos, "door_tiles": door_tiles, "unlocked": false, "lbl": null})
 
 	# Inside Vault: 1x High/Vault Container + 1x Special Container
@@ -675,9 +745,11 @@ func _build_puzzle_vault(rng: RandomNumberGenerator, vx: int, vy: int, pid: int)
 	for i in range(3):
 		var px_pos := Vector2(float((vx - 8 + i * 3) * 16 + 8), float((vy + vh - 1) * 16))
 		var pspr := Sprite2D.new()
-		pspr.texture = load("res://assets/sprites/furniture/furn_gargoyle.png") as Texture2D
+		pspr.texture = preload("res://assets/sprites/furniture/rune_posts.png")
+		pspr.hframes = 3
+		pspr.vframes = 2
+		pspr.frame_coords = Vector2i(i, 0)
 		pspr.position = px_pos + Vector2(0, -16)
-		pspr.modulate = Color("#72708c")
 		prop_layer.add_child(pspr)
 		var plbl := Label.new()
 		plbl.text = "[%s]" % syms[i]
@@ -693,6 +765,7 @@ func _build_puzzle_vault(rng: RandomNumberGenerator, vx: int, vy: int, pid: int)
 	hlbl.add_theme_color_override("font_color", Color("#cfa8f5"))
 	prop_layer.add_child(hlbl)
 
+	_fit_gate(gate_tiles, 2)
 	puzzle_vaults.append({
 		"id": pid, "gate_tiles": gate_tiles,
 		"gate_pos": Vector2(float(vx * 16), float((vy + vh - 1) * 16)),
@@ -708,8 +781,7 @@ func _spawn_blessing_altar(rng: RandomNumberGenerator, pos: Vector2, idx: int) -
 	_carve_rect(tc.x - 2, tc.y - 3, 5, 4, TileWorld.BG_ASTRAL_WALL)
 	for fx in range(tc.x - 2, tc.x + 3): tile_world.set_tile(fx, tc.y + 1, TileWorld.T_MOSS_COBBLE)
 	var spr := Sprite2D.new()
-	spr.texture = load("res://assets/sprites/furniture/furn_gargoyle.png") as Texture2D
-	spr.modulate = Color("#cfa8f5")
+	spr.texture = preload("res://assets/sprites/furniture/furn_star_altar.png")
 	spr.position = Vector2(float(tc.x) * 16.0 + 8.0, float((tc.y + 1) * 16) - 16.0)
 	prop_layer.add_child(spr)
 	var buffs: Array[Dictionary] = [
@@ -829,54 +901,38 @@ func _dress_first_mine_bay() -> void:
 
 
 func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: String, d_tier: int, is_locked: bool) -> void:
-	var frame_i: int = 0
-	var tint := Color.WHITE
+	var frame_i := maxi(0, CHEST_KINDS.find(cat))
 	var title: String = "矿工木箱"
 	var grid_sz := Vector2i(3, 3)
 
 	match cat:
 		"normal":
-			frame_i = 0
-			tint = Color.WHITE
 			title = ["[普通]矿工木箱", "[普通]遗弃物资箱", "[普通]补给工具箱"][rng.randi_range(0, 2)]
 			grid_sz = Vector2i(3, 3)
 		"special":
-			frame_i = 1
-			tint = Color("#8ce6eb")
 			title = ["[特殊]军械弹药箱", "[特殊]炼金药剂柜", "[特殊]血族酒窖桶"][rng.randi_range(0, 2)]
 			grid_sz = Vector2i(4, 3)
 		"high":
-			frame_i = 1
-			tint = Color("#fae078")
 			title = "[高级]镀金保险箱"
 			grid_sz = Vector2i(4, 4)
 		"locked_safe":
-			frame_i = 2
-			tint = Color("#ff8a65")
 			title = "🔒[上锁]重型密码保险箱"
 			grid_sz = Vector2i(4, 4)
 		"locked_vault":
-			frame_i = 2
-			tint = Color("#fae078")
 			title = "★[密室]青砖宝库秘匣"
 			grid_sz = Vector2i(4, 4)
 		"puzzle_vault":
-			frame_i = 2
-			tint = Color("#cfa8f5")
 			title = "★[解谜]古神符文绝密箱"
 			grid_sz = Vector2i(4, 4)
 		"boss_room":
-			frame_i = 2
-			tint = Color("#ff5c6c")
 			title = "★[Boss房]深渊古神绝密保险箱"
 			grid_sz = Vector2i(5, 4)
 
 	var spr := Sprite2D.new()
-	spr.texture = load("res://assets/sprites/furniture/prop_loot_chests.png") as Texture2D
-	spr.hframes = 3
+	spr.texture = load("res://assets/sprites/furniture/mine_containers.png") as Texture2D
+	spr.hframes = CHEST_KINDS.size()
 	spr.vframes = 3
 	spr.frame_coords = Vector2i(frame_i, 0)
-	spr.modulate = tint
 	spr.position = pos + Vector2(0, -16)
 	prop_layer.add_child(spr)
 
@@ -1002,15 +1058,16 @@ func _roll_container_loot(rng: RandomNumberGenerator, cat: String, d_tier: int) 
 	return out
 
 
-func _register_extraction(id: String, nm: String, pos: Vector2, kind: String, dur: float, sprite_path: String, off: Vector2) -> void:
+func _register_extraction(id: String, nm: String, pos: Vector2, kind: String, dur: float) -> void:
 	var spr := Sprite2D.new()
-	spr.texture = load(sprite_path) as Texture2D
-	spr.position = pos + off
-	if kind == "lockpick_hatch":
-		spr.modulate = Color("#6ee08a")
+	spr.texture = load("res://assets/sprites/furniture/exit_%s.png" % kind)
+	spr.hframes = 3
+	spr.position = pos + Vector2(0, -32)
 	prop_layer.add_child(spr)
-
-	extractions.append({"id": id, "name": nm, "pos": pos, "kind": kind, "active": false, "progress": 0.0, "duration": dur})
+	var lamp_tile := tile_world.world_to_tile(pos - Vector2(0, 32))
+	var hue := Color(0.64, 0.80, 0.86) if kind == "abyss_altar" else Color(0.95, 0.78, 0.55)
+	tile_world.set_fixture_light(lamp_tile, hue)
+	extractions.append({"id": id, "name": nm, "pos": pos, "kind": kind, "active": false, "progress": 0.0, "duration": dur, "spr": spr, "lamp_tile": lamp_tile, "hue": hue})
 
 
 ## 红卡绝密房（需消耗 1 张绝密红卡门禁开启，内藏必出 T6 大红与高阶饰品！）
@@ -1030,6 +1087,7 @@ func _build_red_card_vault(rng: RandomNumberGenerator, vx: int, vy: int) -> void
 				door_tiles.append(Vector2i(xx, yy))
 				tile_world.set_tile(xx, yy, TileWorld.T_DUNGEON_BRICK)
 	var dpos := Vector2(float(vx * 16), float((vy + vh - 1) * 16))
+	_fit_gate(door_tiles, 1)
 	red_card_doors.append({"pos": dpos, "door_tiles": door_tiles, "unlocked": false, "lbl": null})
 	_spawn_typed_container(rng, Vector2(float((vx + 5) * 16), float((vy + vh - 1) * 16)), "boss_room", 3, false)
 
@@ -1065,6 +1123,7 @@ func _build_target_puzzle_vault(rng: RandomNumberGenerator, vx: int, vy: int) ->
 		var cprop: ShootableProp = ShootableProp.spawn_crystal_target(prop_layer, tpos, i, tp)
 		cprop.triggered.connect(_on_target_crystal_hit)
 		(tp["targets"] as Array).append(cprop)
+	_fit_gate(gate_tiles, 3)
 	target_puzzles.append(tp)
 	_spawn_typed_container(rng, Vector2(float((vx + 5) * 16), float((vy + vh - 1) * 16)), "puzzle_vault", 2, false)
 
@@ -1198,6 +1257,7 @@ func _process(delta: float) -> void:
 	_sync_locks()
 
 	raid_time_left -= delta
+	_check_raid_narrative_beats()
 	if raid_time_left <= 0.0:
 		_miasma_tick += delta
 		if _miasma_tick >= 1.2:
@@ -1244,6 +1304,7 @@ func _process(delta: float) -> void:
 	_map_refresh_t += delta
 	if _map_refresh_t >= 0.25 and map_overlay != null:
 		_map_refresh_t = 0.0
+		_refresh_fittings()
 		var fog_r: int = int(round(12.0 * (1.0 + float(GameState.get_accessory_modifiers()["fog_radius_bonus"]))))
 		map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), extractions, chests, fog_r)
 
@@ -1367,7 +1428,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 					prompt = "按 [E] 撬开【%s】(消耗1把开锁器，当前:%d)" % [str(ch["title"]), lp_cnt]
 				else:
 					var cinv: GridInventory = ch["container"]
-					prompt = "按 [E] 摸索搜索 — %s (%d件)" % [str(ch["title"]), cinv.items.size()]
+					prompt = "E  搜索%s · %d件" % [str(ch["title"]), cinv.items.size()]
 				break
 
 	# 4. Check Underground Black-Market Camp & Blessing Altars
@@ -1385,6 +1446,12 @@ func _update_extractions_and_prompts(delta: float) -> void:
 	var nearest_ext_txt: String = ""
 	var best_ext_d: float = 999999.0
 	for ext in extractions:
+		var fitting: Sprite2D = ext["spr"]
+		var stage := (2 if float(ext.progress) >= float(ext.duration) * 0.65 else 1) if ext.active else 0
+		if fitting.frame != stage:
+			fitting.frame = stage
+			var hue: Color = ext.hue
+			tile_world.set_fixture_light(ext.lamp_tile, hue * (1.0 + stage * 0.24))
 		var epos: Vector2 = ext["pos"]
 		var d: float = ppos.distance_to(epos)
 		if d < best_ext_d:
@@ -1398,7 +1465,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 			if d <= 86.0:
 				ext["progress"] = float(ext["progress"]) + delta * speed_mult
 				var left_s: float = maxf(0.0, float(ext["duration"]) - float(ext["progress"]))
-				prompt = "🔓 【%s】%s %.1fs..." % [str(ext["name"]), "开锁撤退中" if kind == "lockpick_hatch" else "撤离读条中", left_s]
+				prompt = "%s · %s %.1fs" % [str(ext["name"]), "开锁撤退中" if kind == "lockpick_hatch" else "撤离读条中", left_s]
 				if kind == "noisy_holdout":
 					_on_noise_emitted(epos, 240.0)
 					var prog_ratio: float = float(ext["progress"]) / maxf(1.0, float(ext["duration"]))
@@ -1422,7 +1489,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 					prompt = "⚠ 已离开【%s】范围，请返回完成撤离！" % str(ext["name"])
 		elif d < 46.0 and prompt == "":
 			if kind == "lockpick_hatch":
-				prompt = "按 [E] 用开锁器具打开【%s】直接撤退！(剩余:%d)" % [str(ext["name"]), lp_cnt]
+				prompt = "按 [E] 用开锁器具打开%s  撤离（剩余 %d）" % [str(ext["name"]), lp_cnt]
 			elif kind == "abyss_altar" and not boss_defeated and GameState.count_carried_item("relic_abyss_core") <= 0:
 				prompt = "▲ 【深渊传送圣坛】需讨伐守坛骑士或持有深渊晶核！"
 			else:
@@ -1501,7 +1568,7 @@ func pull_puzzle_pillar(pv: Dictionary, pillar_idx: int) -> bool:
 	var pil: Dictionary = pv["pillars"][pillar_idx]
 	if int(ord[prog]) == pillar_idx:
 		pil["lit"] = true
-		(pil["spr"] as Sprite2D).modulate = Color("#8ce6eb")
+		(pil["spr"] as Sprite2D).frame_coords = Vector2i(pillar_idx, 1)
 		(pil["lbl"] as Label).add_theme_color_override("font_color", Color("#8ce6eb"))
 		pv["progress"] = prog + 1
 		AudioManager.play_sfx("sfx_reveal", -4.0, 0.1)
@@ -1520,7 +1587,7 @@ func pull_puzzle_pillar(pv: Dictionary, pillar_idx: int) -> bool:
 		pv["progress"] = 0
 		for p2 in pv["pillars"]:
 			p2["lit"] = false
-			(p2["spr"] as Sprite2D).modulate = Color("#72708c")
+			(p2["spr"] as Sprite2D).frame_coords = Vector2i(int(p2["idx"]), 0)
 			(p2["lbl"] as Label).add_theme_color_override("font_color", Color("#ded5d8"))
 		AudioManager.play_sfx("sfx_parry", -5.0, 0.1)
 		Fx.float_text(self, pil["pos"], "顺序错误，符文已重置！", Color("#e85d68"))
@@ -1529,14 +1596,23 @@ func pull_puzzle_pillar(pv: Dictionary, pillar_idx: int) -> bool:
 
 
 func _open_container(chest: Dictionary) -> void:
-	if not chest.opened:
+	var first_open: bool = not bool(chest.opened)
+	if first_open:
 		chest.opened = true
 		GameState.record_quest_progress("open_containers", 1)
+		if str(chest.cat) in ["special", "high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"] and story_banner != null:
+			var tc: Vector2i = tile_world.world_to_tile(chest.pos)
+			var note: Dictionary = NarrativeDB.pick_undiscovered_lore(get_biome_at(tc.x, tc.y))
+			if not note.is_empty():
+				GameState.discovered_lore[str(note["id"])] = true
+				story_banner.show_line("矿渊残页 · %s" % str(note["title"]), str(note["text"]), "#d8cbd4", 6.2)
 	_on_noise_emitted(chest.pos, 85.0)
 	_open_chest = chest
 	_update_chest_lid(true)
 	player.rig.set_search_pose(true, chest.pos)
-	loot_modal.open_container(chest.container, str(chest.title))
+	var contents: GridInventory = chest.container
+	contents.changed.connect(_on_chest_contents_changed)
+	loot_modal.open_container(contents, str(chest.title), CHEST_KINDS.find(chest.cat))
 	_sync_locks()
 
 
@@ -1548,7 +1624,14 @@ func _update_chest_lid(is_open: bool) -> void:
 	sprite.frame_coords = Vector2i(sprite.frame_coords.x, row)
 
 
+func _on_chest_contents_changed() -> void:
+	_update_chest_lid(true)
+
+
 func _on_loot_closed() -> void:
+	if not _open_chest.is_empty():
+		var contents: GridInventory = _open_chest.container
+		if contents.changed.is_connected(_on_chest_contents_changed): contents.changed.disconnect(_on_chest_contents_changed)
 	player.rig.set_search_pose(false)
 	_update_chest_lid(false)
 	_open_chest = {}
@@ -1660,5 +1743,67 @@ func _try_interact_in_raid() -> void:
 			ext["active"] = true
 			ext["progress"] = 0.0
 			AudioManager.play_sfx("sfx_bell", -4.0, 0.06)
-			Fx.play_vfx(self, "flare", ext["pos"] + Vector2(0, -24), 0.45)
+			Fx.play_vfx(self, "hunter-lift", ext["pos"] + Vector2(0, -24), 0.45)
+			if story_banner != null:
+				if GameState.has_partner_active("celine"):
+					story_banner.show_line("赛琳 · 提灯引路", "撤离闸动了，稳住脚步，我就在门后等你。", "#a8d4ff", 4.0, "res://assets/sprites/portraits/celine_portraits.png", true)
+				else:
+					story_banner.show_line("灰鸦领主", "闸门启动了——撑住这几秒，就能把这趟货完整带回上面。", "#8ce6eb", 3.6, "", true)
 			return
+
+
+func _show_raid_intro_banner() -> void:
+	if story_banner == null:
+		return
+	var mod_names: PackedStringArray = PackedStringArray()
+	for m in GameState.current_raid_modifiers:
+		mod_names.append(str((m as Dictionary).get("name", "")))
+	var mod_txt: String = ("今夜矿渊异象：%s。" % " / ".join(mod_names)) if not mod_names.is_empty() else "今夜矿渊格外安静。"
+	story_banner.show_line("第 %d 夜 · 永夜矿渊" % GameState.day, "%s 破晓瘴气还有 12 分钟倒灌，多插火把、见好就收。" % mod_txt, "#edc586", 4.8)
+	var pid: String = GameState.active_partner_id
+	var gdef: Dictionary = ItemDB.get_girl(pid)
+	if not gdef.is_empty():
+		story_banner.show_line("%s · 契约低语" % str(gdef.get("name", "")), NarrativeDB.get_girl_line(pid, "raid_deploy"), NarrativeDB.get_girl_color(pid), 4.4, str(gdef.get("portrait", "")))
+
+
+func _on_boss_event(boss_kind: String, stage: String) -> void:
+	if story_banner == null:
+		return
+	var bdata: Dictionary = NarrativeDB.get_boss_data(boss_kind)
+	if bdata.is_empty():
+		return
+	var line: String = str(bdata.get(stage, ""))
+	if line != "":
+		story_banner.show_line(str(bdata.get("name", "深渊强敌")), line, str(bdata.get("color", "#ff5c6c")), 5.0, "", true)
+	if stage == "encounter":
+		var pid: String = str(bdata.get("partner_id", ""))
+		var whisper: String = str(bdata.get("partner_whisper", ""))
+		if pid != "" and whisper != "" and GameState.has_partner_active(pid):
+			var gdef: Dictionary = ItemDB.get_girl(pid)
+			story_banner.show_line("%s · 契约共鸣" % str(gdef.get("name", "")), whisper, NarrativeDB.get_girl_color(pid), 5.0, str(gdef.get("portrait", "")))
+
+
+func _check_raid_narrative_beats() -> void:
+	if story_banner == null or player == null:
+		return
+	var ptc: Vector2i = tile_world.world_to_tile(player.global_position)
+	if ptc.y >= SURFACE_Y + 14:
+		var bkey: String = get_biome_at(ptc.x, ptc.y)
+		if not _visited_biomes.has(bkey):
+			_visited_biomes[bkey] = true
+			var bline: String = str(NarrativeDB.BIOME_ENTER_LINES.get(bkey, ""))
+			if bline != "":
+				story_banner.show_line("矿渊见闻", bline, "#c4a8ae", 4.2)
+	if not _camp_greeted and not underground_camp.is_empty():
+		if player.global_position.distance_to(underground_camp["pos"]) < 96.0:
+			_camp_greeted = true
+			story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["approach"], "#fae078", 5.2, "", true)
+	if _miasma_warn_stage == 0 and raid_time_left <= 180.0:
+		_miasma_warn_stage = 1
+		story_banner.show_line("灰鸦领主", "井底开始泛起潮冷的雾了……距离破晓瘴气倒灌只剩三分钟，该找撤离闸了。", "#fae078", 4.6, "", true)
+	elif _miasma_warn_stage == 1 and raid_time_left <= 60.0:
+		_miasma_warn_stage = 2
+		story_banner.show_line("⚠ 破晓瘴气逼近", "只剩最后一分钟！放弃恋战，立刻冲向最近撤离点！", "#ff5c6c", 4.8, "", true)
+	elif _miasma_warn_stage == 2 and raid_time_left <= 0.0:
+		_miasma_warn_stage = 3
+		story_banner.show_line("⚠ 破晓瘴气倒灌", "瘴气漫上来了——快逃出去！", "#ff5c6c", 5.0, "", true)

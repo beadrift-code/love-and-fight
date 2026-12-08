@@ -17,6 +17,8 @@ var inv_modal: InventoryModal = null
 var shop_modal: ShopModal = null
 var romance_modal: RomanceModal = null
 var workbench_modal: WorkbenchModal = null
+var story_modal: StoryCutsceneModal = null
+var story_banner: StoryBanner = null
 
 var _furn_layer: Node2D = null
 var _npc_layer: Node2D = null
@@ -34,6 +36,7 @@ var _nearest_hotspot: Dictionary = {}
 # 怪物娘实时生活 AI 节点：{gid: {spr, sign_lbl, home_min_x, home_max_x, target_x, pause_t, hotspot_idx}}
 var _girl_ai: Dictionary = {}
 var _npc_anim_t: float = 0.0
+var _gift_time := 0.0
 
 
 func _ready() -> void:
@@ -50,6 +53,13 @@ func _ready() -> void:
 	add_child(_npc_layer)
 
 	_build_domain_terrain()
+	var below_estate := ColorRect.new()
+	below_estate.color = Color("#322e3c")
+	below_estate.position.y = MAP_H * TileWorld.TILE_SIZE
+	below_estate.size = Vector2(MAP_W * TileWorld.TILE_SIZE, MAP_H * TileWorld.TILE_SIZE)
+	below_estate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	below_estate.z_index = -6
+	add_child(below_estate)
 	_rebuild_placed_furniture_and_npcs()
 
 	player = PlayerSide.new()
@@ -91,15 +101,25 @@ func _ready() -> void:
 	add_child(shop_modal)
 
 	romance_modal = RomanceModal.new()
-	romance_modal.closed.connect(_sync_player_lock)
+	romance_modal.closed.connect(_end_conversation)
+	romance_modal.conversation_opened.connect(_start_conversation)
+	romance_modal.gift_presented.connect(_present_gift)
 	add_child(romance_modal)
 
 	workbench_modal = WorkbenchModal.new()
 	workbench_modal.closed.connect(_sync_player_lock)
 	add_child(workbench_modal)
 
+	story_banner = StoryBanner.new()
+	add_child(story_banner)
+
+	story_modal = StoryCutsceneModal.new()
+	story_modal.finished.connect(_sync_player_lock)
+	add_child(story_modal)
+
 	_create_build_mode_toolbar()
 	_check_show_raid_report()
+	_check_story_cutscenes()
 
 	GameState.furniture_changed.connect(_on_furniture_or_room_updated)
 	GameState.romance_changed.connect(_on_romance_changed)
@@ -112,9 +132,58 @@ func _exit_tree() -> void:
 		GameState.romance_changed.disconnect(_on_romance_changed)
 
 
-func _on_romance_changed(_gid: String) -> void:
-	if is_inside_tree():
+func _on_romance_changed(gid: String) -> void:
+	var state: Dictionary = GameState.girls_state.get(gid, {})
+	var status: String = state.get("status", "away")
+	var visible_now := status in ["visiting", "settled"]
+	var old: Dictionary = _girl_ai.get(gid, {})
+	if visible_now != (not old.is_empty()) or (visible_now and old.get("settled") != (status == "settled")):
 		_rebuild_placed_furniture_and_npcs()
+	elif visible_now:
+		(old.sign as Label).text = "%s · %s" % [ItemDB.get_girl(gid).name, GameState.get_relationship_label(gid)]
+
+
+func _frame_conversation(active: bool) -> void:
+	var height := get_viewport().get_visible_rect().size.y
+	# At exploration zoom the estate's lower camera limit otherwise puts the ground behind the dialogue.
+	cam.limit_bottom = MAP_H * TileWorld.TILE_SIZE + (ceili(height / cam.zoom.y) if active else 0)
+	cam.reset_smoothing()
+	cam.force_update_scroll()
+
+
+func _start_conversation(gid: String) -> void:
+	if _girl_ai.has(gid):
+		player.rig.set_social_pose(true, _girl_ai[gid].spr.global_position)
+	_frame_conversation(true)
+
+
+func _end_conversation() -> void:
+	_frame_conversation(false)
+	player.rig.set_social_pose(false)
+	_sync_player_lock()
+
+
+func _present_gift(gid: String, item: String) -> void:
+	if not _girl_ai.has(gid):
+		return
+	_gift_time = 0.9
+	var recipient: Sprite2D = _girl_ai[gid].spr
+	player.rig.set_social_pose(true, recipient.global_position, _gift_time)
+	var present := Sprite2D.new()
+	present.texture = load(ItemDB.get_item(item).icon) as Texture2D
+	var size_px: Vector2 = present.texture.get_size()
+	present.scale = Vector2.ONE * minf(1.0, 18.0 / maxf(size_px.x, size_px.y))
+	present.z_index = 9
+	var side := signf(recipient.global_position.x - player.global_position.x)
+	present.position = player.position + Vector2(side * 12, -21)
+	add_child(present)
+	var to := recipient.position + Vector2(-side * 12, 0)
+	var tween := create_tween()
+	tween.tween_property(present, "position", present.position.lerp(to, 0.5) + Vector2(0,-5), 0.22)
+	tween.tween_property(present, "position", to, 0.24)
+	tween.tween_interval(0.28)
+	tween.tween_property(present, "modulate:a", 0.0, 0.14)
+	tween.tween_callback(present.queue_free)
 
 
 func _setup_parallax() -> void:
@@ -122,7 +191,7 @@ func _setup_parallax() -> void:
 	sky.layer = -50
 	add_child(sky)
 	var backdrop := TextureRect.new()
-	backdrop.texture = preload("res://assets/sprites/backgrounds/bg_day_sky.png")
+	backdrop.texture = preload("res://assets/sprites/backgrounds/manor_valley.png")
 	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -215,6 +284,39 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	_hotspots.clear()
 	_girl_ai.clear()
 
+	var rooflines: Dictionary = {}
+	for room: Dictionary in GameState.lair_rooms:
+		if room.get("unlocked", false):
+			var column := int(room.tx)
+			rooflines[column] = mini(int(room.ty), int(rooflines.get(column, room.ty)))
+	for x: int in rooflines:
+		var roof := Sprite2D.new()
+		roof.texture = preload("res://assets/sprites/furniture/manor_roof.png")
+		roof.centered = false
+		roof.position = Vector2(x * 16 - 6, int(rooflines[x]) * 16 - 54)
+		roof.z_index = -3
+		_furn_layer.add_child(roof)
+	for x: int in [20, 24, 77, 124, 129, 147, 167, 171]:
+		var tree := Sprite2D.new()
+		tree.texture = preload("res://assets/sprites/furniture/estate_trees.png")
+		tree.hframes = 2
+		tree.frame = x % 2
+		tree.flip_h = x % 3 == 0
+		tree.position = Vector2(x * 16, GROUND_Y * 16 - 48)
+		tree.z_index = -4
+		_furn_layer.add_child(tree)
+
+	for room: Dictionary in GameState.lair_rooms:
+		if not room.get("unlocked", false):
+			continue
+		var window_path := "res://assets/sprites/furniture/room_%s.png" % room.get("wallpaper", "manor_stone")
+		var wall := Sprite2D.new()
+		wall.texture = load(window_path) if ResourceLoader.exists(window_path) else preload("res://assets/sprites/furniture/room_manor_stone.png")
+		wall.centered = false
+		wall.z_index = -3
+		wall.position = Vector2(int(room.tx) + 1, int(room.ty) + 1) * TileWorld.TILE_SIZE
+		_furn_layer.add_child(wall)
+
 	# 1. Market Street Stalls
 	for sh in [
 		{"tx": 34, "prop": "prop_shop_smith", "npc": "npc_smith", "kind": "smith", "title": "巴林军械维修铺 (Lv.%d)" % GameState.get_merchant_level("smith")},
@@ -244,14 +346,14 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	st_spr.texture = load("res://assets/sprites/furniture/furn_stash_chest.png") as Texture2D
 	st_spr.position = stash_pos
 	_furn_layer.add_child(st_spr)
-	_hotspots.append({"pos": stash_pos, "kind": "stash", "param": "", "label": "按 [E] 打开领主主宅大仓库 (10×8 塔科夫网格)"})
+	_hotspots.append({"pos": stash_pos, "kind": "stash", "param": "", "label": "E  查看主宅仓库"})
 
 	var wb_pos := Vector2(92.5 * 16.0, float(GROUND_Y * 16) - 16.0)
 	var wb_spr := Sprite2D.new()
 	wb_spr.texture = load("res://assets/sprites/furniture/prop_workbench.png") as Texture2D
 	wb_spr.position = wb_pos
 	_furn_layer.add_child(wb_spr)
-	_hotspots.append({"pos": wb_pos, "kind": "workbench", "param": "", "label": "按 [E] 打开主宅工坊 (改枪附魔 / 悬赏委托 / 大红陈列 / 一键补给)"})
+	_hotspots.append({"pos": wb_pos, "kind": "workbench", "param": "", "label": "E  打开主宅工坊"})
 
 	# Render permanently mounted T6 Secret Red Trophies on Manor Wall Showcase!
 	for ti in range(GameState.displayed_trophies.size()):
@@ -275,6 +377,15 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		fspr.centered = false
 		fspr.position = Vector2(float(int(pf["tx"]) * 16), float(int(pf["ty"]) * 16))
 		_furn_layer.add_child(fspr)
+		if str(pf.furn_id) in ["furn_candelabra", "furn_amber_lamp", "furn_glow_lantern", "furn_obsidian_brazier", "furn_moon_chandelier", "furn_silk_chandelier"]:
+			var glow := Sprite2D.new()
+			glow.texture = preload("res://assets/sprites/furniture/candle_glow.png")
+			glow.position = Vector2(fspr.texture.get_width() / 2.0, fspr.texture.get_height() / 3.0)
+			glow.z_index = -1
+			var blend := CanvasItemMaterial.new()
+			blend.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			glow.material = blend
+			fspr.add_child(glow)
 
 	for r in GameState.lair_rooms:
 		if not bool(r.get("unlocked", false)): continue
@@ -320,14 +431,13 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		if not ResourceLoader.exists(sp_file):
 			sp_file = "res://assets/sprites/characters/girl_vivian_sheet.png"
 		gspr.texture = load(sp_file) as Texture2D
-		gspr.modulate = gdef.get("tint", Color.WHITE)
-		gspr.hframes = 4
+		gspr.hframes = 5
 		gspr.position = gpos + Vector2(0, -24.0)
 		_npc_layer.add_child(gspr)
 
 		var sign_l: Label = _add_world_sign(gpos + Vector2(0, -54.0), "♥ %s (%s)" % [str(gdef.get("name", "")), GameState.get_relationship_label(gid)], Color("#e85d68"))
 		var hs_idx: int = _hotspots.size()
-		_hotspots.append({"pos": gpos + Vector2(0, -16.0), "kind": "girl", "param": gid, "label": "按 [E] 与【%s】交谈 / 赠礼 / 定居 / 缔结契约" % str(gdef.get("name", ""))})
+		_hotspots.append({"pos": gpos + Vector2(0, -16.0), "kind": "girl", "param": gid, "label": "E  与%s交谈" % str(gdef.get("name", ""))})
 		_girl_ai[gid] = {
 			"spr": gspr, "sign": sign_l, "min_x": min_x, "max_x": max_x,
 			"target_x": gpos.x, "pause_t": 1.8, "hs_idx": hs_idx, "settled": (st == "settled")
@@ -336,16 +446,18 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	# 5. Abyss Elevator
 	var elev_pos := Vector2(154.5 * 16.0, float(GROUND_Y * 16) - 32.0)
 	var elev_spr := Sprite2D.new()
-	elev_spr.texture = load("res://assets/sprites/furniture/prop_elevator_cage.png") as Texture2D
+	elev_spr.texture = load("res://assets/sprites/furniture/exit_noisy_holdout.png") as Texture2D
+	elev_spr.hframes = 3
 	elev_spr.position = elev_pos
 	_furn_layer.add_child(elev_spr)
-	_add_world_sign(Vector2(elev_pos.x, elev_pos.y - 42.0), "⬇ 深渊升降主竖井 (夜晚随机肉鸽搜打撤)", Color("#e85d68"))
-	_hotspots.append({"pos": Vector2(elev_pos.x, float(GROUND_Y * 16) - 16.0), "kind": "raid_elevator", "param": "", "label": "按 [E] 拉闸入夜 — 乘升降笼下探随机深渊搜打撤！"})
+	_add_world_sign(Vector2(elev_pos.x, elev_pos.y - 42.0), "深渊升降井", Color("#e85d68"))
+	_hotspots.append({"pos": Vector2(elev_pos.x, float(GROUND_Y * 16) - 16.0), "kind": "raid_elevator", "param": "", "label": "E  乘升降笼入夜"})
 
 
 func _add_world_sign(pos: Vector2, txt: String, col: Color) -> Label:
 	var lbl := Label.new()
 	lbl.text = txt
+	lbl.add_to_group("estate_signs")
 	lbl.position = pos - Vector2(90, 0)
 	lbl.custom_minimum_size = Vector2(180, 16)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -370,7 +482,7 @@ func _create_build_mode_toolbar() -> void:
 	_build_bar.add_child(vb)
 
 	_build_info_lbl = Label.new()
-	_build_info_lbl.text = "◆ 窝点装修模式 (左键摆放 | 右键回收画面家具 | B键退出)"
+	_build_info_lbl.text = "装修    左键摆放    右键收回    B 完成"
 	_build_info_lbl.add_theme_color_override("font_color", Color("#fae078"))
 	vb.add_child(_build_info_lbl)
 
@@ -405,7 +517,10 @@ func _refresh_build_toolbar() -> void:
 		var fdef: Dictionary = ItemDB.get_furniture(fid)
 		var btn := Button.new()
 		btn.text = "%s ×%d" % [str(fdef.get("name", fid)), cnt]
-		if selected_furn_id == fid: btn.modulate = Color(1.25, 1.15, 0.85, 1.0)
+		btn.icon = load(fdef.sprite)
+		btn.add_theme_constant_override("icon_max_width", 20)
+		btn.toggle_mode = true
+		btn.set_pressed_no_signal(selected_furn_id == fid or (selected_furn_id == "" and first_avail == fid))
 		btn.pressed.connect(func():
 			selected_furn_id = fid
 			_refresh_build_toolbar())
@@ -476,14 +591,20 @@ func _check_show_raid_report() -> void:
 
 	var t := Label.new()
 	t.text = "◆ " + str(rep.get("title", "深渊归来"))
-	t.add_theme_color_override("font_color", Color("#8ce6eb") if bool(rep.get("extracted", false)) else Color("#e85d68"))
+	t.add_theme_color_override("font_color", Color("#edc586") if bool(rep.get("extracted", false)) else Color("#d08689"))
 	vb.add_child(t)
 
 	var s := Label.new()
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	s.text = "%s\n\n• 最深抵达：%d m\n• 挖掘岩层：%d 块   • 讨伐怪物：%d 只\n• 带回战利品总估值：%d G" % [
+	var partner_id: String = GameState.active_partner_id
+	var p_def: Dictionary = ItemDB.get_girl(partner_id)
+	var p_key: String = "injured" if not bool(rep.get("extracted", false)) else ("big_loot" if int(rep.get("loot_value", 0)) >= 450 else "daily")
+	var p_quote: String = ""
+	if not p_def.is_empty():
+		p_quote = "\n\n%s：「%s」" % [str(p_def.get("name", "")), NarrativeDB.get_girl_line(partner_id, p_key)]
+	s.text = "%s\n\n• 最深抵达：%d m\n• 挖掘岩层：%d 块   • 讨伐怪物：%d 只\n• 带回战利品总估值：%d G%s" % [
 		str(rep.get("subtitle", "")), int(rep.get("max_depth_m", 0)),
-		int(rep.get("blocks_mined", 0)), int(rep.get("kills", 0)), int(rep.get("loot_value", 0))
+		int(rep.get("blocks_mined", 0)), int(rep.get("kills", 0)), int(rep.get("loot_value", 0)), p_quote
 	]
 	vb.add_child(s)
 
@@ -509,7 +630,7 @@ func _check_show_raid_report() -> void:
 
 
 func _any_modal_open() -> bool:
-	return (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null
+	return (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null or (story_modal != null and story_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -530,6 +651,7 @@ func _process(delta: float) -> void:
 	if _map_timer >= 0.25:
 		_map_timer = 0.0
 		_reveal_estate()
+	_gift_time = maxf(0.0, _gift_time - delta)
 	_npc_anim_t += delta * 2.4
 	var f2: int = int(_npc_anim_t) % 2
 	for n in get_tree().get_nodes_in_group("idle_2f_npc"):
@@ -541,6 +663,10 @@ func _process(delta: float) -> void:
 		var spr: Sprite2D = ai["spr"]
 		var sign_l: Label = ai["sign"]
 		if not is_instance_valid(spr): continue
+		if romance_modal.visible and romance_modal.girl_id == gid:
+			spr.flip_h = player.position.x < spr.position.x
+			spr.frame = 4 if _gift_time > 0.0 else f2
+			continue
 		var pause_t: float = float(ai["pause_t"])
 		if pause_t > 0.0:
 			ai["pause_t"] = pause_t - delta
@@ -564,6 +690,7 @@ func _process(delta: float) -> void:
 					_hotspots[hs_i]["pos"].x = spr.position.x
 
 	_sync_player_lock()
+	hud.visible = not _any_modal_open() and not build_mode
 	if build_mode: _build_overlay.queue_redraw()
 
 	_nearest_hotspot = {}
@@ -575,6 +702,9 @@ func _process(delta: float) -> void:
 			if d < best_d:
 				best_d = d
 				_nearest_hotspot = hs
+	for sign_node in get_tree().get_nodes_in_group("estate_signs"):
+		var sign_label := sign_node as Label
+		sign_label.visible = build_mode or (not _any_modal_open() and absf(sign_label.position.x + 90 - player.position.x) < 90)
 	if hud != null:
 		hud.context_prompt = str(_nearest_hotspot.get("label", "")) if not _nearest_hotspot.is_empty() else ""
 
@@ -626,8 +756,52 @@ func _activate_hotspot(hs: Dictionary) -> void:
 	elif kind == "workbench": workbench_modal.open_tab(0)
 	elif kind == "girl": romance_modal.open_for_girl(param)
 	elif kind == "raid_elevator":
+		_confirm_and_launch_raid()
+		return
+	_sync_player_lock()
+
+
+func _check_story_cutscenes() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if not GameState.prologue_seen and GameState.day == 1:
+		GameState.prologue_seen = true
+		story_modal.play_sequence("序幕 · 暗月雨夜", NarrativeDB.PROLOGUE_STEPS)
+		_sync_player_lock()
+		return
+	if GameState.discovered_mobs.has("boss_warden") and not GameState.seen_ending:
+		GameState.seen_ending = true
+		var settled_5: int = 0
+		var has_vow: bool = false
+		for gid in GameState.girls_state.keys():
+			var gs: Dictionary = GameState.girls_state[gid]
+			if GameState.get_affection_tier(gid) >= 4:
+				has_vow = true
+			if str(gs.get("status", "")) == "settled":
+				var r_idx: int = int(gs.get("lair_idx", -1))
+				if r_idx >= 0 and int(GameState.evaluate_room(r_idx).get("stars", 0)) >= 5:
+					settled_5 += 1
+		var end_key: String = "true" if settled_5 >= 5 else ("vow" if has_vow else "normal")
+		var edata: Dictionary = NarrativeDB.ENDINGS[end_key]
+		story_modal.play_sequence(str(edata["title"]), edata["steps"])
+		_sync_player_lock()
+
+
+func _confirm_and_launch_raid() -> void:
+	if DisplayServer.get_name() == "headless" or story_modal == null:
 		launch_night_raid()
 		return
+	var pid: String = GameState.active_partner_id
+	var gdef: Dictionary = ItemDB.get_girl(pid)
+	var deploy_steps: Array[Dictionary] = [
+		{
+			"speaker": "%s · 助战契约" % str(gdef.get("name", "同伴")),
+			"color": NarrativeDB.get_girl_color(pid),
+			"portrait": str(gdef.get("portrait", "")),
+			"text": "「%s」\n\n（灰鸦领主检查了一遍火把与弹匣，拉下通往永夜矿渊的竖井闸门。）" % NarrativeDB.get_girl_line(pid, "raid_deploy"),
+		}
+	]
+	story_modal.play_sequence("第 %d 夜 · 深入永夜矿渊" % GameState.day, deploy_steps, func(): launch_night_raid())
 	_sync_player_lock()
 
 

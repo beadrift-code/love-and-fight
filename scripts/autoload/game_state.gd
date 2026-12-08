@@ -75,6 +75,9 @@ var active_quests: Array[Dictionary] = []
 var displayed_trophies: Array[String] = []
 var discovered_items: Dictionary = {}
 var discovered_mobs: Dictionary = {}
+var discovered_lore: Dictionary = {}
+var prologue_seen: bool = false
+var seen_ending: bool = false
 var divination_active_today: bool = false
 var blood_feast_hp_bonus: int = 0
 
@@ -139,6 +142,9 @@ func reset_new_game() -> void:
 	displayed_trophies = []
 	discovered_items = {}
 	discovered_mobs = {}
+	discovered_lore = {}
+	prologue_seen = false
+	seen_ending = false
 	divination_active_today = false
 	blood_feast_hp_bonus = 0
 
@@ -1534,6 +1540,9 @@ func to_save_dict() -> Dictionary:
 		"displayed_trophies": displayed_trophies.duplicate(),
 		"discovered_items": discovered_items.duplicate(true),
 		"discovered_mobs": discovered_mobs.duplicate(true),
+		"discovered_lore": discovered_lore.duplicate(true),
+		"prologue_seen": prologue_seen,
+		"seen_ending": seen_ending,
 	}
 
 
@@ -1587,6 +1596,10 @@ func load_save_dict(d: Dictionary) -> void:
 		discovered_items = (d["discovered_items"] as Dictionary).duplicate(true)
 	if d.has("discovered_mobs") and d["discovered_mobs"] is Dictionary:
 		discovered_mobs = (d["discovered_mobs"] as Dictionary).duplicate(true)
+	if d.has("discovered_lore") and d["discovered_lore"] is Dictionary:
+		discovered_lore = (d["discovered_lore"] as Dictionary).duplicate(true)
+	prologue_seen = bool(d.get("prologue_seen", true))
+	seen_ending = bool(d.get("seen_ending", false))
 	_roll_daily_black_market()
 	hp = get_max_hp()
 	state_changed.emit()

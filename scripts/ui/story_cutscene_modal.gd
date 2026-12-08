@@ -1,0 +1,176 @@
+class_name StoryCutsceneModal
+extends CanvasLayer
+## 暗黑哥特过场演出弹窗（开场序幕 / 下矿过渡 / 遗书精读 / 三线结局终幕）
+
+signal finished
+
+var _title_lbl: Label = null
+var _speaker_lbl: Label = null
+var _body_lbl: Label = null
+var _hint_lbl: Label = null
+var _next_btn: Button = null
+var _portrait_rect: TextureRect = null
+var _portrait_atlas: AtlasTexture = null
+
+var _steps: Array[Dictionary] = []
+var _idx: int = 0
+var _on_done: Callable = Callable()
+
+
+func _ready() -> void:
+	layer = 45
+	visible = false
+	_build_ui()
+
+
+func _build_ui() -> void:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(root)
+
+	var dimmer := ColorRect.new()
+	dimmer.color = Color(0.03, 0.025, 0.05, 0.84)
+	dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dimmer)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.offset_left = -265
+	panel.offset_right = 265
+	panel.offset_top = -115
+	panel.offset_bottom = 115
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.08, 0.13, 0.97)
+	sb.border_color = Color("#7d648c")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+
+	var top_bar := HBoxContainer.new()
+	vb.add_child(top_bar)
+
+	_title_lbl = Label.new()
+	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.add_theme_color_override("font_color", Color("#c4a8ae"))
+	_title_lbl.add_theme_font_size_override("font_size", 11)
+	top_bar.add_child(_title_lbl)
+
+	var skip_btn := Button.new()
+	skip_btn.text = "跳过 [Esc]"
+	skip_btn.pressed.connect(_finish_now)
+	top_bar.add_child(skip_btn)
+
+	var content_row := HBoxContainer.new()
+	content_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_row.add_theme_constant_override("separation", 12)
+	vb.add_child(content_row)
+
+	_portrait_rect = TextureRect.new()
+	_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_portrait_rect.custom_minimum_size = Vector2(78, 98)
+	_portrait_atlas = AtlasTexture.new()
+	_portrait_rect.texture = _portrait_atlas
+	_portrait_rect.visible = false
+	content_row.add_child(_portrait_rect)
+
+	var text_vb := VBoxContainer.new()
+	text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text_vb.add_theme_constant_override("separation", 6)
+	content_row.add_child(text_vb)
+
+	_speaker_lbl = Label.new()
+	_speaker_lbl.add_theme_font_size_override("font_size", 14)
+	text_vb.add_child(_speaker_lbl)
+
+	_body_lbl = Label.new()
+	_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body_lbl.add_theme_font_size_override("font_size", 12)
+	_body_lbl.add_theme_color_override("font_color", Color("#eee6ec"))
+	text_vb.add_child(_body_lbl)
+
+	var footer := HBoxContainer.new()
+	vb.add_child(footer)
+
+	_hint_lbl = Label.new()
+	_hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint_lbl.add_theme_color_override("font_color", Color("#9a8b9e"))
+	_hint_lbl.add_theme_font_size_override("font_size", 10)
+	footer.add_child(_hint_lbl)
+
+	_next_btn = Button.new()
+	_next_btn.text = "继续 [Space]"
+	_next_btn.pressed.connect(_advance)
+	footer.add_child(_next_btn)
+
+
+func play_sequence(title: String, steps: Array[Dictionary], on_done: Callable = Callable()) -> void:
+	if steps.is_empty():
+		if on_done.is_valid():
+			on_done.call()
+		return
+	_title_lbl.text = title
+	_steps = steps.duplicate(true)
+	_idx = 0
+	_on_done = on_done
+	visible = true
+	_render_step()
+
+
+func _render_step() -> void:
+	if _idx >= _steps.size():
+		_finish_now()
+		return
+	var st: Dictionary = _steps[_idx]
+	_speaker_lbl.text = str(st.get("speaker", ""))
+	_speaker_lbl.add_theme_color_override("font_color", Color(str(st.get("color", "#edc586"))))
+	_body_lbl.text = str(st.get("text", ""))
+	var ppath: String = str(st.get("portrait", ""))
+	if ppath != "" and ResourceLoader.exists(ppath):
+		_portrait_atlas.atlas = load(ppath) as Texture2D
+		_portrait_atlas.region = Rect2(0.0, 0.0, 128.0, 160.0)
+		_portrait_rect.visible = true
+	else:
+		_portrait_rect.visible = false
+	var is_last: bool = (_idx >= _steps.size() - 1)
+	_hint_lbl.text = "%d / %d" % [_idx + 1, _steps.size()]
+	_next_btn.text = "启程 [Space]" if is_last else "继续 [Space]"
+
+
+func _advance() -> void:
+	AudioManager.play_sfx("sfx_rummage", -8.0, 0.12)
+	_idx += 1
+	_render_step()
+
+
+func _finish_now() -> void:
+	visible = false
+	var cb: Callable = _on_done
+	_on_done = Callable()
+	finished.emit()
+	if cb.is_valid():
+		cb.call()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_E]:
+			_advance()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
+			_finish_now()
+			get_viewport().set_input_as_handled()

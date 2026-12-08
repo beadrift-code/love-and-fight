@@ -11,6 +11,7 @@ var _rep_lbl: Label = null
 var _gold_lbl: Label = null
 var _list_box: VBoxContainer = null
 var _status_lbl: Label = null
+var _bark_lbl: Label = null
 var _util_box: HBoxContainer = null
 var _filter_box: HBoxContainer = null
 
@@ -27,7 +28,7 @@ func _build_ui() -> void:
 	add_child(root)
 
 	var dimmer := ColorRect.new()
-	dimmer.color = Color(0.05, 0.04, 0.08, 0.78)
+	dimmer.color = Color(0.05, 0.04, 0.08, 0.42)
 	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dimmer)
 
@@ -57,6 +58,12 @@ func _build_ui() -> void:
 	close_btn.pressed.connect(close_modal)
 	header.add_child(close_btn)
 
+	_bark_lbl = Label.new()
+	_bark_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bark_lbl.add_theme_font_size_override("font_size", 11)
+	_bark_lbl.add_theme_color_override("font_color", Color("#d8cbd4"))
+	vbox.add_child(_bark_lbl)
+
 	# Sub-bar: Reputation Level + Merchant Services (Repair / Insure / Premium Sell)
 	_util_box = HBoxContainer.new()
 	_util_box.add_theme_constant_override("separation", 6)
@@ -72,10 +79,10 @@ func _build_ui() -> void:
 	_filter_box.add_theme_constant_override("separation", 4)
 	vbox.add_child(_filter_box)
 	var tabs: Array[Array] = [
-		["ranged", "枪械/弓弩(35)"],
-		["melee", "近战武器(35+)"],
-		["armor", "头/胸/腿甲(36)"],
-		["bag_rig", "背包/装备袋(12)"],
+		["ranged", "枪械与弓弩"],
+		["melee", "近战"],
+		["armor", "护甲"],
+		["bag_rig", "背包与装备袋"],
 		["ammo_pick", "矿镐/穿甲弹"],
 	]
 	for t in tabs:
@@ -105,6 +112,9 @@ func _build_ui() -> void:
 func open_shop(kind: String) -> void:
 	shop_kind = kind
 	visible = true
+	var m_lvl: int = GameState.get_merchant_level(shop_kind)
+	if _bark_lbl != null:
+		_bark_lbl.text = NarrativeDB.get_merchant_line(shop_kind, "open_lv3" if m_lvl >= 3 else "open")
 	refresh_shop()
 
 
@@ -125,11 +135,11 @@ func refresh_shop() -> void:
 	var m_lvl: int = GameState.get_merchant_level(shop_kind)
 	var spent: int = int(GameState.merchant_spent.get(shop_kind, 0))
 	var next_req: int = 600 if m_lvl == 1 else (1800 if m_lvl == 2 else 1800)
-	_gold_lbl.text = "金币: %dG  " % GameState.gold
+	_gold_lbl.text = "%d G" % GameState.gold
 	_rep_lbl.text = "商人声望 Lv.%d (流水 %d/%dG)" % [m_lvl, spent, next_req]
 
 	if shop_kind == "smith":
-		_title_lbl.text = "⚒ 巴林军械与维修铺（穿甲弹 · 重甲 · 战术背包 · 维修投保）"
+		_title_lbl.text = "巴林 · 军械与维修"
 		var r_cost: int = GameState.get_repair_all_cost()
 		var rep_btn := Button.new()
 		rep_btn.text = "满耐久" if r_cost <= 0 else "维修护甲(%dG)" % r_cost
@@ -137,7 +147,9 @@ func refresh_shop() -> void:
 		rep_btn.pressed.connect(func():
 			var r: Dictionary = GameState.repair_all_equipped()
 			_status_lbl.text = str(r.get("msg", ""))
-			if bool(r.get("ok", false)): AudioManager.play_sfx("sfx_parry", -4.0, 0.08)
+			if bool(r.get("ok", false)):
+				AudioManager.play_sfx("sfx_parry", -4.0, 0.08)
+				if _bark_lbl != null: _bark_lbl.text = NarrativeDB.get_merchant_line("smith", "repair")
 			refresh_shop())
 		_util_box.add_child(rep_btn)
 
@@ -148,7 +160,9 @@ func refresh_shop() -> void:
 		ins_btn.pressed.connect(func():
 			var r2: Dictionary = GameState.insure_all_equipped()
 			_status_lbl.text = str(r2.get("msg", ""))
-			if bool(r2.get("ok", false)): AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
+			if bool(r2.get("ok", false)):
+				AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
+				if _bark_lbl != null: _bark_lbl.text = NarrativeDB.get_merchant_line("smith", "insure")
 			refresh_shop())
 		_util_box.add_child(ins_btn)
 
@@ -165,7 +179,7 @@ func refresh_shop() -> void:
 			var pack_n: int = 15 if str(ItemDB.get_item(id).get("cat", "")) == "ammo" else 1
 			_add_item_row(id, pack_n, m_lvl)
 	elif shop_kind == "alchemy":
-		_title_lbl.text = "⚗ 鸦羽炼金与黑市商行（开锁器 · 每日特价 · 矿石1.2x收购）"
+		_title_lbl.text = "鸦羽 · 炼金与黑市"
 		_add_daily_black_market_rows()
 		_add_item_row("item_lockpick", 3, m_lvl)
 		_add_item_row("item_torch", 10, m_lvl)
@@ -175,7 +189,7 @@ func refresh_shop() -> void:
 		_add_item_row("pot_crimson_elixir", 1, m_lvl)
 		_add_item_row("pot_feather", 1, m_lvl)
 	elif shop_kind == "furniture":
-		_title_lbl.text = "◆ 薇尔莉特哥特家具与地产行（5大主题家具 · 窝点扩建 · 古董1.2x收购）"
+		_title_lbl.text = "薇尔莉特 · 家具与房屋"
 		_add_lair_expansion_rows()
 		for fid in ItemDB.get_furniture_catalog():
 			_add_furniture_row(fid, m_lvl)
@@ -183,7 +197,7 @@ func refresh_shop() -> void:
 
 func _add_daily_black_market_rows() -> void:
 	var head := Label.new()
-	head.text = "★ 【今日黑市限量 7.8 折特价（每日自动刷新）】"
+	head.text = "今日特价 · 七八折"
 	head.add_theme_color_override("font_color", Color("#ff5c6c"))
 	_list_box.add_child(head)
 	for idx in range(GameState.daily_black_market.size()):
@@ -248,7 +262,9 @@ func _add_item_row(def_id: String, pack_qty: int, m_lvl: int) -> void:
 	var total_cost: int = maxi(1, int(round(float(int(d.get("price", 20)) * pack_qty) * (1.0 - disc))))
 	var qty_txt: String = (" ×%d" % pack_qty) if pack_qty > 1 else ""
 	var lbl := Label.new()
-	lbl.text = "[%s] %s%s — %s" % [str(rinfo["tag"]), str(d.get("name", "")), qty_txt, str(d.get("desc", ""))]
+	lbl.text = "%s%s · %s" % [d.name, qty_txt, rinfo.tag]
+	lbl.tooltip_text = str(d.get("desc", ""))
+	lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	lbl.add_theme_color_override("font_color", Color("#72708c") if locked else rinfo["color"])
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -285,18 +301,21 @@ func _buy_gear_item(def_id: String, qty: int, cost: int) -> void:
 		GameState.rig_inv.add_item_auto(def_id, qty)
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		_status_lbl.text = "已购入【%s ×%d】装入战术胸挂！" % [str(d.get("name", "")), qty]
+		if _bark_lbl != null: _bark_lbl.text = NarrativeDB.get_merchant_line(shop_kind, "buy_red" if def_id == "key_crimson_red" else "buy")
 	elif GameState.backpack.has_space_for(def_id, qty):
 		GameState.add_gold(-cost)
 		GameState.add_merchant_spent(shop_kind, cost)
 		GameState.backpack.add_item_auto(def_id, qty)
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		_status_lbl.text = "已购入【%s ×%d】放入随身背包！" % [str(d.get("name", "")), qty]
+		if _bark_lbl != null: _bark_lbl.text = NarrativeDB.get_merchant_line(shop_kind, "buy_red" if def_id == "key_crimson_red" else "buy")
 	elif GameState.stash.has_space_for(def_id, qty):
 		GameState.add_gold(-cost)
 		GameState.add_merchant_spent(shop_kind, cost)
 		GameState.stash.add_item_auto(def_id, qty)
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		_status_lbl.text = "随身已满，【%s ×%d】已送入主宅仓库！" % [str(d.get("name", "")), qty]
+		if _bark_lbl != null: _bark_lbl.text = NarrativeDB.get_merchant_line(shop_kind, "buy_red" if def_id == "key_crimson_red" else "buy")
 	else:
 		_status_lbl.text = "所有网格空间已满，请先整理！"
 	refresh_shop()
@@ -320,6 +339,8 @@ func _add_lair_expansion_rows() -> void:
 			btn.pressed.connect(func():
 				var res: Dictionary = GameState.unlock_room(i)
 				_status_lbl.text = str(res.get("msg", ""))
+				if bool(res.get("ok", false)) and _bark_lbl != null:
+					_bark_lbl.text = NarrativeDB.get_merchant_line("furniture", "expand")
 				AudioManager.play_sfx("sfx_bell", -5.0, 0.05)
 				refresh_shop())
 			row.add_child(btn)
@@ -348,7 +369,9 @@ func _add_furniture_row(furn_id: String, m_lvl: int) -> void:
 	var price: int = int(f.get("price", 100))
 
 	var lbl := Label.new()
-	lbl.text = "%s (%d×%d格)%s — %s" % [str(f.get("name", "")), int(f.get("tw", 1)), int(f.get("th", 1)), own_tag, str(f.get("desc", ""))]
+	lbl.text = "%s · %d×%d%s" % [f.name, int(f.tw), int(f.th), own_tag]
+	lbl.tooltip_text = str(f.get("desc", ""))
+	lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(lbl)
@@ -358,7 +381,9 @@ func _add_furniture_row(furn_id: String, m_lvl: int) -> void:
 	btn.disabled = locked or (GameState.gold < price)
 	btn.pressed.connect(func():
 		var res: Dictionary = GameState.buy_furniture(furn_id)
-		if bool(res.get("ok", false)): AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
+		if bool(res.get("ok", false)):
+			AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
+			if _bark_lbl != null: _bark_lbl.text = NarrativeDB.get_merchant_line("furniture", "buy")
 		_status_lbl.text = str(res.get("msg", ""))
 		refresh_shop())
 	row.add_child(btn)
@@ -370,6 +395,7 @@ func _on_sell_loot() -> void:
 	if cnt > 0:
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		_status_lbl.text = "已收购 %d 件战利品，支付 +%d G 并提升商人声望！" % [cnt, int(res.get("gold", 0))]
+		if _bark_lbl != null: _bark_lbl.text = NarrativeDB.get_merchant_line(shop_kind, "sell")
 	else:
 		_status_lbl.text = "随身背包里暂无可收购的普通矿石或非礼物奇物。"
 	refresh_shop()
