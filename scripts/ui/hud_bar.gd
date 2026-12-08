@@ -1,6 +1,6 @@
 class_name HudBar
 extends CanvasLayer
-## 统一顶部状态栏（HP / 耐力 / 护甲耐久 / 弹匣穿甲 / 负重 / 金币 / 日历）与底部 6 格快捷栏
+## 家园状态、矿井生命与破晓倒计时，以及六格装备快捷栏。
 
 var is_raid_mode: bool = false
 var player_ref: PlayerSide = null
@@ -17,15 +17,19 @@ var _prompt_lbl: Label = null
 var _slot_panels: Array[PanelContainer] = []
 var _slot_icons: Array[TextureRect] = []
 var _slot_labels: Array[Label] = []
+var _slot_counts: Array[Label] = []
+var _slot_idle: StyleBoxFlat
+var _slot_active: StyleBoxFlat
 
-var raid_time_left: float = 720.0
+var raid_time_left: float = 0.0
 var raid_depth_m: int = 0
+var raid_depth_tier := 1
 var context_prompt: String = ""
 
 
 func _ready() -> void:
 	layer = 15
-	_build_hud()
+	call_deferred("_ensure_hud")
 	GameState.state_changed.connect(refresh_hud)
 	GameState.backpack.changed.connect(refresh_hud)
 	GameState.rig_inv.changed.connect(refresh_hud)
@@ -41,6 +45,12 @@ func _exit_tree() -> void:
 		GameState.rig_inv.changed.disconnect(refresh_hud)
 
 
+func _ensure_hud() -> void:
+	if _hp_bar == null:
+		_build_hud()
+		refresh_hud()
+
+
 func _build_hud() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -53,6 +63,15 @@ func _build_hud() -> void:
 	top_left.custom_minimum_size = Vector2(316, 56)
 	top_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_left)
+	if is_raid_mode:
+		top_left.custom_minimum_size = Vector2.ZERO
+		top_left.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		top_left.offset_right = -106
+		top_left.offset_left = -234
+		top_left.offset_top = 6
+		top_left.offset_bottom = 6
+		top_left.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		top_left.add_theme_stylebox_override("panel", _raid_frame(Color("#635a67"), 5))
 
 	var tl_v := VBoxContainer.new()
 	tl_v.add_theme_constant_override("separation", 2)
@@ -107,6 +126,10 @@ func _build_hud() -> void:
 	_pact_lbl = Label.new()
 	_pact_lbl.add_theme_color_override("font_color", Color("#e85d68"))
 	row1.add_child(_pact_lbl)
+	if is_raid_mode:
+		coin_ic.hide()
+		_gold_lbl.hide()
+		_pact_lbl.hide()
 
 	_gear_lbl = Label.new()
 	_gear_lbl.add_theme_color_override("font_color", Color("#ded5d8"))
@@ -115,6 +138,10 @@ func _build_hud() -> void:
 	_time_lbl = Label.new()
 	_time_lbl.add_theme_color_override("font_color", Color("#8ce6eb"))
 	tl_v.add_child(_time_lbl)
+	if is_raid_mode:
+		_time_lbl.add_theme_color_override("font_color", Color("#cdc2af"))
+		_time_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		_gear_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 
 	# Top-Right Controls Pill
 	var top_right := PanelContainer.new()
@@ -122,6 +149,7 @@ func _build_hud() -> void:
 	top_right.custom_minimum_size = Vector2(290, 26)
 	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_right)
+	top_right.visible = not is_raid_mode
 
 	_hint_lbl = Label.new()
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -138,15 +166,23 @@ func _build_hud() -> void:
 
 	# Bottom-Left 6-Slot Hotbar
 	var hb := HBoxContainer.new()
-	hb.position = Vector2(8, 320)
-	hb.add_theme_constant_override("separation", 4)
+	hb.position = Vector2(8, 6) if is_raid_mode else Vector2(8, 320)
+	hb.add_theme_constant_override("separation", 2 if is_raid_mode else 4)
 	root.add_child(hb)
+
+	if is_raid_mode:
+		_slot_idle = _raid_frame(Color("#625966"), 0)
+		_slot_active = _raid_frame(Color("#edc586"), 0)
+		_slot_active.border_width_top = 2
 
 	for i in range(6):
 		var sp := PanelContainer.new()
 		sp.custom_minimum_size = Vector2(54, 34)
 		hb.add_child(sp)
 		_slot_panels.append(sp)
+		if is_raid_mode:
+			_build_raid_slot(sp, i)
+			continue
 
 		var sh := HBoxContainer.new()
 		sh.add_theme_constant_override("separation", 3)
@@ -165,9 +201,59 @@ func _build_hud() -> void:
 		_slot_labels.append(sl)
 
 
+func _raid_frame(border: Color, margin: int) -> StyleBoxFlat:
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("#201e2be8")
+	frame.border_color = border
+	frame.set_border_width_all(1)
+	for edge in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		frame.set_content_margin(edge, margin)
+	return frame
+
+
+func _build_raid_slot(slot: PanelContainer, index: int) -> void:
+	slot.custom_minimum_size = Vector2(31, 31)
+	var face := Control.new()
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(face)
+	var icon := TextureRect.new()
+	icon.position = Vector2(6, 4)
+	icon.size = Vector2(22, 22)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.add_child(icon)
+	_slot_icons.append(icon)
+	var key := Label.new()
+	key.position = Vector2(2, -1)
+	key.text = str(index + 1)
+	key.add_theme_constant_override("outline_size", 2)
+	face.add_child(key)
+	_slot_labels.append(key)
+	var count := Label.new()
+	count.position = Vector2(0, 16)
+	count.size.x = 29
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count.add_theme_constant_override("outline_size", 2)
+	face.add_child(count)
+	_slot_counts.append(count)
+
+
 func bind_player(p: PlayerSide, raid_mode: bool) -> void:
+	if player_ref != null and player_ref.hotbar_changed.is_connected(_on_hotbar_changed):
+		player_ref.hotbar_changed.disconnect(_on_hotbar_changed)
+	if _hp_bar != null and is_raid_mode != raid_mode:
+		var old_root := get_child(0)
+		remove_child(old_root)
+		old_root.queue_free()
+		_hp_bar = null
+		_slot_icons.clear()
+		_slot_labels.clear()
+		_slot_panels.clear()
+		_slot_counts.clear()
 	player_ref = p
 	is_raid_mode = raid_mode
+	_ensure_hud()
 	if player_ref != null and not player_ref.hotbar_changed.is_connected(_on_hotbar_changed):
 		player_ref.hotbar_changed.connect(_on_hotbar_changed)
 	refresh_hud()
@@ -211,12 +297,22 @@ func _update_dynamic_labels() -> void:
 			GameState.get_total_weight_kg(), GameState.get_max_carry_kg(), mag_txt, st_tags
 		]
 
+		if is_raid_mode:
+			_gear_lbl.tooltip_text = _gear_lbl.text
+			_gear_lbl.text = (mag_txt.trim_prefix(" | ") + st_tags).strip_edges()
+			_gear_lbl.visible = not _gear_lbl.text.is_empty()
+
 	if _time_lbl != null:
 		if is_raid_mode:
 			var mins: int = int(maxf(0.0, raid_time_left)) / 60
 			var secs: int = int(maxf(0.0, raid_time_left)) % 60
-			var layer_nm: String = "绯红深渊" if raid_depth_m >= 115 else ("幽光地牢" if raid_depth_m >= 55 else "浅层矿道")
-			_time_lbl.text = "☾ %dm(%s) | 破晓 %02d:%02d | #%d" % [raid_depth_m, layer_nm, mins, secs, GameState.current_raid_seed]
+			var layer_nm := "地表" if raid_depth_m == 0 else "浅层矿道"
+			if raid_depth_tier == 3:
+				layer_nm = "绯红深渊"
+			elif raid_depth_tier == 2:
+				layer_nm = "幽光洞穴"
+			_time_lbl.text = "%dm · 破晓 %02d:%02d" % [raid_depth_m, mins, secs]
+			_time_lbl.tooltip_text = "%s · 种子 %d\n%s · %s\n%s\n%s" % [layer_nm, GameState.current_raid_seed, _gold_lbl.text, _pact_lbl.text, _gear_lbl.tooltip_text, _hint_lbl.text]
 		else:
 			_time_lbl.text = "☀ 第%d月·第%d/10天 (月底结算剩%d天)" % [
 				GameState.get_month(), GameState.get_day_in_month(), GameState.get_days_left_in_month()
@@ -229,7 +325,7 @@ func refresh_hud() -> void:
 	_gold_lbl.text = "%dG" % GameState.gold
 	var gdef: Dictionary = ItemDB.get_girl(GameState.active_partner_id)
 	_pact_lbl.text = "♥%s" % str(gdef.get("name", "无"))
-	_hint_lbl.text = "[Tab]包 [M]图 [Shift]滚 [R]换弹 [X]切枪 [F]钩" if is_raid_mode else "[Tab]装备/仓库 [B]装修窝点 [E]交互/下井"
+	_hint_lbl.text = "[Tab]包 [M]图 [Shift]滚 [R]换弹 [X]切枪 [F]钩" if is_raid_mode else "[Tab]仓库 [M]地图 [B]装修 [E]交互/下井"
 
 	var active_idx: int = player_ref.active_slot if player_ref != null else 0
 	var slot_defs: Array[String] = [
@@ -246,6 +342,12 @@ func refresh_hud() -> void:
 		var ip: String = str(d.get("icon", ""))
 		if ip != "" and ResourceLoader.exists(ip):
 			_slot_icons[i].texture = load(ip) as Texture2D
+		if is_raid_mode:
+			_slot_counts[i].text = str(GameState.count_carried_item(did)) if i >= 2 else ""
+			_slot_panels[i].tooltip_text = "%d · %s" % [i + 1, d.get("name", did)]
+			_slot_panels[i].add_theme_stylebox_override("panel", _slot_active if i == active_idx else _slot_idle)
+			_slot_labels[i].add_theme_color_override("font_color", Color("#edc586") if i == active_idx else Color("#a99da8"))
+			continue
 		var suffix: String = ""
 		if i >= 2:
 			suffix = "×%d" % GameState.count_carried_item(did)

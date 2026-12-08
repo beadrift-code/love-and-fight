@@ -23,6 +23,7 @@ func _ready() -> void:
 	_test_3_tarkov_rotatable_grid_split_and_search()
 	_test_4_merchant_reputation_black_market_and_buyback()
 	_test_5_homestead_4_rooms_and_5_girls_romance()
+	_test_compact_estate()
 	await _test_6_combat_rig_reload_roguelike_and_fog_map()
 	_test_7_save_load_v2_roundtrip()
 	_test_8_all_10_new_gameplay_pillars()
@@ -166,6 +167,105 @@ func _test_5_homestead_4_rooms_and_5_girls_romance() -> void:
 	_assert(GameState.get_max_carry_kg() >= 36.0 and GameState.get_mine_speed_mult() >= 1.4, "Ignis grants +8kg Carry & +45% Mine Speed")
 
 
+func _test_compact_estate() -> void:
+	var estate := HomesteadScene.new()
+	add_child(estate)
+	var world := estate.tile_world
+	_assert(Vector2i(world.width, world.height) == Vector2i(190, 44), "Estate uses the compact saved-room grid")
+	_assert(world.world_to_tile(estate.player.global_position) == Vector2i(89, 33), "Estate spawn and furniture share the original grid")
+	estate.map_overlay.toggle_full_map()
+	_assert(estate.map_overlay.explored_count == 190 * 44, "Daytime estate plan covers precisely the property")
+	estate.free()
+
+
+func _test_compact_raid(raid: AbyssRaidScene) -> void:
+	var world := raid.tile_world
+	_assert(Vector2i(world.width, world.height) == Vector2i(160, 180), "Seeded raid occupies 160 by 180 tiles")
+	_assert(raid.raid_time_left > 715 and raid.raid_time_left <= 720, "Compact night starts at twelve minutes")
+	_assert(world.TILE_SIZE == 16 and raid.cam.zoom == Vector2(0.5, 0.5), "Physical tile and exploration camera keep the pixel scale")
+	var walk := AStarGrid2D.new()
+	walk.region = Rect2i(0, 0, world.width, world.height)
+	walk.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	walk.update()
+	for y in range(world.height):
+		for x in range(world.width):
+			walk.set_point_solid(Vector2i(x, y), world.is_solid(x, y) or world.is_solid(x, y - 1))
+	var start := raid.SPAWN_TILE + Vector2i.UP
+	var depths: Array[int] = []
+	var chest_blocks_exit := false
+	for exit_point in raid.extractions:
+		var floor_tile := world.world_to_tile(exit_point.pos)
+		var path := walk.get_id_path(start, floor_tile + Vector2i.UP)
+		_assert(not path.is_empty(), "Two-tile clearance from spawn to " + str(exit_point.id))
+		if exit_point.kind == "lockpick_hatch": depths.append(floor_tile.y - raid.SURFACE_Y)
+		for chest in raid.chests:
+			if Vector2(chest.pos).distance_to(exit_point.pos) < 46.0: chest_blocks_exit = true
+	_assert(not chest_blocks_exit, "Exit interaction space is clear of nearby chests")
+	_assert(depths == [35, 70, 105, 140], "The depth on each hatch matches its actual floor")
+	var first_chest: Dictionary = {}
+	for chest in raid.chests:
+		if world.world_to_tile(chest.pos) == Vector2i(72, 29) and chest.cat == "normal":
+			first_chest = chest
+			break
+	_assert(not first_chest.is_empty(), "Entry gallery has its guaranteed first chest")
+	if not first_chest.is_empty():
+		var sprite: Sprite2D = first_chest.spr
+		var chest_path := walk.get_id_path(start, Vector2i(72, 28))
+		_assert(not chest_path.is_empty() and chest_path.size() <= 30, "First chest is within thirty open tiles of spawn")
+		_assert(sprite.get_rect().size == Vector2(32, 32), "Chest frame spans two by two world tiles")
+		var rig := raid.player.rig
+		rig.set_held_item("wpn_crossbow")
+		var muzzle_right := rig.aim_muzzle_at(rig.global_position + Vector2(120, -24))
+		var muzzle_left := rig.aim_muzzle_at(rig.global_position + Vector2(-120, -24))
+		_assert(rig.held_spr.texture == CharacterRig.GEAR and muzzle_right.x > rig.global_position.x and muzzle_left.x < rig.global_position.x, "Held repeater mirrors its actual muzzle on the firing frame")
+		_assert(ItemDB.get_item("wpn_crossbow").icon.ends_with("/wpn_crossbow.png"), "Starter repeater also has its own inventory silhouette")
+		rig.set_held_item("")
+		_assert(rig.held_spr.texture == null, "Empty hands clear the previous weapon artwork")
+		raid.player._refresh_held_sprite()
+		raid._open_container(first_chest)
+		rig.update_rig(0.0, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+		_assert(rig._layers[CharacterRig.Part.COAT].frame_coords.x == CharacterRig.Pose.KNEEL and not rig.held_spr.visible, "Player kneels and stows their weapon while searching")
+		_assert(raid.loot_modal._panel.get_rect().end.x < 300, "Loot card leaves the center of the game visible")
+		_assert(sprite.frame_coords.y == 1 and raid.loot_modal.visible, "Opening a chest raises the lid")
+		first_chest.container.clear()
+		raid.loot_modal.close_modal()
+		rig.update_rig(0.0, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+		_assert(rig.held_spr.visible and rig._layers[CharacterRig.Part.COAT].frame_coords.x != CharacterRig.Pose.KNEEL, "Closing the container restores the equipped weapon and standing pose")
+		_assert(sprite.frame_coords.y == 2, "Looted chest shows its empty interior")
+	# Exercise a controlled solid patch away from the playable galleries.
+	for y in range(2, 5):
+		for x in range(7, 10):
+			world.set_tile(x, y, TileWorld.T_STONE)
+	var center := Vector2i(8, 3)
+	var initial := world.fg_layer.get_cell_atlas_coords(center)
+	world.damage_tile(9, 3, 99.0, 3, 0.0)
+	_assert(world.fg_layer.get_cell_atlas_coords(center) != initial, "Mining exposes the neighboring tile's edge")
+	world.set_tile(9, 3, TileWorld.T_STONE)
+	_assert(world.fg_layer.get_cell_atlas_coords(center) == initial, "Replacing stone restores its joined frame")
+	raid.map_overlay.toggle_full_map()
+	_assert(raid.map_overlay._full.region == walk.region, "Full map initially fits the entire mine")
+	raid.map_overlay.toggle_full_map()
+
+	# Verify Terraria per-tile RGB lighting: deep unlit solid rock is pitch black,
+	# placing a torch lights open air brightly while solid rock 4 tiles away stays dark!
+	_assert(world.use_terraria_lighting, "Mine uses Terraria per-tile RGB lighting")
+	for ly in range(42, 52):
+		for lx in range(10, 22):
+			world.set_tile(lx, ly, TileWorld.T_STONE)
+	world.set_tile(14, 46, TileWorld.T_EMPTY)
+	world.set_tile(15, 46, TileWorld.T_EMPTY)
+	world.set_tile(16, 46, TileWorld.T_EMPTY)
+	world.update_terraria_lighting(Vector2i(15, 46), Vector2i(80, 10), Color(0.35, 0.35, 0.40), raid.SURFACE_Y)
+	var unlit_c: Color = world.get_tile_light_rgb(15, 46)
+	_assert(unlit_c.r < 0.05 and unlit_c.g < 0.05, "Unlit underground pocket is pitch black before torch (r=%.2f)" % unlit_c.r)
+	world.set_tile(14, 46, TileWorld.T_TORCH)
+	world.update_terraria_lighting(Vector2i(15, 46), Vector2i(80, 10), Color(0.35, 0.35, 0.40), raid.SURFACE_Y)
+	var lit_air: Color = world.get_tile_light_rgb(16, 46)
+	var deep_rock: Color = world.get_tile_light_rgb(20, 46)
+	_assert(lit_air.r > 0.75, "Placed torch warmly illuminates nearby open cave tiles (r=%.2f)" % lit_air.r)
+	_assert(deep_rock.r < 0.14, "Solid rock strongly occludes torchlight behind walls (r=%.2f)" % deep_rock.r)
+
+
 func _test_6_combat_rig_reload_roguelike_and_fog_map() -> void:
 	GameState.reset_new_game()
 	GameState.prepare_night_raid(202699)
@@ -175,6 +275,7 @@ func _test_6_combat_rig_reload_roguelike_and_fog_map() -> void:
 	add_child(raid)
 	await get_tree().process_frame
 
+	_test_compact_raid(raid)
 	_assert(raid.player.rig != null, "Player uses layered CharacterRig")
 	_assert(raid.player.try_dodge_roll() and raid.player.roll_timer > 0.0, "Player executes Shift Dodge Roll with stamina")
 	_assert(raid.blessing_altars.size() == 2, "2 In-Raid Roguelike Blessing Altars spawned")

@@ -3,12 +3,16 @@ extends Node2D
 ## 夜晚随机种子三层横版搜打撤 v3：
 ## - 16 格出生安全区（绝不刷怪）+ 超出后随深度递增的静态重兵与动态巡逻猎杀压力波
 ## - 7 大类可搜索容器生态：普通容器 / 特殊容器 / 高级容器 / 上锁容器 / 上锁铁门密室 / 符文拉杆解谜密室 / Boss房
-## - 每隔固定深度 35m（35m / 70m / 105m / 140m）固定生成「应急小锁撤离闸」，使用自带开锁器具撬开即可直接撤退！
 
-const MAP_W: int = 160
-const MAP_H: int = 180
-const SURFACE_Y: int = 8
-const SPAWN_TILE: Vector2i = Vector2i(80, 10)
+const MAP_W := 160
+const MAP_H := 180
+const SURFACE_Y := 8
+const SPAWN_TILE := Vector2i(80, 10)
+const FIRST_MINE_CHEST := Vector2i(72, 29)
+const CAVERN_Y := 60
+const ABYSS_Y := 120
+const HATCH_DEPTHS := [35, 70, 105, 140]
+const NIGHT_SECONDS := 720.0
 const SAFE_ZONE_TILES: int = 16
 
 var tile_world: TileWorld = null
@@ -23,7 +27,7 @@ var entity_layer: Node2D = null
 var ui_overlay: Node2D = null
 
 var raid_seed: int = 104729
-var raid_time_left: float = 720.0
+var raid_time_left: float = NIGHT_SECONDS
 var kills_count: int = 0
 var max_depth_m: int = 0
 var boss_defeated: bool = false
@@ -42,7 +46,7 @@ var dart_traps: Array[Dictionary] = []
 var red_card_doors: Array[Dictionary] = []
 # 肉鸽祝福祭坛
 var blessing_altars: Array[Dictionary] = []
-# 固定撤离点（含每 35m 的 4 处开锁应急撤离闸 + 中层轨道梯 + 底层深渊圣坛）
+# 四个分层应急闸及轨道梯、逃生井、圣坛
 var extractions: Array[Dictionary] = []
 # 五大生态群系左右分区 + 地底黑市营地 + 本局生成的地标计数
 var biome_layout: Dictionary = {}
@@ -51,10 +55,13 @@ var generated_pois: Array[String] = []
 
 # 当前正在撬锁交互的目标（上锁容器或上锁铁门）
 var _active_lock_target: Dictionary = {}
+var _open_chest: Dictionary = {}
 var _holdout_wave_spawned: int = 0
 var _miasma_tick: float = 0.0
 var _map_refresh_t: float = 0.0
 var _pressure_timer: float = 16.0
+var _night_sky: TextureRect
+var _ambient: CanvasModulate
 
 
 func _ready() -> void:
@@ -80,13 +87,14 @@ func _ready() -> void:
 
 	player = PlayerSide.new()
 	player.tile_world = tile_world
-	player.position = Vector2(float(SPAWN_TILE.x) * 16.0, float(SPAWN_TILE.y) * 16.0)
+	player.position = Vector2(SPAWN_TILE * TileWorld.TILE_SIZE) + Vector2(TileWorld.TILE_SIZE * 0.5, 0)
 	player.died.connect(_on_player_died)
 	add_child(player)
 	player.enable_cave_lantern()
 
 	cam = Camera2D.new()
 	cam.add_to_group("main_cam")
+	cam.zoom = TileWorld.WORLD_ZOOM
 	cam.limit_left = 2 * 16
 	cam.limit_right = (MAP_W - 2) * 16
 	cam.limit_top = 0
@@ -114,29 +122,37 @@ func _ready() -> void:
 	add_child(inv_modal)
 
 	loot_modal = LootContainerModal.new()
-	loot_modal.closed.connect(_sync_locks)
+	loot_modal.closed.connect(_on_loot_closed)
 	loot_modal.item_dropped_to_world.connect(_on_item_dropped)
 	add_child(loot_modal)
 
 	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), extractions, chests, 14)
+	_update_terraria_cave_lighting()
 
 
 func _setup_cave_backdrop_and_darkness() -> void:
-	var pb := ParallaxBackground.new()
-	add_child(pb)
-	var pl := ParallaxLayer.new()
-	pl.motion_scale = Vector2(0.25, 0.25)
-	pl.motion_mirroring = Vector2(640, 360)
-	pb.add_child(pl)
-	var spr := Sprite2D.new()
-	spr.centered = false
-	spr.texture = load("res://assets/sprites/backgrounds/bg_cave_parallax.png") as Texture2D
-	pl.add_child(spr)
+	var background := CanvasLayer.new()
+	background.layer = -50
+	add_child(background)
+	for texture: Texture2D in [preload("res://assets/sprites/backgrounds/bg_cave_parallax.png"), preload("res://assets/sprites/backgrounds/bg_day_sky.png")]:
+		var backdrop := TextureRect.new()
+		backdrop.texture = texture
+		backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		background.add_child(backdrop)
+		backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_night_sky = backdrop
+	_night_sky.modulate = Color("#8984b4")
+	_ambient = CanvasModulate.new()
+	add_child(_ambient)
+	_set_depth_light(0)
 
-	if not DisplayServer.get_name().contains("headless"):
-		var dark := CanvasModulate.new()
-		dark.color = Color(0.32, 0.29, 0.42, 1.0)
-		add_child(dark)
+
+func _set_depth_light(depth: int) -> void:
+	_night_sky.modulate.a = 1.0 - smoothstep(0, 24, depth)
+	# Keep CanvasModulate neutral white so TileWorld's Terraria RGB lightmap drives true darkness & torchlight!
+	_ambient.color = Color.WHITE
 
 
 func _is_in_safe_zone(tx: int, ty: int) -> bool:
@@ -144,23 +160,21 @@ func _is_in_safe_zone(tx: int, ty: int) -> bool:
 
 
 func _depth_tier_for_ty(ty: int) -> int:
-	var d: int = maxi(0, ty - SURFACE_Y)
-	if d >= 110: return 3
-	elif d >= 52: return 2
-	return 1
+	if ty >= ABYSS_Y: return 3
+	return 2 if ty >= CAVERN_Y else 1
 
 
 func get_biome_at(tx: int, ty: int) -> String:
-	if ty >= 120:
+	if ty >= ABYSS_Y:
 		return "crimson_abyss"
 	var side: String = "left" if tx < 80 else "right"
-	if ty < 60:
+	if ty < CAVERN_Y:
 		return str(biome_layout.get("l1_" + side, "mine"))
 	return str(biome_layout.get("l2_" + side, "fungal"))
 
 
 func generate_underground(seed_val: int) -> void:
-	tile_world.setup_world(MAP_W, MAP_H, true, true)
+	tile_world.setup_world(MAP_W, MAP_H, true, true, true)
 	chests.clear()
 	locked_doors.clear()
 	red_card_doors.clear()
@@ -195,10 +209,10 @@ func generate_underground(seed_val: int) -> void:
 
 	var ore_fnl := FastNoiseLite.new()
 	ore_fnl.seed = seed_val + 7919
-	ore_fnl.noise_type = FastNoiseLite.TYPE_CELLULAR
-	ore_fnl.frequency = 0.11
+	ore_fnl.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	ore_fnl.frequency = 0.13
 
-	var ore_mult: float = 1.55 if GameState.has_raid_modifier("rich_veins") else 1.0
+	var ore_threshold := 0.32 if GameState.has_raid_modifier("rich_veins") else 0.44
 
 	# 1. Five-Biome Base Strata & Caves
 	for y in range(SURFACE_Y, MAP_H):
@@ -235,20 +249,17 @@ func generate_underground(seed_val: int) -> void:
 			else:
 				tid = TileWorld.T_ABYSS_OBSIDIAN if n < 0.08 else TileWorld.T_FUNGAL_ROCK
 
-			var on: float = ore_fnl.get_noise_2d(float(x), float(y))
-			if on > -0.26:
-				var r_ore: float = rng.randf() / ore_mult
-				if y < 62:
-					if r_ore < 0.15: tid = TileWorld.T_ORE_COPPER
-					elif y > 24 and r_ore < 0.24: tid = TileWorld.T_ORE_IRON
-				elif y < 120:
-					if r_ore < 0.10: tid = TileWorld.T_ORE_IRON
-					elif r_ore < 0.19: tid = TileWorld.T_ORE_MITHRIL
-					elif r_ore < 0.24: tid = TileWorld.T_ORE_GOLD
+			# A continuous vein has one mineral along its length.
+			var vein := ore_fnl.get_noise_2d(x * 0.82, y * 1.17)
+			if y > SURFACE_Y + 4 and vein > ore_threshold:
+				var belt := fnl.get_noise_2d(x * 0.32 + 178, y * 0.41)
+				if y < CAVERN_Y:
+					tid = TileWorld.T_ORE_COPPER if y < 25 or belt < 0.05 else TileWorld.T_ORE_IRON
+				elif y < ABYSS_Y:
+					tid = TileWorld.T_ORE_IRON if belt < -0.16 else (TileWorld.T_ORE_GOLD if belt > 0.19 else TileWorld.T_ORE_MITHRIL)
 				else:
-					if r_ore < 0.14: tid = TileWorld.T_ORE_BLOODSTONE
-					elif r_ore < 0.22: tid = TileWorld.T_ORE_GOLD
-					elif r_ore < 0.27: tid = TileWorld.T_ORE_MITHRIL
+					tid = TileWorld.T_ORE_GOLD if belt < -0.12 else TileWorld.T_ORE_BLOODSTONE
+			if y == SURFACE_Y: tid = TileWorld.T_GRASS
 			tile_world.set_tile(x, y, tid)
 
 	# 2. Central Entry Shaft (Safe Zone Landing + Quick Descent)
@@ -260,8 +271,12 @@ func generate_underground(seed_val: int) -> void:
 		if sy % 5 == 0 and sy > SURFACE_Y + 2:
 			for sx2 in range(78, 82):
 				tile_world.set_tile(sx2, sy, TileWorld.T_PLATFORM)
-		if sy % 9 == 4:
+		tile_world.set_tile(80, sy, TileWorld.T_ROPE)
+		if sy == SURFACE_Y + 4:
 			tile_world.set_tile(78, sy, TileWorld.T_TORCH)
+
+	tile_world.set_tile(79, SPAWN_TILE.y, TileWorld.T_PLATFORM)
+	tile_world.set_tile(80, SPAWN_TILE.y, TileWorld.T_PLATFORM)
 
 	# Main interconnecting galleries across 3 layers
 	_carve_winding_tunnel(rng, 80, 26, 22, 28, 3)
@@ -297,22 +312,19 @@ func generate_underground(seed_val: int) -> void:
 		_build_poi_crystal_geode(rng, gx, gy)
 
 	# 3. 每隔固定深度 35m (35m / 70m / 105m / 140m) 固定生成「应急小锁撤离闸」（用自带开锁器具打开即可直接撤退！）
-	var hatch_specs: Array[Dictionary] = [
-		{"depth": 35, "tx": 80, "ty": SURFACE_Y + 35},
-		{"depth": 70, "tx": 34 if (seed_val % 2 == 0) else 126, "ty": SURFACE_Y + 70},
-		{"depth": 105, "tx": 124 if (seed_val % 2 == 0) else 36, "ty": SURFACE_Y + 105},
-		{"depth": 140, "tx": 56 if (seed_val % 3 == 0) else 104, "ty": SURFACE_Y + 140},
+	var hatch_columns: Array[int] = [
+		SPAWN_TILE.x, 34 if seed_val % 2 == 0 else 126,
+		124 if seed_val % 2 == 0 else 36, 56 if seed_val % 3 == 0 else 104,
 	]
-	for hs in hatch_specs:
-		var htx: int = int(hs["tx"])
-		var hty: int = int(hs["ty"])
-		var dm: int = int(hs["depth"])
-		_carve_chamber_with_floor(htx - 5, hty - 5, 11, 6, TileWorld.T_MOSS_COBBLE, TileWorld.BG_DUNGEON_WALL)
-		tile_world.set_tile(htx - 3, hty - 2, TileWorld.T_LANTERN)
-		tile_world.set_tile(htx + 3, hty - 2, TileWorld.T_LANTERN)
+	for i in range(HATCH_DEPTHS.size()):
+		var dm: int = HATCH_DEPTHS[i]
+		var htx := hatch_columns[i]
+		var hty := SURFACE_Y + dm
+		_carve_chamber_with_floor(htx - 5, hty - 6, 11, 6, TileWorld.T_MOSS_COBBLE, TileWorld.BG_DUNGEON_WALL)
+		tile_world.set_tile(htx, hty - 3, TileWorld.T_LANTERN)
 		_register_extraction(
 			"ext_lock_%d" % dm, "%dm 应急小锁撤离闸" % dm,
-			Vector2(float(htx * 16), float((hty + 1) * 16)),
+			Vector2(float(htx * 16), float(hty * 16)),
 			"lockpick_hatch", 2.8,
 			"res://assets/sprites/furniture/prop_elevator_cage.png", Vector2(0, -32)
 		)
@@ -341,7 +353,7 @@ func generate_underground(seed_val: int) -> void:
 	# 5. 两类解谜密室：符文拉杆密室 + 限时打靶水晶密室！
 	_build_puzzle_vault(rng, 120, 26, 1)
 	_build_puzzle_vault(rng, 68, 108, 2)
-	_build_target_puzzle_vault(rng, 34, 72)
+	_build_target_puzzle_vault(rng, 34, 61 if seed_val % 2 == 0 else 72)
 
 	# 5b. 1层 & 2层区域小 Boss（矿道蛛母 / 菌窟腐化巨像）+ 爆裂火药桶与压板毒箭机关！
 	_carve_chamber_with_floor(28, 38, 14, 7, TileWorld.T_MOSS_COBBLE, TileWorld.BG_CAVE_ROCK)
@@ -361,11 +373,19 @@ func generate_underground(seed_val: int) -> void:
 	_spawn_typed_container(rng, Vector2(40.0 * 16.0, 129.0 * 16.0), "high", 3, false)
 
 	var barrels_placed: int = 0
+	var gallery_has_barrel := false
 	for bi in range(180):
 		if barrels_placed >= 8: break
 		var btx: int = rng.randi_range(22, MAP_W - 22)
 		var bty: int = rng.randi_range(26, 140)
 		if tile_world.get_tile(btx, bty) == TileWorld.T_EMPTY and tile_world.is_solid(btx, bty + 1):
+			# The gallery is carved later. Keep its barrel on the walkway beyond the timber frame.
+			if Rect2i(FIRST_MINE_CHEST - Vector2i(2, 4), Vector2i(6, 7)).has_point(Vector2i(btx, bty)):
+				if gallery_has_barrel:
+					continue
+				gallery_has_barrel = true
+				btx = FIRST_MINE_CHEST.x + 5
+				bty = FIRST_MINE_CHEST.y - 1
 			_spawn_explosive_barrel(Vector2((float(btx) + 0.5) * 16.0, float((bty + 1) * 16)))
 			barrels_placed += 1
 	for di in range(220):
@@ -391,8 +411,30 @@ func generate_underground(seed_val: int) -> void:
 	boss.killed.connect(_on_enemy_killed)
 	_spawn_typed_container(rng, Vector2(72.0 * 16.0, 165.0 * 16.0), "boss_room", 3, false)
 
+	# Join the final doors to the main galleries after the rooms have stamped their walls.
+	var outer_side := 1 if rail_tx > SPAWN_TILE.x else -1
+	_connect_exit_shaft(Vector2i(rail_tx - outer_side * 6, 78), rail_tx + outer_side * 8, Vector2i(rail_tx, 95))
+	_connect_exit_shaft(Vector2i(90, 78), 88, Vector2i(80, 87))
+	_connect_exit_shaft(Vector2i(56, 148), 60, Vector2i(67, 166))
+	_connect_exit_shaft(Vector2i(104, 148), 100, Vector2i(93, 166))
+	for y in range(SPAWN_TILE.y + 1, SURFACE_Y + HATCH_DEPTHS[0]):
+		tile_world.set_tile(SPAWN_TILE.x, y, TileWorld.T_ROPE)
+
 	# 8. 高密度填充普通/特殊/高级/上锁容器 + 安全区外深度分级重兵！
 	_populate_rich_containers_and_enemies(rng)
+	tile_world.finish_generation()
+
+
+func _connect_exit_shaft(top: Vector2i, shaft_x: int, bottom: Vector2i) -> void:
+	for landing: Vector2i in [top, bottom]:
+		for x in range(mini(landing.x, shaft_x), maxi(landing.x, shaft_x) + 1):
+			for y in range(landing.y - 3, landing.y):
+				tile_world.set_tile(x, y, TileWorld.T_EMPTY)
+			if x != shaft_x and not tile_world.is_solid(x, landing.y):
+				tile_world.set_tile(x, landing.y, TileWorld.T_PLATFORM)
+	for y in range(top.y - 3, bottom.y):
+		for x in range(shaft_x - 1, shaft_x + 2):
+			tile_world.set_tile(x, y, TileWorld.T_ROPE if x == shaft_x else TileWorld.T_EMPTY)
 
 
 func _carve_rect(rx: int, ry: int, rw: int, rh: int, bg_id: int) -> void:
@@ -415,8 +457,6 @@ func _carve_vertical_rift(rng: RandomNumberGenerator, center_x: int, y_start: in
 			var side: int = -1 if ((y / 7) % 2 == 0) else 1
 			tile_world.set_tile(cx + side, y, TileWorld.T_PLATFORM)
 			tile_world.set_tile(cx + side * 2, y, TileWorld.T_PLATFORM)
-		if y % 14 == 4:
-			tile_world.set_tile(cx - 2, y, TileWorld.T_TORCH)
 	generated_pois.append("vertical_rift")
 
 
@@ -425,9 +465,8 @@ func _build_poi_miner_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> void
 	for px in [vx + 2, vx + 9]:
 		for py in range(vy + 1, vy + 5):
 			tile_world.set_tile(px, py, TileWorld.T_WOOD_BEAM)
-	tile_world.set_tile(vx + 5, vy + 2, TileWorld.T_TORCH)
-	_spawn_typed_container(rng, Vector2(float((vx + 4) * 16), float((vy + 5) * 16)), "normal", 1, false)
-	_spawn_typed_container(rng, Vector2(float((vx + 7) * 16), float((vy + 5) * 16)), "special", 1, false)
+	_spawn_typed_container(rng, Vector2(float((vx + 4) * 16), float((vy + 6) * 16)), "normal", 1, false)
+	_spawn_typed_container(rng, Vector2(float((vx + 7) * 16), float((vy + 6) * 16)), "special", 1, false)
 	_spawn_explosive_barrel(Vector2(float((vx + 9) * 16), float((vy + 5) * 16)))
 	generated_pois.append("miner_camp")
 
@@ -441,13 +480,12 @@ func _build_poi_bridge_chasm(rng: RandomNumberGenerator, vx: int, vy: int) -> vo
 			tile_world.set_tile(x, vy + 4, TileWorld.T_CRACKED_FLOOR if (x >= vx + 5 and x <= vx + 7) else TileWorld.T_PLATFORM)
 	tile_world.set_tile(vx + 3, vy + 9, TileWorld.T_SPIKE)
 	tile_world.set_tile(vx + 4, vy + 9, TileWorld.T_SPIKE)
-	tile_world.set_tile(vx + 7, vy + 2, TileWorld.T_LANTERN)
 	_spawn_typed_container(rng, Vector2(float((vx + 10) * 16), float((vy + 10) * 16)), "high", _depth_tier_for_ty(vy), false)
 	generated_pois.append("bridge_chasm")
 
 
 func _build_poi_crystal_geode(rng: RandomNumberGenerator, cx: int, cy: int) -> void:
-	var ore_t: int = TileWorld.T_ORE_BLOODSTONE if cy >= 115 else (TileWorld.T_ORE_GOLD if cy >= 70 else TileWorld.T_ORE_MITHRIL)
+	var ore_t: int = TileWorld.T_ORE_BLOODSTONE if cy >= ABYSS_Y else (TileWorld.T_ORE_GOLD if cy >= CAVERN_Y else TileWorld.T_ORE_MITHRIL)
 	for dy in range(-3, 4):
 		for dx in range(-4, 5):
 			var tx: int = cx + dx
@@ -460,7 +498,6 @@ func _build_poi_crystal_geode(rng: RandomNumberGenerator, cx: int, cy: int) -> v
 				tile_world.set_bg(tx, ty, TileWorld.BG_ASTRAL_WALL)
 			elif d2 <= 1.05:
 				tile_world.set_tile(tx, ty, ore_t if rng.randf() < 0.72 else TileWorld.T_STONE)
-	tile_world.set_tile(cx, cy - 1, TileWorld.T_LANTERN)
 	_spawn_typed_container(rng, Vector2(float(cx * 16), float((cy + 2) * 16)), "special", _depth_tier_for_ty(cy), false)
 	generated_pois.append("crystal_geode")
 
@@ -471,8 +508,6 @@ func _build_poi_catacomb_hall(rng: RandomNumberGenerator, vx: int, vy: int) -> v
 	# Cracked floor trap dropping straight into hidden basement chest!
 	for cx in range(vx + 6, vx + 9):
 		tile_world.set_tile(cx, vy + 5, TileWorld.T_CRACKED_FLOOR)
-	tile_world.set_tile(vx + 7, vy + 2, TileWorld.T_LANTERN)
-	tile_world.set_tile(vx + 7, vy + 8, TileWorld.T_LANTERN)
 	_spawn_typed_container(rng, Vector2(float((vx + 7) * 16), float((vy + 10) * 16)), "locked_safe", 2, true)
 	generated_pois.append("catacomb_hall")
 
@@ -484,7 +519,6 @@ func _build_poi_fungal_hall(rng: RandomNumberGenerator, vx: int, vy: int) -> voi
 		var sy: int = vy + 5 - step_i
 		tile_world.set_tile(sx, sy, TileWorld.T_PLATFORM)
 		tile_world.set_tile(sx + 1, sy, TileWorld.T_PLATFORM)
-	tile_world.set_tile(vx + 7, vy + 2, TileWorld.T_LANTERN)
 	_spawn_typed_container(rng, Vector2(float((vx + 11) * 16), float((vy + 7) * 16)), "high", 2, false)
 	generated_pois.append("fungal_hall")
 
@@ -492,19 +526,13 @@ func _build_poi_fungal_hall(rng: RandomNumberGenerator, vx: int, vy: int) -> voi
 func _build_underground_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
 	_carve_chamber_with_floor(vx, vy, 11, 6, TileWorld.T_MOSS_COBBLE, TileWorld.BG_DARK_TIMBER)
 	tile_world.set_tile(vx + 5, vy + 4, TileWorld.T_TORCH)
-	tile_world.set_tile(vx + 2, vy + 2, TileWorld.T_LANTERN)
 	var cpos := Vector2(float((vx + 5) * 16 + 8), float((vy + 5) * 16))
 	var spr := Sprite2D.new()
 	spr.texture = load("res://assets/sprites/furniture/prop_workbench.png") as Texture2D
 	spr.modulate = Color("#6ee08a")
 	spr.position = cpos + Vector2(0, -14)
 	prop_layer.add_child(spr)
-	var lbl := Label.new()
-	lbl.text = "★ 地底黑市营地 (快递/补给)"
-	lbl.position = cpos + Vector2(-72, -46)
-	lbl.add_theme_color_override("font_color", Color("#6ee08a"))
-	prop_layer.add_child(lbl)
-	underground_camp = {"pos": cpos, "courier_used": false, "spr": spr, "lbl": lbl}
+	underground_camp = {"pos": cpos, "courier_used": false, "spr": spr, "lbl": null}
 	generated_pois.append("underground_camp")
 
 
@@ -543,6 +571,11 @@ func use_underground_camp() -> Dictionary:
 
 
 func _carve_chamber_with_floor(rx: int, ry: int, rw: int, rh: int, wall_tile: int, bg_id: int) -> void:
+	# A station built across a shaft keeps its rope and an opening in the floor.
+	var shafts: Array[int] = []
+	for x in range(rx + 1, rx + rw - 1):
+		if tile_world.get_tile(x, ry + rh + 1) == TileWorld.T_ROPE:
+			shafts.append(x)
 	for yy in range(ry, ry + rh + 1):
 		for xx in range(rx, rx + rw):
 			if not tile_world.in_bounds(xx, yy): continue
@@ -556,6 +589,10 @@ func _carve_chamber_with_floor(rx: int, ry: int, rw: int, rh: int, wall_tile: in
 				tile_world.set_tile(xx, yy, wall_tile if yy < ry + rh - 3 else TileWorld.T_EMPTY)
 			else:
 				tile_world.set_tile(xx, yy, TileWorld.T_EMPTY)
+
+	for x in shafts:
+		for y in range(ry + rh - 3, ry + rh + 1):
+			tile_world.set_tile(x, y, TileWorld.T_ROPE)
 
 
 func _carve_winding_tunnel(rng: RandomNumberGenerator, x0: int, y0: int, x1: int, y1: int, rad: int) -> void:
@@ -571,8 +608,8 @@ func _carve_winding_tunnel(rng: RandomNumberGenerator, x0: int, y0: int, x1: int
 					var ty: int = cy + dy
 					if tile_world.in_bounds(tx, ty) and tile_world.get_tile(tx, ty) != TileWorld.T_BEDROCK:
 						tile_world.set_tile(tx, ty, TileWorld.T_EMPTY)
-		if i % 16 == 8 and rng.randf() < 0.55:
-			tile_world.set_tile(cx, cy, TileWorld.T_TORCH)
+		if i % 16 == 8:
+			rng.randf()  # Preserve deterministic seed layout without placing free tunnel torches!
 
 
 ## 上锁密室：左壁设有上锁铁门（可用开锁器具直接撬开，也可用铁镐/炸药破墙），内含高级+特殊容器！
@@ -595,14 +632,8 @@ func _build_locked_vault(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
 			if xx == vx and yy >= vy + vh - 4 and yy < vy + vh - 1:
 				door_tiles.append(Vector2i(xx, yy))
 
-	tile_world.set_tile(vx + 3, vy + 2, TileWorld.T_LANTERN)
 	var dpos := Vector2(float(vx * 16), float((vy + vh - 1) * 16))
-	var d_lbl := Label.new()
-	d_lbl.text = "🔒 上锁密室铁门"
-	d_lbl.position = dpos + Vector2(-46, -54)
-	d_lbl.add_theme_color_override("font_color", Color("#fae078"))
-	prop_layer.add_child(d_lbl)
-	locked_doors.append({"pos": dpos, "door_tiles": door_tiles, "unlocked": false, "lbl": d_lbl})
+	locked_doors.append({"pos": dpos, "door_tiles": door_tiles, "unlocked": false, "lbl": null})
 
 	# Inside Vault: 1x High/Vault Container + 1x Special Container
 	_spawn_typed_container(rng, Vector2(float((vx + 4) * 16), float((vy + vh - 1) * 16)), "locked_vault", d_tier, false)
@@ -623,7 +654,6 @@ func _build_puzzle_vault(rng: RandomNumberGenerator, vx: int, vy: int, pid: int)
 	_carve_rect(vx - 9, vy, 9, vh, TileWorld.BG_ASTRAL_WALL)
 	for fx in range(vx - 9, vx):
 		tile_world.set_tile(fx, vy + vh - 1, TileWorld.T_MOSS_COBBLE)
-	tile_world.set_tile(vx - 5, vy + 2, TileWorld.T_LANTERN)
 
 	var gate_tiles: Array[Vector2i] = []
 	for yy in range(vy, vy + vh):
@@ -636,7 +666,6 @@ func _build_puzzle_vault(rng: RandomNumberGenerator, vx: int, vy: int, pid: int)
 				gate_tiles.append(Vector2i(xx, yy))
 				tile_world.set_tile(xx, yy, TileWorld.T_DUNGEON_BRICK)
 
-	tile_world.set_tile(vx + 4, vy + 2, TileWorld.T_LANTERN)
 	# Deterministic shuffled 3-pillar order e.g. [1, 2, 0]
 	var orders: Array = [[0, 2, 1], [1, 0, 2], [2, 0, 1], [1, 2, 0]]
 	var chosen_order: Array = orders[(raid_seed + pid) % orders.size()]
@@ -695,31 +724,39 @@ func _spawn_blessing_altar(rng: RandomNumberGenerator, pos: Vector2, idx: int) -
 
 ## 高密度生成 35+ 各级搜打撤容器 + 安全区外深度分级重兵！
 func _populate_rich_containers_and_enemies(rng: RandomNumberGenerator) -> void:
-	# Guaranteed early containers near entry gallery so looting starts immediately!
-	_spawn_typed_container(rng, Vector2(72.0 * 16.0, 29.0 * 16.0), "normal", 1, false)
-	_spawn_typed_container(rng, Vector2(88.0 * 16.0, 35.0 * 16.0), "special", 1, false)
-
+	# Carve a short side gallery and a two-tile shelf for each guaranteed first chest.
+	_carve_rect(FIRST_MINE_CHEST.x - 2, FIRST_MINE_CHEST.y - 4, 6, 4, TileWorld.BG_CAVE_ROCK)
+	for site in [FIRST_MINE_CHEST, Vector2i(88, 35)]:
+		var left := mini(site.x - 1, SPAWN_TILE.x - 1)
+		var right := maxi(site.x + 1, SPAWN_TILE.x + 1)
+		for x in range(left, right + 1):
+			for y in range(site.y - 3, site.y):
+				if x != SPAWN_TILE.x: tile_world.set_tile(x, y, TileWorld.T_EMPTY)
+			if x != SPAWN_TILE.x and not tile_world.is_solid(x, site.y):
+				tile_world.set_tile(x, site.y, TileWorld.T_PLATFORM)
+		for x in range(site.x - 1, site.x + 1):
+			tile_world.set_tile(x, site.y, TileWorld.T_MOSS_COBBLE)
+		_spawn_typed_container(rng, Vector2(site * 16), "normal" if site.x < SPAWN_TILE.x else "special", 1, false)
+	_dress_first_mine_bay()
 	var container_counts: Dictionary = {"normal": 0, "special": 0, "high": 0, "locked_safe": 0}
 	var mob_counts: Dictionary = {1: 0, 2: 0, 3: 0}
 	var mob_caps: Dictionary = {1: 12, 2: 18, 3: 20}
 
-	for _attempt in range(1400):
+	for _attempt in range(1800):
 		var tx: int = rng.randi_range(10, MAP_W - 11)
 		var ty: int = rng.randi_range(16, MAP_H - 14)
-		if abs(tx - 80) < 18 and ty > 148: continue
+		if abs(tx - SPAWN_TILE.x) < 18 and ty > 148: continue
+		for down in range(6):
+			if tile_world.is_solid(tx,ty+1): break
+			ty += 1
 		if tile_world.get_tile(tx, ty) != TileWorld.T_EMPTY or tile_world.get_tile(tx, ty - 1) != TileWorld.T_EMPTY or not tile_world.is_solid(tx, ty + 1):
 			continue
 		var wpos := Vector2((float(tx) + 0.5) * 16.0, float((ty + 1) * 16))
 		var d_tier: int = _depth_tier_for_ty(ty)
 
-		# Avoid overlapping existing chests
-		var too_close: bool = false
-		for ch in chests:
-			if wpos.distance_to(ch["pos"]) < 52.0:
-				too_close = true
-				break
-
-		if not too_close and rng.randf() < 0.34:
+		# Align the chest to two floor tiles and preserve the interaction space at the exits.
+		var chest_pos := Vector2((tx + 1) * 16, (ty + 1) * 16)
+		if _can_place_raid_chest(tx, ty, chest_pos) and rng.randf() < 0.34:
 			var roll: float = rng.randf()
 			var cat: String = "normal"
 			if roll < 0.14 and int(container_counts["locked_safe"]) < 5:
@@ -734,7 +771,7 @@ func _populate_rich_containers_and_enemies(rng: RandomNumberGenerator) -> void:
 				cat = ""
 			if cat != "":
 				container_counts[cat] = int(container_counts[cat]) + 1
-				_spawn_typed_container(rng, wpos, cat, d_tier, cat == "locked_safe")
+				_spawn_typed_container(rng, chest_pos, cat, d_tier, cat == "locked_safe")
 				# Guard high/locked containers with an enemy outside safe zone!
 				if cat in ["high", "locked_safe"] and not _is_in_safe_zone(tx, ty):
 					var gk: String = "mimic" if (d_tier >= 2 and rng.randf() < 0.25) else ("skeleton" if d_tier >= 2 else "slime")
@@ -759,7 +796,38 @@ func _populate_rich_containers_and_enemies(rng: RandomNumberGenerator) -> void:
 			mob_counts[d_tier] = int(mob_counts[d_tier]) + 1
 
 
+func _can_place_raid_chest(tx: int, ty: int, center: Vector2) -> bool:
+	# The caller has checked the left column and its supporting floor.
+	if tile_world.get_tile(tx + 1, ty) != TileWorld.T_EMPTY or tile_world.get_tile(tx + 1, ty - 1) != TileWorld.T_EMPTY:
+		return false
+	if not tile_world.is_solid(tx + 1, ty + 1):
+		return false
+	for exit_point in extractions:
+		if center.distance_squared_to(exit_point.pos) < 64.0 * 64.0: return false
+	for chest in chests:
+		if center.distance_squared_to(chest.pos) < 52.0 * 52.0: return false
+	return true
+
+
 ## 7 大类容器差异化生成与深度品质加权掉落表
+func _dress_first_mine_bay() -> void:
+	var corner := FIRST_MINE_CHEST - Vector2i(2, 4)
+	var frame := Sprite2D.new()
+	frame.texture = preload("res://assets/sprites/furniture/prop_mine_timber_frame.png")
+	frame.centered = false
+	frame.position = Vector2(corner * TileWorld.TILE_SIZE)
+	frame.z_index = -2
+	tile_world.add_child(frame)
+	var lamp := corner + Vector2i(4, 1)
+	tile_world.set_tile(lamp.x, lamp.y, TileWorld.T_LANTERN)
+	tile_world.lantern_colors[lamp] = Color(1.70, 1.61, 1.51)
+	tile_world.set_tile(corner.x, corner.y + 2, TileWorld.T_TORCH)
+	for offset: Vector2i in [Vector2i(-1, 1), Vector2i(-1, 2), Vector2i(0, -1), Vector2i(1, -1)]:
+		var cell := corner + offset
+		if tile_world.get_tile(cell.x, cell.y) in [TileWorld.T_STONE, TileWorld.T_DIRT, TileWorld.T_MOSS_COBBLE]:
+			tile_world.set_tile(cell.x, cell.y, TileWorld.T_ORE_COPPER)
+
+
 func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: String, d_tier: int, is_locked: bool) -> void:
 	var frame_i: int = 0
 	var tint := Color.WHITE
@@ -806,21 +874,13 @@ func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: Strin
 	var spr := Sprite2D.new()
 	spr.texture = load("res://assets/sprites/furniture/prop_loot_chests.png") as Texture2D
 	spr.hframes = 3
-	spr.frame = frame_i
+	spr.vframes = 3
+	spr.frame_coords = Vector2i(frame_i, 0)
 	spr.modulate = tint
-	spr.position = pos + Vector2(0, -12)
+	spr.position = pos + Vector2(0, -16)
 	prop_layer.add_child(spr)
 
 	var lbl: Label = null
-	if cat != "normal":
-		lbl = Label.new()
-		lbl.text = title
-		lbl.position = pos + Vector2(-56, -34)
-		lbl.custom_minimum_size = Vector2(112, 14)
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.add_theme_color_override("font_color", tint)
-		prop_layer.add_child(lbl)
-
 	var cinv := GridInventory.new(grid_sz.x, grid_sz.y)
 	var loot_list: Array[String] = _roll_container_loot(rng, cat, d_tier)
 	for sid in loot_list:
@@ -950,14 +1010,6 @@ func _register_extraction(id: String, nm: String, pos: Vector2, kind: String, du
 		spr.modulate = Color("#6ee08a")
 	prop_layer.add_child(spr)
 
-	var lbl := Label.new()
-	lbl.text = ("🔓 " if kind == "lockpick_hatch" else "▲ ") + nm
-	lbl.position = pos + Vector2(-78, off.y - 28)
-	lbl.custom_minimum_size = Vector2(156, 16)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_color_override("font_color", Color("#6ee08a") if kind == "lockpick_hatch" else Color("#8ce6eb"))
-	prop_layer.add_child(lbl)
-
 	extractions.append({"id": id, "name": nm, "pos": pos, "kind": kind, "active": false, "progress": 0.0, "duration": dur})
 
 
@@ -977,14 +1029,8 @@ func _build_red_card_vault(rng: RandomNumberGenerator, vx: int, vy: int) -> void
 			if xx == vx and yy >= vy + vh - 4 and yy < vy + vh - 1:
 				door_tiles.append(Vector2i(xx, yy))
 				tile_world.set_tile(xx, yy, TileWorld.T_DUNGEON_BRICK)
-	tile_world.set_tile(vx + 4, vy + 2, TileWorld.T_LANTERN)
 	var dpos := Vector2(float(vx * 16), float((vy + vh - 1) * 16))
-	var dlbl := Label.new()
-	dlbl.text = "★ 红卡绝密宝库门"
-	dlbl.position = dpos + Vector2(-46, -54)
-	dlbl.add_theme_color_override("font_color", Color("#ff5c6c"))
-	prop_layer.add_child(dlbl)
-	red_card_doors.append({"pos": dpos, "door_tiles": door_tiles, "unlocked": false, "lbl": dlbl})
+	red_card_doors.append({"pos": dpos, "door_tiles": door_tiles, "unlocked": false, "lbl": null})
 	_spawn_typed_container(rng, Vector2(float((vx + 5) * 16), float((vy + vh - 1) * 16)), "boss_room", 3, false)
 
 
@@ -1004,7 +1050,6 @@ func _build_target_puzzle_vault(rng: RandomNumberGenerator, vx: int, vy: int) ->
 			if xx == vx and yy >= vy + vh - 4 and yy < vy + vh - 1:
 				gate_tiles.append(Vector2i(xx, yy))
 				tile_world.set_tile(xx, yy, TileWorld.T_DUNGEON_BRICK)
-	tile_world.set_tile(vx + 4, vy + 2, TileWorld.T_LANTERN)
 	var hlbl := Label.new()
 	hlbl.text = "◆ 打靶解谜：8秒内击中3枚水晶开门"
 	hlbl.position = Vector2(float((vx - 8) * 16), float((vy + 1) * 16))
@@ -1160,6 +1205,7 @@ func _process(delta: float) -> void:
 			player.take_ballistic_damage(10, 0.0, 6, Vector2.ZERO, "破晓深渊瘴气侵蚀")
 
 	var cur_depth: int = maxi(0, int((player.global_position.y / 16.0) - float(SURFACE_Y)))
+	_set_depth_light(cur_depth)
 	if cur_depth > max_depth_m:
 		max_depth_m = cur_depth
 		GameState.record_quest_progress("reach_depth", max_depth_m, true)
@@ -1189,9 +1235,11 @@ func _process(delta: float) -> void:
 	if hud != null:
 		hud.raid_time_left = raid_time_left
 		hud.raid_depth_m = cur_depth
+		hud.raid_depth_tier = _depth_tier_for_ty(cur_depth + SURFACE_Y)
 
 	_update_dynamic_pressure_spawner(delta, cur_depth)
 	_update_active_lockpicking(delta)
+	_update_terraria_cave_lighting()
 
 	_map_refresh_t += delta
 	if _map_refresh_t >= 0.25 and map_overlay != null:
@@ -1201,6 +1249,19 @@ func _process(delta: float) -> void:
 
 	_update_extractions_and_prompts(delta)
 	ui_overlay.queue_redraw()
+
+
+func _update_terraria_cave_lighting() -> void:
+	if tile_world == null or not tile_world.use_terraria_lighting or player == null:
+		return
+	var p_tile: Vector2i = tile_world.world_to_tile(player.global_position + Vector2(0, -16))
+	var cam_tile: Vector2i = tile_world.world_to_tile(cam.get_screen_center_position()) if cam != null else p_tile
+	var h_bonus: float = GameState.get_helmet_light_bonus()
+	var p_rgb := Color(0.22 + h_bonus * 0.72, 0.21 + h_bonus * 0.68, 0.26 + h_bonus * 0.50)
+	if player.active_slot == 2 and GameState.count_carried_item("item_torch") > 0:
+		# Holding Torch [3] emits full warm Terraria handheld torchlight!
+		p_rgb = Color(1.05, 0.82, 0.42)
+	tile_world.update_terraria_lighting(cam_tile, p_tile, p_rgb, SURFACE_Y)
 
 
 ## 动态深度压力刷怪波：玩家离开 16 格出生安全区后，越深刷怪越快、越强！
@@ -1252,11 +1313,9 @@ func _update_active_lockpicking(delta: float) -> void:
 		_active_lock_target.clear()
 		if tkind == "chest":
 			ref["locked"] = false
-			ref["opened"] = true
 			AudioManager.play_sfx("sfx_parry", -4.0, 0.1)
 			Fx.float_text(self, tpos, "开锁成功！", Color("#6ee08a"))
-			loot_modal.open_container(ref["container"], str(ref["title"]))
-			_sync_locks()
+			_open_container(ref)
 		elif tkind == "door":
 			ref["unlocked"] = true
 			for dt in ref["door_tiles"]:
@@ -1322,7 +1381,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 				prompt = "按 [E] 献祭 20HP 激活肉鸽祝福 — 【%s】" % str(alt["name"])
 				break
 
-	# 5. Update Fixed Extractions (including 35m/70m/105m/140m Lockpick Escape Hatches!)
+	# 5. Update Fixed Extractions
 	var nearest_ext_txt: String = ""
 	var best_ext_d: float = 999999.0
 	for ext in extractions:
@@ -1331,7 +1390,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 		if d < best_ext_d:
 			best_ext_d = d
 			var dv: Vector2 = epos - ppos
-			var arrow: String = "↑" if dv.y < -24 else ("↓" if dv.y > 24 else ("←" if dv.x < 0 else "→"))
+			var arrow := ("左" if dv.x < 0 else "右") if absf(dv.x) > absf(dv.y) else ("上" if dv.y < 0 else "下")
 			nearest_ext_txt = "%s 最近撤离[%s] %dm | 开锁器:%d (M开大地图)" % [arrow, str(ext["name"]), int(d / 16.0), lp_cnt]
 
 		var kind: String = str(ext["kind"])
@@ -1370,7 +1429,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 				prompt = "按 [E] 启动撤离点 — 【%s】(%.0f秒)" % [str(ext["name"]), float(ext["duration"]) / speed_mult]
 
 	if hud != null:
-		hud.context_prompt = prompt if prompt != "" else nearest_ext_txt
+		hud.context_prompt = "" if loot_modal.visible else (prompt if prompt != "" else nearest_ext_txt)
 
 
 func _spawn_holdout_ambush(epos: Vector2) -> void:
@@ -1405,7 +1464,7 @@ func _draw_world_overlays() -> void:
 		for ch in chests:
 			var cinv: GridInventory = ch["container"]
 			if cinv.items.is_empty(): continue
-			var cpos: Vector2 = ch["pos"] + Vector2(0, -12)
+			var cpos: Vector2 = ch["pos"] + Vector2(0, -16)
 			if ppos.distance_to(cpos) <= 240.0:
 				ui_overlay.draw_arc(cpos, 11.0, 0.0, TAU, 16, Color(0.98, 0.88, 0.47, 0.65), 1.5)
 
@@ -1469,6 +1528,33 @@ func pull_puzzle_pillar(pv: Dictionary, pillar_idx: int) -> bool:
 		return false
 
 
+func _open_container(chest: Dictionary) -> void:
+	if not chest.opened:
+		chest.opened = true
+		GameState.record_quest_progress("open_containers", 1)
+	_on_noise_emitted(chest.pos, 85.0)
+	_open_chest = chest
+	_update_chest_lid(true)
+	player.rig.set_search_pose(true, chest.pos)
+	loot_modal.open_container(chest.container, str(chest.title))
+	_sync_locks()
+
+
+func _update_chest_lid(is_open: bool) -> void:
+	if _open_chest.is_empty() or _open_chest.cat == "corpse": return
+	var sprite: Sprite2D = _open_chest.spr
+	var inventory: GridInventory = _open_chest.container
+	var row := 2 if inventory.items.is_empty() else int(is_open)
+	sprite.frame_coords = Vector2i(sprite.frame_coords.x, row)
+
+
+func _on_loot_closed() -> void:
+	player.rig.set_search_pose(false)
+	_update_chest_lid(false)
+	_open_chest = {}
+	_sync_locks()
+
+
 func _try_interact_in_raid() -> void:
 	var ppos: Vector2 = player.global_position + Vector2(0, -14)
 	# 0. Underground Black-Market Camp (Express Stash Courier / Emergency Supply)
@@ -1484,7 +1570,8 @@ func _try_interact_in_raid() -> void:
 				return
 			rd["unlocked"] = true
 			for dt in rd["door_tiles"]: tile_world.set_tile(dt.x, dt.y, TileWorld.T_EMPTY)
-			(rd["lbl"] as Label).text = "★ 红卡宝库已开启！"
+			var rdlbl: Variant = rd.get("lbl")
+			if rdlbl != null and is_instance_valid(rdlbl): (rdlbl as Label).text = "★ 红卡宝库已开启！"
 			AudioManager.play_sfx("sfx_reveal_high", -2.0, 0.05)
 			Fx.play_vfx(self, "collect-burst", rd["pos"] + Vector2(0, -20), 0.55)
 			return
@@ -1495,7 +1582,8 @@ func _try_interact_in_raid() -> void:
 			if GameState.consume_carried_item("key_dungeon_gold", 1) > 0:
 				ld["unlocked"] = true
 				for dt in ld["door_tiles"]: tile_world.set_tile(dt.x, dt.y, TileWorld.T_EMPTY)
-				(ld["lbl"] as Label).text = "🔓 金库钥匙已开启"
+				var ldlbl: Variant = ld.get("lbl")
+				if ldlbl != null and is_instance_valid(ldlbl): (ldlbl as Label).text = "🔓 金库钥匙已开启"
 				AudioManager.play_sfx("sfx_bell", -4.0, 0.08)
 				return
 			if GameState.consume_carried_item("item_lockpick", 1) <= 0:
@@ -1527,12 +1615,7 @@ func _try_interact_in_raid() -> void:
 					AudioManager.play_sfx("sfx_rummage", -5.0, 0.1)
 					_active_lock_target = {"kind": "chest", "ref": ch, "pos": ch["pos"], "progress": 0.0, "dur": float(ch["lock_dur"])}
 					return
-			if not bool(ch["opened"]):
-				ch["opened"] = true
-				GameState.record_quest_progress("open_containers", 1)
-			_on_noise_emitted(ch["pos"], 85.0)
-			loot_modal.open_container(ch["container"], str(ch["title"]))
-			_sync_locks()
+			_open_container(ch)
 			return
 
 	# 4. Blessing Altars
@@ -1557,7 +1640,7 @@ func _try_interact_in_raid() -> void:
 			if is_instance_valid(s): s.modulate = Color(0.45, 0.45, 0.5, 0.7)
 			return
 
-	# 5. Fixed Extractions (including 35m/70m/105m/140m Lockpick Escape Hatches!)
+	# 5. Fixed Extractions
 	for ext in extractions:
 		if not bool(ext["active"]) and ppos.distance_to(ext["pos"]) < 48.0:
 			var kind: String = str(ext["kind"])
@@ -1566,8 +1649,8 @@ func _try_interact_in_raid() -> void:
 					Fx.float_text(self, ext["pos"], "需要 1 把开锁器具打开应急撤离闸！", Color("#e85d68"))
 					return
 				AudioManager.play_sfx("sfx_rummage", -4.0, 0.08)
-				# Deep hatches (>= 70m) emit an alarm pulse alerting nearby cave hunters!
-				if int((ext["pos"].y / 16.0) - float(SURFACE_Y)) >= 68:
+				# Deep hatches emit an alarm pulse alerting nearby cave hunters!
+				if int((ext["pos"].y / 16.0) - float(SURFACE_Y)) >= HATCH_DEPTHS[1]:
 					_on_noise_emitted(ext["pos"], 220.0)
 					Fx.float_text(self, ext["pos"] + Vector2(0, -32), "⚠ 深层小锁警报惊动了附近敌人！", Color("#ff5c6c"))
 			elif kind == "abyss_altar" and not boss_defeated:

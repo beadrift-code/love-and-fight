@@ -1,207 +1,262 @@
 class_name RaidMapOverlay
 extends CanvasLayer
-## 地底战争迷雾小地图 + 按 M 键展开的全图探索大地图（显示已探明岩层/空洞/矿脉/宝箱/3 处固定撤离点与今晚肉鸽词条）
+## Both map views share a compact, one-pixel-per-tile survey texture.
 
-var tile_world: TileWorld = null
-var map_w: int = 160
-var map_h: int = 180
-var explored: PackedByteArray = PackedByteArray()
-var explored_count: int = 0
+const FOG := Color("#201c2a")
+const PLAYER := Color("#ff6778")
+const EXIT := Color("#71deaf")
+const SPECIAL_EXIT := Color("#8ce6eb")
+const CHEST := Color("#f6cf71")
 
-var full_map_open: bool = false
-var _map_img: Image = null
-var _map_tex: ImageTexture = null
+class MapView extends Control:
+	var region := Rect2i(0, 0, 1, 1)
+	var texture: ImageTexture
+	var pins: Array[Dictionary] = []
+	var player_tile: Vector2i
 
-var _mini_frame: PanelContainer = null
-var _mini_rect: TextureRect = null
-var _full_panel: PanelContainer = null
-var _full_rect: TextureRect = null
-var _full_info_lbl: Label = null
-var _player_marker_mini: ColorRect = null
-var _player_marker_full: ColorRect = null
+	func map_rect() -> Rect2:
+		var factor := minf(size.x / region.size.x, size.y / region.size.y)
+		var rect_size := Vector2(region.size) * factor
+		return Rect2((size - rect_size) * 0.5, rect_size)
 
+	func view_point(tile: Vector2) -> Vector2:
+		var rect := map_rect()
+		return rect.position + (tile - Vector2(region.position) + Vector2(0.5, 0.5)) * rect.size / Vector2(region.size)
 
-func setup(world: TileWorld) -> void:
+	func _draw() -> void:
+		if texture == null: return
+		var rect := map_rect()
+		if minf(rect.size.x, rect.size.y) < 5.0: return
+		draw_texture_rect_region(texture, rect, Rect2(region))
+		for pin in pins:
+			var at := view_point(pin.tile).floor()
+			if rect.grow(-2).has_point(at):
+				draw_rect(Rect2(at - Vector2.ONE, Vector2(3, 3)), pin.color)
+		var at := view_point(player_tile).floor()
+		if rect.grow(-2).has_point(at):
+			draw_rect(Rect2(at - Vector2(2, 2), Vector2(5, 5)), Color("#2d1727"))
+			draw_rect(Rect2(at - Vector2.ONE, Vector2(3, 3)), PLAYER)
+
+	func _get_tooltip(at: Vector2) -> String:
+		for pin in pins:
+			if at.distance_to(view_point(pin.tile)) <= 5:
+				return pin.label
+		return ""
+
+var tile_world: TileWorld
+var explored := PackedByteArray()
+var explored_count := 0
+var full_map_open := false
+var _raid: bool
+var _bounds: Vector2i
+var _image: Image
+var _texture: ImageTexture
+var _colors: Array[Color] = []
+var _mini: MapView
+var _full: MapView
+var _mini_frame: PanelContainer
+var _panel: PanelContainer
+var _info: Label
+var _sites: Label
+var _player := Vector2i.ZERO
+var _center := Vector2i.ZERO
+var _zoom := 1
+var _dragging := false
+
+func setup(world: TileWorld, is_raid: bool = true) -> void:
 	tile_world = world
-	map_w = world.width
-	map_h = world.height
-	explored.resize(map_w * map_h)
-	explored.fill(0)
-	explored_count = 0
-
-	_map_img = Image.create(map_w, map_h, false, Image.FORMAT_RGBA8)
-	_map_img.fill(Color(0.06, 0.05, 0.09, 0.92))
-	_map_tex = ImageTexture.create_from_image(_map_img)
-
+	_bounds = Vector2i(world.width, world.height)
+	_raid = is_raid
+	explored.resize(_bounds.x * _bounds.y)
+	_image = Image.create_empty(_bounds.x, _bounds.y, false, Image.FORMAT_RGB8)
+	_image.fill(FOG)
+	_texture = ImageTexture.create_from_image(_image)
+	for tile in range(TileWorld.T_WEB + 1):
+		_colors.append(_color_for_tile(tile))
 	layer = 22
 	_build_ui()
 
-
 func _build_ui() -> void:
 	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-
-	# Compact Top-Right Corner Minimap (below hint pill)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_mini_frame = PanelContainer.new()
-	_mini_frame.position = Vector2(544, 38)
-	_mini_frame.size = Vector2(88, 98)
-	_mini_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_mini_frame)
+	_mini_frame.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_mini_frame.offset_left = -100
+	_mini_frame.offset_right = -6
+	_mini_frame.offset_top = 6
+	_mini_frame.offset_bottom = 71
+	_mini_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mini_frame.visible = _raid
+	_mini = MapView.new()
+	_mini.texture = _texture
+	_mini.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mini_frame.add_child(_mini)
 
-	_mini_rect = TextureRect.new()
-	_mini_rect.texture = _map_tex
-	_mini_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_mini_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_mini_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mini_frame.add_child(_mini_rect)
-
-	_player_marker_mini = ColorRect.new()
-	_player_marker_mini.color = Color("#ff5c6c")
-	_player_marker_mini.size = Vector2(3, 3)
-	_mini_rect.add_child(_player_marker_mini)
-
-	# Full-Screen / Centered M-Key Exploration Map Modal
-	_full_panel = PanelContainer.new()
-	_full_panel.position = Vector2(80, 22)
-	_full_panel.size = Vector2(480, 316)
-	_full_panel.visible = false
-	root.add_child(_full_panel)
-
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
-	_full_panel.add_child(hb)
-
-	_full_rect = TextureRect.new()
-	_full_rect.texture = _map_tex
-	_full_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_full_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_full_rect.custom_minimum_size = Vector2(260, 294)
-	hb.add_child(_full_rect)
-
-	_player_marker_full = ColorRect.new()
-	_player_marker_full.color = Color("#ff5c6c")
-	_player_marker_full.size = Vector2(5, 5)
-	_full_rect.add_child(_player_marker_full)
-
-	var rv := VBoxContainer.new()
-	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rv.add_theme_constant_override("separation", 6)
-	hb.add_child(rv)
-
+	_panel = PanelContainer.new()
+	root.add_child(_panel)
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_panel.offset_left = -249
+	_panel.offset_right = 249
+	_panel.offset_top = -139
+	_panel.offset_bottom = 139
+	_panel.hide()
+	var stack := VBoxContainer.new()
+	_panel.add_child(stack)
+	var bar := HBoxContainer.new()
+	stack.add_child(bar)
 	var title := Label.new()
-	title.text = "◆ 深渊勘探战争迷雾图 [M]"
-	title.add_theme_color_override("font_color", Color("#fae078"))
-	rv.add_child(title)
-
-	_full_info_lbl = Label.new()
-	_full_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_full_info_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rv.add_child(_full_info_lbl)
-
-	var close_b := Button.new()
-	close_b.text = "关闭地图 [M / Esc]"
-	close_b.pressed.connect(toggle_full_map)
-	rv.add_child(close_b)
-
+	title.text = "深渊地图  #%d" % GameState.current_raid_seed if _raid else "领地地图"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(title)
+	for spec in [["−", -1], ["＋", 1], ["定位", 2], ["全图", 3], ["关闭 [M]", 4]]:
+		var btn := Button.new()
+		btn.text = spec[0]
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.pressed.connect(_map_action.bind(int(spec[1])))
+		bar.add_child(btn)
+	var main := HBoxContainer.new()
+	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stack.add_child(main)
+	_full = MapView.new()
+	_full.texture = _texture
+	_full.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_full.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_full.gui_input.connect(_map_input)
+	main.add_child(_full)
+	_sites = Label.new()
+	_sites.add_theme_font_size_override("font_size", 11)
+	_sites.custom_minimum_size.x = 174
+	_sites.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	main.add_child(_sites)
+	_sites.visible = _raid
+	_info = Label.new()
+	_info.add_theme_font_size_override("font_size", 10)
+	stack.add_child(_info)
 
 func toggle_full_map() -> void:
 	full_map_open = not full_map_open
-	if _full_panel != null:
-		_full_panel.visible = full_map_open
-	if _mini_frame != null:
-		_mini_frame.visible = not full_map_open
+	_panel.visible = full_map_open
+	_mini_frame.visible = _raid and not full_map_open
+	_dragging = false
+	if full_map_open:
+		if not _raid: _survey_estate()
+		_map_action(3)
 
+func _survey_estate() -> void:
+	for y in range(_bounds.y):
+		for x in range(_bounds.x):
+			_remember(x, y)
+	_texture.update(_image)
+
+func _map_action(action: int) -> void:
+	match action:
+		-1: _zoom = maxi(1, _zoom / 2)
+		1: _zoom = mini(8, _zoom * 2)
+		2:
+			_center = _player
+			_zoom = 2
+		3:
+			_center = _bounds / 2
+			_zoom = 1
+		4:
+			toggle_full_map()
+			return
+	_frame(_full, _center, _bounds / _zoom)
+	_center = _full.region.get_center()
+
+func _map_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = event.pressed
+		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var rect := _full.map_rect()
+			var fraction: Vector2 = (event.position - rect.position) / rect.size
+			var anchor := Vector2(_full.region.position) + fraction * Vector2(_full.region.size)
+			_zoom = mini(8, _zoom * 2) if event.button_index == MOUSE_BUTTON_WHEEL_UP else maxi(1, _zoom / 2)
+			var span := _bounds / _zoom
+			_center = Vector2i((anchor + (Vector2(0.5, 0.5) - fraction) * Vector2(span)).round())
+			_frame(_full, _center, span)
+			_center = _full.region.get_center()
+		_full.accept_event()
+	elif event is InputEventMouseMotion and _dragging:
+		var span := _full.region.size
+		_center -= Vector2i((event.relative * Vector2(span) / _full.map_rect().size).round())
+		_frame(_full, _center, span)
+		_center = _full.region.get_center()
+		_full.accept_event()
+
+func _frame(view: MapView, center: Vector2i, span: Vector2i) -> void:
+	span = span.clamp(Vector2i.ONE, _bounds)
+	view.region = Rect2i((center - span / 2).clamp(Vector2i.ZERO, _bounds - span), span)
+	view.queue_redraw()
+
+func _remember(x: int, y: int) -> bool:
+	var index := y * _bounds.x + x
+	var tile := tile_world.get_tile(x, y)
+	var sky := tile == TileWorld.T_EMPTY and tile_world.get_bg(x, y) == TileWorld.BG_NONE
+	var value := 255 if sky else tile + 1
+	if explored[index] == value: return false
+	if explored[index] == 0: explored_count += 1
+	explored[index] = value
+	_image.set_pixel(x, y, Color("#67657a") if sky else _colors[tile])
+	return true
 
 func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, radius: int = 12) -> void:
-	if tile_world == null or _map_img == null:
-		return
-	var changed: bool = false
-	for dy in range(-radius, radius + 1):
-		for dx in range(-radius, radius + 1):
-			if dx * dx + dy * dy > radius * radius:
-				continue
-			var tx: int = player_tile.x + dx
-			var ty: int = player_tile.y + dy
-			if tx < 0 or tx >= map_w or ty < 0 or ty >= map_h:
-				continue
-			var idx: int = ty * map_w + tx
-			if explored[idx] == 0:
-				explored[idx] = 1
-				explored_count += 1
+	_player = player_tile
+	var changed := false
+	for y in range(maxi(0, _player.y - radius), mini(_bounds.y, _player.y + radius + 1)):
+		for x in range(maxi(0, _player.x - radius), mini(_bounds.x, _player.x + radius + 1)):
+			if Vector2i(x, y).distance_squared_to(_player) <= radius * radius and _remember(x, y):
 				changed = true
-			_map_img.set_pixel(tx, ty, _color_for_tile(tile_world.get_tile(tx, ty)))
-
-	# Always stamp Fixed Extractions: emerald green for 35m/70m/105m/140m Lockpick Hatches, cyan for Rail/Altar!
+	if changed: _texture.update(_image)
+	var pins: Array[Dictionary] = []
+	var names := PackedStringArray()
 	for ext in extractions:
-		var ep: Vector2i = tile_world.world_to_tile(ext["pos"])
-		var ecol: Color = Color("#6ee08a") if str(ext.get("kind", "")) == "lockpick_hatch" else Color("#8ce6eb")
-		for oy in range(-1, 2):
-			for ox in range(-1, 2):
-				var ex: int = clampi(ep.x + ox, 0, map_w - 1)
-				var ey: int = clampi(ep.y + oy, 0, map_h - 1)
-				_map_img.set_pixel(ex, ey, ecol)
-
-	# Stamp discovered unopened chests as bright gold dots
-	for ch in chests:
-		if bool(ch.get("opened", false)):
-			continue
-		var cp: Vector2i = tile_world.world_to_tile(ch["pos"])
-		if cp.x >= 0 and cp.x < map_w and cp.y >= 0 and cp.y < map_h:
-			var div_show: bool = GameState.divination_active_today and str(ch.get("cat", "")) in ["high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]
-			if explored[cp.y * map_w + cp.x] == 1 or GameState.has_chest_sonar_blessing() or div_show:
-				_map_img.set_pixel(cp.x, cp.y, Color("#ff5c6c") if div_show else Color("#fae078"))
-
-	if changed or true:
-		_map_tex.update(_map_img)
-
-	# Update red player markers on minimap & full map
-	var nx: float = float(player_tile.x) / float(map_w)
-	var ny: float = float(player_tile.y) / float(map_h)
-	if _mini_rect != null and _player_marker_mini != null:
-		_player_marker_mini.position = Vector2(nx * _mini_rect.size.x - 1.5, ny * _mini_rect.size.y - 1.5)
-	if _full_rect != null and _player_marker_full != null:
-		_player_marker_full.position = Vector2(nx * _full_rect.size.x - 2.5, ny * _full_rect.size.y - 2.5)
-
-	if _full_info_lbl != null:
-		var pct: float = (float(explored_count) / float(map_w * map_h)) * 100.0
-		var mods_txt: String = ""
-		for m in GameState.current_raid_modifiers:
-			mods_txt += "• %s：%s\n" % [str(m["name"]), str(m["desc"])]
-		var ext_txt: String = ""
-		for ext2 in extractions:
-			var st_s: String = "撤离中!" if bool(ext2["active"]) else "就绪"
-			ext_txt += "• %s (%s)\n" % [str(ext2["name"]), st_s]
-		_full_info_lbl.text = "种子: #%d | 已探索: %.1f%%\n\n【今晚深渊夜象词条】\n%s\n【固定撤离点 (青点)】\n%s\n图例: 红=自己 | 青=撤离 | 金=宝箱" % [
-			GameState.current_raid_seed, pct, mods_txt, ext_txt
-		]
-
+		var color := EXIT if ext.get("kind", "") == "lockpick_hatch" else SPECIAL_EXIT
+		var label := str(ext.get("name", ext.get("label", "")))
+		if ext.get("active", false): label += "  撤离中"
+		pins.append({"tile": tile_world.world_to_tile(ext.pos), "color": color, "label": label})
+		names.append(label)
+	var sonar := _raid and GameState.has_chest_sonar_blessing()
+	for chest in chests:
+		if chest.opened: continue
+		var pt := tile_world.world_to_tile(chest.pos)
+		if not tile_world.in_bounds(pt.x, pt.y): continue
+		var sensed: bool = GameState.divination_active_today and chest.cat in ["high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]
+		if explored[pt.y * _bounds.x + pt.x] != 0 or sonar or sensed:
+			pins.append({"tile": pt, "color": PLAYER if sensed else CHEST, "label": str(chest.get("title", "宝箱"))})
+	for view: MapView in [_mini, _full]:
+		view.pins = pins
+		view.player_tile = _player
+		view.queue_redraw()
+	_frame(_mini, _player, Vector2i(88, 58))
+	if _raid:
+		var effects := PackedStringArray()
+		for effect in GameState.current_raid_modifiers: effects.append(effect.name)
+		_sites.text = "撤离点\n" + "\n".join(names) + "\n\n今晚夜象\n" + " · ".join(effects)
+		_info.text = "已探 %.1f%%  ·  红 人物    青 撤离点    金 宝箱" % (100.0 * explored_count / (_bounds.x * _bounds.y))
+	else:
+		_info.text = "红 人物    青 仓库与升降笼"
 
 func _color_for_tile(tid: int) -> Color:
 	match tid:
-		TileWorld.T_EMPTY, TileWorld.T_TORCH, TileWorld.T_LANTERN:
-			return Color("#181322")
-		TileWorld.T_PLATFORM:
-			return Color("#a17456")
-		TileWorld.T_DIRT:
-			return Color("#593b31")
-		TileWorld.T_STONE, TileWorld.T_MOSS_COBBLE:
-			return Color("#46425c")
-		TileWorld.T_DUNGEON_BRICK:
-			return Color("#2d6885")
-		TileWorld.T_FUNGAL_ROCK:
-			return Color("#2b566e")
-		TileWorld.T_ABYSS_OBSIDIAN:
-			return Color("#3a1b2b")
-		TileWorld.T_ORE_COPPER, TileWorld.T_ORE_IRON:
-			return Color("#9c9ab5")
-		TileWorld.T_ORE_MITHRIL:
-			return Color("#49a6bf")
-		TileWorld.T_ORE_GOLD:
-			return Color("#dba948")
-		TileWorld.T_ORE_BLOODSTONE:
-			return Color("#e85d68")
-		TileWorld.T_BEDROCK:
-			return Color("#100c16")
-	return Color("#38354a")
+		TileWorld.T_EMPTY: return Color("#333042")
+		TileWorld.T_GRASS: return Color("#80aa65")
+		TileWorld.T_DIRT: return Color("#966849")
+		TileWorld.T_STONE: return Color("#776e82")
+		TileWorld.T_MOSS_COBBLE: return Color("#606d72")
+		TileWorld.T_DUNGEON_BRICK: return Color("#52667c")
+		TileWorld.T_FUNGAL_ROCK: return Color("#49878e")
+		TileWorld.T_ABYSS_OBSIDIAN: return Color("#783d53")
+		TileWorld.T_ORE_COPPER: return Color("#d28256")
+		TileWorld.T_ORE_IRON: return Color("#b2a8a8")
+		TileWorld.T_ORE_MITHRIL: return Color("#72c6cf")
+		TileWorld.T_ORE_GOLD: return Color("#ebc76c")
+		TileWorld.T_ORE_BLOODSTONE: return Color("#eb7888")
+		TileWorld.T_TORCH, TileWorld.T_LANTERN: return Color("#ebc780")
+		TileWorld.T_BEDROCK: return Color("#474351")
+	return Color("#8b7969")

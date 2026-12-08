@@ -6,6 +6,9 @@ signal tile_mined(tx: int, ty: int, tile_id: int, world_pos: Vector2)
 signal noise_emitted(world_pos: Vector2, radius: float)
 
 const TILE_SIZE: int = 16
+const WORLD_ZOOM := Vector2(0.5, 0.5)
+const CORNER_SIDES := [3, 6, 12, 9]
+const CORNERS := [Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
 enum {
 	T_EMPTY = 0,
@@ -66,8 +69,8 @@ const TILE_META: Dictionary = {
 	T_TORCH: {"atlas": Vector2i(5, 1), "solid": false, "hp": 8.0, "power": 1, "drop": "item_torch", "light": true, "glow": Color(1.0, 0.82, 0.45, 1.0), "glow_r": 128.0},
 	T_LANTERN: {"atlas": Vector2i(6, 1), "solid": false, "hp": 9999.0, "power": 9, "drop": "", "light": true, "glow": Color(1.0, 0.86, 0.52, 1.0), "glow_r": 150.0},
 	T_ROPE: {"atlas": Vector2i(7, 1), "solid": false, "rope": true, "hp": 10.0, "power": 1, "drop": "item_rope"},
-	T_CRACKED_FLOOR: {"atlas": Vector2i(3, 0), "solid": true, "cracked": true, "hp": 14.0, "power": 1, "drop": ""},
-	T_WEB: {"atlas": Vector2i(11, 0), "solid": false, "web": true, "hp": 8.0, "power": 1, "drop": ""},
+	T_CRACKED_FLOOR: {"atlas": Vector2i(12, 0), "solid": true, "cracked": true, "hp": 14.0, "power": 1, "drop": ""},
+	T_WEB: {"atlas": Vector2i(13, 0), "solid": false, "web": true, "hp": 8.0, "power": 1, "drop": ""},
 }
 
 const BG_ATLAS: Dictionary = {
@@ -86,8 +89,11 @@ var height: int = 180
 var destructible: bool = true
 var enable_lighting: bool = false
 
-var _fg_grid: PackedInt32Array = PackedInt32Array()
-var _bg_grid: PackedInt32Array = PackedInt32Array()
+var _fg_grid := PackedByteArray()
+var _bg_grid := PackedByteArray()
+var _building := false
+static var _frames := PackedInt32Array()
+static var _solid := PackedByteArray()
 var _damage_map: Dictionary = {}  # key: int(ty * width + tx) -> current damage float
 var _light_nodes: Dictionary = {} # key: int(ty * width + tx) -> PointLight2D
 var _cracking_tiles: Dictionary = {}  # key: Vector2i -> remaining seconds before collapse
@@ -97,7 +103,18 @@ var fg_layer: TileMapLayer = null
 var crack_layer: TileMapLayer = null
 var light_container: Node2D = null
 
-var _tileset: TileSet = null
+# Terraria-style per-tile RGB flood-fill lightmap (4-pass sweep + BLEND_MODE_MUL)
+var use_terraria_lighting: bool = false
+var _light_r: PackedFloat32Array = PackedFloat32Array()
+var _light_g: PackedFloat32Array = PackedFloat32Array()
+var _light_b: PackedFloat32Array = PackedFloat32Array()
+var _light_img: Image = null
+var _light_map_tex: ImageTexture = null
+var _light_sprite: Sprite2D = null
+var lantern_colors: Dictionary[Vector2i, Color] = {}
+var _surface_y_light: int = 8
+
+static var _tileset: TileSet = null
 var _light_tex: Texture2D = null
 var blocks_mined_count: int = 0
 
@@ -146,17 +163,19 @@ func _process(delta: float) -> void:
 			Fx.play_vfx(self, "poof", tile_to_world_center(bk.x, bk.y), 0.34)
 
 
-func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool) -> void:
+func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_drawing: bool = false) -> void:
 	width = w
 	height = h
 	destructible = is_destructible
-	enable_lighting = use_lights
+	enable_lighting = use_lights and DisplayServer.get_name() != "headless"
 	_fg_grid.resize(width * height)
+	_building = defer_drawing
 	_fg_grid.fill(T_EMPTY)
 	_bg_grid.resize(width * height)
 	_bg_grid.fill(BG_NONE)
 	_damage_map.clear()
 	_cracking_tiles.clear()
+	lantern_colors.clear()
 	blocks_mined_count = 0
 
 	if _light_tex == null:
@@ -198,6 +217,31 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool) -> voi
 			c.queue_free()
 	_light_nodes.clear()
 
+	# Initialize Terraria tile-grid light buffers when lighting is enabled
+	use_terraria_lighting = use_lights
+	if use_terraria_lighting:
+		var total: int = width * height
+		_light_r.resize(total); _light_r.fill(0.0)
+		_light_g.resize(total); _light_g.fill(0.0)
+		_light_b.resize(total); _light_b.fill(0.0)
+		_light_img = Image.create(width, height, false, Image.FORMAT_RGB8)
+		_light_img.fill(Color.BLACK)
+		_light_map_tex = ImageTexture.create_from_image(_light_img)
+		if _light_sprite == null:
+			_light_sprite = Sprite2D.new()
+			_light_sprite.centered = false
+			_light_sprite.z_index = 18
+			_light_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			var mat := CanvasItemMaterial.new()
+			mat.blend_mode = CanvasItemMaterial.BLEND_MODE_MUL
+			_light_sprite.material = mat
+			add_child(_light_sprite)
+		_light_sprite.texture = _light_map_tex
+		_light_sprite.scale = Vector2(float(TILE_SIZE), float(TILE_SIZE))
+		_light_sprite.visible = true
+	elif _light_sprite != null:
+		_light_sprite.visible = false
+
 
 func _build_tileset() -> TileSet:
 	var ts := TileSet.new()
@@ -223,21 +267,35 @@ func _build_tileset() -> TileSet:
 		Vector2(-8, -8), Vector2(8, -8), Vector2(8, -3), Vector2(-8, -3)
 	])
 
-	# Register all foreground tiles
+	_frames.resize(256)
+	var count := 0
+	for code in range(256):
+		var valid := true
+		for i in range(4):
+			if (code & (16 << i)) and (code & int(CORNER_SIDES[i])):
+				valid = false
+				break
+		if valid:
+			_frames[code] = count
+			count += 1
+	_solid.resize(256)
 	for tid in TILE_META.keys():
 		var m: Dictionary = TILE_META[tid]
 		var ac: Vector2i = m["atlas"]
-		if not src.has_tile(ac):
-			src.create_tile(ac)
-		var tdata: TileData = src.get_tile_data(ac, 0)
-		if bool(m.get("solid", false)):
-			tdata.add_collision_polygon(0)
-			tdata.set_collision_polygon_points(0, 0, full_box)
-		elif bool(m.get("platform", false)):
-			tdata.add_collision_polygon(1)
-			tdata.set_collision_polygon_points(1, 0, plat_box)
-			tdata.set_collision_polygon_one_way(1, 0, true)
-			tdata.set_collision_polygon_one_way_margin(1, 0, 2.0)
+		src.create_tile(ac)
+		_solid[tid] = int(bool(m.get("solid", false)))
+		if not _solid[tid] and tid != T_PLATFORM: continue
+		for v in range(3):
+			for column in range(count):
+				ac = Vector2i(column, 4 + int(tid) * 3 + v)
+				src.create_tile(ac)
+				var data := src.get_tile_data(ac, 0)
+				var layer := 1 if tid == T_PLATFORM else 0
+				data.add_collision_polygon(layer)
+				data.set_collision_polygon_points(layer, 0, plat_box if tid == T_PLATFORM else full_box)
+				if tid == T_PLATFORM:
+					data.set_collision_polygon_one_way(layer, 0, true)
+					data.set_collision_polygon_one_way_margin(layer, 0, 2.0)
 
 	# Register background walls (no collision)
 	for bg_id in BG_ATLAS.keys():
@@ -271,71 +329,114 @@ func get_bg(tx: int, ty: int) -> int:
 
 
 func is_solid(tx: int, ty: int) -> bool:
-	var tid: int = get_tile(tx, ty)
-	if tid == T_EMPTY:
-		return false
-	var m: Dictionary = TILE_META.get(tid, {})
-	return bool(m.get("solid", false))
+	return bool(_solid[get_tile(tx, ty)])
 
 
 func is_platform(tx: int, ty: int) -> bool:
 	return get_tile(tx, ty) == T_PLATFORM
 
 
-func set_bg(tx: int, ty: int, bg_id: int) -> void:
-	if not in_bounds(tx, ty):
+func finish_generation() -> void:
+	if not _building: return
+	_building = false
+	for y in range(height):
+		for x in range(width):
+			var pos := Vector2i(x, y)
+			var wall := get_bg(x, y)
+			if wall != BG_NONE:
+				bg_layer.set_cell(pos, 0, BG_ATLAS[wall])
+			var tile := get_tile(x, y)
+			if tile != T_EMPTY:
+				_draw_foreground(pos, tile)
+				_add_light(pos, tile)
+
+
+func _draw_foreground(pos: Vector2i, tid: int) -> void:
+	if tid == T_EMPTY:
+		fg_layer.erase_cell(pos)
 		return
-	_bg_grid[ty * width + tx] = bg_id
-	if bg_id == BG_NONE or not BG_ATLAS.has(bg_id):
-		bg_layer.erase_cell(Vector2i(tx, ty))
-	else:
-		bg_layer.set_cell(Vector2i(tx, ty), 0, BG_ATLAS[bg_id])
+	var ac: Vector2i = TILE_META[tid]["atlas"]
+	if _solid[tid] or tid == T_PLATFORM:
+		var x := pos.x
+		var y := pos.y
+		var code := 0
+		if tid == T_PLATFORM:
+			for dx in [-1, 1]:
+				var nx: int = x + dx
+				if not is_solid(nx, y) and not is_platform(nx, y):
+					code |= 8 if dx == -1 else 2
+		else:
+			if not is_solid(x, y - 1): code |= 1
+			if not is_solid(x + 1, y): code |= 2
+			if not is_solid(x, y + 1): code |= 4
+			if not is_solid(x - 1, y): code |= 8
+			for i in range(4):
+				if not (code & int(CORNER_SIDES[i])):
+					var corner: Vector2i = pos + CORNERS[i]
+					if not is_solid(corner.x, corner.y): code |= 16 << i
+		var variant := absi(hash(pos)) % 3
+		ac = Vector2i(_frames[code], 4 + tid * 3 + variant)
+	fg_layer.set_cell(pos, 0, ac)
+
+
+func _remove_light(key: int) -> void:
+	if _light_nodes.has(key):
+		var old: PointLight2D = _light_nodes[key]
+		_light_nodes.erase(key)
+		old.enabled = false
+		old.queue_free()
+
+
+func _add_light(pos: Vector2i, tid: int) -> void:
+	# When Terraria per-tile lightmap is active, skip PointLight2D so solid walls truly occlude light!
+	if not enable_lighting or use_terraria_lighting: return
+	var meta: Dictionary = TILE_META[tid]
+	if not meta.has("glow"): return
+	var lamp := bool(meta.get("light", false))
+	if not lamp and hash(pos) % 23 != 0: return
+	var light := PointLight2D.new()
+	light.texture = _light_tex
+	light.color = meta["glow"]
+	light.energy = 1.25 if lamp else 0.65
+	light.texture_scale = float(meta["glow_r"]) * 2.0 / 128.0
+	light.position = Vector2(pos * TILE_SIZE) + Vector2(8, 8)
+	light_container.add_child(light)
+	_light_nodes[pos.y * width + pos.x] = light
+
+
+func set_bg(tx: int, ty: int, bg_id: int) -> void:
+	if not in_bounds(tx, ty): return
+	var key := ty * width + tx
+	_bg_grid[key] = bg_id
+	if _building: return
+	if bg_id == BG_NONE: bg_layer.erase_cell(Vector2i(tx, ty))
+	else: bg_layer.set_cell(Vector2i(tx, ty), 0, BG_ATLAS[bg_id])
 
 
 func set_tile(tx: int, ty: int, tid: int) -> void:
-	if not in_bounds(tx, ty):
-		return
-	var key: int = ty * width + tx
+	if not in_bounds(tx, ty): return
+	var key := ty * width + tx
+	var old := get_tile(tx, ty)
+	var pos := Vector2i(tx, ty)
 	_fg_grid[key] = tid
 	_damage_map.erase(key)
-	crack_layer.erase_cell(Vector2i(tx, ty))
-
-	if _light_nodes.has(key):
-		var old_l: Node = _light_nodes[key]
-		if is_instance_valid(old_l):
-			old_l.queue_free()
-		_light_nodes.erase(key)
-
-	if tid == T_EMPTY or not TILE_META.has(tid):
-		fg_layer.erase_cell(Vector2i(tx, ty))
-		return
-
-	var m: Dictionary = TILE_META[tid]
-	fg_layer.set_cell(Vector2i(tx, ty), 0, m["atlas"])
-
-	if enable_lighting and m.has("glow") and not DisplayServer.get_name().contains("headless"):
-		# Spawn PointLight2D for torches, lanterns, and glowing crystals!
-		# Keep ore glows sparse (every other tile) for crisp performance while every torch gets full warm light
-		var is_torch_like: bool = bool(m.get("light", false))
-		if is_torch_like or ((tx + ty) % 3 == 0):
-			var pl := PointLight2D.new()
-			pl.texture = _light_tex
-			var gcol: Color = m["glow"]
-			pl.color = Color(gcol.r, gcol.g, gcol.b, 1.0)
-			pl.energy = 1.25 if is_torch_like else 0.65
-			var rad: float = float(m.get("glow_r", 96.0))
-			pl.texture_scale = (rad * 2.0) / 128.0
-			pl.position = tile_to_world_center(tx, ty)
-			light_container.add_child(pl)
-			_light_nodes[key] = pl
+	_cracking_tiles.erase(pos)
+	if _building: return
+	crack_layer.erase_cell(pos)
+	if old == tid: return
+	_remove_light(key)
+	if tid != T_EMPTY: _add_light(pos, tid)
+	for y in range(maxi(ty - 1, 0), mini(ty + 2, height)):
+		for x in range(maxi(tx - 1, 0), mini(tx + 2, width)):
+			_draw_foreground(Vector2i(x, y), get_tile(x, y))
 
 
 func world_to_tile(wpos: Vector2) -> Vector2i:
-	return Vector2i(int(floor(wpos.x / float(TILE_SIZE))), int(floor(wpos.y / float(TILE_SIZE))))
+	return Vector2i((to_local(wpos) / TILE_SIZE).floor())
 
 
 func tile_to_world_center(tx: int, ty: int) -> Vector2:
-	return Vector2((float(tx) + 0.5) * float(TILE_SIZE), (float(ty) + 0.5) * float(TILE_SIZE))
+	return to_global((Vector2(tx, ty) + Vector2(0.5, 0.5)) * TILE_SIZE)
 
 
 ## 挖掘指定格子：检查镐力门槛、累加裂纹、发射噪音、破碎后触发掉落信号
@@ -405,7 +506,7 @@ func can_place_support_tile(tx: int, ty: int, player_rect_world: Rect2, is_solid
 	if get_tile(tx, ty) != T_EMPTY:
 		return false
 	if is_solid_place:
-		var tile_rect := Rect2(Vector2(tx * TILE_SIZE, ty * TILE_SIZE), Vector2(TILE_SIZE, TILE_SIZE))
+		var tile_rect := Rect2(to_global(Vector2(tx * TILE_SIZE, ty * TILE_SIZE)), Vector2(TILE_SIZE, TILE_SIZE))
 		if tile_rect.intersects(player_rect_world):
 			return false
 	# Supported if background wall exists OR any 4-neighbor foreground tile is non-empty
@@ -415,3 +516,128 @@ func can_place_support_tile(tx: int, ty: int, player_rect_world: Rect2, is_solid
 		if get_tile(tx + off.x, ty + off.y) != T_EMPTY:
 			return true
 	return false
+
+
+## 泰拉瑞亚式逐格 RGB 泛洪光照引擎：
+## - 空气格衰减 0.90/格（火把照亮约 12 格洞穴），实心岩壁强遮挡衰减 0.56/格（墙后深处纯黑！）
+## - 仅在当前视野窗口 (+16 格缓冲) 内执行双轮四向扫描，极速无卡顿！
+func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_rgb: Color, surface_y: int = 8) -> void:
+	if not use_terraria_lighting or _light_img == null:
+		return
+	_surface_y_light = surface_y
+	var x0: int = maxi(0, cam_tile.x - 56)
+	var x1: int = mini(width - 1, cam_tile.x + 56)
+	var y0: int = maxi(0, cam_tile.y - 38)
+	var y1: int = mini(height - 1, cam_tile.y + 38)
+
+	# 1. Seed light emitters inside active camera window
+	for y in range(y0, y1 + 1):
+		var row_off: int = y * width
+		for x in range(x0, x1 + 1):
+			var idx: int = row_off + x
+			var tid: int = _fg_grid[idx]
+			var r: float = 0.0
+			var g: float = 0.0
+			var b: float = 0.0
+			# Night surface moonlight penetrates open sky tiles!
+			if y <= surface_y + 1 and _solid[tid] == 0 and _bg_grid[idx] == BG_NONE:
+				r = 0.64; g = 0.66; b = 0.84
+			match tid:
+				T_TORCH:
+					r = maxf(r, 1.05); g = maxf(g, 0.82); b = maxf(b, 0.42)
+				T_LANTERN:
+					var lamp: Color = lantern_colors.get(Vector2i(x, y), Color(0.68, 0.56, 0.34))
+					r = maxf(r, lamp.r)
+					g = maxf(g, lamp.g)
+					b = maxf(b, lamp.b)
+				T_FUNGAL_ROCK:
+					r = maxf(r, 0.05); g = maxf(g, 0.16); b = maxf(b, 0.21)
+				T_ORE_MITHRIL:
+					r = maxf(r, 0.08); g = maxf(g, 0.22); b = maxf(b, 0.28)
+				T_ORE_BLOODSTONE:
+					r = maxf(r, 0.24); g = maxf(g, 0.05); b = maxf(b, 0.09)
+			_light_r[idx] = r
+			_light_g[idx] = g
+			_light_b[idx] = b
+
+	# 2. Seed player dynamic light (handheld torch or faint helmet/personal aura)
+	if in_bounds(player_tile.x, player_tile.y):
+		var pidx: int = player_tile.y * width + player_tile.x
+		_light_r[pidx] = maxf(_light_r[pidx], player_rgb.r)
+		_light_g[pidx] = maxf(_light_g[pidx], player_rgb.g)
+		_light_b[pidx] = maxf(_light_b[pidx], player_rgb.b)
+
+	# 3. Two 4-pass directional sweeps (Terraria's fast RGB light propagation with solid occlusion!)
+	for _pass in range(2):
+		# Horizontal L -> R and R -> L
+		for y in range(y0, y1 + 1):
+			var row_off: int = y * width
+			var cr: float = 0.0; var cg: float = 0.0; var cb: float = 0.0
+			for x in range(x0, x1 + 1):
+				var idx: int = row_off + x
+				if _light_r[idx] > cr: cr = _light_r[idx]
+				else: _light_r[idx] = cr
+				if _light_g[idx] > cg: cg = _light_g[idx]
+				else: _light_g[idx] = cg
+				if _light_b[idx] > cb: cb = _light_b[idx]
+				else: _light_b[idx] = cb
+				var dec: float = 0.48 if _solid[_fg_grid[idx]] != 0 else 0.86
+				cr *= dec; cg *= dec; cb *= dec
+			cr = 0.0; cg = 0.0; cb = 0.0
+			for x in range(x1, x0 - 1, -1):
+				var idx2: int = row_off + x
+				if _light_r[idx2] > cr: cr = _light_r[idx2]
+				else: _light_r[idx2] = cr
+				if _light_g[idx2] > cg: cg = _light_g[idx2]
+				else: _light_g[idx2] = cg
+				if _light_b[idx2] > cb: cb = _light_b[idx2]
+				else: _light_b[idx2] = cb
+				var dec2: float = 0.48 if _solid[_fg_grid[idx2]] != 0 else 0.86
+				cr *= dec2; cg *= dec2; cb *= dec2
+
+		# Vertical T -> B and B -> T
+		for x in range(x0, x1 + 1):
+			var cr2: float = 0.0; var cg2: float = 0.0; var cb2: float = 0.0
+			for y in range(y0, y1 + 1):
+				var idx3: int = y * width + x
+				if _light_r[idx3] > cr2: cr2 = _light_r[idx3]
+				else: _light_r[idx3] = cr2
+				if _light_g[idx3] > cg2: cg2 = _light_g[idx3]
+				else: _light_g[idx3] = cg2
+				if _light_b[idx3] > cb2: cb2 = _light_b[idx3]
+				else: _light_b[idx3] = cb2
+				var dec3: float = 0.48 if _solid[_fg_grid[idx3]] != 0 else 0.86
+				cr2 *= dec3; cg2 *= dec3; cb2 *= dec3
+			cr2 = 0.0; cg2 = 0.0; cb2 = 0.0
+			for y in range(y1, y0 - 1, -1):
+				var idx4: int = y * width + x
+				if _light_r[idx4] > cr2: cr2 = _light_r[idx4]
+				else: _light_r[idx4] = cr2
+				if _light_g[idx4] > cg2: cg2 = _light_g[idx4]
+				else: _light_g[idx4] = cg2
+				if _light_b[idx4] > cb2: cb2 = _light_b[idx4]
+				else: _light_b[idx4] = cb2
+				var dec4: float = 0.48 if _solid[_fg_grid[idx4]] != 0 else 0.86
+				cr2 *= dec4; cg2 *= dec4; cb2 *= dec4
+
+	# 4. Write RGB lightmap texture (unlit deep rock becomes pitch black!)
+	for y in range(y0, y1 + 1):
+		var row_off: int = y * width
+		for x in range(x0, x1 + 1):
+			var idx: int = row_off + x
+			var r_out: float = clampf(_light_r[idx], 0.0, 1.0)
+			var g_out: float = clampf(_light_g[idx], 0.0, 1.0)
+			var b_out: float = clampf(_light_b[idx], 0.0, 1.0)
+			# Crisp darkness cutoff so unlit rock interiors are pure black like Terraria!
+			if r_out < 0.035 and g_out < 0.035 and b_out < 0.035:
+				_light_img.set_pixel(x, y, Color.BLACK)
+			else:
+				_light_img.set_pixel(x, y, Color(r_out, g_out, b_out))
+	_light_map_tex.update(_light_img)
+
+
+func get_tile_light_rgb(tx: int, ty: int) -> Color:
+	if not use_terraria_lighting or not in_bounds(tx, ty):
+		return Color.WHITE
+	var idx: int = ty * width + tx
+	return Color(clampf(_light_r[idx], 0.0, 1.0), clampf(_light_g[idx], 0.0, 1.0), clampf(_light_b[idx], 0.0, 1.0))

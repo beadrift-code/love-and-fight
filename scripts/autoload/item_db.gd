@@ -234,7 +234,7 @@ const BASE_ITEMS: Dictionary = {
 		"id": "item_lockpick", "name": "秘银开锁器具", "cat": "tool", "rarity": 3, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 10, "weight": 0.15, "price": 42, "sell_value": 18,
 		"icon": "res://assets/sprites/items/item_lockpick.png",
-		"desc": "下矿自带！可撬开【上锁容器】、【上锁密室铁门】以及每 35m 处的【应急小锁撤离闸】直接撤退！"
+		"desc": "下矿自带！可撬开【上锁容器】、【上锁密室铁门】以及地图上四座【应急小锁撤离闸】直接撤退！"
 	},
 	"item_rope": {
 		"id": "item_rope", "name": "矿道攀爬绳索", "cat": "tool", "rarity": 1, "req_rep": 1,
@@ -651,6 +651,9 @@ func _init() -> void:
 	for d in [WeaponsCatalog.build_all(), ArmorBagsCatalog.build_all(), AccessoriesCatalog.build_all()]:
 		for k in (d as Dictionary).keys():
 			ITEMS[str(k)] = (d as Dictionary)[k]
+	# These four wearables have individual art as well as the catalog's tier stats.
+	for id in ["wpn_shortsword", "wpn_crossbow", "helm_leather", "arm_hunter_coat"]:
+		ITEMS[id]["icon"] = BASE_ITEMS[id]["icon"]
 	FURNITURE_DEFS = BASE_FURNITURE_DEFS.duplicate(true)
 	var extra_f: Dictionary = FurnitureCatalog.build_extra()
 	for fk in extra_f.keys():

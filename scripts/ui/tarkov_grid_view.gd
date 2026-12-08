@@ -201,7 +201,7 @@ func _handle_right_click(cx: int, cy: int) -> void:
 		if prev != null:
 			if not inventory.try_place_instance_auto(prev):
 				if quick_target_inv == null or not quick_target_inv.try_place_instance_auto(prev):
-					GameState.stash.try_place_instance_auto(prev)
+					item_discarded.emit(prev)
 		AudioManager.play_sfx("sfx_reload", -5.0, 0.1)
 		equipment_changed.emit()
 		return

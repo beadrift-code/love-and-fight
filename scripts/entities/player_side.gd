@@ -90,6 +90,10 @@ func _ready() -> void:
 
 
 func enable_cave_lantern() -> void:
+	# When TileWorld uses Terraria per-tile RGB lighting, the player's dynamic light
+	# (handheld torch / miner helmet) is propagated cleanly through TileWorld with real wall occlusion!
+	if tile_world != null and tile_world.use_terraria_lighting:
+		return
 	if DisplayServer.get_name().contains("headless") or player_light != null:
 		return
 	player_light = PointLight2D.new()
@@ -643,7 +647,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		return
 	GameState.stamina = maxf(0.0, GameState.stamina - stam_cost)
 
-	var origin: Vector2 = rig.get_muzzle_global_pos() if rig != null else (global_position + Vector2(0, -19))
+	var origin := rig.aim_muzzle_at(target_pos) if rig != null else global_position + Vector2(0, -19)
 	var aim_dir: Vector2 = (target_pos - (global_position + Vector2(0, -19))).normalized()
 	if aim_dir.length_squared() < 0.01:
 		aim_dir = Vector2(facing, 0)

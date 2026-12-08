@@ -30,12 +30,17 @@ func _ready() -> void:
 	await _snap("lf_v2_merchant.png")
 	hs.shop_modal.close_modal()
 
-	# 2. Full 7-Slot Paper-Doll + Tactical Rig + 8x6 Darkmoon Bag + Safe Box + Stash
+	# 2. Full 11-Slot Visual Paper-Doll + Tactical Rig + 8x6 Darkmoon Bag + Safe Box + Stash
 	GameState.equip_item_by_id("primary", "wpn_bloodsword", true)
 	GameState.equip_item_by_id("secondary", "wpn_scattergun", true)
 	GameState.equip_item_by_id("helmet", "helm_iron_sallet", true)
 	GameState.equip_item_by_id("armor", "arm_inquisitor_plate", true)
+	GameState.equip_item_by_id("legs", "legs_t4_wind", true)
 	GameState.equip_item_by_id("bag", "bag_darkmoon", false)
+	GameState.equip_item_by_id("acc1", "acc_hermes_boots", true)
+	GameState.equip_item_by_id("acc2", "acc_ricochet_prism", true)
+	GameState.equip_item_by_id("acc3", "acc_phoenix_totem", false)
+	GameState.apply_armor_wear(26.0)
 	GameState.backpack.add_item_auto("relic_painting", 1)
 	GameState.safe_box.add_item_auto("relic_heart_of_moon", 1)
 	hs.inv_modal.open_modal(true)
@@ -51,8 +56,12 @@ func _ready() -> void:
 	add_child(raid)
 	await get_tree().process_frame
 	raid.cam.position_smoothing_enabled = false
-	raid.player.global_position = Vector2(78.0 * 16.0, 45.0 * 16.0)
+	raid.player.global_position = raid.extractions[0].pos + Vector2(-32, -6)
+	raid.player.set_hotbar_slot(2)
+	raid._update_terraria_cave_lighting()
 	raid.map_overlay.reveal_around(raid.tile_world.world_to_tile(raid.player.global_position), raid.extractions, raid.chests, 22)
+	await get_tree().create_timer(0.10).timeout
+	await _snap("lf_v2_terraria_light.png")
 
 	var test_box := GridInventory.new(4, 4)
 	test_box.add_item_auto("relic_heart_of_moon", 1, false, true)

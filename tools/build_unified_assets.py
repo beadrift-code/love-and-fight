@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """
-Unified 32-Color 'Dark Moon Abyss' Pixel Art Generator for Love and Fight.
-Every single tile, character, portrait, monster, furniture piece, Tarkov multi-cell item,
-parallax backdrop, and UI frame uses the exact same 32-color dark-fantasy palette
-and #100c16 1px crisp pixel outline.
+Original Dark Moon Abyss pixel artwork for Love and Fight.
+Terrain and mine chests use the two-pixel brush masters in build_map_art.py.
 """
 import math
 import os
 import random
 from PIL import Image, ImageDraw
+
+if __package__:
+    from .build_hunter_art import build as build_hunter_art
+    from .build_map_art import build_mine_chests, build_tileset
+else:
+    from build_hunter_art import build as build_hunter_art
+    from build_map_art import build_mine_chests, build_tileset
 
 BASE_DIR = "/Users/libenshi/Desktop/godot/love_and_fight/assets/sprites"
 
@@ -105,279 +110,7 @@ def add_outline(img: Image.Image, outline_col="INK") -> Image.Image:
 
 
 # ==============================================================================
-# 1. TILESET ATLAS (16x8 tiles of 16x16 = 256x128)
-# ==============================================================================
-# Tile indices (col, row):
-# Row 0 (Terrain solids):
-#  (0,0) GRASS_TOP      (1,0) DIRT           (2,0) CAVERN_STONE   (3,0) MOSS_COBBLE
-#  (4,0) MANOR_BRICK    (5,0) DUNGEON_BRICK  (6,0) FUNGAL_ROCK    (7,0) ABYSS_OBSIDIAN
-#  (8,0) WOOD_PLATFORM  (9,0) BEDROCK        (10,0) SPIKE_TRAP    (11,0) WOOD_BEAM
-# Row 1 (Ores embedded in rock):
-#  (0,1) ORE_COPPER     (1,1) ORE_IRON       (2,1) ORE_MITHRIL    (3,1) ORE_GOLD
-#  (4,1) ORE_BLOODSTONE (5,1) TORCH_TILE     (6,1) LANTERN_TILE   (7,1) ROPE_TILE
-# Row 2 (Background Walls - darker moodier versions for interiors & caves):
-#  (0,2) BG_MANOR_STONE (1,2) BG_CRIMSON_VELVET (2,2) BG_DARK_TIMBER (3,2) BG_CAVE_EARTH
-#  (4,2) BG_CAVE_ROCK   (5,2) BG_DUNGEON_WALL   (6,2) BG_ALCH_WALL   (7,2) BG_ASTRAL_WALL
-# Row 3 (Mining Cracks 0..3 & Decor):
-#  (0,3) CRACK_1        (1,3) CRACK_2        (2,3) CRACK_3        (3,3) CRACK_4
-
-def make_rock_base(rng: random.Random, dark: str, mid: str, light: str, hi: str = None) -> Image.Image:
-    t = new_img(16, 16, PAL[mid])
-    # Organic Terraria-style clustered stone facets
-    for _ in range(5):
-        cx, cy = rng.randint(1, 13), rng.randint(1, 13)
-        rw, rh = rng.randint(3, 5), rng.randint(2, 4)
-        rect(t, cx, cy, rw, rh, light)
-        hline(t, cx, cy + rh, rw, dark)
-        vline(t, cx + rw, cy, rh, dark)
-    for _ in range(14):
-        px(t, rng.randint(0, 15), rng.randint(0, 15), dark)
-    if hi:
-        for _ in range(5):
-            px(t, rng.randint(1, 14), rng.randint(1, 14), hi)
-    # Subtle 1px mortar/edge shading so tiles read crisply while tiling cleanly
-    for x in range(16):
-        if x % 3 == 0:
-            px(t, x, 15, dark)
-        if x % 4 == 1:
-            px(t, x, 0, light)
-    return t
-
-
-def make_brick_tile(rng: random.Random, mortar: str, dark: str, mid: str, light: str, hi: str) -> Image.Image:
-    t = new_img(16, 16, PAL[mid])
-    # Two rows of cut gothic bricks (8px tall each), staggered joints
-    hline(t, 0, 0, 16, light)
-    hline(t, 0, 7, 16, mortar)
-    hline(t, 0, 8, 16, light)
-    hline(t, 0, 15, 16, mortar)
-    vline(t, 7, 0, 7, mortar)
-    vline(t, 15, 0, 7, mortar)
-    vline(t, 3, 8, 7, mortar)
-    vline(t, 11, 8, 7, mortar)
-    # Brick bevels & texture speckles
-    vline(t, 0, 1, 6, hi)
-    vline(t, 8, 1, 6, hi)
-    vline(t, 4, 9, 6, hi)
-    vline(t, 12, 9, 6, hi)
-    hline(t, 1, 6, 6, dark)
-    hline(t, 9, 6, 6, dark)
-    hline(t, 5, 14, 6, dark)
-    for _ in range(10):
-        x, y = rng.randint(0, 15), rng.randint(0, 15)
-        if y not in (7, 15):
-            px(t, x, y, rng.choice([dark, light]))
-    return t
-
-
-def stamp_ore(base: Image.Image, rng: random.Random, ore_d: str, ore_l: str, ore_h: str) -> Image.Image:
-    t = base.copy()
-    clusters = [(3, 4), (10, 5), (6, 11), (11, 11)]
-    for cx, cy in clusters:
-        rect(t, cx, cy, 3, 2, ore_l)
-        px(t, cx - 1, cy + 1, ore_d)
-        px(t, cx + 1, cy + 2, ore_d)
-        px(t, cx + 2, cy + 1, ore_d)
-        px(t, cx, cy, ore_h)
-        px(t, cx - 1, cy, "INK")
-        px(t, cx + 3, cy + 1, "INK")
-    return t
-
-
-def build_tileset():
-    atlas = new_img(256, 128)
-    rng = random.Random(42077)
-
-    def put_tile(col: int, row: int, tile: Image.Image):
-        atlas.paste(tile, (col * 16, row * 16))
-
-    # (1,0) DIRT
-    dirt = make_rock_base(rng, "DIRT_D", "DIRT_M", "DIRT_L", "WOOD_H")
-    put_tile(1, 0, dirt)
-
-    # (0,0) GRASS_TOP (Moonlit dark moss turf over rich dirt)
-    grass = dirt.copy()
-    rect(grass, 0, 0, 16, 4, "MOSS_D")
-    hline(grass, 0, 0, 16, "INK")
-    hline(grass, 0, 1, 16, "MOSS_L")
-    for x in range(16):
-        drip = 3 + ((x * 7 + 3) % 3)
-        vline(grass, x, 2, drip, "MOSS_D")
-        if x % 3 == 0:
-            px(grass, x, 1, "GLOW_L")  # Tiny moon-dew glint
-        if x % 2 == 1:
-            px(grass, x, 2, "MOSS_L")
-    put_tile(0, 0, grass)
-
-    # (2,0) CAVERN_STONE
-    stone = make_rock_base(rng, "VOID_3", "STONE_D", "STONE_M", "STONE_L")
-    put_tile(2, 0, stone)
-
-    # (3,0) MOSS_COBBLE
-    moss_cob = make_brick_tile(rng, "VOID_2", "STONE_D", "STONE_M", "STONE_L", "MOSS_L")
-    for x in (2, 3, 9, 10, 13):
-        px(moss_cob, x, 7, "MOSS_D")
-        px(moss_cob, x, 6, "MOSS_L")
-    put_tile(3, 0, moss_cob)
-
-    # (4,0) MANOR_BRICK (Crisp Gothic Manor stone cut brick)
-    manor_brick = make_brick_tile(rng, "INK", "STONE_D", "STONE_M", "STONE_L", "STONE_H")
-    put_tile(4, 0, manor_brick)
-
-    # (5,0) DUNGEON_BRICK (Hard sealed Layer 2 cyan-slate brick)
-    dung_brick = make_brick_tile(rng, "INK", "VOID_2", "GLOW_D", "GLOW_M", "GLOW_L")
-    put_tile(5, 0, dung_brick)
-
-    # (6,0) FUNGAL_ROCK (Bioluminescent Layer 2 cavern stone)
-    fungal = make_rock_base(rng, "VOID_2", "GLOW_D", "STONE_D", "GLOW_M")
-    for vx, vy in [(2, 3), (3, 4), (4, 4), (10, 9), (11, 10), (12, 10), (7, 13)]:
-        px(fungal, vx, vy, "GLOW_L")
-    px(fungal, 3, 3, "GLOW_H")
-    px(fungal, 11, 9, "GLOW_H")
-    put_tile(6, 0, fungal)
-
-    # (7,0) ABYSS_OBSIDIAN (Layer 3 dark volcanic crimson-veined rock)
-    abyss = make_rock_base(rng, "INK", "VOID_1", "VOID_3", "CRIM_D")
-    for vx, vy in [(3, 5), (4, 6), (5, 6), (11, 3), (12, 4), (9, 12), (10, 13)]:
-        px(abyss, vx, vy, "CRIM_L")
-    px(abyss, 4, 5, "CRIM_H")
-    px(abyss, 10, 12, "GOLD_L")
-    put_tile(7, 0, abyss)
-
-    # (8,0) WOOD_PLATFORM (Jump-through 16x16 platform, top 5px solid look + carved brackets)
-    plat = new_img(16, 16)
-    hline(plat, 0, 0, 16, "INK")
-    hline(plat, 0, 1, 16, "WOOD_H")
-    hline(plat, 0, 2, 16, "DIRT_L")
-    hline(plat, 0, 3, 16, "DIRT_M")
-    hline(plat, 0, 4, 16, "INK")
-    for bx in (2, 13):
-        vline(plat, bx, 5, 3, "STONE_M")
-        px(plat, bx, 1, "GOLD_L")  # Brass rivet
-        px(plat, bx, 8, "INK")
-    vline(plat, 7, 1, 3, "DIRT_D")
-    put_tile(8, 0, plat)
-
-    # (9,0) BEDROCK (Unbreakable abyss border)
-    bed = make_rock_base(rng, "INK", "VOID_1", "VOID_2", "STONE_D")
-    for x in range(0, 16, 4):
-        px(bed, x, x, "INK")
-        px(bed, 15 - x, x, "INK")
-    put_tile(9, 0, bed)
-
-    # (10,0) SPIKE_TRAP (Iron dungeon floor spikes)
-    spk = new_img(16, 16)
-    rect(spk, 0, 13, 16, 3, "STONE_D")
-    hline(spk, 0, 12, 16, "INK")
-    hline(spk, 0, 15, 16, "INK")
-    for sx in (2, 6, 10, 14):
-        vline(spk, sx, 4, 9, "STONE_L")
-        vline(spk, sx - 1, 7, 6, "STONE_M")
-        vline(spk, sx + 1, 7, 6, "STONE_D")
-        px(spk, sx, 3, "WHITE_H")
-        px(spk, sx - 1, 6, "INK")
-        px(spk, sx + 1, 6, "INK")
-    put_tile(10, 0, spk)
-
-    # (11,0) WOOD_BEAM (Support pillar)
-    beam = new_img(16, 16)
-    rect(beam, 3, 0, 10, 16, "DIRT_M")
-    vline(beam, 3, 0, 16, "INK")
-    vline(beam, 12, 0, 16, "INK")
-    vline(beam, 4, 0, 16, "WOOD_H")
-    vline(beam, 5, 0, 16, "DIRT_L")
-    vline(beam, 11, 0, 16, "DIRT_D")
-    hline(beam, 3, 7, 10, "STONE_D")
-    px(beam, 5, 7, "GOLD_L")
-    px(beam, 10, 7, "GOLD_L")
-    put_tile(11, 0, beam)
-
-    # Row 1: Ores & Placeable tiles
-    put_tile(0, 1, stamp_ore(stone, rng, "DIRT_M", "WOOD_H", "GOLD_L"))      # ORE_COPPER
-    put_tile(1, 1, stamp_ore(stone, rng, "STONE_D", "STONE_H", "WHITE_H"))   # ORE_IRON
-    put_tile(2, 1, stamp_ore(fungal, rng, "GLOW_M", "GLOW_L", "GLOW_H"))     # ORE_MITHRIL
-    put_tile(3, 1, stamp_ore(stone, rng, "GOLD_D", "GOLD_L", "GOLD_H"))      # ORE_GOLD
-    put_tile(4, 1, stamp_ore(abyss, rng, "CRIM_M", "CRIM_L", "CRIM_H"))      # ORE_BLOODSTONE
-
-    # (5,1) TORCH_TILE
-    torch = new_img(16, 16)
-    vline(torch, 7, 7, 7, "DIRT_L")
-    vline(torch, 8, 7, 7, "DIRT_D")
-    rect(torch, 6, 6, 4, 2, "STONE_M")
-    rect(torch, 6, 3, 4, 3, "CRIM_L")
-    rect(torch, 7, 2, 2, 3, "GOLD_L")
-    px(torch, 7, 1, "GOLD_H")
-    px(torch, 7, 3, "WHITE_H")
-    torch = add_outline(torch)
-    put_tile(5, 1, torch)
-
-    # (6,1) LANTERN_TILE
-    lant = new_img(16, 16)
-    vline(lant, 7, 0, 3, "STONE_M")
-    rect(lant, 5, 3, 6, 2, "STONE_D")
-    rect(lant, 5, 5, 6, 6, "GOLD_L")
-    rect(lant, 6, 6, 4, 4, "GOLD_H")
-    rect(lant, 5, 11, 6, 2, "STONE_D")
-    lant = add_outline(lant)
-    put_tile(6, 1, lant)
-
-    # (7,1) ROPE_TILE (Climbable vertical mine rope)
-    rope = new_img(16, 16)
-    for ry in range(0, 16, 2):
-        px(rope, 7, ry, "WOOD_H")
-        px(rope, 8, ry, "DIRT_L")
-        px(rope, 7, ry + 1, "DIRT_L")
-        px(rope, 8, ry + 1, "DIRT_M")
-    rope = add_outline(rope)
-    put_tile(7, 1, rope)
-
-    # Row 2: Background Walls (subdued contrast so foreground sprites pop 100%)
-    bg_manor = make_brick_tile(rng, "VOID_1", "VOID_2", "VOID_3", "STONE_D", "STONE_M")
-    put_tile(0, 2, bg_manor)
-
-    # (1,2) BG_CRIMSON_VELVET (Vivian's Gothic Crimson wallpaper + dark wainscoting)
-    bg_crim = new_img(16, 16, PAL["CRIM_D"])
-    for y in range(0, 16, 4):
-        for x in range((y // 2) % 4, 16, 4):
-            px(bg_crim, x, y, "CRIM_M")
-            px(bg_crim, (x + 1) % 16, (y + 1) % 16, "VOID_2")
-    vline(bg_crim, 0, 0, 16, "VOID_2")
-    hline(bg_crim, 0, 15, 16, "VOID_1")
-    put_tile(1, 2, bg_crim)
-
-    # (2,2) BG_DARK_TIMBER
-    bg_wood = new_img(16, 16, PAL["DIRT_D"])
-    for x in (0, 4, 8, 12):
-        vline(bg_wood, x, 0, 16, "VOID_1")
-        vline(bg_wood, x + 1, 0, 16, "DIRT_M")
-    put_tile(2, 2, bg_wood)
-
-    # (3,2) BG_CAVE_EARTH & (4,2) BG_CAVE_ROCK & (5,2) BG_DUNGEON_WALL
-    put_tile(3, 2, make_rock_base(rng, "VOID_1", "VOID_2", "DIRT_D"))
-    put_tile(4, 2, make_rock_base(rng, "INK", "VOID_1", "VOID_2", "VOID_3"))
-    put_tile(5, 2, make_brick_tile(rng, "INK", "VOID_1", "VOID_2", "GLOW_D", "VOID_3"))
-    put_tile(6, 2, make_brick_tile(rng, "VOID_1", "VOID_2", "MOSS_D", "GLOW_D", "GLOW_M"))
-    put_tile(7, 2, make_brick_tile(rng, "VOID_1", "VOID_2", "VOID_3", "MYST_M", "MYST_L"))
-
-    # Row 3: Mining Cracks 1..4
-    for stage in range(4):
-        cr = new_img(16, 16)
-        pts = [(7, 7), (8, 8), (6, 8), (8, 6)]
-        if stage >= 1:
-            pts += [(5, 6), (9, 9), (6, 10), (10, 5), (4, 9)]
-        if stage >= 2:
-            pts += [(3, 4), (11, 11), (4, 12), (12, 4), (7, 3), (8, 12)]
-        if stage >= 3:
-            pts += [(2, 3), (13, 12), (2, 13), (13, 3), (7, 1), (9, 14), (1, 8), (14, 7)]
-        for x, y in pts:
-            px(cr, x, y, "INK")
-            if stage >= 2 and (x + y) % 2 == 0:
-                px(cr, min(15, x + 1), y, "WHITE_H")
-        put_tile(stage, 3, cr)
-
-    atlas.save(f"{BASE_DIR}/tiles/tileset_atlas.png")
-
-
+# Map assets are authored on a dedicated 8-pixel grid.
 # ==============================================================================
 # 2. PARALLAX BACKGROUNDS (640x360)
 # ==============================================================================
@@ -1403,22 +1136,7 @@ def build_furniture_and_props():
     circle_fill(alt, 24, 23, 3, "WHITE_H")
     add_outline(alt).save(f"{BASE_DIR}/furniture/prop_abyss_altar.png")
 
-    # Raid Loot Chests (32x24 x 3: Wood, Gold Dungeon, Crimson Abyss)
-    chests = new_img(96, 24)
-    for idx, (c_d, c_l, trim) in enumerate([
-        ("DIRT_D", "DIRT_L", "STONE_L"),
-        ("GLOW_D", "GLOW_M", "GOLD_L"),
-        ("CRIM_D", "CRIM_M", "GOLD_H"),
-    ]):
-        ch = new_img(32, 24)
-        rect(ch, 4, 7, 24, 15, c_d)
-        rect(ch, 5, 8, 22, 13, c_l)
-        hline(ch, 4, 12, 24, "INK")
-        vline(ch, 8, 7, 15, trim)
-        vline(ch, 23, 7, 15, trim)
-        rect(ch, 14, 11, 4, 4, trim)
-        chests.paste(add_outline(ch), (idx * 32, 0))
-    chests.save(f"{BASE_DIR}/furniture/prop_loot_chests.png")
+    build_mine_chests()
 
 
 # ==============================================================================
@@ -1794,7 +1512,8 @@ def build_preview_sheet():
     sheet.paste(bg.resize((320, 180), Image.NEAREST), (8, 8))
 
     tiles = Image.open(f"{BASE_DIR}/tiles/tileset_atlas.png")
-    sheet.paste(tiles.resize((384, 192), Image.NEAREST), (340, 8))
+    tiles = tiles.crop((0, 0, 16 * 14, 16 * 4))
+    sheet.paste(tiles.resize((392, 112), Image.NEAREST), (340, 8))
 
     vp = Image.open(f"{BASE_DIR}/portraits/vivian_portraits.png")
     sheet.paste(vp, (8, 200))
@@ -1830,6 +1549,7 @@ if __name__ == "__main__":
     build_monsters()
     build_furniture_and_props()
     build_items()
+    build_hunter_art()
     build_ui()
     build_preview_sheet()
     print("Unified 32-color Dark Moon Abyss asset suite generated cleanly!")

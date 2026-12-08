@@ -52,15 +52,23 @@ func _physics_process(delta: float) -> void:
 		var to_p: Vector2 = (p.global_position + Vector2(0, -14)) - global_position
 		var dist: float = to_p.length()
 		if dist < 64.0:
-			if GameState.backpack.has_space_for(item_id, count):
+			var idef_chk: Dictionary = ItemDB.get_item(item_id)
+			var eq_slot: String = GameState.slot_for_item_cat(str(idef_chk.get("cat", "")))
+			var can_auto_equip: bool = (eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null)
+			if can_auto_equip or GameState.backpack.has_space_for(item_id, count):
 				position += to_p.normalized() * 230.0 * delta
 				if dist < 14.0:
+					if can_auto_equip:
+						GameState.equip_item_by_id(eq_slot, item_id, false)
+						AudioManager.play_sfx("sfx_reload", -5.0, 0.1)
+						Fx.float_text(get_parent(), global_position, "★ 直接装备 %s!" % str(idef_chk.get("name", item_id)), Color("#6ee08a"))
+						queue_free()
+						return
 					var rem: int = GameState.backpack.add_item_auto(item_id, count)
 					var picked: int = count - rem
 					if picked > 0:
-						var idef: Dictionary = ItemDB.get_item(item_id)
 						AudioManager.play_sfx("sfx_coin", -7.0, 0.12)
-						Fx.float_text(get_parent(), global_position, "+%d %s" % [picked, str(idef.get("name", item_id))], Color("#8ce6eb"))
+						Fx.float_text(get_parent(), global_position, "+%d %s" % [picked, str(idef_chk.get("name", item_id))], Color("#8ce6eb"))
 					if rem <= 0:
 						queue_free()
 						return

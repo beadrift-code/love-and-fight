@@ -6,10 +6,13 @@ const MAP_W: int = 190
 const MAP_H: int = 44
 const GROUND_Y: int = 33
 
+
 var tile_world: TileWorld = null
 var player: PlayerSide = null
 var cam: Camera2D = null
 var hud: HudBar = null
+var map_overlay: RaidMapOverlay
+var _map_timer := 0.0
 var inv_modal: InventoryModal = null
 var shop_modal: ShopModal = null
 var romance_modal: RomanceModal = null
@@ -56,10 +59,11 @@ func _ready() -> void:
 
 	cam = Camera2D.new()
 	cam.add_to_group("main_cam")
-	cam.limit_left = 12 * 16
-	cam.limit_right = (MAP_W - 12) * 16
-	cam.limit_top = 4 * 16
-	cam.limit_bottom = 41 * 16
+	cam.zoom = TileWorld.WORLD_ZOOM
+	cam.limit_left = 0
+	cam.limit_right = MAP_W * 16
+	cam.limit_top = -10 * 16
+	cam.limit_bottom = MAP_H * 16
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 9.0
 	player.add_child(cam)
@@ -72,6 +76,11 @@ func _ready() -> void:
 	hud = HudBar.new()
 	add_child(hud)
 	hud.bind_player(player, false)
+
+	map_overlay = RaidMapOverlay.new()
+	add_child(map_overlay)
+	map_overlay.setup(tile_world, false)
+	_reveal_estate()
 
 	inv_modal = InventoryModal.new()
 	inv_modal.closed.connect(_sync_player_lock)
@@ -109,16 +118,16 @@ func _on_romance_changed(_gid: String) -> void:
 
 
 func _setup_parallax() -> void:
-	var pb := ParallaxBackground.new()
-	add_child(pb)
-	var pl := ParallaxLayer.new()
-	pl.motion_scale = Vector2(0.2, 0.1)
-	pl.motion_mirroring = Vector2(640, 0)
-	pb.add_child(pl)
-	var spr := Sprite2D.new()
-	spr.centered = false
-	spr.texture = load("res://assets/sprites/backgrounds/bg_day_sky.png") as Texture2D
-	pl.add_child(spr)
+	var sky := CanvasLayer.new()
+	sky.layer = -50
+	add_child(sky)
+	var backdrop := TextureRect.new()
+	backdrop.texture = preload("res://assets/sprites/backgrounds/bg_day_sky.png")
+	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _wallpaper_to_bg_id(wp: String) -> int:
@@ -132,7 +141,7 @@ func _wallpaper_to_bg_id(wp: String) -> int:
 
 
 func _build_domain_terrain() -> void:
-	tile_world.setup_world(MAP_W, MAP_H, false, false)
+	tile_world.setup_world(MAP_W, MAP_H, false, false, true)
 	for x in range(MAP_W):
 		var surface_tile: int = TileWorld.T_GRASS
 		if (x >= 28 and x <= 74) or (x >= 81 and x <= 122) or (x >= 130 and x <= 160):
@@ -156,6 +165,7 @@ func _build_domain_terrain() -> void:
 		tile_world.set_tile(lx, GROUND_Y - 4, TileWorld.T_LANTERN)
 
 	_stamp_manor_and_lair_shells()
+	tile_world.finish_generation()
 
 
 func _stamp_manor_and_lair_shells() -> void:
@@ -499,7 +509,7 @@ func _check_show_raid_report() -> void:
 
 
 func _any_modal_open() -> bool:
-	return inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null
+	return (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null
 
 
 func _sync_player_lock() -> void:
@@ -507,7 +517,19 @@ func _sync_player_lock() -> void:
 		player.controls_locked = _any_modal_open()
 
 
+func _reveal_estate() -> void:
+	var landmarks: Array = []
+	for spot in _hotspots:
+		if spot["kind"] in ["raid_elevator", "stash"]:
+			landmarks.append(spot)
+	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), landmarks, [], 18)
+
+
 func _process(delta: float) -> void:
+	_map_timer += delta
+	if _map_timer >= 0.25:
+		_map_timer = 0.0
+		_reveal_estate()
 	_npc_anim_t += delta * 2.4
 	var f2: int = int(_npc_anim_t) % 2
 	for n in get_tree().get_nodes_in_group("idle_2f_npc"):
@@ -558,6 +580,12 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if (map_overlay.full_map_open and event.keycode in [KEY_M, KEY_ESCAPE]) or (event.keycode == KEY_M and not _any_modal_open()):
+			map_overlay.toggle_full_map()
+			_sync_player_lock()
+			get_viewport().set_input_as_handled()
+			return
 	if _any_modal_open(): return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_TAB, KEY_I]:
