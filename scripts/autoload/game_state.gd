@@ -94,10 +94,11 @@ var lair_rooms: Array = []
 var placed_furniture: Array = []
 var _next_furn_uid: int = 1
 
-# 5 位怪物娘状态
+# 5 位怪物娘状态 + 主/副双契约共鸣（好感 Lv.4 永夜誓约解锁副契约！）
 var girls_state: Dictionary = {}
 var current_visitor_id: String = "vivian"
 var active_partner_id: String = "vivian"
+var secondary_partner_id: String = ""
 
 # 肉鸽夜晚战局参数：随机种子、夜象词条、局内临时肉鸽祝福
 var current_raid_seed: int = 104729
@@ -177,6 +178,8 @@ func reset_new_game() -> void:
 		{"idx": 1, "name": "东翼一号怪物窝点", "unlocked": true, "unlock_cost": 0, "tx": 102, "ty": 25, "tw": 18, "th": 8, "wallpaper": "gothic_crimson", "resident_id": ""},
 		{"idx": 2, "name": "二层西翼星月阁楼", "unlocked": false, "unlock_cost": 320, "tx": 82, "ty": 16, "tw": 18, "th": 8, "wallpaper": "astral_mystic", "resident_id": ""},
 		{"idx": 3, "name": "二层东翼绯红密室", "unlocked": false, "unlock_cost": 420, "tx": 102, "ty": 16, "tw": 18, "th": 8, "wallpaper": "lava_hearth", "resident_id": ""},
+		{"idx": 4, "name": "三层西翼幽光花房", "unlocked": false, "unlock_cost": 560, "tx": 82, "ty": 7, "tw": 18, "th": 8, "wallpaper": "glow_alchemy", "resident_id": ""},
+		{"idx": 5, "name": "三层东翼织影阁楼", "unlocked": false, "unlock_cost": 680, "tx": 102, "ty": 7, "tw": 18, "th": 8, "wallpaper": "spider_silk", "resident_id": ""},
 	]
 	placed_furniture = []
 	_seed_furniture("furn_oak_bed", 0, 85, 31)
@@ -192,6 +195,7 @@ func reset_new_game() -> void:
 	}
 	current_visitor_id = "vivian"
 	active_partner_id = "vivian"
+	secondary_partner_id = ""
 	current_raid_seed = 104729
 	last_raid_report = {}
 	hp = get_max_hp()
@@ -487,33 +491,114 @@ func claim_girl_daily_assist(girl_id: String) -> Dictionary:
 	if bool(gs.get("assist_claimed_today", false)):
 		return {"ok": false, "msg": "今天已经领取过她的协助啦，明天再来~"}
 	gs["assist_claimed_today"] = true
+	var r_ev: Dictionary = evaluate_room(int(gs.get("lair_idx", -1)))
+	var mult: int = 2 if int(r_ev.get("stars", 0)) >= 5 else 1
+	var star_tag: String = "【5★满星爱巢双倍！】" if mult == 2 else ""
 	var msg: String = ""
 	if girl_id == "vivian":
-		blood_feast_hp_bonus = 15
+		blood_feast_hp_bonus = 15 * mult
 		hp = get_max_hp()
-		backpack.add_item_auto("pot_heal", 1)
-		msg = "薇薇安赐予鲜血盛宴：今日生命上限 +15 并获赠【猩红愈合药剂】×1！"
+		backpack.add_item_auto("pot_heal", 1 * mult)
+		msg = "%s薇薇安赐予鲜血盛宴：今日生命上限 +%d 并获赠【猩红愈合药剂】×%d！" % [star_tag, blood_feast_hp_bonus, mult]
 	elif girl_id == "arachne":
-		rig_inv.add_item_auto("item_lockpick", 2, true)
-		rig_inv.add_item_auto("med_bandage", 1)
-		msg = "阿拉克涅为你编织了【秘银开锁器具】×2 与【野战止血绷带】×1！"
+		rig_inv.add_item_auto("item_lockpick", 2 * mult, true)
+		rig_inv.add_item_auto("med_bandage", 1 * mult)
+		msg = "%s阿拉克涅为你编织了【秘银开锁器具】×%d 与【野战止血绷带】×%d！" % [star_tag, 2 * mult, mult]
 	elif girl_id == "luna":
-		backpack.add_item_auto("pot_crimson_elixir", 1)
-		backpack.add_item_auto("med_antidote", 1)
-		msg = "露娜熬制好了【浓缩血髓合剂】×1 与【菌窟解毒血清】×1！"
+		backpack.add_item_auto("pot_crimson_elixir", 1 * mult)
+		backpack.add_item_auto("med_antidote", 1 * mult)
+		msg = "%s露娜熬制好了【浓缩血髓合剂】×%d 与【菌窟解毒血清】×%d！" % [star_tag, mult, mult]
 	elif girl_id == "ignis":
 		for k in ["helmet", "armor", "legs"]:
 			var inst: ItemInstance = equip_slots.get(k)
 			if inst != null and inst.get_max_durability() > 0.0:
 				inst.durability = inst.get_max_durability()
-		backpack.add_item_auto("ore_gold", 2)
-		msg = "伊格妮丝免费为你修满全部护甲耐久，并送出【古脉金矿】×2！"
+		backpack.add_item_auto("ore_gold", 2 * mult)
+		msg = "%s伊格妮丝免费为你修满全部护甲耐久，并送出【古脉金矿】×%d！" % [star_tag, 2 * mult]
 	elif girl_id == "celine":
 		divination_active_today = true
-		rig_inv.add_item_auto("med_splint", 1)
-		msg = "赛琳完成星月占卜：今晚迷雾大地图将直接标出全部密室与高级箱位置！另赠【外科夹板】×1！"
+		rig_inv.add_item_auto("med_splint", 1 * mult)
+		msg = "%s赛琳完成星月占卜：今晚迷雾大地图标出全部密室与高级箱！另赠【外科夹板】×%d！" % [star_tag, mult]
 	state_changed.emit()
-	return {"ok": true, "msg": msg}
+	return {"ok": true, "msg": msg, "doubled": mult == 2}
+
+
+## 将深渊摸出的 T4~T6 珍宝/大红直接转化为奢华家具放入装修背包！
+func convert_relic_to_furniture(relic_item_id: String) -> Dictionary:
+	var target_fid: String = ""
+	for fk in ItemDB.FURNITURE_DEFS.keys():
+		if str((ItemDB.FURNITURE_DEFS[fk] as Dictionary).get("from_relic_id", "")) == relic_item_id:
+			target_fid = str(fk)
+			break
+	if target_fid == "":
+		return {"ok": false, "msg": "该物品无法转化为奢华家具"}
+	if count_all_owned(relic_item_id) <= 0:
+		return {"ok": false, "msg": "背包与仓库中没有该大红珍品"}
+	consume_any_owned(relic_item_id, 1)
+	furniture_bag[target_fid] = int(furniture_bag.get(target_fid, 0)) + 1
+	furniture_changed.emit()
+	state_changed.emit()
+	return {"ok": true, "furn_id": target_fid, "msg": "已将【%s】精工装裱为【%s】放入装修背包！" % [
+		str(ItemDB.get_item(relic_item_id).get("name", "")),
+		str(ItemDB.get_furniture(target_fid).get("name", ""))
+	]}
+
+
+## 房间内交互家具约会事件（每日 1 次：好感 +12 + 获赠今晚深渊临时 Buff！）
+func trigger_furniture_date(girl_id: String, good_choice: bool = true) -> Dictionary:
+	var gs: Dictionary = girls_state.get(girl_id, {})
+	if str(gs.get("status", "")) != "settled":
+		return {"ok": false, "msg": "需先邀请她定居窝点后才可进行室内约会"}
+	if bool(gs.get("dated_today", false)):
+		return {"ok": false, "msg": "今天已经和她进行过室内家具约会啦~"}
+	var ev: Dictionary = evaluate_room(int(gs.get("lair_idx", -1)))
+	if not bool(ev.get("has_interactive", false)):
+		return {"ok": false, "msg": "房间内需摆放至少 1 件【互动家具】(如酒柜/魔镜/壁炉/占卜桌) 才可触发室内约会！"}
+	gs["dated_today"] = true
+	var gain: int = 12 if good_choice else 5
+	gs["affection"] = int(gs.get("affection", 0)) + gain
+	var buff_txt: String = ""
+	if good_choice:
+		if girl_id == "vivian":
+			raid_run_buffs["speed_bonus"] = float(raid_run_buffs.get("speed_bonus", 0.0)) + 0.10
+			buff_txt = "今晚深渊移速 +10%"
+		elif girl_id == "ignis":
+			raid_run_buffs["mine_bonus"] = float(raid_run_buffs.get("mine_bonus", 0.0)) + 0.25
+			buff_txt = "今晚挖矿提速 +25%"
+		else:
+			raid_run_buffs["pen_bonus"] = int(raid_run_buffs.get("pen_bonus", 0)) + 1
+			buff_txt = "今晚全攻击穿甲 +1"
+	romance_changed.emit(girl_id)
+	state_changed.emit()
+	return {"ok": true, "gain": gain, "msg": "室内家具约会圆满！好感 +%d%s" % [gain, ("，获赠【%s】！" % buff_txt) if buff_txt != "" else ""]}
+
+
+## 双契约共鸣：当任意怪物娘达 Lv.4 永夜誓约(160好感)时，可同时激活副契约！
+func can_use_dual_pact() -> bool:
+	for gid in girls_state.keys():
+		if get_affection_tier(str(gid)) >= 4:
+			return true
+	return false
+
+
+func set_secondary_partner(girl_id: String) -> Dictionary:
+	if not can_use_dual_pact():
+		return {"ok": false, "msg": "需至少有 1 位怪物娘达到 Lv.4【永夜誓约】(160好感) 才可解锁双契约共鸣！"}
+	if girl_id == active_partner_id:
+		return {"ok": false, "msg": "该怪物娘已是当前主契约伙伴"}
+	if not bool(girls_state.get(girl_id, {}).get("pact_unlocked", false)):
+		return {"ok": false, "msg": "尚未解锁该怪物娘的契约"}
+	secondary_partner_id = girl_id
+	_refresh_container_capacities()
+	state_changed.emit()
+	return {"ok": true, "msg": "★ 双契约共鸣已激活：主契约【%s】+ 副契约【%s】同时生效！" % [
+		str(ItemDB.get_girl(active_partner_id).get("name", "")),
+		str(ItemDB.get_girl(secondary_partner_id).get("name", ""))
+	]}
+
+
+func has_partner_active(girl_id: String) -> bool:
+	return active_partner_id == girl_id or (secondary_partner_id == girl_id and can_use_dual_pact())
 
 
 func mount_trophy_to_pedestal(def_id: String) -> Dictionary:
@@ -598,7 +683,7 @@ func _refresh_container_capacities() -> void:
 		if not backpack.try_place_instance_auto(it2):
 			stash.try_place_instance_auto(it2)
 
-	if active_partner_id == "luna":
+	if has_partner_active("luna"):
 		safe_box.resize_grid(3, 2)
 
 
@@ -616,7 +701,7 @@ func get_max_carry_kg() -> float:
 	var bag_inst: ItemInstance = equip_slots.get("bag")
 	if bag_inst != null:
 		base += float(ItemDB.get_item(bag_inst.def_id).get("carry_bonus", 0.0))
-	if active_partner_id == "ignis":
+	if has_partner_active("ignis"):
 		base += 8.0
 	return base
 
@@ -865,7 +950,7 @@ func get_max_hp() -> int:
 		var inst: ItemInstance = equip_slots.get(k)
 		if inst != null:
 			base_hp += int(ItemDB.get_item(inst.def_id).get("hp_bonus", 0))
-	if active_partner_id == "vivian":
+	if has_partner_active("vivian"):
 		base_hp += get_affection_tier("vivian") * 6
 	return base_hp
 
@@ -880,7 +965,7 @@ func get_pickaxe_power() -> int:
 func get_mine_speed_mult() -> float:
 	var pk: ItemInstance = equip_slots.get("pickaxe")
 	var spd: float = float(ItemDB.get_item(pk.def_id).get("mine_speed", 1.0)) if pk != null else 1.0
-	if active_partner_id == "ignis":
+	if has_partner_active("ignis"):
 		spd *= 1.45
 	spd += get_accessory_mine_bonus() + float(raid_run_buffs.get("mine_bonus", 0.0))
 	return spd
@@ -888,17 +973,17 @@ func get_mine_speed_mult() -> float:
 
 func get_extra_pen_bonus() -> int:
 	var b: int = int(raid_run_buffs.get("pen_bonus", 0)) + int(get_accessory_modifiers()["pen_bonus"])
-	if active_partner_id == "luna":
+	if has_partner_active("luna"):
 		b += 1
 	return b
 
 
 func has_double_jump_blessing() -> bool:
-	return active_partner_id == "vivian" or int(get_accessory_modifiers()["extra_jumps"]) > 0
+	return has_partner_active("vivian") or int(get_accessory_modifiers()["extra_jumps"]) > 0
 
 
 func get_total_extra_jumps() -> int:
-	return (1 if active_partner_id == "vivian" else 0) + int(get_accessory_modifiers()["extra_jumps"])
+	return (1 if has_partner_active("vivian") else 0) + int(get_accessory_modifiers()["extra_jumps"])
 
 
 func get_lifesteal_amount(damage_dealt: int) -> int:
@@ -907,7 +992,7 @@ func get_lifesteal_amount(damage_dealt: int) -> int:
 	ratio += float(wmods.get("lifesteal_bonus", 0.0))
 	var wdef: Dictionary = ItemDB.get_item(equipped_weapon)
 	ratio += float(wdef.get("lifesteal", 0.0))
-	if active_partner_id == "vivian":
+	if has_partner_active("vivian"):
 		ratio += 0.08 + float(get_affection_tier("vivian")) * 0.03
 	# 生命偷取全局硬上限 14%
 	ratio = minf(0.14, ratio)
@@ -917,13 +1002,13 @@ func get_lifesteal_amount(damage_dealt: int) -> int:
 
 
 func get_extract_speed_mult() -> float:
-	var mult: float = 1.35 if active_partner_id == "celine" else 1.0
+	var mult: float = 1.35 if has_partner_active("celine") else 1.0
 	mult += float(get_accessory_modifiers()["extract_speed"])
 	return mult
 
 
 func has_chest_sonar_blessing() -> bool:
-	return active_partner_id == "celine" or bool(get_accessory_modifiers()["chest_sonar"])
+	return has_partner_active("celine") or bool(get_accessory_modifiers()["chest_sonar"])
 
 
 func add_gold(delta: int) -> void:
@@ -1048,14 +1133,17 @@ func pickup_furniture_at(tx: int, ty: int) -> Dictionary:
 
 func evaluate_room(room_idx: int) -> Dictionary:
 	if room_idx < 0 or room_idx >= lair_rooms.size():
-		return {"valid": false, "comfort": 0, "has_bed": false, "has_light": false, "themes": {}}
+		return {"valid": false, "comfort": 0, "has_bed": false, "has_light": false, "has_luxury": false, "has_interactive": false, "set_tier": 0, "stars": 0, "daily_aff": 0, "themes": {}}
 	var r: Dictionary = lair_rooms[room_idx]
 	if not bool(r.get("unlocked", false)):
-		return {"valid": false, "comfort": 0, "has_bed": false, "has_light": false, "themes": {}}
+		return {"valid": false, "comfort": 0, "has_bed": false, "has_light": false, "has_luxury": false, "has_interactive": false, "set_tier": 0, "stars": 0, "daily_aff": 0, "themes": {}}
 	var comfort: int = 10
 	var has_bed: bool = false
 	var has_light: bool = false
+	var has_luxury: bool = false
+	var has_interactive: bool = false
 	var themes: Dictionary = {}
+	var theme_counts: Dictionary = {}
 	var wp: String = str(r.get("wallpaper", "manor_stone"))
 	if wp != "manor_stone":
 		themes[wp] = 14
@@ -1069,13 +1157,40 @@ func evaluate_room(room_idx: int) -> Dictionary:
 		var c: int = int(fdef.get("comfort", 0))
 		comfort += c
 		var role: String = str(fdef.get("role", ""))
-		if role == "bed":
-			has_bed = true
-		elif role == "light":
-			has_light = true
+		if role == "bed": has_bed = true
+		elif role == "light": has_light = true
+		if bool(fdef.get("luxury", false)): has_luxury = true
+		if bool(fdef.get("interactive", false)) or str(pf["furn_id"]) in ["furn_dining_table", "furn_vanity_mirror", "furn_fireplace", "furn_bookshelf", "furn_cauldron", "furn_spider_loom"]:
+			has_interactive = true
 		var th: String = str(fdef.get("theme", "neutral"))
 		themes[th] = int(themes.get(th, 0)) + c
-	return {"valid": has_bed and has_light, "has_bed": has_bed, "has_light": has_light, "comfort": comfort, "themes": themes}
+		if th != "neutral":
+			theme_counts[th] = int(theme_counts.get(th, 0)) + 1
+
+	var max_th_cnt: int = 0
+	for tk in theme_counts.keys():
+		max_th_cnt = maxi(max_th_cnt, int(theme_counts[tk]))
+	var set_tier: int = 5 if max_th_cnt >= 5 else (3 if max_th_cnt >= 3 else 0)
+	if set_tier == 5:
+		comfort = int(round(float(comfort) * 1.50))
+	elif set_tier == 3:
+		comfort = int(round(float(comfort) * 1.25))
+
+	var valid: bool = has_bed and has_light
+	var stars: int = 0
+	if valid:
+		stars = 1
+		if comfort >= 65: stars = 2
+		if comfort >= 95 and set_tier >= 3: stars = 3
+		if comfort >= 140 and (set_tier >= 3 or has_luxury): stars = 4
+		if comfort >= 180 and (set_tier >= 5 or (set_tier >= 3 and has_luxury)): stars = 5
+	var daily_aff: int = 0 if stars == 0 else [0, 3, 4, 6, 8, 10][stars]
+	return {
+		"valid": valid, "has_bed": has_bed, "has_light": has_light,
+		"has_luxury": has_luxury, "has_interactive": has_interactive,
+		"set_tier": set_tier, "stars": stars, "daily_aff": daily_aff,
+		"comfort": comfort, "themes": themes,
+	}
 
 
 # ==============================================================================
@@ -1370,9 +1485,10 @@ func _advance_to_next_day() -> void:
 		gs["talked_today"] = false
 		gs["gifted_today"] = false
 		gs["assist_claimed_today"] = false
+		gs["dated_today"] = false
 		if str(gs.get("status", "")) == "settled":
 			var ev: Dictionary = evaluate_room(int(gs.get("lair_idx", -1)))
-			gs["affection"] = int(gs.get("affection", 0)) + clampi(int(ev.get("comfort", 0)) / 25, 2, 6)
+			gs["affection"] = int(gs.get("affection", 0)) + maxi(2, int(ev.get("daily_aff", 3)))
 
 	if get_day_in_month() == 1:
 		if current_visitor_id != "" and girls_state.has(current_visitor_id):
@@ -1412,6 +1528,7 @@ func to_save_dict() -> Dictionary:
 		"girls_state": girls_state.duplicate(true),
 		"current_visitor_id": current_visitor_id,
 		"active_partner_id": active_partner_id,
+		"secondary_partner_id": secondary_partner_id,
 		"weapon_mods": weapon_mods.duplicate(true),
 		"active_quests": active_quests.duplicate(true),
 		"displayed_trophies": displayed_trophies.duplicate(),
@@ -1424,6 +1541,7 @@ func load_save_dict(d: Dictionary) -> void:
 	day = maxi(1, int(d.get("day", 1)))
 	gold = maxi(0, int(d.get("gold", 450)))
 	active_partner_id = str(d.get("active_partner_id", "vivian"))
+	secondary_partner_id = str(d.get("secondary_partner_id", ""))
 	current_visitor_id = str(d.get("current_visitor_id", "vivian"))
 
 	if d.has("equip_slots") and d["equip_slots"] is Dictionary:

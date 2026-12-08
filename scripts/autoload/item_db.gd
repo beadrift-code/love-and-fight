@@ -433,8 +433,10 @@ const WEAPON_MODS: Dictionary = {
 	},
 }
 
-# 18 种 5 大主题暗黑奇幻家具
-const FURNITURE_DEFS: Dictionary = {
+# 40 种 5 大主题暗黑奇幻家具（18基础 + 22扩充/深渊限定/大红奢华转化）
+var FURNITURE_DEFS: Dictionary = {}
+
+const BASE_FURNITURE_DEFS: Dictionary = {
 	"furn_coffin_bed": {
 		"id": "furn_coffin_bed", "name": "绯红丝绒棺材床", "tw": 3, "th": 2, "price": 220, "req_rep": 1,
 		"comfort": 36, "theme": "gothic_crimson", "role": "bed", "ceiling": false,
@@ -649,6 +651,10 @@ func _init() -> void:
 	for d in [WeaponsCatalog.build_all(), ArmorBagsCatalog.build_all(), AccessoriesCatalog.build_all()]:
 		for k in (d as Dictionary).keys():
 			ITEMS[str(k)] = (d as Dictionary)[k]
+	FURNITURE_DEFS = BASE_FURNITURE_DEFS.duplicate(true)
+	var extra_f: Dictionary = FurnitureCatalog.build_extra()
+	for fk in extra_f.keys():
+		FURNITURE_DEFS[str(fk)] = extra_f[fk]
 
 
 func get_item(def_id: String) -> Dictionary:
@@ -758,11 +764,17 @@ func get_shop_items(shop_type: String, filter_key: String = "all") -> Array[Stri
 
 
 func get_furniture_catalog() -> Array[String]:
-	return [
-		"furn_coffin_bed", "furn_candelabra", "furn_chandelier", "furn_vanity_mirror", "furn_velvet_drape", "furn_rose_vase", "furn_dining_table", "furn_gargoyle",
-		"furn_silk_hammock", "furn_spider_loom",
-		"furn_jelly_bed", "furn_cauldron",
-		"furn_gold_hoard_bed", "furn_fireplace",
-		"furn_prayer_cot", "furn_soul_lantern", "furn_bookshelf",
-		"furn_oak_bed"
-	]
+	var out: Array[String] = []
+	for fk in FURNITURE_DEFS.keys():
+		var fd: Dictionary = FURNITURE_DEFS[fk]
+		if bool(fd.get("abyss_only", false)) or str(fd.get("from_relic_id", "")) != "":
+			continue
+		out.append(str(fk))
+	out.sort_custom(func(a: String, b: String) -> bool:
+		var da: Dictionary = FURNITURE_DEFS[a]
+		var db: Dictionary = FURNITURE_DEFS[b]
+		if str(da.get("theme", "")) != str(db.get("theme", "")):
+			return str(da.get("theme", "")) < str(db.get("theme", ""))
+		return int(da.get("price", 0)) < int(db.get("price", 0))
+	)
+	return out

@@ -30,6 +30,7 @@ func _ready() -> void:
 	_test_10_master_numerical_balance()
 	await _test_11_combat_feel_12_mobs_and_4_bosses()
 	await _test_12_procedural_biomes_pois_and_camp()
+	_test_13_furniture_decoration_and_romance_loop()
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
@@ -138,7 +139,7 @@ func _test_4_merchant_reputation_black_market_and_buyback() -> void:
 func _test_5_homestead_4_rooms_and_5_girls_romance() -> void:
 	GameState.reset_new_game()
 	GameState.add_gold(2000)
-	_assert(GameState.lair_rooms.size() == 4, "4 expandable homestead/lair rooms configured")
+	_assert(GameState.lair_rooms.size() >= 6, "Manor Hall + 5 expandable monster-girl suites configured")
 	_assert(bool(GameState.unlock_room(2).get("ok", false)), "Unlock 2nd floor West Lair")
 	_assert(bool(GameState.unlock_room(3).get("ok", false)), "Unlock 2nd floor East Lair")
 
@@ -588,3 +589,48 @@ func _test_12_procedural_biomes_pois_and_camp() -> void:
 
 	raid.queue_free()
 	await get_tree().process_frame
+
+
+func _test_13_furniture_decoration_and_romance_loop() -> void:
+	GameState.reset_new_game()
+	# 1. Verify 40 total furniture items & 5 monster-girl suites (indices 1..5)
+	_assert(ItemDB.FURNITURE_DEFS.size() >= 36, "Furniture catalog expanded to 36+ pieces (%d)" % ItemDB.FURNITURE_DEFS.size())
+	_assert(GameState.lair_rooms.size() == 6, "Manor Hall + 5 Monster-Girl Suites available (%d rooms)" % GameState.lair_rooms.size())
+
+	# 2. Verify T6 Secret Red -> Luxury Furniture Conversion
+	GameState.backpack.add_item_auto("relic_painting", 1)
+	var conv: Dictionary = GameState.convert_relic_to_furniture("relic_painting")
+	_assert(bool(conv.get("ok", false)) and int(GameState.furniture_bag.get("furn_relic_painting", 0)) == 1,
+		"T6 Blood Ancestor Painting converted into Luxury Bedroom Furniture")
+
+	# 3. Verify 3/5-Piece Theme Set Resonance & 5★ Luxury Room Rating
+	GameState.furniture_bag["furn_coffin_bed"] = 1
+	GameState.furniture_bag["furn_wine_cabinet"] = 1
+	GameState.furniture_bag["furn_vanity_mirror"] = 1
+	_assert(bool(GameState.place_furniture_from_bag("furn_coffin_bed", 107, 31).get("ok", false)), "Place Coffin Bed in Lair 1")
+	_assert(bool(GameState.place_furniture_from_bag("furn_wine_cabinet", 111, 30).get("ok", false)), "Place Wine Cabinet (Interactive) in Lair 1")
+	_assert(bool(GameState.place_furniture_from_bag("furn_relic_painting", 114, 30).get("ok", false)), "Hang T6 Great Red Painting in Lair 1")
+	var ev5: Dictionary = GameState.evaluate_room(1)
+	_assert(int(ev5["set_tier"]) >= 3 and bool(ev5["has_luxury"]) and bool(ev5["has_interactive"]),
+		"Room 1 achieves 3+ Theme Set Bonus, Luxury status & Interactive status")
+	_assert(int(ev5["stars"]) == 5 and int(ev5["daily_aff"]) == 10,
+		"Luxury + Theme Set elevates Room 1 to 5★ (+10 daily affection, stars=%d)" % int(ev5["stars"]))
+
+	# 4. Verify Settled 5★ Doubled Daily Production Assist & Furniture Date Event
+	_assert(bool(GameState.invite_girl_to_settle("vivian").get("ok", false)), "Vivian settles into 5★ Room 1")
+	var ast: Dictionary = GameState.claim_girl_daily_assist("vivian")
+	_assert(bool(ast.get("ok", false)) and bool(ast.get("doubled", false)) and GameState.blood_feast_hp_bonus == 30,
+		"5★ Luxury Room doubles Vivian's daily Blood Feast HP bonus (+30 HP!)")
+	var aff_before: int = GameState.get_affection("vivian")
+	var date_res: Dictionary = GameState.trigger_furniture_date("vivian", true)
+	_assert(bool(date_res.get("ok", false)) and GameState.get_affection("vivian") == aff_before + 12,
+		"Interactive Furniture Date Event grants +12 affection & tonight's raid buff")
+
+	# 5. Verify Lv.4 Eternal Vow (160 Affection) Dual-Pact Resonance!
+	GameState.girls_state["vivian"]["affection"] = 165
+	GameState.girls_state["celine"]["pact_unlocked"] = true
+	_assert(GameState.can_use_dual_pact(), "Lv.4 Eternal Vow unlocks Dual-Pact Resonance")
+	var dp: Dictionary = GameState.set_secondary_partner("celine")
+	_assert(bool(dp.get("ok", false)), "Set Celine as Secondary Partner alongside Vivian")
+	_assert(GameState.has_double_jump_blessing() and GameState.has_chest_sonar_blessing(),
+		"Dual-Pact Resonance simultaneously activates Vivian's Double Jump & Celine's Chest Sonar!")

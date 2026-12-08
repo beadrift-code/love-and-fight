@@ -181,9 +181,12 @@ func _refresh_view(dialogue_text: String) -> void:
 	if settled:
 		var r_idx: int = int(gs.get("lair_idx", 1))
 		var ev: Dictionary = GameState.evaluate_room(r_idx)
-		_lair_diag_lbl.text = "◆ 定居于【%s】 | 舒适度 %d（每日清晨自动 +%d 好感）" % [
-			str(GameState.lair_rooms[r_idx]["name"]), int(ev.get("comfort", 0)),
-			clampi(int(ev.get("comfort", 0)) / 25, 2, 6)
+		var st_n: int = int(ev.get("stars", 1))
+		var set_t: int = int(ev.get("set_tier", 0))
+		var set_txt: String = (" | %d件套装共鸣!" % set_t) if set_t > 0 else ""
+		_lair_diag_lbl.text = "◆ 定居于【%s】 %d★ | 舒适 %d%s（每日 +%d♥%s）" % [
+			str(GameState.lair_rooms[r_idx]["name"]), st_n, int(ev.get("comfort", 0)), set_txt,
+			int(ev.get("daily_aff", 3)), " · 满星协助双倍!" if st_n >= 5 else ""
 		]
 	else:
 		room_diag = _best_room_status_text()
@@ -240,12 +243,34 @@ func _refresh_view(dialogue_text: String) -> void:
 			_refresh_view(str(ar["msg"])))
 		_actions_box.add_child(ast_btn)
 
+		var date_btn := Button.new()
+		var dated_ok: bool = bool(gs.get("dated_today", false))
+		date_btn.text = "今日约会完成" if dated_ok else "室内家具约会(+12♥)"
+		date_btn.disabled = dated_ok
+		date_btn.pressed.connect(func():
+			var dr: Dictionary = GameState.trigger_furniture_date(girl_id, true)
+			if bool(dr["ok"]): AudioManager.play_sfx("sfx_bell", -4.0, 0.08)
+			current_expr = 1
+			_refresh_view(str(dr["msg"])))
+		_actions_box.add_child(date_btn)
+
 	var pact_btn := Button.new()
 	var is_active: bool = (GameState.active_partner_id == girl_id)
-	pact_btn.text = "★ 当前契约中" if is_active else "缔结助战契约"
+	pact_btn.text = "★ 主契约中" if is_active else "设为主契约"
 	pact_btn.disabled = is_active
 	pact_btn.pressed.connect(_on_select_pact)
 	_actions_box.add_child(pact_btn)
+
+	if GameState.can_use_dual_pact() and not is_active:
+		var sub_btn := Button.new()
+		var is_sub: bool = (GameState.secondary_partner_id == girl_id)
+		sub_btn.text = "★ 副契约共鸣中" if is_sub else "设为副契约(双共鸣)"
+		sub_btn.disabled = is_sub
+		sub_btn.pressed.connect(func():
+			var sr: Dictionary = GameState.set_secondary_partner(girl_id)
+			if bool(sr["ok"]): AudioManager.play_sfx("sfx_reveal_high", -4.0, 0.06)
+			_refresh_view(str(sr["msg"])))
+		_actions_box.add_child(sub_btn)
 
 
 func _on_branch_talk(romantic: bool) -> void:
