@@ -1,0 +1,24 @@
+# 《Love and Fight》世界观与核心设定总索引
+
+> **项目定位**：暗黑奇幻 2D 横版动作搜打撤（*Terraria* 挖矿光照战斗 × *Tarkov / 暗区突围* 网格撤离）× 古堡庄园经营与魔物娘深度羁绊。
+> **叙事基调**：严肃暗黑哥特史诗（宿命感、衰败美学、废墟中的彼此取暖）。
+> **主角身份**：灰鸦家末代没落领主 × 亲自提灯下矿的边境猎人。
+
+---
+
+## 设定集目录
+
+| 编号 | 文档 | 核心内容 |
+| :--- | :--- | :--- |
+| **01** | [01_世界观与主线故事.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/01_%E4%B8%96%E7%95%8C%E8%A7%82%E4%B8%8E%E4%B8%BB%E7%BA%BF%E6%95%85%E4%BA%8B.md) | 旧月陨落纪元史、灰鸦家封渊血债、机制与叙事统一法则、10 天月度循环与三线结局 |
+| **02** | [02_人物设定集.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/02_%E4%BA%BA%E7%89%A9%E8%AE%BE%E5%AE%9A%E9%9B%86.md) | 灰鸦末代领主、5 位魔物娘（薇薇安/阿拉克涅/露娜/伊格妮丝/赛琳）沉重过往与 4 阶弧光、4 位黑市与地底 NPC |
+| **03** | [03_地下生态与怪物图鉴.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/03_%E5%9C%B0%E4%B8%8B%E7%94%9F%E6%80%81%E4%B8%8E%E6%80%AA%E7%89%A9%E5%9B%BE%E9%89%B4.md) | 五大垂直生态群系、6 类地下 POI、12 种常规生态怪物（浅/中/深）与 4 大多阶段 Boss 档案 |
+| **04** | [04_装备体系与奇物档案.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/04_%E8%A3%85%E5%A4%87%E4%BD%93%E7%B3%BB%E4%B8%8E%E5%A5%87%E7%89%A9%E6%A1%A3%E6%A1%88.md) | T1–T6 阵营军工演化、13 大武器流派（70+ 把）、36 件轻重护甲与背包胸挂、52 件无阶核心奇物档案 |
+| **05** | [05_世界特性与玩法词条.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/05_%E4%B8%96%E7%95%8C%E7%89%B9%E6%80%A7%E4%B8%8E%E7%8E%A9%E6%B3%95%E8%AF%8D%E6%9D%A1.md) | 6 大矿渊夜象词条、泰拉式黑暗与噪音潜行、四大伤病与弹道公式、7 处撤离体系与庄园星级/双契共鸣 |
+| **06** | [06_人物性格口癖与台词剧本.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/06_%E4%BA%BA%E7%89%A9%E6%80%A7%E6%A0%BC%E5%8F%A3%E7%99%96%E4%B8%8E%E5%8F%B0%E8%AF%8D%E5%89%A7%E6%9C%AC.md) | 主角独白语风、5 位魔物娘性格剖面/口癖/称呼演变与 10 大实机场景台词剧本、4 位黑市与地底 NPC 台词 |
+| **07** | [07_序幕剧情_Boss台词与矿渊遗书.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/07_%E5%BA%8F%E5%B9%95%E5%89%A7%E6%83%85_Boss%E5%8F%B0%E8%AF%8D%E4%B8%8E%E7%9F%BF%E6%B8%8A%E9%81%97%E4%B9%A6.md) | 雨夜开场序幕分镜、4 大 Boss 三段式演出与魔物娘契约隐藏共鸣台词、12 份碎片化矿渊遗书与三线结局旁白 |
+
+---
+
+## 关联项目文档
+* 美术风格与资产升级规划：[美术升级路线图.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/%E7%BE%8E%E6%9C%AF%E5%8D%87%E7%BA%A7%E8%B7%AF%E7%BA%BF%E5%9B%BE.md)
