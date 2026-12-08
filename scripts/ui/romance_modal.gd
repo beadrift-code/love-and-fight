@@ -1,11 +1,11 @@
 class_name RomanceModal
 extends CanvasLayer
-## 怪物娘恋爱互动、多表情 128×160 像素立绘对话、奇物赠礼、窝点定居验收与下矿契约缔结界面
+## 全 5 位怪物娘恋爱互动、分支选项对话、奇物赠礼、多窝点验收定居、恋人回礼与下矿契约缔结界面
 
 signal closed
 
 var girl_id: String = "vivian"
-var current_expr: int = 0  # 0=常态优雅, 1=开心露虎牙, 2=害羞脸红, 3=轻哼不满
+var current_expr: int = 0
 
 var _portrait_rect: TextureRect = null
 var _portrait_atlas: AtlasTexture = null
@@ -34,18 +34,17 @@ func _build_ui() -> void:
 	root.add_child(dimmer)
 
 	var panel := PanelContainer.new()
-	panel.position = Vector2(28, 22)
-	panel.size = Vector2(584, 316)
+	panel.position = Vector2(24, 18)
+	panel.size = Vector2(592, 324)
 	root.add_child(panel)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 14)
+	hbox.add_theme_constant_override("separation", 12)
 	panel.add_child(hbox)
 
-	# Left: 128x160 Crisp Pixel Portrait + Blessing Card
 	var left_v := VBoxContainer.new()
-	left_v.custom_minimum_size = Vector2(140, 0)
-	left_v.add_theme_constant_override("separation", 6)
+	left_v.custom_minimum_size = Vector2(142, 0)
+	left_v.add_theme_constant_override("separation", 5)
 	hbox.add_child(left_v)
 
 	_portrait_rect = TextureRect.new()
@@ -63,10 +62,9 @@ func _build_ui() -> void:
 	_tier_lbl.add_theme_color_override("font_color", Color("#e85d68"))
 	left_v.add_child(_tier_lbl)
 
-	# Right: Character Title, Lair Readiness, Dialogue Box & Romance Buttons
 	var right_v := VBoxContainer.new()
 	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_v.add_theme_constant_override("separation", 6)
+	right_v.add_theme_constant_override("separation", 5)
 	hbox.add_child(right_v)
 
 	var top_bar := HBoxContainer.new()
@@ -97,16 +95,19 @@ func _build_ui() -> void:
 	dlg_panel.add_child(_dialog_lbl)
 
 	_gifts_box = HBoxContainer.new()
-	_gifts_box.add_theme_constant_override("separation", 6)
+	_gifts_box.add_theme_constant_override("separation", 5)
 	right_v.add_child(_gifts_box)
 
 	_actions_box = HBoxContainer.new()
-	_actions_box.add_theme_constant_override("separation", 6)
+	_actions_box.add_theme_constant_override("separation", 5)
 	right_v.add_child(_actions_box)
 
 
 func open_for_girl(gid: String) -> void:
 	girl_id = gid
+	var gdef: Dictionary = ItemDB.get_girl(girl_id)
+	if _portrait_rect != null:
+		_portrait_rect.modulate = gdef.get("tint", Color.WHITE)
 	var tier: int = GameState.get_affection_tier(girl_id)
 	current_expr = 1 if tier >= 2 else 0
 	visible = true
@@ -125,25 +126,42 @@ func _set_expression(expr_idx: int) -> void:
 
 
 func _greeting_line() -> String:
+	var gdef: Dictionary = ItemDB.get_girl(girl_id)
 	var gs: Dictionary = GameState.girls_state.get(girl_id, {})
 	var settled: bool = (str(gs.get("status", "")) == "settled")
 	var tier: int = GameState.get_affection_tier(girl_id)
-	if girl_id != "vivian":
-		var gd: Dictionary = ItemDB.get_girl(girl_id)
-		return "「我是%s·%s。听说这座暗月领地每晚都能通往古老深渊？若能为我准备一间合心意的【%s】窝点，我就留下来助你一臂之力。」" % [
-			str(gd.get("title", "")), str(gd.get("name", "")), ItemDB.get_theme_label(str(gd.get("theme", "")))
-		]
+	var th_nm: String = ItemDB.get_theme_label(str(gdef.get("theme", "gothic_crimson")))
 	if not settled:
-		return "「贵安，领主大人。我是夜裔血族的薇薇安……马车虽然遮光，但睡久了腰还是会酸呢。要是在月底（还剩 %d 天）前，你能去集市买张【绯红丝绒棺材床】和几件哥特家具把东翼窝点布置好，本小姐就勉为其难搬进来住下~」" % GameState.get_days_left_in_month()
-	match tier:
-		0, 1:
-			return "「唔，这间绯红窝点的丝绒触感与烛光温度都恰到好处！既然收了你的房租礼遇，今晚下探深渊时记得带上我的鲜血契约——在空中张开蝠翼二段跳，可别摔进尖刺坑里了哦。」"
-		2:
-			return "「你回来啦！每次看你浑身硝烟从升降井上来，我都忍不住担心……咳，才不是特意在等！喏，我的鲜血虹吸契约已经为你强化了，命中猎物时能吸取更多生命。」"
-		3:
-			return "「嘘……今晚月色这么好，先别急着看战利品嘛。坐到我的丝绒榻边来，让我听听你在幽光菌窟里又遇到了什么奇事……只要有你在身边，永夜也变得温暖起来了。」"
-		_:
-			return "「无论是深渊底层的古神守卫，还是漫长岁月的孤寂，从缔结永夜誓约的这一刻起，我的蝠翼、鲜血与心都只属于你一人，亲爱的领主大人♥」"
+		return "「贵安，领主大人。我是%s·%s。如果在月底（还剩 %d 天）前，你能为我布置一间达标的【%s】主题窝点，我就正式搬进来长住，并把【%s】契约赐福借给你下探深渊！」" % [
+			str(gdef.get("title", "")), str(gdef.get("name", "")),
+			GameState.get_days_left_in_month(), th_nm, str(gdef.get("blessing_name", ""))
+		]
+	if tier >= 3:
+		return "「你平安从深渊回来真是太好了♥ 这间【%s】窝点每天都让我感到安心。只要有你在身边，哪怕是绝密大红也比不上与你共度的永夜时光。」" % th_nm
+	return "「欢迎回到领地！这间【%s】窝点布置得真合我心意。今晚下探记得带上我的【%s】契约，遇到重甲精英时别忘了换穿甲弹！」" % [
+		th_nm, str(gdef.get("blessing_name", ""))
+	]
+
+
+func _best_room_status_text() -> Dictionary:
+	var gdef: Dictionary = ItemDB.get_girl(girl_id)
+	var th_k: String = str(gdef.get("theme", "gothic_crimson"))
+	var best_msg: String = "暂无可用空闲窝点（可去家具商行扩建新楼层）"
+	for r_idx in range(1, GameState.lair_rooms.size()):
+		var r: Dictionary = GameState.lair_rooms[r_idx]
+		if not bool(r.get("unlocked", false)): continue
+		var res_id: String = str(r.get("resident_id", ""))
+		if res_id != "" and res_id != girl_id: continue
+		var chk: Dictionary = GameState.can_girl_move_into_room(girl_id, r_idx)
+		var ev: Dictionary = GameState.evaluate_room(r_idx)
+		var th_sc: int = int((ev.get("themes", {}) as Dictionary).get(th_k, 0))
+		if bool(chk.get("ok", false)):
+			return {"can": true, "text": "★【%s】已达标！(舒适 %d | %s %d) 可立即邀请定居！" % [str(r["name"]), int(ev["comfort"]), ItemDB.get_theme_label(th_k), th_sc]}
+		best_msg = "◆【%s】进度：%s | 舒适 %d/%d | %s %d/%d" % [
+			str(r["name"]), str(chk.get("msg", "")), int(ev["comfort"]), int(gdef.get("req_comfort", 60)),
+			ItemDB.get_theme_label(th_k), th_sc, int(gdef.get("req_theme_score", 45))
+		]
+	return {"can": false, "text": best_msg}
 
 
 func _refresh_view(dialogue_text: String) -> void:
@@ -155,11 +173,11 @@ func _refresh_view(dialogue_text: String) -> void:
 
 	_name_lbl.text = "♥ %s · %s" % [str(gdef.get("name", "")), str(gdef.get("title", ""))]
 	var status_str: String = "已定居窝点" if settled else ("驿站到访中(剩%d天)" % GameState.get_days_left_in_month())
-	_tier_lbl.text = "关系: %s\n好感: ♥ %d\n状态: %s\n\n【契约赐福】\n%s" % [
+	_tier_lbl.text = "关系: %s\n好感: ♥ %d (110赠传说装备)\n状态: %s\n\n【契约赐福】\n%s" % [
 		GameState.get_relationship_label(girl_id), aff, status_str, str(gdef.get("blessing_name", ""))
 	]
 
-	# Lair diagnostic for Room 1 / Room 2
+	var room_diag: Dictionary = {"can": false, "text": ""}
 	if settled:
 		var r_idx: int = int(gs.get("lair_idx", 1))
 		var ev: Dictionary = GameState.evaluate_room(r_idx)
@@ -168,83 +186,79 @@ func _refresh_view(dialogue_text: String) -> void:
 			clampi(int(ev.get("comfort", 0)) / 25, 2, 6)
 		]
 	else:
-		var chk1: Dictionary = GameState.can_girl_move_into_room(girl_id, 1)
-		var ev1: Dictionary = GameState.evaluate_room(1)
-		var th_k: String = str(gdef.get("theme", "gothic_crimson"))
-		var th_sc: int = int((ev1.get("themes", {}) as Dictionary).get(th_k, 0))
-		if bool(chk1.get("ok", false)):
-			_lair_diag_lbl.text = "★【东翼一号窝点】已达标！(舒适 %d/%d | %s %d/%d) 点击下方即可邀请定居！" % [
-				int(ev1.get("comfort", 0)), int(gdef.get("req_comfort", 60)),
-				ItemDB.get_theme_label(th_k), th_sc, int(gdef.get("req_theme_score", 45))
-			]
-		else:
-			_lair_diag_lbl.text = "◆ 东翼窝点进度：%s | 舒适 %d/%d | %s %d/%d" % [
-				str(chk1.get("msg", "")), int(ev1.get("comfort", 0)), int(gdef.get("req_comfort", 60)),
-				ItemDB.get_theme_label(th_k), th_sc, int(gdef.get("req_theme_score", 45))
-			]
+		room_diag = _best_room_status_text()
+		_lair_diag_lbl.text = str(room_diag["text"])
 
 	_dialog_lbl.text = dialogue_text
 
-	# Rebuild Gift buttons
-	for c in _gifts_box.get_children():
-		c.queue_free()
-	for c in _actions_box.get_children():
-		c.queue_free()
+	for c in _gifts_box.get_children(): c.queue_free()
+	for c in _actions_box.get_children(): c.queue_free()
 
-	var gift_ids: Array[String] = ["gift_blood_wine", "gift_silk_amber", "ore_bloodstone", "relic_painting"]
-	for gid_item in gift_ids:
-		var total_have: int = GameState.backpack.count_def(gid_item) + GameState.safe_box.count_def(gid_item) + GameState.stash.count_def(gid_item)
+	for gid_item in ["gift_blood_wine", "gift_silk_amber", "ore_bloodstone", "relic_chalice", "relic_idol", "relic_painting", "relic_heart_of_moon"]:
+		var total_have: int = GameState.count_carried_item(gid_item) + GameState.stash.count_def(gid_item)
 		if total_have > 0:
 			var idef: Dictionary = ItemDB.get_item(gid_item)
 			var gbtn := Button.new()
-			gbtn.text = "赠【%s】(%d)" % [str(idef.get("name", "")), total_have]
+			gbtn.text = "赠【%s】(%d)" % [str(idef.get("name", "")).left(6), total_have]
 			gbtn.disabled = bool(gs.get("gifted_today", false))
 			gbtn.pressed.connect(func(): _on_gift(gid_item))
 			_gifts_box.add_child(gbtn)
 
-	# Action Buttons
-	var talk_btn := Button.new()
-	talk_btn.text = "日常交谈 (+8♥)" if not bool(gs.get("talked_today", false)) else "继续闲聊"
-	talk_btn.pressed.connect(_on_talk)
-	_actions_box.add_child(talk_btn)
+	# Branching Dialogue Options!
+	if not bool(gs.get("talked_today", false)):
+		var b1 := Button.new()
+		b1.text = "夸赞她的品味 (+14♥)"
+		b1.pressed.connect(func(): _on_branch_talk(true))
+		_actions_box.add_child(b1)
+
+		var b2 := Button.new()
+		b2.text = "聊今晚深渊战术 (+8♥)"
+		b2.pressed.connect(func(): _on_branch_talk(false))
+		_actions_box.add_child(b2)
+	else:
+		var b3 := Button.new()
+		b3.text = "继续闲聊"
+		b3.pressed.connect(func(): _on_branch_talk(false))
+		_actions_box.add_child(b3)
 
 	if not settled:
 		var settle_btn := Button.new()
 		settle_btn.text = "邀请入住达标窝点!"
-		var can_any: bool = bool(GameState.can_girl_move_into_room(girl_id, 1).get("ok", false)) or bool(GameState.can_girl_move_into_room(girl_id, 2).get("ok", false))
-		settle_btn.disabled = not can_any
+		settle_btn.disabled = not bool(room_diag["can"])
 		settle_btn.pressed.connect(_on_invite_settle)
 		_actions_box.add_child(settle_btn)
 
 	var pact_btn := Button.new()
 	var is_active: bool = (GameState.active_partner_id == girl_id)
-	pact_btn.text = "★ 当前助战契约中" if is_active else "缔结今夜助战契约"
+	pact_btn.text = "★ 当前契约中" if is_active else "缔结助战契约"
 	pact_btn.disabled = is_active
 	pact_btn.pressed.connect(_on_select_pact)
 	_actions_box.add_child(pact_btn)
 
 
-func _on_talk() -> void:
-	var res: Dictionary = GameState.talk_to_girl(girl_id)
+func _on_branch_talk(romantic: bool) -> void:
+	var res: Dictionary = GameState.talk_to_girl(girl_id, 6 if romantic else 0)
 	var gain: int = int(res.get("gain", 0))
+	var rew: String = str(res.get("reward_msg", ""))
 	AudioManager.play_sfx("sfx_bell", -7.0, 0.12)
 	if gain > 0:
-		current_expr = 2 if GameState.get_affection_tier(girl_id) >= 2 else 1
-		_refresh_view("「哼哼，算你还有点品味，每天都记得来陪我说话~ 地下第二层的封锁青砖宝库要是挖不动，记得带两颗黑火药爆破弹直接炸开暗道，里面常藏着我最爱的百年蔷薇血酿哦！」（好感 +%d）" % gain)
+		current_expr = 2 if romantic else 1
+		var line: String = "「呀……突然这么直白地夸我，真是狡猾呢♥ 下次下矿可得把最好的战利品带给我看！」" if romantic else "「地下第二层的青砖密室藏着高概率出 T5 大金与 T6 绝密大红的保险箱，多带几颗黑火药炸弹与穿甲银弹最稳妥！」"
+		_refresh_view("%s（好感 +%d）%s" % [line, gain, ("\n" + rew) if rew != "" else ""])
 	else:
 		current_expr = 1
-		_refresh_view("「地下共有三处固定撤离点：浅层主竖井吊笼最稳妥；中层轨道升降梯拉闸后会轰鸣引怪 20 秒；底层深渊圣坛则由守坛骑士镇守。量力而行，平安回来才是最重要的！」")
+		_refresh_view("「今晚下探时按 M 随时看战争迷雾大地图确认固定撤离点方位，按 Shift 翻滚躲开守坛骑士的二阶段红光弹幕哦！」")
 
 
 func _on_gift(item_def_id: String) -> void:
 	var res: Dictionary = GameState.gift_item_to_girl(girl_id, item_def_id)
 	if bool(res.get("ok", false)):
-		AudioManager.play_sfx("sfx_reveal", -5.0, 0.08)
+		AudioManager.play_sfx("sfx_reveal_high" if bool(res.get("is_fav", false)) else "sfx_reveal", -4.0, 0.08)
 		current_expr = 2 if bool(res.get("is_fav", false)) else 1
-		var msg: String = "「呀……竟然是【%s】？！这醇厚的暗月香气……咳、咳！看在你这么拼命从深渊带回来的份上，本小姐就好好收下啦♥」（好感 +%d！）" % [
-			str(res.get("item_name", "")), int(res.get("gain", 20))
-		]
-		_refresh_view(msg)
+		var rew: String = str(res.get("reward_msg", ""))
+		_refresh_view("「竟然送我【%s】？！本小姐最喜欢这件奇物了♥」（好感 +%d！）%s" % [
+			str(res.get("item_name", "")), int(res.get("gain", 20)), ("\n" + rew) if rew != "" else ""
+		])
 	else:
 		current_expr = 3
 		_refresh_view(str(res.get("msg", "无法赠送")))
@@ -255,15 +269,15 @@ func _on_invite_settle() -> void:
 	if bool(res.get("ok", false)):
 		AudioManager.play_sfx("sfx_bell", -3.0, 0.05)
 		current_expr = 1
-		_refresh_view("「哇……绯红丝绒与柔和的烛火，简直比古堡老家的寝宫还要舒心！从今天起我就是这里的正式女主人……不对，正式房客啦！」（%s）" % str(res.get("msg", "")))
+		_refresh_view("「哇……这间主题窝点太舒服了！从今天起我就正式定居在这里啦♥」（%s）" % str(res.get("msg", "")))
 	else:
 		current_expr = 3
-		_refresh_view("「唔，窝点好像还差一点点条件呢：%s。去薇尔莉特的家具商行看看吧！」" % str(res.get("msg", "")))
+		_refresh_view("「窝点还差一点条件：%s」" % str(res.get("msg", "")))
 
 
 func _on_select_pact() -> void:
 	GameState.active_partner_id = girl_id
-	GameState._refresh_safe_box_capacity()
+	GameState._refresh_container_capacities()
 	GameState.state_changed.emit()
 	AudioManager.play_sfx("sfx_arcane", -5.0, 0.1)
 	current_expr = 1

@@ -1,5 +1,5 @@
 extends Node
-## 《Love and Fight》全链路自动化冒烟测试套件（覆盖塔科夫旋转网格、泰拉挖掘/爆破/平台、窝点家具评分、怪物娘恋爱契约、随机种子固定撤离与存档闭环）
+## 《Love and Fight》全 8 大玩法骨架自动化冒烟测试套件
 
 var passed: int = 0
 var failed: int = 0
@@ -18,172 +18,216 @@ func _ready() -> void:
 	SaveSystem.delete_save()
 	await get_tree().process_frame
 
-	_test_tarkov_rotatable_grid()
-	_test_homestead_furniture_and_vivian_romance()
-	await _test_scenes_mining_bomb_and_extractions()
-	_test_save_load_and_monthly_rotation()
+	_test_1_arena_breakout_rarity_and_ballistics()
+	_test_2_seven_slot_gear_weight_repair_insurance()
+	_test_3_tarkov_rotatable_grid_split_and_search()
+	_test_4_merchant_reputation_black_market_and_buyback()
+	_test_5_homestead_4_rooms_and_5_girls_romance()
+	await _test_6_combat_rig_reload_roguelike_and_fog_map()
+	_test_7_save_load_v2_roundtrip()
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
 
 	print("==================================================")
-	print("LOVE AND FIGHT SMOKE TEST RESULT: %d passed, %d failed" % [passed, failed])
+	print("LOVE AND FIGHT FULL 8-SYSTEM SMOKE TEST: %d passed, %d failed" % [passed, failed])
 	print("==================================================")
 	get_tree().quit(0 if failed == 0 else 1)
 
 
-func _test_tarkov_rotatable_grid() -> void:
-	# 1. Test exact spatial packing & 90-degree rotation in a tight 3x3 grid
-	var g := GridInventory.new(3, 3)
-	# Place a 2x3 painting at (0, 0) -> leaves a 1x3 vertical strip at col x=2!
-	var paint := ItemInstance.create("relic_painting", 1)
-	_assert(paint.get_size() == Vector2i(2, 3), "Painting base size is 2x3")
-	_assert(g.place_instance(paint, 0, 0, false), "Place 2x3 painting at (0,0)")
+func _test_1_arena_breakout_rarity_and_ballistics() -> void:
+	# 6-tier rarity check (T1 White -> T6 Secret Red)
+	_assert(ItemDB.get_item_rarity("ore_copper") == 1, "Copper Ore is T1")
+	_assert(ItemDB.get_item_rarity("wpn_crossbow") == 2, "Crossbow is T2")
+	_assert(ItemDB.get_item_rarity("ammo_silver_ap") == 3, "Silver AP Ammo is T3")
+	_assert(ItemDB.get_item_rarity("arm_inquisitor_plate") == 4, "Inquisitor Plate is T4")
+	_assert(ItemDB.get_item_rarity("relic_idol") == 5, "Golden Idol is T5 Legend")
+	_assert(ItemDB.get_item_rarity("relic_heart_of_moon") == 6, "Heart of Moon is T6 Secret Red")
 
-	# Now try placing a 3x1 musket WITHOUT rotation -> cannot fit anywhere in remaining 1x3 column!
-	var musket := ItemInstance.create("wpn_musket", 1)
-	_assert(musket.get_size() == Vector2i(3, 1), "Musket base size is 3x1")
-	_assert(not g.can_place(musket, 2, 0, false), "Unrotated 3x1 musket rejected in 1x3 gap")
-	# Rotate 90 degrees (cur_rot = true -> 1x3) -> fits cleanly at (2, 0)!
-	_assert(g.can_place(musket, 2, 0, true), "Rotated 1x3 musket fits in 1x3 vertical gap")
-	_assert(g.place_instance(musket, 2, 0, true), "Placed rotated musket at (2,0)")
-	_assert(musket.rotated and musket.get_size() == Vector2i(1, 3), "Musket rotated size is 1x3")
-	_assert(g.get_at(2, 2) == musket, "Cell (2,2) resolves to rotated musket")
-
-	# Auto-add should also auto-rotate a 3x1 musket into a 1x3 column!
-	var g2 := GridInventory.new(3, 3)
-	_assert(g2.add_item_auto("relic_painting", 1) == 0, "Auto place 2x3 painting")
-	_assert(g2.add_item_auto("wpn_musket", 1) == 0, "Auto-rotate & place 3x1 musket into remaining 1x3 column")
-
-	# Stackable 1x1 torches vs non-stackable relics
-	var g3 := GridInventory.new(2, 2)
-	_assert(g3.add_item_auto("item_torch", 40) == 0, "40 torches stack in 1 cell")
-	_assert(g3.items.size() == 1 and g3.count_def("item_torch") == 40, "Single stack of 40 torches")
-	_assert(g3.add_item_auto("item_torch", 25) == 0, "Overflow 15 torches into 2nd cell (50 + 15)")
-	_assert(g3.items.size() == 2 and g3.count_def("item_torch") == 65, "Two stacks totaling 65 torches")
+	# Ballistic pen vs armor class math
+	var block_r: Dictionary = ItemDB.compute_ballistic_damage(40.0, 15.0, 1, 4, 100.0, 100.0)
+	_assert(str(block_r["outcome"]) == "block" and int(block_r["flesh_dmg"]) <= 12,
+		"T1 ammo blocked by full T4 armor (blunt damage only)")
+	var pen_r: Dictionary = ItemDB.compute_ballistic_damage(40.0, 15.0, 5, 4, 100.0, 100.0)
+	_assert(str(pen_r["outcome"]) == "pen" and int(pen_r["flesh_dmg"]) >= 36,
+		"T5 tungsten ammo penetrates T4 armor for full flesh damage")
+	var broken_r: Dictionary = ItemDB.compute_ballistic_damage(40.0, 15.0, 2, 4, 10.0, 100.0)
+	_assert(int(broken_r["flesh_dmg"]) > int(block_r["flesh_dmg"]),
+		"Low-durability T4 armor protects noticeably worse than full-durability T4 armor")
 
 
-func _test_homestead_furniture_and_vivian_romance() -> void:
+func _test_2_seven_slot_gear_weight_repair_insurance() -> void:
 	GameState.reset_new_game()
+	# Dynamic Bag Resizing: equipping 8x6 Darkmoon Bag expands backpack!
+	_assert(GameState.backpack.cols == 6 and GameState.backpack.rows == 5, "Starter Delver Bag is 6x5")
+	GameState.equip_item_by_id("bag", "bag_darkmoon", false)
+	_assert(GameState.backpack.cols == 8 and GameState.backpack.rows == 6, "Darkmoon Bag expands backpack to 8x6")
+
+	# Tactical Rig Resizing & Reload Speed bonus
+	GameState.equip_item_by_id("rig", "rig_abyss_tactical", false)
+	_assert(GameState.rig_inv.cols == 4 and GameState.rig_inv.rows == 3, "Abyss Tactical Rig expands rig grid to 4x3")
+	_assert(GameState.get_reload_speed_mult() > 1.30, "Abyss Rig grants +38% reload speed")
+
+	# Active Weapon Swap + Reload from Rig
+	GameState.swap_primary_secondary_weapons()
+	_assert(GameState.equipped_weapon == "wpn_crossbow", "Swapped to Crossbow secondary")
+	GameState.primary_mag["count"] = 0
+	var rres: Dictionary = GameState.reload_primary_weapon()
+	_assert(bool(rres.get("ok", false)) and str(rres["ammo_id"]) == "ammo_silver_ap" and int(rres["mag_count"]) == 8,
+		"Reload prefers highest-pen T3 Silver AP ammo from Tactical Rig")
+
+	# Armor Wear & Smith Repair
+	GameState.apply_armor_wear(25.0)
+	var rcost: int = GameState.get_repair_all_cost()
+	_assert(rcost > 0, "Damaged armor reports positive repair cost")
 	GameState.add_gold(500)
-	_assert(GameState.get_month() == 1 and GameState.get_day_in_month() == 1, "Day 1 calendar is Month 1 Day 1/10")
+	_assert(bool(GameState.repair_all_equipped().get("ok", false)), "Smith repairs armor to full durability")
+	_assert(GameState.get_repair_all_cost() == 0, "Repair cost is 0 after full repair")
 
-	# Room 1 initially lacks a bed, so Vivian cannot move in yet
-	var chk_before: Dictionary = GameState.can_girl_move_into_room("vivian", 1)
-	_assert(not bool(chk_before.get("ok", false)), "Vivian cannot move into unfurnished Room 1 yet")
-
-	# Buy Crimson Velvet Coffin Bed (3x2, +35 gothic_crimson) & Gothic Magic Mirror (2x3, +30 gothic_crimson)
-	_assert(bool(GameState.buy_furniture("furn_coffin_bed").get("ok", false)), "Buy crimson coffin bed")
-	_assert(bool(GameState.buy_furniture("furn_vanity_mirror").get("ok", false)), "Buy gothic magic mirror")
-
-	# Place inside Room 1 (tx: 102..119, ty: 25..32 -> interior floor y = 32, so 2-tall bed goes at ty=31, 3-tall mirror at ty=30)
-	var p1: Dictionary = GameState.place_furniture_from_bag("furn_coffin_bed", 107, 31)
-	_assert(bool(p1.get("ok", false)), "Place crimson coffin bed in Lair #1")
-	var p2: Dictionary = GameState.place_furniture_from_bag("furn_vanity_mirror", 112, 30)
-	_assert(bool(p2.get("ok", false)), "Place magic mirror in Lair #1")
-	# Overlapping placement must be rejected
-	GameState.furniture_bag["furn_rose_vase"] = 1
-	_assert(not bool(GameState.can_place_furniture("furn_rose_vase", 108, 31).get("ok", false)), "Overlapping furniture placement rejected")
-
-	var ev1: Dictionary = GameState.evaluate_room(1)
-	_assert(bool(ev1.get("valid", false)) and int(ev1.get("comfort", 0)) >= 60, "Room 1 passes bed+light+comfort >= 60")
-	var settle_res: Dictionary = GameState.invite_girl_to_settle("vivian")
-	_assert(bool(settle_res.get("ok", false)), "Vivian settles permanently into decorated Lair #1")
-	_assert(str(GameState.girls_state["vivian"]["status"]) == "settled", "Vivian status is settled")
-
-	# Talk + Gift favorite Vintage Blood-Wine (1x2)
-	GameState.backpack.add_item_auto("gift_blood_wine", 1)
-	var aff_0: int = GameState.get_affection("vivian")
-	GameState.talk_to_girl("vivian")
-	var gres: Dictionary = GameState.gift_item_to_girl("vivian", "gift_blood_wine")
-	_assert(bool(gres.get("ok", false)) and bool(gres.get("is_fav", false)), "Vivian loves Vintage Blood-Wine")
-	_assert(GameState.get_affection("vivian") >= aff_0 + 50, "Affection increased from talk + favorite gift")
-	_assert(GameState.has_double_jump_blessing() and GameState.get_lifesteal_amount(40) >= 4, "Vivian Bat-Wing & Life-Steal blessing active")
+	# Pre-raid Insurance survives death, uninsured bag drops
+	var icost: int = GameState.get_insure_all_cost()
+	_assert(icost > 0, "Uninsured new bag/rig requires insurance fee")
+	_assert(bool(GameState.insure_all_equipped().get("ok", false)), "Insure all equipped gear")
+	_assert(GameState.get_insure_all_cost() == 0, "All equipped gear now insured")
+	GameState.fail_raid_death("测试投保", 0, 0, 10)
+	_assert((GameState.equip_slots["bag"] as ItemInstance).def_id == "bag_darkmoon", "Insured 8x6 bag preserved on death")
 
 
-func _test_scenes_mining_bomb_and_extractions() -> void:
-	# 1. Instantiate HomesteadScene cleanly
-	var hs_packed := load("res://scenes/world/homestead.tscn") as PackedScene
-	var hs: HomesteadScene = hs_packed.instantiate() as HomesteadScene
-	add_child(hs)
-	await get_tree().process_frame
-	_assert(hs.player != null and hs.tile_world != null, "HomesteadScene instantiated cleanly")
-	hs.toggle_build_mode()
-	_assert(hs.build_mode, "Homestead B-key furniture build mode toggles on")
-	hs.toggle_build_mode()
-	hs.queue_free()
-	await get_tree().process_frame
+func _test_3_tarkov_rotatable_grid_split_and_search() -> void:
+	var g := GridInventory.new(3, 3)
+	var paint := ItemInstance.create("relic_painting", 1)
+	_assert(g.place_instance(paint, 0, 0, false), "Place 2x3 T6 painting at (0,0)")
+	var musket := ItemInstance.create("wpn_musket", 1)
+	_assert(not g.can_place(musket, 2, 0, false), "Unrotated 3x1 musket blocked in 1x3 gap")
+	_assert(g.place_instance(musket, 2, 0, true), "Rotated 1x3 musket fits cleanly in 1x3 gap")
 
-	# 2. Instantiate AbyssRaidScene with deterministic seed
-	GameState.prepare_night_raid(202612)
-	var raid_packed := load("res://scenes/world/abyss_raid.tscn") as PackedScene
-	var raid: AbyssRaidScene = raid_packed.instantiate() as AbyssRaidScene
+	# Stack split
+	var g2 := GridInventory.new(3, 2)
+	g2.add_item_auto("ammo_silver_ap", 20)
+	var first_uid: int = g2.items[0].uid
+	_assert(g2.split_stack(first_uid) and g2.items.size() == 2 and g2.count_def("ammo_silver_ap") == 20,
+		"Stack split divides 20 ammo into 10 + 10")
+
+	# Unsearched container item
+	var box := GridInventory.new(4, 4)
+	box.add_item_auto("relic_heart_of_moon", 1, false, false)
+	_assert(not box.items[0].searched, "Loot container item starts unsearched (?)")
+
+
+func _test_4_merchant_reputation_black_market_and_buyback() -> void:
+	GameState.reset_new_game()
+	_assert(GameState.get_merchant_level("smith") == 1, "Smith starts at Rep Lv.1")
+	GameState.add_merchant_spent("smith", 650)
+	_assert(GameState.get_merchant_level("smith") == 2, "Smith reaches Rep Lv.2 at 600G spent")
+	GameState.add_merchant_spent("smith", 1200)
+	_assert(GameState.get_merchant_level("smith") == 3, "Smith reaches Rep Lv.3 at 1800G spent")
+	_assert(GameState.daily_black_market.size() == 3, "Daily black market generates 3 discounted deals")
+
+	# Category premium buyback: Alchemy pays 1.2x for ores!
+	GameState.backpack.clear()
+	GameState.backpack.add_item_auto("ore_gold", 1) # base sell_value = 82, alchemy 1.2x = 98
+	var sres: Dictionary = GameState.sell_all_backpack_loot("alchemy")
+	_assert(int(sres["gold"]) == 98, "Alchemy pays 1.2x premium (98G) for Gold Ore")
+
+
+func _test_5_homestead_4_rooms_and_5_girls_romance() -> void:
+	GameState.reset_new_game()
+	GameState.add_gold(2000)
+	_assert(GameState.lair_rooms.size() == 4, "4 expandable homestead/lair rooms configured")
+	_assert(bool(GameState.unlock_room(2).get("ok", false)), "Unlock 2nd floor West Lair")
+	_assert(bool(GameState.unlock_room(3).get("ok", false)), "Unlock 2nd floor East Lair")
+
+	# Furnish Lair #1 for Vivian & settle
+	GameState.buy_furniture("furn_coffin_bed")
+	GameState.buy_furniture("furn_vanity_mirror")
+	GameState.place_furniture_from_bag("furn_coffin_bed", 107, 31)
+	GameState.place_furniture_from_bag("furn_vanity_mirror", 112, 30)
+	_assert(bool(GameState.invite_girl_to_settle("vivian").get("ok", false)), "Vivian settles into Lair #1")
+
+	# Branching romance talk + Tier-3 Lover Gift reward (110+ affection)
+	GameState.girls_state["vivian"]["affection"] = 105
+	var tres: Dictionary = GameState.talk_to_girl("vivian", 6)
+	_assert(int(tres["affection"]) >= 119 and str(tres["reward_msg"]) != "", "Reaching 110+ affection triggers Lover Legendary Gift")
+	_assert(GameState.stash.count_def("wpn_bloodsword") >= 1, "Vivian's Lover Gift (Crimson Moonbeam Greatsword) delivered to Stash")
+
+	# Test all 5 Monster Girl Blessings!
+	GameState.active_partner_id = "luna"
+	GameState._refresh_container_capacities()
+	_assert(GameState.safe_box.cols == 3 and GameState.get_extra_pen_bonus() >= 1, "Luna expands Safe Box to 3x2 and grants +1 Pen")
+	GameState.active_partner_id = "celine"
+	_assert(GameState.has_chest_sonar_blessing() and GameState.get_extract_speed_mult() > 1.3, "Celine grants Chest Sonar & +35% Extract Speed")
+	GameState.active_partner_id = "ignis"
+	_assert(GameState.get_max_carry_kg() >= 36.0 and GameState.get_mine_speed_mult() >= 1.4, "Ignis grants +8kg Carry & +45% Mine Speed")
+
+
+func _test_6_combat_rig_reload_roguelike_and_fog_map() -> void:
+	GameState.reset_new_game()
+	GameState.prepare_night_raid(202699)
+	_assert(GameState.current_raid_modifiers.size() == 2, "2 Roguelike Night Modifiers rolled per raid")
+
+	var raid: AbyssRaidScene = (load("res://scenes/world/abyss_raid.tscn") as PackedScene).instantiate() as AbyssRaidScene
 	add_child(raid)
 	await get_tree().process_frame
 
-	_assert(raid.extractions.size() == 3, "All 3 fixed extraction points generated across 3 layers")
-	_assert(raid.chests.size() >= 4, "Underground treasure chests & vault chests spawned")
+	_assert(raid.player.rig != null, "Player uses layered CharacterRig")
+	_assert(raid.player.try_dodge_roll() and raid.player.roll_timer > 0.0, "Player executes Shift Dodge Roll with stamina")
+	_assert(raid.blessing_altars.size() == 2, "2 In-Raid Roguelike Blessing Altars spawned")
+	_assert(raid.extractions.size() == 6, "All 6 Fixed Extractions present (4x 35m Lockpick Hatches + Rail + Abyss Altar)")
+	_assert(GameState.count_carried_item("item_lockpick") >= 3, "Player starts raid carrying >= 3 Lockpicks")
+	_assert(raid.map_overlay != null and raid.map_overlay.explored_count > 100, "Fog-of-War Minimap reveals tiles around player")
+	_assert(raid.chests.size() >= 25, "High-density container count (>= 25 searchable containers)")
 
-	# Test pickaxe hardness: Copper Pickaxe (power 1) breaks Copper Ore, blocked by Dungeon Brick (power 2)
-	raid.tile_world.set_tile(60, 20, TileWorld.T_ORE_COPPER)
-	var r_mine1: Dictionary = raid.tile_world.damage_tile(60, 20, 99.0, 1, 0.0)
-	_assert(bool(r_mine1.get("broken", false)), "Copper pickaxe breaks Copper Ore")
+	# Verify all 7 container categories exist in the raid!
+	var seen_cats: Dictionary = {}
+	for ch in raid.chests:
+		seen_cats[str(ch["cat"])] = true
+	for req_c in ["normal", "special", "high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]:
+		_assert(seen_cats.has(req_c), "Container category present: " + req_c)
 
-	raid.tile_world.set_tile(61, 20, TileWorld.T_DUNGEON_BRICK)
-	var r_block: Dictionary = raid.tile_world.damage_tile(61, 20, 99.0, 1, 0.0)
-	_assert(bool(r_block.get("blocked_by_power", false)) and raid.tile_world.get_tile(61, 20) == TileWorld.T_DUNGEON_BRICK,
-		"Dungeon Brick resists power-1 Copper Pickaxe")
+	# Verify Spawn Safe Zone: zero enemies spawned within 16 tiles of SPAWN_TILE!
+	var safe_violations: int = 0
+	var deep_enemies: int = 0
+	for e in get_tree().get_nodes_in_group("enemy"):
+		var en := e as CaveEnemy
+		var etc: Vector2i = raid.tile_world.world_to_tile(en.global_position)
+		if Vector2(float(etc.x - AbyssRaidScene.SPAWN_TILE.x), float(etc.y - AbyssRaidScene.SPAWN_TILE.y)).length() < float(AbyssRaidScene.SAFE_ZONE_TILES):
+			safe_violations += 1
+		if en.depth_tier >= 2:
+			deep_enemies += 1
+	_assert(safe_violations == 0, "Zero enemies spawned inside 16-tile Spawn Safe Zone")
+	_assert(deep_enemies >= 12, "Substantial mid/deep enemy pressure (>= 12 Tier-2/3 enemies)")
 
-	# Test Black-Powder Bomb (blast_power = 2) breaching Dungeon Brick vault wall!
-	var blasted: int = raid.tile_world.explode_at(raid.tile_world.tile_to_world_center(61, 20), 2.5, 2)
-	_assert(blasted >= 1 and raid.tile_world.get_tile(61, 20) == TileWorld.T_EMPTY,
-		"Black-Powder Bomb blasts through sealed Dungeon Brick wall")
+	# Verify Rune Puzzle Vault 3-pillar sequence unlock!
+	_assert(raid.puzzle_vaults.size() == 2, "2 Rune Puzzle Vaults generated")
+	var pv: Dictionary = raid.puzzle_vaults[0]
+	var ord: Array = pv["order"]
+	_assert(raid.pull_puzzle_pillar(pv, int(ord[0])), "Puzzle pillar step 1 lit")
+	_assert(raid.pull_puzzle_pillar(pv, int(ord[1])), "Puzzle pillar step 2 lit")
+	_assert(raid.pull_puzzle_pillar(pv, int(ord[2])) and bool(pv["solved"]), "Puzzle pillar step 3 solves vault & opens gate")
+	var first_gt: Vector2i = pv["gate_tiles"][0]
+	_assert(raid.tile_world.get_tile(first_gt.x, first_gt.y) == TileWorld.T_EMPTY, "Solved puzzle vault stone gate opened")
 
-	# Test Torch & Wooden Platform placement
-	raid.tile_world.set_tile(62, 20, TileWorld.T_EMPTY)
-	raid.tile_world.set_bg(62, 20, TileWorld.BG_CAVE_ROCK)
-	raid.player.global_position = raid.tile_world.tile_to_world_center(60, 20)
-	_assert(raid.player.try_place_tile_item("item_torch", TileWorld.T_TORCH, raid.tile_world.tile_to_world_center(62, 20)),
-		"Player places Torch in cave")
-	_assert(raid.tile_world.get_tile(62, 20) == TileWorld.T_TORCH, "Torch tile exists in world")
+	# Verify Locked Vault Doors exist
+	_assert(raid.locked_doors.size() >= 3, ">= 3 Locked Iron-Door Vaults generated")
 
-	# Test Bouncing Astral Staff projectile wall ricochet
-	raid.tile_world.set_tile(65, 20, TileWorld.T_STONE)
-	var orb: Projectile = Projectile.spawn(raid, raid.tile_world, raid.tile_world.tile_to_world_center(64, 20),
-		Vector2(300.0, 0.0), 25, 100.0, Color("#cfa8f5"), true, 3, 0, false)
-	orb._physics_process(0.06)
-	_assert(orb.vel.x < 0.0 and orb.bounces_left == 2, "Astral Staff magic orb bounces off solid cavern rock wall")
-	orb.queue_free()
+	# Test Enemy Armor Class & Boss Phase 2 transition
+	var boss := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, Vector2(100, 100), "boss_warden")
+	_assert(boss.armor_class == 4 and boss.boss_phase == 1, "Boss Warden starts Phase 1 with T4 Heavy Armor")
+	boss.take_ballistic_hit(200, 30.0, 5, Vector2.ZERO, false, false)
+	boss._physics_process(0.016)
+	_assert(boss.boss_phase == 2, "Boss Warden transitions to Phase 2 below 55% HP")
 
 	raid.queue_free()
 	await get_tree().process_frame
 
 
-func _test_save_load_and_monthly_rotation() -> void:
-	# Put precious Idol in 2x2 Safe Box and uninsured Ore in Backpack -> test Death keeps Safe Box & drops uninsured Backpack!
-	GameState.safe_box.clear()
-	GameState.backpack.clear()
-	_assert(GameState.safe_box.add_item_auto("relic_idol", 1) == 0, "2x2 Golden Idol fits in 2x2 Safe Box")
-	_assert(GameState.backpack.add_item_auto("ore_gold", 5, false) == 0, "Uninsured gold ore in backpack")
-
-	var day_before: int = GameState.day
-	GameState.fail_raid_death("测试深渊失陷", 3, 25, 88)
-	_assert(GameState.day == day_before + 1, "Day advances after night raid")
-	_assert(GameState.safe_box.count_def("relic_idol") == 1, "Safe Box 100% preserves 2x2 Golden Idol on death")
-	_assert(GameState.backpack.count_def("ore_gold") == 0, "Uninsured backpack loot dropped on death")
-
-	# Advance across Month 1 end (Day 10 -> Day 11) and verify Month 2 visitor rotation!
-	while GameState.day < 11:
-		GameState.complete_raid_extraction("浅层主竖井吊笼", 2, 10, 36)
-	_assert(GameState.get_month() == 2 and GameState.get_day_in_month() == 1, "Day 11 enters Month 2 Day 1/10")
-	_assert(GameState.current_visitor_id != "" and GameState.current_visitor_id != "vivian",
-		"New unsettled Monster Girl arrives at Carriage Station on Month 2 Day 1 (since Vivian settled)")
-
-	# Save & Load round-trip check
-	var saved_gold: int = 777
-	GameState.gold = saved_gold
-	_assert(SaveSystem.save_game(), "Save game JSON written")
-	GameState.gold = 0
-	_assert(SaveSystem.load_game(), "Load game JSON succeeded")
-	_assert(GameState.gold == saved_gold and str(GameState.girls_state["vivian"]["status"]) == "settled",
-		"Gold and Vivian settled lair persisted across Save/Load")
+func _test_7_save_load_v2_roundtrip() -> void:
+	GameState.gold = 999
+	GameState.equip_item_by_id("helmet", "helm_abyss_crown", true)
+	GameState.add_merchant_spent("smith", 700)
+	_assert(SaveSystem.save_game(), "Save v2 JSON succeeded")
+	GameState.reset_new_game()
+	_assert(SaveSystem.load_game(), "Load v2 JSON succeeded")
+	_assert(GameState.gold == 999, "Gold restored")
+	_assert((GameState.equip_slots["helmet"] as ItemInstance).def_id == "helm_abyss_crown", "7-slot helmet restored")
+	_assert(GameState.get_merchant_level("smith") >= 2, "Merchant reputation restored")

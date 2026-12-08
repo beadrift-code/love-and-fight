@@ -1,18 +1,20 @@
 class_name InventoryModal
 extends CanvasLayer
-## 塔科夫式多尺寸网格背包 / 安全箱 / 主宅仓库一体化界面（Tab / I 打开，R 键旋转物品）
+## 完整 7 槽位装备纸娃娃 + 战术胸挂 + 动态背包 + 秘银安全箱 + 10×8 主宅大仓库 + 负重与战前投保一体化界面
 
 signal closed
+signal item_dropped_to_world(inst: ItemInstance)
 
 var show_stash: bool = false
-var _root: Control = null
 var _equip_lbl: Label = null
+var _weight_lbl: Label = null
 var _info_lbl: Label = null
-var _val_lbl: Label = null
 var _bp_view: TarkovGridView = null
+var _rig_view: TarkovGridView = null
 var _sb_view: TarkovGridView = null
 var _stash_box: VBoxContainer = null
 var _stash_view: TarkovGridView = null
+var _insure_btn: Button = null
 var _sell_btn: Button = null
 
 
@@ -23,30 +25,29 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_root)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(root)
 
 	var dimmer := ColorRect.new()
-	dimmer.color = Color(0.05, 0.04, 0.08, 0.78)
+	dimmer.color = Color(0.05, 0.04, 0.08, 0.80)
 	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(dimmer)
+	root.add_child(dimmer)
 
 	var panel := PanelContainer.new()
-	panel.position = Vector2(20, 18)
-	panel.size = Vector2(600, 324)
-	_root.add_child(panel)
+	panel.position = Vector2(12, 10)
+	panel.size = Vector2(616, 340)
+	root.add_child(panel)
 
 	var outer_v := VBoxContainer.new()
-	outer_v.add_theme_constant_override("separation", 6)
+	outer_v.add_theme_constant_override("separation", 4)
 	panel.add_child(outer_v)
 
-	# Header bar
 	var header := HBoxContainer.new()
 	outer_v.add_child(header)
 
 	var title := Label.new()
-	title.text = "◆ 塔科夫网格行囊与安全箱  (左键抓放 | R键90°旋转 | 右键装备/快移)"
+	title.text = "◆ 战术披挂与塔科夫网格行囊 (左键抓放 | R旋转 | 右键装备 | Alt+右拆分 | Del丢弃)"
 	title.add_theme_color_override("font_color", Color("#fae078"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
@@ -56,65 +57,85 @@ func _build_ui() -> void:
 	close_btn.pressed.connect(close_modal)
 	header.add_child(close_btn)
 
-	# Main 3-column body
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 12)
+	body.add_theme_constant_override("separation", 10)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer_v.add_child(body)
 
-	# Column 1: Equipped Loadout & Partner Blessing
+	# Column 1: 7 Paper-Doll Slots + Weight + Insurance
 	var left_v := VBoxContainer.new()
-	left_v.custom_minimum_size = Vector2(168, 0)
-	left_v.add_theme_constant_override("separation", 5)
+	left_v.custom_minimum_size = Vector2(166, 0)
+	left_v.add_theme_constant_override("separation", 3)
 	body.add_child(left_v)
 
 	var eq_head := Label.new()
-	eq_head.text = "【当前披挂与契约】"
+	eq_head.text = "【7 槽位纸娃娃装备】"
 	eq_head.add_theme_color_override("font_color", Color("#e85d68"))
 	left_v.add_child(eq_head)
 
 	_equip_lbl = Label.new()
 	_equip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_equip_lbl.custom_minimum_size = Vector2(164, 145)
+	_equip_lbl.custom_minimum_size = Vector2(164, 158)
 	left_v.add_child(_equip_lbl)
 
-	_val_lbl = Label.new()
-	_val_lbl.add_theme_color_override("font_color", Color("#dba948"))
-	left_v.add_child(_val_lbl)
+	_weight_lbl = Label.new()
+	left_v.add_child(_weight_lbl)
+
+	_insure_btn = Button.new()
+	_insure_btn.text = "战前一键投保装备"
+	_insure_btn.pressed.connect(_on_insure_all)
+	left_v.add_child(_insure_btn)
 
 	_sell_btn = Button.new()
 	_sell_btn.text = "售出背包矿石奇物"
 	_sell_btn.pressed.connect(_on_sell_loot)
 	left_v.add_child(_sell_btn)
 
-	# Column 2: Backpack (6x5) + Safe Box (2x2 / 3x2)
+	# Column 2: Dynamic Backpack + Rig + Safe Box
 	var mid_v := VBoxContainer.new()
-	mid_v.add_theme_constant_override("separation", 4)
+	mid_v.add_theme_constant_override("separation", 3)
 	body.add_child(mid_v)
 
-	var bp_title := Label.new()
-	bp_title.text = "随身背包 (6×5 阵亡未投保掉落)"
-	bp_title.add_theme_color_override("font_color", Color("#ded5d8"))
-	mid_v.add_child(bp_title)
+	var bp_t := Label.new()
+	bp_t.text = "随身背包 (随背包扩容)"
+	bp_t.add_theme_color_override("font_color", Color("#ded5d8"))
+	mid_v.add_child(bp_t)
 
 	_bp_view = TarkovGridView.new()
 	_bp_view.item_hovered.connect(_on_item_hovered)
 	_bp_view.equipment_changed.connect(refresh_ui)
+	_bp_view.item_discarded.connect(func(it: ItemInstance): item_dropped_to_world.emit(it))
 	mid_v.add_child(_bp_view)
 
-	var sb_title := Label.new()
-	sb_title.text = "秘银安全箱 (100% 死亡保留)"
-	sb_title.add_theme_color_override("font_color", Color("#8ce6eb"))
-	mid_v.add_child(sb_title)
+	var rig_sb_row := HBoxContainer.new()
+	rig_sb_row.add_theme_constant_override("separation", 8)
+	mid_v.add_child(rig_sb_row)
 
+	var rig_col := VBoxContainer.new()
+	rig_sb_row.add_child(rig_col)
+	var rig_t := Label.new()
+	rig_t.text = "战术胸挂(快取)"
+	rig_t.add_theme_color_override("font_color", Color("#fae078"))
+	rig_col.add_child(rig_t)
+	_rig_view = TarkovGridView.new()
+	_rig_view.item_hovered.connect(_on_item_hovered)
+	_rig_view.equipment_changed.connect(refresh_ui)
+	rig_col.add_child(_rig_view)
+
+	var sb_col := VBoxContainer.new()
+	rig_sb_row.add_child(sb_col)
+	var sb_t := Label.new()
+	sb_t.text = "安全箱(不掉)"
+	sb_t.add_theme_color_override("font_color", Color("#8ce6eb"))
+	sb_col.add_child(sb_t)
 	_sb_view = TarkovGridView.new()
 	_sb_view.item_hovered.connect(_on_item_hovered)
 	_sb_view.equipment_changed.connect(refresh_ui)
-	mid_v.add_child(_sb_view)
+	sb_col.add_child(_sb_view)
 
-	# Column 3: Manor Vault Stash (10x8, visible when in Homestead)
+	# Column 3: Manor Vault Stash (10x8)
 	_stash_box = VBoxContainer.new()
-	_stash_box.add_theme_constant_override("separation", 4)
+	_stash_box.add_theme_constant_override("separation", 3)
 	body.add_child(_stash_box)
 
 	var st_title := Label.new()
@@ -127,11 +148,10 @@ func _build_ui() -> void:
 	_stash_view.equipment_changed.connect(refresh_ui)
 	_stash_box.add_child(_stash_view)
 
-	# Footer Tooltip
 	_info_lbl = Label.new()
-	_info_lbl.text = "将鼠标移至物品上查看占格尺寸与属性；拖拽中或悬停时按 R 键可 90° 旋转物品。"
+	_info_lbl.text = "悬停查看暗区品质(T1~T6)、穿甲等级、护甲耐久与重量；战斗中按 R 换弹，按 X 切主副武器。"
 	_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info_lbl.custom_minimum_size = Vector2(570, 34)
+	_info_lbl.custom_minimum_size = Vector2(590, 32)
 	_info_lbl.add_theme_color_override("font_color", Color("#b8aeb2"))
 	outer_v.add_child(_info_lbl)
 
@@ -148,28 +168,51 @@ func close_modal() -> void:
 	closed.emit()
 
 
+func _slot_text(slot_k: String, label: String) -> String:
+	var inst: ItemInstance = GameState.equip_slots.get(slot_k)
+	if inst == null:
+		return "%s: 空" % label
+	var d: Dictionary = ItemDB.get_item(inst.def_id)
+	var extra: String = ""
+	if inst.get_max_durability() > 0.0:
+		extra = " (%d/%d)" % [int(inst.durability), int(inst.get_max_durability())]
+	var ins_s: String = "[保]" if inst.insured else ""
+	return "%s: %s%s%s" % [label, str(d.get("name", "")).left(7), extra, ins_s]
+
+
 func refresh_ui() -> void:
 	if _bp_view == null:
 		return
 	var target_for_bp: GridInventory = GameState.stash if show_stash else GameState.safe_box
-	_bp_view.bind_inventory(GameState.backpack, target_for_bp)
-	_sb_view.bind_inventory(GameState.safe_box, GameState.backpack)
-	_stash_view.bind_inventory(GameState.stash, GameState.backpack)
+	var bp_cpx: int = 13 if GameState.backpack.cols >= 8 else 15
+	_bp_view.bind_inventory(GameState.backpack, target_for_bp, bp_cpx)
+	_rig_view.bind_inventory(GameState.rig_inv, GameState.backpack, 15)
+	_sb_view.bind_inventory(GameState.safe_box, GameState.backpack, 15)
+	_stash_view.bind_inventory(GameState.stash, GameState.backpack, 15)
 	_stash_box.visible = show_stash
 	_sell_btn.visible = show_stash
+	_insure_btn.visible = show_stash
 
-	var wname: String = str(ItemDB.get_item(GameState.equipped_weapon).get("name", "无"))
-	var pname: String = str(ItemDB.get_item(GameState.equipped_pickaxe).get("name", "无"))
-	var aname: String = str(ItemDB.get_item(GameState.equipped_armor).get("name", "无"))
+	var ins_cost: int = GameState.get_insure_all_cost()
+	_insure_btn.text = "全装备已投保" if ins_cost <= 0 else "战前投保 (%dG)" % ins_cost
+	_insure_btn.disabled = (ins_cost <= 0 or GameState.gold < ins_cost)
+
 	var gdef: Dictionary = ItemDB.get_girl(GameState.active_partner_id)
-	var ptitle: String = "%s (%s)" % [str(gdef.get("name", "无")), str(gdef.get("blessing_name", "无"))]
-
-	_equip_lbl.text = "主武器: %s\n矿  镐: %s (镐力%d)\n护  甲: %s (防+%d)\n生  命: %d / %d\n金  币: %d G\n契  约: %s" % [
-		wname, pname, GameState.get_pickaxe_power(), aname, GameState.get_defense(),
-		GameState.hp, GameState.get_max_hp(), GameState.gold, ptitle
+	_equip_lbl.text = "%s\n%s\n%s\n%s\n%s\n%s\n%s\n契约: %s" % [
+		_slot_text("primary", "主手"),
+		_slot_text("secondary", "副手"),
+		_slot_text("pickaxe", "矿镐"),
+		_slot_text("helmet", "头盔"),
+		_slot_text("armor", "胸甲"),
+		_slot_text("rig", "胸挂"),
+		_slot_text("bag", "背包"),
+		str(gdef.get("name", "无")),
 	]
-	var total_v: int = GameState.backpack.total_sell_value() + GameState.safe_box.total_sell_value()
-	_val_lbl.text = "携带战利品估值: %d G" % total_v
+	var w: float = GameState.get_total_weight_kg()
+	var mx: float = GameState.get_max_carry_kg()
+	var tier: int = GameState.get_encumbrance_tier()
+	_weight_lbl.text = "负重: %.1f/%.0fkg | 估值 %dG" % [w, mx, GameState.backpack.total_sell_value() + GameState.rig_inv.total_sell_value() + GameState.safe_box.total_sell_value()]
+	_weight_lbl.add_theme_color_override("font_color", Color("#ff5c6c") if tier == 2 else (Color("#fae078") if tier == 1 else Color("#8ce6eb")))
 
 
 func _on_item_hovered(txt: String) -> void:
@@ -177,14 +220,22 @@ func _on_item_hovered(txt: String) -> void:
 		_info_lbl.text = txt
 
 
+func _on_insure_all() -> void:
+	var res: Dictionary = GameState.insure_all_equipped()
+	_info_lbl.text = str(res.get("msg", ""))
+	if bool(res.get("ok", false)):
+		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
+	refresh_ui()
+
+
 func _on_sell_loot() -> void:
-	var res: Dictionary = GameState.sell_all_backpack_loot()
+	var res: Dictionary = GameState.sell_all_backpack_loot("smith")
 	var cnt: int = int(res.get("count", 0))
 	if cnt > 0:
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
-		_info_lbl.text = "已出售 %d 件矿石/普通奇物，获得 +%d G！（怪物娘礼物与装备已自动保留）" % [cnt, int(res.get("gold", 0))]
+		_info_lbl.text = "已出售 %d 件矿石/普通奇物，获得 +%d G！" % [cnt, int(res.get("gold", 0))]
 	else:
-		_info_lbl.text = "随身背包中没有可快速出售的普通矿石或奇物。"
+		_info_lbl.text = "背包中没有可快速出售的普通矿石或奇物。"
 	refresh_ui()
 
 
@@ -198,9 +249,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_R:
 			if not TarkovGridView.rotate_active_drag():
 				if not _bp_view.rotate_hovered_item_in_place():
-					if not _sb_view.rotate_hovered_item_in_place() and show_stash:
-						_stash_view.rotate_hovered_item_in_place()
+					if not _rig_view.rotate_hovered_item_in_place():
+						if not _sb_view.rotate_hovered_item_in_place() and show_stash:
+							_stash_view.rotate_hovered_item_in_place()
 			_bp_view.queue_redraw()
+			_rig_view.queue_redraw()
 			_sb_view.queue_redraw()
 			_stash_view.queue_redraw()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_DELETE:
+			_bp_view.discard_hovered_item()
 			get_viewport().set_input_as_handled()

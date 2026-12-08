@@ -1,8 +1,9 @@
 class_name Fx
 extends RefCounted
-## 开源 MIT PixelFX 序列帧特效播放、像素浮动跳字与黄铜弹壳效果
+## 开源 MIT PixelFX 序列帧特效播放、命中顿帧(Hitstop)、镜头微震与像素浮动跳字
 
 static var _vfx_cache: Dictionary = {}
+static var _hitstop_active: bool = false
 
 
 static func play_vfx(parent: Node, fx_name: String, pos: Vector2,
@@ -30,9 +31,11 @@ static func play_vfx(parent: Node, fx_name: String, pos: Vector2,
 		var dur: float = float(data.get("duration", 0.5))
 		var tree := spr.get_tree()
 		if tree != null:
+			var spr_id: int = spr.get_instance_id()
 			tree.create_timer(dur + 0.25, true, false, true).timeout.connect(func():
-				if is_instance_valid(spr):
-					spr.queue_free())
+				var obj: Object = instance_from_id(spr_id)
+				if obj != null and is_instance_valid(obj):
+					(obj as Node).queue_free())
 	return spr
 
 
@@ -86,6 +89,32 @@ static func _get_vfx_data(fx_name: String) -> Dictionary:
 	var out: Dictionary = {"frames_once": sf_once, "frames_loop": sf_loop, "offset": offset, "duration": dur}
 	_vfx_cache[fx_name] = out
 	return out
+
+
+static func hitstop(tree: SceneTree, duration: float = 0.032) -> void:
+	if tree == null or _hitstop_active or DisplayServer.get_name().contains("headless"):
+		return
+	_hitstop_active = true
+	Engine.time_scale = 0.12
+	tree.create_timer(duration, true, false, true).timeout.connect(func():
+		Engine.time_scale = 1.0
+		_hitstop_active = false)
+
+
+static func camera_shake(tree: SceneTree, intensity: float = 3.5, duration: float = 0.14) -> void:
+	if tree == null or DisplayServer.get_name().contains("headless"):
+		return
+	var cam: Camera2D = tree.get_first_node_in_group("main_cam") as Camera2D
+	if cam == null:
+		return
+	var tw := cam.create_tween()
+	var steps: int = 4
+	var step_t: float = duration / float(steps)
+	for i in range(steps):
+		var decay: float = 1.0 - float(i) / float(steps)
+		var off := Vector2(randf_range(-intensity, intensity) * decay, randf_range(-intensity, intensity) * decay)
+		tw.tween_property(cam, "offset", off, step_t)
+	tw.tween_property(cam, "offset", Vector2.ZERO, 0.03)
 
 
 static func float_text(parent: Node, pos: Vector2, txt: String, col: Color = Color("#fae078")) -> void:

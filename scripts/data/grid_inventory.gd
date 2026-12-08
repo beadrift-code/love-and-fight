@@ -1,6 +1,6 @@
 class_name GridInventory
 extends RefCounted
-## 塔科夫式多尺寸空间网格容器：支持多格占位的碰撞检测、R 键 90° 旋转、自动寻位与同种耗材堆叠。
+## 塔科夫式多尺寸空间网格容器：支持多格占位的碰撞检测、R 键 90° 旋转、自动寻位、堆叠拆分、总负重计算与容器缩小保护。
 
 signal changed
 
@@ -12,6 +12,29 @@ var items: Array[ItemInstance] = []
 func _init(p_cols: int = 6, p_rows: int = 5) -> void:
 	cols = maxi(1, p_cols)
 	rows = maxi(1, p_rows)
+
+
+## 动态调整网格尺寸（切换不同容量背包/胸挂时使用），返回因空间缩小而被挤出的物品列表
+func set_dimensions(new_cols: int, new_rows: int) -> Array[ItemInstance]:
+	cols = maxi(1, new_cols)
+	rows = maxi(1, new_rows)
+	var old_items: Array[ItemInstance] = items.duplicate()
+	items.clear()
+	var overflow: Array[ItemInstance] = []
+	for it in old_items:
+		if can_place(it, it.gx, it.gy, it.rotated, it.uid):
+			items.append(it)
+		else:
+			var spot: Dictionary = find_spot_for(it)
+			if bool(spot.get("ok", false)):
+				it.gx = int(spot["x"])
+				it.gy = int(spot["y"])
+				it.rotated = bool(spot["rot"])
+				items.append(it)
+			else:
+				overflow.append(it)
+	changed.emit()
+	return overflow
 
 
 func resize_grid(new_cols: int, new_rows: int) -> void:
@@ -90,7 +113,6 @@ func place_instance(inst: ItemInstance, x: int, y: int, rot: bool) -> bool:
 
 
 func find_spot_for(inst: ItemInstance) -> Dictionary:
-	# Try current orientation first, then rotated orientation
 	var rots: Array[bool] = [inst.rotated]
 	if inst.can_rotate():
 		rots.append(not inst.rotated)
@@ -103,11 +125,10 @@ func find_spot_for(inst: ItemInstance) -> Dictionary:
 
 
 func try_place_instance_auto(inst: ItemInstance) -> bool:
-	# First check if stackable into existing stacks
 	var max_st: int = _get_max_stack(inst.def_id)
 	if max_st > 1:
 		for existing in items:
-			if existing.def_id == inst.def_id and existing.count < max_st:
+			if existing.def_id == inst.def_id and existing.count < max_st and existing.searched == inst.searched:
 				var space: int = max_st - existing.count
 				var add_n: int = mini(space, inst.count)
 				existing.count += add_n
@@ -121,16 +142,15 @@ func try_place_instance_auto(inst: ItemInstance) -> bool:
 	return place_instance(inst, int(spot["x"]), int(spot["y"]), bool(spot["rot"]))
 
 
-## 自动添加物品（优先叠入已有未满堆叠，剩余自动寻找空位，必要时自动旋转 90° 塞入），返回未能塞入的剩余数量（0=全部成功）
-func add_item_auto(def_id: String, count: int = 1, insured: bool = false) -> int:
+func add_item_auto(def_id: String, count: int = 1, insured: bool = false, searched: bool = true) -> int:
 	var rem: int = maxi(0, count)
 	if rem == 0:
 		return 0
 	var max_st: int = _get_max_stack(def_id)
 	var modified: bool = false
-	if max_st > 1:
+	if max_st > 1 and searched:
 		for existing in items:
-			if existing.def_id == def_id and existing.count < max_st:
+			if existing.def_id == def_id and existing.count < max_st and existing.searched:
 				var take: int = mini(max_st - existing.count, rem)
 				existing.count += take
 				rem -= take
@@ -140,7 +160,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false) -> int
 					return 0
 	while rem > 0:
 		var chunk: int = mini(max_st, rem)
-		var inst: ItemInstance = ItemInstance.create(def_id, chunk, insured)
+		var inst: ItemInstance = ItemInstance.create(def_id, chunk, insured, searched)
 		var spot: Dictionary = find_spot_for(inst)
 		if not bool(spot.get("ok", false)):
 			break
@@ -155,6 +175,25 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false) -> int
 	return rem
 
 
+## 拆分堆叠物品一半至空位（Shift+右键 或 拆分按钮）
+func split_stack(uid: int) -> bool:
+	var it: ItemInstance = get_by_uid(uid)
+	if it == null or it.count <= 1:
+		return false
+	var half: int = it.count / 2
+	var new_inst: ItemInstance = ItemInstance.create(it.def_id, half, it.insured, it.searched)
+	var spot: Dictionary = find_spot_for(new_inst)
+	if not bool(spot.get("ok", false)):
+		return false
+	it.count -= half
+	new_inst.gx = int(spot["x"])
+	new_inst.gy = int(spot["y"])
+	new_inst.rotated = bool(spot["rot"])
+	items.append(new_inst)
+	changed.emit()
+	return true
+
+
 func has_space_for(def_id: String, count: int = 1) -> bool:
 	var max_st: int = _get_max_stack(def_id)
 	var rem: int = count
@@ -164,12 +203,10 @@ func has_space_for(def_id: String, count: int = 1) -> bool:
 				rem -= (max_st - existing.count)
 				if rem <= 0:
 					return true
-	# Simulate placement on a cloned grid
 	var sim := GridInventory.new(cols, rows)
 	for it in items:
 		sim.items.append(ItemInstance.from_dict(it.to_dict()))
-	var leftover: int = sim.add_item_auto(def_id, rem)
-	return leftover == 0
+	return sim.add_item_auto(def_id, rem) == 0
 
 
 func remove_by_uid(uid: int) -> ItemInstance:
@@ -214,6 +251,13 @@ func total_sell_value() -> int:
 	for it in items:
 		total += _get_unit_price(it.def_id) * it.count
 	return total
+
+
+func total_weight_kg() -> float:
+	var w: float = 0.0
+	for it in items:
+		w += it.get_weight_kg()
+	return w
 
 
 func to_array() -> Array:

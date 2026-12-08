@@ -660,6 +660,18 @@ def build_characters():
         v_sheet.paste(fr, (i * 32, 0))
     v_sheet.save(f"{BASE_DIR}/characters/girl_vivian_sheet.png")
 
+    # 4 Additional Monster Girls (Minimalist Distinct Silhouettes & Palettes)
+    for gname, ghair, gdress, gacc, wings in [
+        ("girl_arachne_sheet", ("VOID_2", "MYST_M", "MYST_H"), ("VOID_2", "MYST_M", "STONE_M"), "GLOW_H", False),
+        ("girl_luna_sheet", ("GLOW_D", "GLOW_L", "GLOW_H"), ("GLOW_D", "GLOW_M", "GLOW_L"), "WHITE_H", False),
+        ("girl_ignis_sheet", ("CRIM_D", "CRIM_L", "GOLD_H"), ("VOID_2", "CRIM_M", "GOLD_L"), "GOLD_H", True),
+        ("girl_celine_sheet", ("STONE_D", "STONE_H", "WHITE_H"), ("VOID_2", "GLOW_D", "MYST_L"), "GLOW_H", False),
+    ]:
+        gs = new_img(32 * 4, 48)
+        for fi, (sp, ht) in enumerate([(0, False), (2, False), (1, False), (0, True)]):
+            gs.paste(draw_humanoid_32x48("none", ghair, gdress, gacc, step_phase=sp, female=True, bat_wings=wings, heart_emote=ht), (fi * 32, 0))
+        gs.save(f"{BASE_DIR}/characters/{gname}.png")
+
     # Shopkeeper NPCs (2 frames each = 64x48)
     for name, hat, hc, cc, acc, fem in [
         ("npc_smith", "smith", ("DIRT_D", "DIRT_M", "WOOD_H"), ("DIRT_D", "DIRT_M", "DIRT_L"), "GOLD_L", False),
@@ -1253,6 +1265,35 @@ def build_furniture_and_props():
     rect(im, 15, 17, 2, 3, "INK")
     add_outline(im).save(f"{BASE_DIR}/furniture/furn_stash_chest.png")
 
+    # 13b) Extra Minimalist Theme Furniture (Spider Hammock, Jelly Bed, Gold Hoard Bed, Soul Lantern, Spider Loom)
+    for nm, b1, b2, acc in [
+        ("furn_silk_hammock", "VOID_3", "MYST_M", "MYST_H"),
+        ("furn_jelly_bed", "GLOW_D", "GLOW_L", "GLOW_H"),
+        ("furn_gold_hoard_bed", "GOLD_D", "GOLD_L", "GOLD_H"),
+    ]:
+        im = new_img(48, 32)
+        rect(im, 3, 17, 42, 12, b1)
+        rect(im, 5, 13, 38, 6, b2)
+        hline(im, 6, 13, 36, acc)
+        rect(im, 3, 8, 5, 21, b1)
+        rect(im, 40, 10, 5, 19, b1)
+        add_outline(im).save(f"{BASE_DIR}/furniture/{nm}.png")
+
+    im = new_img(16, 32)  # furn_soul_lantern
+    vline(im, 7, 8, 22, "STONE_L")
+    rect(im, 4, 5, 8, 8, "GLOW_M")
+    rect(im, 6, 7, 4, 4, "GLOW_H")
+    hline(im, 4, 29, 8, "STONE_M")
+    add_outline(im).save(f"{BASE_DIR}/furniture/furn_soul_lantern.png")
+
+    im = new_img(32, 32)  # furn_spider_loom
+    rect(im, 4, 6, 24, 24, "DIRT_M")
+    rect(im, 7, 9, 18, 16, "VOID_2")
+    for x in range(8, 24, 3):
+        vline(im, x, 9, 16, "MYST_L")
+    hline(im, 7, 16, 18, "MYST_H")
+    add_outline(im).save(f"{BASE_DIR}/furniture/furn_spider_loom.png")
+
     # 14) Market Stalls / Carriage / Elevator / Abyss Altar / Raid Chests
     for idx, (nm, roof_c1, roof_c2, icon_c) in enumerate([
         ("prop_shop_smith", "CRIM_D", "STONE_M", "STONE_H"),
@@ -1465,6 +1506,17 @@ def build_items():
     vline(im, 10, 3, 12, "GOLD_M")
     add_outline(im).save(f"{items_dir}/item_platform.png")
 
+    # Lockpick Tool (1x1)
+    im = new_img(16, 16)
+    rect(im, 3, 10, 4, 4, "GOLD_L")
+    px(im, 4, 11, "VOID_1")
+    for i in range(7):
+        px(im, 6 + i, 10 - i, "STONE_H")
+        px(im, 7 + i, 10 - i, "GLOW_H")
+    px(im, 13, 4, "GOLD_H")
+    px(im, 14, 5, "GOLD_H")
+    add_outline(im).save(f"{items_dir}/item_lockpick.png")
+
     # Bomb (1x1)
     im = new_img(16, 16)
     circle_fill(im, 8, 10, 4, "VOID_3")
@@ -1545,6 +1597,60 @@ def build_items():
     rect(im, 10, 24, 12, 16, "CRIM_M")
     circle_fill(im, 21, 11, 2, "GOLD_H")
     add_outline(im).save(f"{items_dir}/relic_painting.png")
+
+    # 7) New Minimalist Gear Icons: Ammo (1x1), Helmets (2x2), Rigs (2x2), Backpacks (2x2), T6 Heart of Moon (2x2)
+    for nm, c1, c2 in [
+        ("ammo_lead", "DIRT_L", "STONE_H"),
+        ("ammo_silver_ap", "GLOW_M", "GLOW_H"),
+        ("ammo_abyss_tungsten", "GOLD_M", "CRIM_H"),
+    ]:
+        im = new_img(16, 16)
+        rect(im, 3, 5, 10, 9, "VOID_3")
+        for bx in (5, 8, 11):
+            vline(im, bx, 6, 7, c1)
+            px(im, bx, 5, c2)
+        add_outline(im).save(f"{items_dir}/{nm}.png")
+
+    for nm, c1, c2, trim in [
+        ("helm_leather", "DIRT_D", "DIRT_L", "GOLD_M"),
+        ("helm_iron_sallet", "STONE_D", "STONE_L", "GLOW_H"),
+        ("helm_abyss_crown", "VOID_2", "CRIM_M", "GOLD_H"),
+    ]:
+        im = new_img(32, 32)
+        circle_fill(im, 16, 16, 9, c1)
+        circle_fill(im, 16, 14, 7, c2)
+        rect(im, 8, 17, 16, 7, c1)
+        hline(im, 10, 18, 12, trim)
+        add_outline(im).save(f"{items_dir}/{nm}.png")
+
+    for nm, c1, c2, acc in [
+        ("rig_scout", "DIRT_D", "DIRT_M", "GOLD_M"),
+        ("rig_hunter", "STONE_D", "GLOW_D", "GLOW_L"),
+    ]:
+        im = new_img(32, 32)
+        rect(im, 7, 5, 18, 22, c1)
+        rect(im, 9, 12, 6, 11, c2)
+        rect(im, 17, 12, 6, 11, c2)
+        hline(im, 9, 13, 14, acc)
+        add_outline(im).save(f"{items_dir}/{nm}.png")
+
+    for nm, c1, c2, acc in [
+        ("bag_delver", "DIRT_M", "DIRT_L", "GOLD_M"),
+        ("bag_darkmoon", "VOID_3", "MYST_M", "GOLD_L"),
+    ]:
+        im = new_img(32, 32)
+        rect(im, 6, 7, 20, 20, c1)
+        rect(im, 8, 9, 16, 15, c2)
+        rect(im, 11, 4, 10, 4, c1)
+        rect(im, 13, 15, 6, 5, acc)
+        add_outline(im).save(f"{items_dir}/{nm}.png")
+
+    im = new_img(32, 32)  # T6 Secret Red: relic_heart_of_moon
+    circle_fill(im, 16, 16, 11, "CRIM_D")
+    circle_fill(im, 16, 16, 8, "CRIM_L")
+    circle_fill(im, 15, 14, 5, "CRIM_H")
+    circle_fill(im, 13, 12, 2, "WHITE_H")
+    add_outline(im).save(f"{items_dir}/relic_heart_of_moon.png")
 
     # 2x2 Furniture Delivery Crate Icon (for carrying furniture in Tarkov grid if desired)
     im = new_img(32, 32)
