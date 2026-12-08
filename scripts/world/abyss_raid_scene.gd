@@ -33,8 +33,13 @@ var raid_finished: bool = false
 var chests: Array[Dictionary] = []
 # 上锁密室铁门：{pos, door_tiles: Array[Vector2i], unlocked: bool, spr: Sprite2D}
 var locked_doors: Array[Dictionary] = []
-# 符文拉杆解谜密室：{id, gate_tiles: Array[Vector2i], gate_pos: Vector2, order: Array[int], progress: int, solved: bool, pillars: Array[Dictionary], hint_lbl: Label}
+# 符文拉杆解谜密室 + 打靶解谜密室
 var puzzle_vaults: Array[Dictionary] = []
+var target_puzzles: Array[Dictionary] = []
+# 压板毒箭陷阱列表：{pos: Vector2, cd: float, dir_x: float}
+var dart_traps: Array[Dictionary] = []
+# 红卡绝密房门：{pos: Vector2, door_tiles: Array[Vector2i], unlocked: bool, lbl: Label}
+var red_card_doors: Array[Dictionary] = []
 # 肉鸽祝福祭坛
 var blessing_altars: Array[Dictionary] = []
 # 固定撤离点（含每 35m 的 4 处开锁应急撤离闸 + 中层轨道梯 + 底层深渊圣坛）
@@ -50,6 +55,7 @@ var _pressure_timer: float = 16.0
 
 func _ready() -> void:
 	AudioManager.play_bgm("bgm_raid", -9.0)
+	GameState.phoenix_revive_used = false
 	raid_seed = GameState.current_raid_seed
 	_setup_cave_backdrop_and_darkness()
 
@@ -144,7 +150,10 @@ func generate_underground(seed_val: int) -> void:
 	tile_world.setup_world(MAP_W, MAP_H, true, true)
 	chests.clear()
 	locked_doors.clear()
+	red_card_doors.clear()
 	puzzle_vaults.clear()
+	target_puzzles.clear()
+	dart_traps.clear()
 	blessing_altars.clear()
 	extractions.clear()
 	_active_lock_target.clear()
@@ -246,24 +255,57 @@ func generate_underground(seed_val: int) -> void:
 			"res://assets/sprites/furniture/prop_elevator_cage.png", Vector2(0, -32)
 		)
 
-	# Mid-Layer Noisy Holdout Rail Elevator (no lockpick needed, 18s noisy defense!)
+	# Mid-Layer Noisy Holdout Rail Elevator + No-Backpack Emergency Escape Hatch!
 	var rail_tx: int = 136 if (seed_val % 2 == 0) else 24
 	_carve_chamber_with_floor(rail_tx - 5, 89, 11, 6, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_DUNGEON_WALL)
 	tile_world.set_tile(rail_tx - 3, 92, TileWorld.T_LANTERN)
 	_register_extraction("ext_rail", "中层轨道守点梯", Vector2(float(rail_tx * 16), 95.0 * 16.0),
 		"noisy_holdout", 18.0, "res://assets/sprites/furniture/prop_elevator_cage.png", Vector2(0, -32))
 
-	# 4. 上锁密室 (3~5 座：铁门可用开锁器具直接开，或用铁镐/炸药破墙！)
+	_carve_chamber_with_floor(76, 82, 9, 5, TileWorld.T_MOSS_COBBLE, TileWorld.BG_DUNGEON_WALL)
+	tile_world.set_tile(80, 84, TileWorld.T_LANTERN)
+	_register_extraction("ext_nobag", "丢包应急逃生井(免锁/丢弃背包)", Vector2(80.0 * 16.0, 87.0 * 16.0),
+		"no_bag_hatch", 4.0, "res://assets/sprites/furniture/prop_elevator_cage.png", Vector2(0, -32))
+
+	# 4. 上锁密室 + 红卡绝密房 (Layer 2)
 	var vault_locs: Array[Vector2i] = [Vector2i(36, 48), Vector2i(78, 66), Vector2i(118, 92)]
 	if GameState.has_raid_modifier("extra_vaults"):
 		vault_locs.append(Vector2i(52, 92))
 		vault_locs.append(Vector2i(94, 126))
 	for vloc in vault_locs:
 		_build_locked_vault(rng, vloc.x + rng.randi_range(-3, 3), vloc.y)
+	_build_red_card_vault(rng, 44, 118)
 
-	# 5. 需要解谜的密室（2 座符文拉杆解谜密室：Layer 1 右翼 & Layer 2 中段）
+	# 5. 两类解谜密室：符文拉杆密室 + 限时打靶水晶密室！
 	_build_puzzle_vault(rng, 120, 26, 1)
 	_build_puzzle_vault(rng, 68, 108, 2)
+	_build_target_puzzle_vault(rng, 34, 72)
+
+	# 5b. 1层 & 2层区域小 Boss（矿道蛛母 / 菌窟腐化巨像）+ 爆裂火药桶与压板毒箭机关！
+	_carve_chamber_with_floor(28, 38, 14, 7, TileWorld.T_MOSS_COBBLE, TileWorld.BG_CAVE_ROCK)
+	var mb1: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(36.0 * 16.0, 44.0 * 16.0), "mini_spider_queen", 1)
+	mb1.killed.connect(_on_enemy_killed)
+	_spawn_explosive_barrel(Vector2(32.0 * 16.0, 44.0 * 16.0))
+
+	_carve_chamber_with_floor(110, 74, 14, 7, TileWorld.T_FUNGAL_ROCK, TileWorld.BG_DUNGEON_WALL)
+	var mb2: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(118.0 * 16.0, 80.0 * 16.0), "mini_fungal_colossus", 2)
+	mb2.killed.connect(_on_enemy_killed)
+	_spawn_explosive_barrel(Vector2(114.0 * 16.0, 80.0 * 16.0))
+
+	var barrels_placed: int = 0
+	for bi in range(180):
+		if barrels_placed >= 8: break
+		var btx: int = rng.randi_range(22, MAP_W - 22)
+		var bty: int = rng.randi_range(26, 140)
+		if tile_world.get_tile(btx, bty) == TileWorld.T_EMPTY and tile_world.is_solid(btx, bty + 1):
+			_spawn_explosive_barrel(Vector2((float(btx) + 0.5) * 16.0, float((bty + 1) * 16)))
+			barrels_placed += 1
+	for di in range(220):
+		if dart_traps.size() >= 6: break
+		var dtx: int = rng.randi_range(24, MAP_W - 24)
+		var dty: int = rng.randi_range(58, 145)
+		if tile_world.get_tile(dtx, dty) == TileWorld.T_EMPTY and tile_world.is_solid(dtx, dty + 1):
+			dart_traps.append({"pos": Vector2((float(dtx) + 0.5) * 16.0, float((dty + 1) * 16)), "cd": 0.0, "dir_x": -1.0 if dart_traps.size() % 2 == 0 else 1.0})
 
 	# 6. 肉鸽祝福祭坛 (2 座)
 	_spawn_blessing_altar(rng, Vector2(36.0 * 16.0, 29.0 * 16.0), 0)
@@ -584,9 +626,19 @@ func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: Strin
 	})
 
 
+func _pick_random_from(rng: RandomNumberGenerator, arr: Array[String]) -> String:
+	if arr.is_empty():
+		return ""
+	return arr[rng.randi_range(0, arr.size() - 1)]
+
+
 func _roll_container_loot(rng: RandomNumberGenerator, cat: String, d_tier: int) -> Array[String]:
-	var luck: float = 1.45 if GameState.has_raid_modifier("blood_moon") else 1.0
+	var luck: float = (1.45 if GameState.has_raid_modifier("blood_moon") else 1.0) * (1.0 + GameState.get_loot_luck_bonus())
 	var out: Array[String] = []
+	var min_t: int = 1 if d_tier == 1 else (2 if d_tier == 2 else 3)
+	var max_t: int = 2 if d_tier == 1 else (4 if d_tier == 2 else 6)
+	var all_acc: Array[String] = ItemDB.get_all_accessories()
+
 	if cat == "normal":
 		if d_tier == 1:
 			out = [
@@ -600,26 +652,60 @@ func _roll_container_loot(rng: RandomNumberGenerator, cat: String, d_tier: int) 
 			]
 		else:
 			out = ["ore_gold", ["ammo_silver_ap", "pot_crimson_elixir", "relic_chalice"][rng.randi_range(0, 2)]]
+		if rng.randf() < 0.22:
+			var g_id: String = _pick_random_from(rng, ItemDB.get_weapons_by_tier(min_t, max_t) if rng.randf() < 0.5 else ItemDB.get_armors_by_tier(min_t, max_t))
+			if g_id != "": out.append(g_id)
+		if rng.randf() < 0.04 * luck:
+			var a_id: String = _pick_random_from(rng, all_acc)
+			if a_id != "": out.append(a_id)
 	elif cat == "special":
 		out = [
 			["ammo_silver_ap", "ammo_abyss_tungsten", "item_bomb"][clampi(d_tier - 1, 0, 2)],
 			["pot_heal", "pot_feather", "pot_crimson_elixir"][clampi(d_tier - 1, 0, 2)],
 			"gift_blood_wine" if (d_tier >= 2 and rng.randf() < 0.55) else "gift_silk_amber"
 		]
+		if rng.randf() < 0.42:
+			var pool_s: Array[String] = ItemDB.get_weapons_by_tier(min_t, max_t) if rng.randf() < 0.5 else ItemDB.get_bags_rigs_by_tier(min_t, max_t)
+			var g2: String = _pick_random_from(rng, pool_s)
+			if g2 != "": out.append(g2)
+		if rng.randf() < 0.09 * luck:
+			var a2: String = _pick_random_from(rng, all_acc)
+			if a2 != "": out.append(a2)
 	elif cat == "high":
 		out = ["relic_chalice", "ore_gold" if d_tier < 3 else "ore_bloodstone", "ammo_silver_ap"]
+		var hi_w: String = _pick_random_from(rng, ItemDB.get_weapons_by_tier(maxi(2, min_t), max_t) if rng.randf() < 0.55 else ItemDB.get_armors_by_tier(maxi(2, min_t), max_t))
+		if hi_w != "": out.append(hi_w)
 		if rng.randf() < (0.28 * float(d_tier) * luck):
 			out.append("relic_idol")
 		if d_tier >= 2 and rng.randf() < 0.22 * luck:
 			out.append("relic_painting")
+		if rng.randf() < 0.14 * luck:
+			var a3: String = _pick_random_from(rng, all_acc)
+			if a3 != "": out.append(a3)
 	elif cat in ["locked_safe", "locked_vault"]:
 		out = ["relic_idol", "gift_blood_wine", "ammo_abyss_tungsten"]
+		var lk_g: String = _pick_random_from(rng, ItemDB.get_weapons_by_tier(maxi(3, min_t), mini(6, max_t + 1)) if rng.randf() < 0.5 else ItemDB.get_armors_by_tier(maxi(3, min_t), mini(6, max_t + 1)))
+		if lk_g != "": out.append(lk_g)
 		if rng.randf() < (0.30 * float(d_tier) * luck):
 			out.append("relic_heart_of_moon" if rng.randf() < 0.5 else "relic_painting")
+		if rng.randf() < 0.24 * luck:
+			var a4: String = _pick_random_from(rng, all_acc)
+			if a4 != "": out.append(a4)
 	elif cat == "puzzle_vault":
 		out = ["relic_idol", "gift_blood_wine", "relic_heart_of_moon" if (d_tier >= 2 or rng.randf() < 0.55) else "relic_painting", "ammo_abyss_tungsten"]
+		var pz_g: String = _pick_random_from(rng, ItemDB.get_weapons_by_tier(4, 6))
+		if pz_g != "": out.append(pz_g)
+		if rng.randf() < 0.34 * luck:
+			var a5: String = _pick_random_from(rng, all_acc)
+			if a5 != "": out.append(a5)
 	elif cat == "boss_room":
-		out = ["relic_heart_of_moon", "relic_painting", "wpn_bloodsword", "relic_abyss_core", "gift_blood_wine"]
+		var boss_w: String = _pick_random_from(rng, ItemDB.get_weapons_by_tier(5, 6))
+		var boss_a: String = _pick_random_from(rng, ItemDB.get_armors_by_tier(5, 6))
+		out = ["relic_heart_of_moon", "relic_painting", boss_w if boss_w != "" else "wpn_bloodsword", "relic_abyss_core"]
+		if boss_a != "": out.append(boss_a)
+		if rng.randf() < 0.55 * luck:
+			var a6: String = _pick_random_from(rng, all_acc)
+			if a6 != "": out.append(a6)
 	return out
 
 
@@ -642,10 +728,107 @@ func _register_extraction(id: String, nm: String, pos: Vector2, kind: String, du
 	extractions.append({"id": id, "name": nm, "pos": pos, "kind": kind, "active": false, "progress": 0.0, "duration": dur})
 
 
+## 红卡绝密房（需消耗 1 张绝密红卡门禁开启，内藏必出 T6 大红与高阶饰品！）
+func _build_red_card_vault(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
+	var vw: int = 10
+	var vh: int = 6
+	_carve_rect(vx - 3, vy + 1, 3, vh - 1, TileWorld.BG_CRIMSON_VELVET)
+	for ax in range(vx - 3, vx): tile_world.set_tile(ax, vy + vh - 1, TileWorld.T_MOSS_COBBLE)
+	var door_tiles: Array[Vector2i] = []
+	for yy in range(vy, vy + vh):
+		for xx in range(vx, vx + vw):
+			if not tile_world.in_bounds(xx, yy): continue
+			tile_world.set_bg(xx, yy, TileWorld.BG_CRIMSON_VELVET)
+			var border: bool = (xx == vx or xx == vx + vw - 1 or yy == vy or yy == vy + vh - 1)
+			tile_world.set_tile(xx, yy, TileWorld.T_BEDROCK if border else TileWorld.T_EMPTY)
+			if xx == vx and yy >= vy + vh - 4 and yy < vy + vh - 1:
+				door_tiles.append(Vector2i(xx, yy))
+				tile_world.set_tile(xx, yy, TileWorld.T_DUNGEON_BRICK)
+	tile_world.set_tile(vx + 4, vy + 2, TileWorld.T_LANTERN)
+	var dpos := Vector2(float(vx * 16), float((vy + vh - 1) * 16))
+	var dlbl := Label.new()
+	dlbl.text = "★ 红卡绝密宝库门"
+	dlbl.position = dpos + Vector2(-46, -54)
+	dlbl.add_theme_color_override("font_color", Color("#ff5c6c"))
+	prop_layer.add_child(dlbl)
+	red_card_doors.append({"pos": dpos, "door_tiles": door_tiles, "unlocked": false, "lbl": dlbl})
+	_spawn_typed_container(rng, Vector2(float((vx + 5) * 16), float((vy + vh - 1) * 16)), "boss_room", 3, false)
+
+
+## 第二类解谜密室：限时打靶水晶密室（8 秒内击中门外 3 枚悬空水晶即可炸开石门！）
+func _build_target_puzzle_vault(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
+	var vw: int = 10
+	var vh: int = 6
+	_carve_rect(vx - 8, vy, 8, vh, TileWorld.BG_ASTRAL_WALL)
+	for fx in range(vx - 8, vx): tile_world.set_tile(fx, vy + vh - 1, TileWorld.T_MOSS_COBBLE)
+	var gate_tiles: Array[Vector2i] = []
+	for yy in range(vy, vy + vh):
+		for xx in range(vx, vx + vw):
+			if not tile_world.in_bounds(xx, yy): continue
+			tile_world.set_bg(xx, yy, TileWorld.BG_ASTRAL_WALL)
+			var border: bool = (xx == vx or xx == vx + vw - 1 or yy == vy or yy == vy + vh - 1)
+			tile_world.set_tile(xx, yy, TileWorld.T_BEDROCK if border else TileWorld.T_EMPTY)
+			if xx == vx and yy >= vy + vh - 4 and yy < vy + vh - 1:
+				gate_tiles.append(Vector2i(xx, yy))
+				tile_world.set_tile(xx, yy, TileWorld.T_DUNGEON_BRICK)
+	tile_world.set_tile(vx + 4, vy + 2, TileWorld.T_LANTERN)
+	var hlbl := Label.new()
+	hlbl.text = "◆ 打靶解谜：8秒内击中3枚水晶开门"
+	hlbl.position = Vector2(float((vx - 8) * 16), float((vy + 1) * 16))
+	hlbl.add_theme_color_override("font_color", Color("#8ce6eb"))
+	prop_layer.add_child(hlbl)
+
+	var tp: Dictionary = {
+		"gate_tiles": gate_tiles, "gate_pos": Vector2(float(vx * 16), float((vy + vh - 1) * 16)),
+		"solved": false, "timer": 0.0, "hits": 0, "targets": [], "lbl": hlbl
+	}
+	for i in range(3):
+		var tpos := Vector2(float((vx - 7 + i * 2) * 16 + 8), float((vy + 2 + (i % 2)) * 16))
+		var cprop: ShootableProp = ShootableProp.spawn_crystal_target(prop_layer, tpos, i, tp)
+		cprop.triggered.connect(_on_target_crystal_hit)
+		(tp["targets"] as Array).append(cprop)
+	target_puzzles.append(tp)
+	_spawn_typed_container(rng, Vector2(float((vx + 5) * 16), float((vy + vh - 1) * 16)), "puzzle_vault", 2, false)
+
+
+func _on_target_crystal_hit(prop: ShootableProp) -> void:
+	var tp: Dictionary = prop.puzzle_ref
+	if bool(tp.get("solved", false)): return
+	if int(tp["hits"]) == 0:
+		tp["timer"] = 8.0
+	tp["hits"] = int(tp["hits"]) + 1
+	AudioManager.play_sfx("sfx_reveal", -4.0, 0.12)
+	if int(tp["hits"]) >= 3:
+		tp["solved"] = true
+		for gt in tp["gate_tiles"]:
+			tile_world.set_tile(gt.x, gt.y, TileWorld.T_EMPTY)
+		(tp["lbl"] as Label).text = "★ 打靶解谜成功！密室已开启！"
+		AudioManager.play_sfx("sfx_bell", -2.0, 0.05)
+		Fx.play_vfx(self, "collect-burst", tp["gate_pos"] + Vector2(0, -24), 0.55)
+
+
+func _spawn_explosive_barrel(pos: Vector2) -> void:
+	var b: ShootableProp = ShootableProp.spawn_barrel(prop_layer, pos)
+	b.triggered.connect(func(p: ShootableProp):
+		AudioManager.play_sfx("sfx_explosion", -2.0, 0.08)
+		Fx.play_vfx(self, "barrel-explosion", p.global_position, 0.55, 0.0, false, false, 16)
+		Fx.camera_shake(get_tree(), 5.0, 0.2)
+		tile_world.explode_at(p.global_position, 3.2, 2)
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if is_instance_valid(e) and (e as Node2D).global_position.distance_to(p.global_position) <= 74.0:
+				if e.has_method("take_ballistic_hit"):
+					e.call("take_ballistic_hit", 95, 30.0, 4, Vector2(0, -180), true, true))
+
+
 func _on_tile_mined(_tx: int, _ty: int, tile_id: int, wpos: Vector2) -> void:
 	var drop_id: String = str(TileWorld.TILE_META.get(tile_id, {}).get("drop", ""))
 	if drop_id != "":
-		WorldDrop.spawn(entity_layer, tile_world, wpos, drop_id, 1)
+		var qty: int = 1
+		if drop_id.begins_with("ore_"):
+			GameState.record_quest_progress("mine_ores", 1)
+			if randf() < float(GameState.get_accessory_modifiers()["double_ore_chance"]):
+				qty = 2
+		WorldDrop.spawn(entity_layer, tile_world, wpos, drop_id, qty)
 
 
 func _on_noise_emitted(wpos: Vector2, radius: float) -> void:
@@ -654,11 +837,48 @@ func _on_noise_emitted(wpos: Vector2, radius: float) -> void:
 			e.call("on_noise_heard", wpos, radius)
 
 
-func _on_enemy_killed(kind: String, _pos: Vector2) -> void:
+func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 	kills_count += 1
 	if kind == "boss_warden":
 		boss_defeated = true
 		Fx.float_text(self, player.global_position, "深渊守坛骑士已讨伐！圣坛传送门解锁！", Color("#fae078"))
+	# 精英怪、区域小Boss、宝箱怪与终极Boss击杀后生成【可摸索尸体战利品袋】！
+	if kind in ["skeleton", "mimic", "mini_spider_queen", "mini_fungal_colossus", "boss_warden"]:
+		var cinv := GridInventory.new(4, 3)
+		var luck: float = 1.0 + GameState.get_loot_luck_bonus()
+		var all_acc_c: Array[String] = ItemDB.get_all_accessories()
+		var rand_acc: String = all_acc_c[randi() % all_acc_c.size()] if not all_acc_c.is_empty() else "acc_hermes_boots"
+		if kind == "skeleton":
+			cinv.add_item_auto("ammo_silver_ap", 10, false, false)
+			cinv.add_item_auto("relic_chalice" if randf() < 0.55 * luck else "ore_iron", 1, false, false)
+			if randf() < 0.25 * luck: cinv.add_item_auto("key_dungeon_gold", 1, false, false)
+			if randf() < 0.06 * luck: cinv.add_item_auto(rand_acc, 1, false, false)
+		elif kind == "mimic":
+			cinv.add_item_auto("gift_blood_wine", 1, false, false)
+			cinv.add_item_auto("relic_idol", 1, false, false)
+			if randf() < 0.28 * luck: cinv.add_item_auto(rand_acc, 1, false, false)
+		elif kind == "mini_spider_queen":
+			cinv.add_item_auto("key_dungeon_gold", 1, false, false)
+			cinv.add_item_auto(rand_acc, 1, false, false)
+			cinv.add_item_auto("gift_silk_amber", 2, false, false)
+		elif kind == "mini_fungal_colossus":
+			cinv.add_item_auto("key_crimson_red", 1, false, false)
+			cinv.add_item_auto(rand_acc, 1, false, false)
+			cinv.add_item_auto("relic_idol", 1, false, false)
+		elif kind == "boss_warden":
+			cinv.add_item_auto("relic_abyss_core", 1, false, false)
+			cinv.add_item_auto("relic_heart_of_moon", 1, false, false)
+			cinv.add_item_auto(rand_acc, 1, false, false)
+		var cspr := Sprite2D.new()
+		cspr.texture = load("res://assets/sprites/items/bag_delver.png") as Texture2D
+		cspr.scale = Vector2(0.75, 0.75)
+		cspr.position = pos + Vector2(0, -10)
+		prop_layer.add_child(cspr)
+		chests.append({
+			"pos": pos, "cat": "corpse", "tier": 2, "title": "💀 [尸体袋]战利品包",
+			"locked": false, "lock_progress": 0.0, "lock_dur": 0.0,
+			"opened": false, "spr": cspr, "lbl": null, "container": cinv,
+		})
 
 
 func _on_item_dropped(inst: ItemInstance) -> void:
@@ -703,7 +923,32 @@ func _process(delta: float) -> void:
 			player.take_ballistic_damage(10, 0.0, 6, Vector2.ZERO, "破晓深渊瘴气侵蚀")
 
 	var cur_depth: int = maxi(0, int((player.global_position.y / 16.0) - float(SURFACE_Y)))
-	if cur_depth > max_depth_m: max_depth_m = cur_depth
+	if cur_depth > max_depth_m:
+		max_depth_m = cur_depth
+		GameState.record_quest_progress("reach_depth", max_depth_m, true)
+
+	# Update Target-Shoot Puzzle timers
+	for tp in target_puzzles:
+		if not bool(tp["solved"]) and float(tp["timer"]) > 0.0:
+			tp["timer"] = float(tp["timer"]) - delta
+			if float(tp["timer"]) <= 0.0:
+				tp["hits"] = 0
+				for cprop in tp["targets"]:
+					(cprop as ShootableProp).reset_crystal()
+
+	# Update Pressure-Plate Poison Dart Traps!
+	var pfoot: Vector2 = player.global_position
+	for dt in dart_traps:
+		if float(dt["cd"]) > 0.0:
+			dt["cd"] = float(dt["cd"]) - delta
+		elif pfoot.distance_to(dt["pos"]) < 24.0:
+			dt["cd"] = 3.2
+			AudioManager.play_sfx("sfx_crossbow", -5.0, 0.15)
+			Fx.float_text(self, dt["pos"], "触发毒箭机关!", Color("#6ee08a"))
+			var d_origin: Vector2 = dt["pos"] + Vector2(-float(dt["dir_x"]) * 56.0, -14.0)
+			Projectile.spawn(entity_layer, tile_world, d_origin, Vector2(float(dt["dir_x"]) * 340.0, 0.0),
+				14, 70.0, Color("#6ee08a"), false, 0, 0, false, 2, 5.0, 0.0)
+			GameState.poison_time = maxf(GameState.poison_time, 12.0)
 	if hud != null:
 		hud.raid_time_left = raid_time_left
 		hud.raid_depth_m = cur_depth
@@ -714,7 +959,8 @@ func _process(delta: float) -> void:
 	_map_refresh_t += delta
 	if _map_refresh_t >= 0.25 and map_overlay != null:
 		_map_refresh_t = 0.0
-		map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), extractions, chests, 12)
+		var fog_r: int = int(round(12.0 * (1.0 + float(GameState.get_accessory_modifiers()["fog_radius_bonus"]))))
+		map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), extractions, chests, fog_r)
 
 	_update_extractions_and_prompts(delta)
 	ui_overlay.queue_redraw()
@@ -761,7 +1007,8 @@ func _update_active_lockpicking(delta: float) -> void:
 		_active_lock_target.clear()
 		Fx.float_text(self, player.global_position, "移动过远，撬锁中断！", Color("#e85d68"))
 		return
-	_active_lock_target["progress"] = float(_active_lock_target["progress"]) + delta
+	var lp_spd: float = 1.0 + float(GameState.get_accessory_modifiers()["lockpick_speed"])
+	_active_lock_target["progress"] = float(_active_lock_target["progress"]) + delta * lp_spd
 	if float(_active_lock_target["progress"]) >= float(_active_lock_target["dur"]):
 		var tkind: String = str(_active_lock_target["kind"])
 		var ref: Dictionary = _active_lock_target["ref"]
@@ -794,11 +1041,17 @@ func _update_extractions_and_prompts(delta: float) -> void:
 		var rem_s: float = maxf(0.0, float(_active_lock_target["dur"]) - float(_active_lock_target["progress"]))
 		prompt = "🔓 正在使用开锁器具撬锁... %.1fs（请勿远离！）" % rem_s
 
-	# 1. Check nearby Locked Vault Door
+	# 1. Check nearby Red-Card Vault Door or Locked Vault Door
+	if prompt == "":
+		for rd in red_card_doors:
+			if not bool(rd["unlocked"]) and ppos.distance_to(rd["pos"]) < 40.0:
+				prompt = "按 [E] 刷【绝密红卡门禁】开启红卡宝库！(持有:%d)" % GameState.count_carried_item("key_crimson_red")
+				break
 	if prompt == "":
 		for ld in locked_doors:
 			if not bool(ld["unlocked"]) and ppos.distance_to(ld["pos"]) < 40.0:
-				prompt = "按 [E] 用开锁器具撬开密室铁门 (剩余开锁器:%d) 或用炸药破墙！" % lp_cnt
+				var gk: int = GameState.count_carried_item("key_dungeon_gold")
+				prompt = "按 [E] 用地牢金库钥匙秒开铁门(持有:%d) 或用开锁器具撬锁(剩余:%d)！" % [gk, lp_cnt]
 				break
 
 	# 2. Check nearby Puzzle Pillars
@@ -856,6 +1109,9 @@ func _update_extractions_and_prompts(delta: float) -> void:
 						_holdout_wave_spawned = 2
 						_spawn_holdout_ambush(epos)
 				if float(ext["progress"]) >= float(ext["duration"]):
+					if kind == "no_bag_hatch":
+						GameState.backpack.clear()
+						Fx.float_text(self, player.global_position, "已丢弃背包，携带胸挂与安全箱紧急撤离！", Color("#fae078"))
 					trigger_extraction_success(str(ext["name"]))
 					return
 			else:
@@ -974,11 +1230,30 @@ func pull_puzzle_pillar(pv: Dictionary, pillar_idx: int) -> bool:
 
 func _try_interact_in_raid() -> void:
 	var ppos: Vector2 = player.global_position + Vector2(0, -14)
-	# 1. Locked Vault Door (uses 1 lockpick)
+	# 0. Red-Card Secret Vault Door
+	for rd in red_card_doors:
+		if not bool(rd["unlocked"]) and ppos.distance_to(rd["pos"]) < 42.0:
+			if GameState.consume_carried_item("key_crimson_red", 1) <= 0:
+				Fx.float_text(self, rd["pos"], "需要【绝密·血族红卡门禁】！", Color("#ff5c6c"))
+				return
+			rd["unlocked"] = true
+			for dt in rd["door_tiles"]: tile_world.set_tile(dt.x, dt.y, TileWorld.T_EMPTY)
+			(rd["lbl"] as Label).text = "★ 红卡宝库已开启！"
+			AudioManager.play_sfx("sfx_reveal_high", -2.0, 0.05)
+			Fx.play_vfx(self, "collect-burst", rd["pos"] + Vector2(0, -20), 0.55)
+			return
+
+	# 1. Locked Vault Door (instant with Gold Keycard, or 2.0s with Lockpick!)
 	for ld in locked_doors:
 		if not bool(ld["unlocked"]) and ppos.distance_to(ld["pos"]) < 42.0:
+			if GameState.consume_carried_item("key_dungeon_gold", 1) > 0:
+				ld["unlocked"] = true
+				for dt in ld["door_tiles"]: tile_world.set_tile(dt.x, dt.y, TileWorld.T_EMPTY)
+				(ld["lbl"] as Label).text = "🔓 金库钥匙已开启"
+				AudioManager.play_sfx("sfx_bell", -4.0, 0.08)
+				return
 			if GameState.consume_carried_item("item_lockpick", 1) <= 0:
-				Fx.float_text(self, ld["pos"], "缺少开锁器具！(可用炸药/铁镐破墙)", Color("#e85d68"))
+				Fx.float_text(self, ld["pos"], "缺少钥匙或开锁器具！(可用炸药/铁镐破墙)", Color("#e85d68"))
 				return
 			AudioManager.play_sfx("sfx_rummage", -5.0, 0.1)
 			_active_lock_target = {"kind": "door", "ref": ld, "pos": ld["pos"], "progress": 0.0, "dur": 2.0}
@@ -996,13 +1271,19 @@ func _try_interact_in_raid() -> void:
 	for ch in chests:
 		if ppos.distance_to(ch["pos"]) < 36.0:
 			if bool(ch["locked"]):
-				if GameState.consume_carried_item("item_lockpick", 1) <= 0:
-					Fx.float_text(self, ch["pos"], "上锁保险箱！需要 1 把开锁器具", Color("#e85d68"))
+				if GameState.consume_carried_item("key_dungeon_gold", 1) > 0:
+					ch["locked"] = false
+					AudioManager.play_sfx("sfx_bell", -5.0, 0.1)
+				elif GameState.consume_carried_item("item_lockpick", 1) <= 0:
+					Fx.float_text(self, ch["pos"], "上锁保险箱！需要钥匙或 1 把开锁器具", Color("#e85d68"))
 					return
-				AudioManager.play_sfx("sfx_rummage", -5.0, 0.1)
-				_active_lock_target = {"kind": "chest", "ref": ch, "pos": ch["pos"], "progress": 0.0, "dur": float(ch["lock_dur"])}
-				return
-			ch["opened"] = true
+				else:
+					AudioManager.play_sfx("sfx_rummage", -5.0, 0.1)
+					_active_lock_target = {"kind": "chest", "ref": ch, "pos": ch["pos"], "progress": 0.0, "dur": float(ch["lock_dur"])}
+					return
+			if not bool(ch["opened"]):
+				ch["opened"] = true
+				GameState.record_quest_progress("open_containers", 1)
 			_on_noise_emitted(ch["pos"], 85.0)
 			loot_modal.open_container(ch["container"], str(ch["title"]))
 			_sync_locks()
@@ -1039,6 +1320,10 @@ func _try_interact_in_raid() -> void:
 					Fx.float_text(self, ext["pos"], "需要 1 把开锁器具打开应急撤离闸！", Color("#e85d68"))
 					return
 				AudioManager.play_sfx("sfx_rummage", -4.0, 0.08)
+				# Deep hatches (>= 70m) emit an alarm pulse alerting nearby cave hunters!
+				if int((ext["pos"].y / 16.0) - float(SURFACE_Y)) >= 68:
+					_on_noise_emitted(ext["pos"], 220.0)
+					Fx.float_text(self, ext["pos"] + Vector2(0, -32), "⚠ 深层小锁警报惊动了附近敌人！", Color("#ff5c6c"))
 			elif kind == "abyss_altar" and not boss_defeated:
 				if GameState.consume_carried_item("relic_abyss_core", 1) == 0:
 					Fx.float_text(self, ext["pos"], "需讨伐守坛骑士或献祭深渊晶核！", Color("#e85d68"))

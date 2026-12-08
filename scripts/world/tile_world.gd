@@ -28,6 +28,7 @@ enum {
 	T_ORE_BLOODSTONE = 17,
 	T_TORCH = 18,
 	T_LANTERN = 19,
+	T_ROPE = 20,
 }
 
 enum {
@@ -62,6 +63,7 @@ const TILE_META: Dictionary = {
 	T_ORE_BLOODSTONE: {"atlas": Vector2i(4, 1), "solid": true, "hp": 135.0, "power": 3, "drop": "ore_bloodstone", "glow": Color(0.92, 0.32, 0.42, 0.6), "glow_r": 54.0},
 	T_TORCH: {"atlas": Vector2i(5, 1), "solid": false, "hp": 8.0, "power": 1, "drop": "item_torch", "light": true, "glow": Color(1.0, 0.82, 0.45, 1.0), "glow_r": 128.0},
 	T_LANTERN: {"atlas": Vector2i(6, 1), "solid": false, "hp": 9999.0, "power": 9, "drop": "", "light": true, "glow": Color(1.0, 0.86, 0.52, 1.0), "glow_r": 150.0},
+	T_ROPE: {"atlas": Vector2i(7, 1), "solid": false, "rope": true, "hp": 10.0, "power": 1, "drop": "item_rope"},
 }
 
 const BG_ATLAS: Dictionary = {

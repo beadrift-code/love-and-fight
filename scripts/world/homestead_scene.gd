@@ -13,6 +13,7 @@ var hud: HudBar = null
 var inv_modal: InventoryModal = null
 var shop_modal: ShopModal = null
 var romance_modal: RomanceModal = null
+var workbench_modal: WorkbenchModal = null
 
 var _furn_layer: Node2D = null
 var _npc_layer: Node2D = null
@@ -83,6 +84,10 @@ func _ready() -> void:
 	romance_modal = RomanceModal.new()
 	romance_modal.closed.connect(_sync_player_lock)
 	add_child(romance_modal)
+
+	workbench_modal = WorkbenchModal.new()
+	workbench_modal.closed.connect(_sync_player_lock)
+	add_child(workbench_modal)
 
 	_create_build_mode_toolbar()
 	_check_show_raid_report()
@@ -223,13 +228,31 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		_add_world_sign(Vector2(wx, wy - 66.0), str(sh["title"]), Color("#fae078"))
 		_hotspots.append({"pos": Vector2(wx, wy - 16.0), "kind": "shop", "param": str(sh["kind"]), "label": "按 [E] 交易 — %s" % str(sh["title"])})
 
-	# 2. Manor Stash Chest
+	# 2. Manor Stash Chest + Interactive Forge Workbench & T6 Trophy Pedestal!
 	var stash_pos := Vector2(96.0 * 16.0, float(GROUND_Y * 16) - 16.0)
 	var st_spr := Sprite2D.new()
 	st_spr.texture = load("res://assets/sprites/furniture/furn_stash_chest.png") as Texture2D
 	st_spr.position = stash_pos
 	_furn_layer.add_child(st_spr)
 	_hotspots.append({"pos": stash_pos, "kind": "stash", "param": "", "label": "按 [E] 打开领主主宅大仓库 (10×8 塔科夫网格)"})
+
+	var wb_pos := Vector2(92.5 * 16.0, float(GROUND_Y * 16) - 16.0)
+	var wb_spr := Sprite2D.new()
+	wb_spr.texture = load("res://assets/sprites/furniture/prop_workbench.png") as Texture2D
+	wb_spr.position = wb_pos
+	_furn_layer.add_child(wb_spr)
+	_hotspots.append({"pos": wb_pos, "kind": "workbench", "param": "", "label": "按 [E] 打开主宅工坊 (改枪附魔 / 悬赏委托 / 大红陈列 / 一键补给)"})
+
+	# Render permanently mounted T6 Secret Red Trophies on Manor Wall Showcase!
+	for ti in range(GameState.displayed_trophies.size()):
+		var tid: String = GameState.displayed_trophies[ti]
+		var ip: String = str(ItemDB.get_item(tid).get("icon", ""))
+		if ip != "" and ResourceLoader.exists(ip):
+			var tspr := Sprite2D.new()
+			tspr.texture = load(ip) as Texture2D
+			tspr.scale = Vector2(0.65, 0.65)
+			tspr.position = Vector2((85.5 + float(ti) * 2.2) * 16.0, float((GROUND_Y - 4) * 16))
+			_furn_layer.add_child(tspr)
 
 	# 3. Placed Furniture & Room Plaques
 	for pf in GameState.placed_furniture:
@@ -476,7 +499,7 @@ func _check_show_raid_report() -> void:
 
 
 func _any_modal_open() -> bool:
-	return inv_modal.visible or shop_modal.visible or romance_modal.visible or _report_panel != null
+	return inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null
 
 
 func _sync_player_lock() -> void:
@@ -572,6 +595,7 @@ func _activate_hotspot(hs: Dictionary) -> void:
 	var param: String = str(hs.get("param", ""))
 	if kind == "shop": shop_modal.open_shop(param)
 	elif kind == "stash": inv_modal.open_modal(true)
+	elif kind == "workbench": workbench_modal.open_tab(0)
 	elif kind == "girl": romance_modal.open_for_girl(param)
 	elif kind == "raid_elevator":
 		launch_night_raid()

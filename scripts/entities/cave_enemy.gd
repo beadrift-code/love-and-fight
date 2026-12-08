@@ -96,6 +96,30 @@ func _ready() -> void:
 		shape.size = Vector2(18, 18)
 		_spr.texture = load("res://assets/sprites/monsters/mob_mimic.png") as Texture2D
 		_spr.position = Vector2(0, -15)
+	elif kind == "mini_spider_queen":
+		max_hp = int(175.0 * hp_mult)
+		armor_class = 2
+		max_armor_dur = 55.0
+		contact_dmg = 22
+		attack_pen = 3
+		hit_radius = 20.0
+		shape.size = Vector2(22, 24)
+		_spr.texture = load("res://assets/sprites/monsters/mob_mimic.png") as Texture2D
+		_spr.modulate = Color("#cfa8f5")
+		_spr.scale = Vector2(1.25, 1.25)
+		_spr.position = Vector2(0, -18)
+	elif kind == "mini_fungal_colossus":
+		max_hp = int(240.0 * hp_mult)
+		armor_class = 3
+		max_armor_dur = 85.0
+		contact_dmg = 26
+		attack_pen = 3
+		hit_radius = 22.0
+		shape.size = Vector2(24, 38)
+		_spr.texture = load("res://assets/sprites/monsters/mob_slime.png") as Texture2D
+		_spr.modulate = Color("#49a6bf")
+		_spr.scale = Vector2(1.5, 1.5)
+		_spr.position = Vector2(0, -24)
 	elif kind == "boss_warden":
 		max_hp = int(320.0 * hp_mult)
 		armor_class = 4
@@ -198,7 +222,7 @@ func _physics_process(delta: float) -> void:
 					_spr.flip_h = (dir_x < 0.0)
 			else:
 				_spr.frame = 2
-		elif kind in ["skeleton", "boss_warden"]:
+		elif kind in ["skeleton", "boss_warden", "mini_spider_queen", "mini_fungal_colossus"]:
 			_anim_t += delta * 6.5
 			_spr.frame = int(_anim_t) % 4
 			if _telegraph_t > 0.0:
@@ -209,13 +233,13 @@ func _physics_process(delta: float) -> void:
 			elif dist_to_p < aggro_range and player != null:
 				var dir_x2: float = signf(to_p.x)
 				_spr.flip_h = (dir_x2 < 0.0)
-				var move_spd: float = (96.0 if boss_phase == 2 else 74.0) if kind == "boss_warden" else 62.0
+				var move_spd: float = (96.0 if boss_phase == 2 else 74.0) if kind == "boss_warden" else (92.0 if kind == "mini_spider_queen" else 62.0)
 				velocity.x = move_toward(velocity.x, dir_x2 * move_spd, 340.0 * delta)
-				if is_on_floor() and is_on_wall():
-					velocity.y = -235.0
+				if is_on_floor() and (is_on_wall() or (kind == "mini_spider_queen" and _act_cd <= 0.2)):
+					velocity.y = -245.0
 				if _act_cd <= 0.0 and dist_to_p < 210.0:
-					_telegraph_t = 0.36 if kind == "boss_warden" else 0.42
-					_act_cd = (1.35 if boss_phase == 2 else 1.85) if kind == "boss_warden" else 2.25
+					_telegraph_t = 0.36 if kind in ["boss_warden", "mini_spider_queen", "mini_fungal_colossus"] else 0.42
+					_act_cd = (1.35 if boss_phase == 2 else 1.85) if kind == "boss_warden" else (1.55 if kind in ["mini_spider_queen", "mini_fungal_colossus"] else 2.25)
 			else:
 				velocity.x = float(_patrol_dir) * 34.0
 				if is_on_wall(): _patrol_dir = -_patrol_dir
@@ -226,6 +250,10 @@ func _physics_process(delta: float) -> void:
 	if player != null and dist_to_p <= hit_radius + 9.0:
 		var kb_dir: Vector2 = Vector2(signf(to_p.x) if absf(to_p.x) > 1.0 else 1.0, -0.75).normalized()
 		player.take_ballistic_damage(contact_dmg, float(contact_dmg) * 0.55, attack_pen, kb_dir * 185.0, _display_name())
+		if kind in ["slime", "mini_fungal_colossus"] and randf() < 0.45:
+			GameState.poison_time = maxf(GameState.poison_time, 14.0)
+		elif kind in ["skeleton", "mimic", "mini_spider_queen", "boss_warden"] and randf() < 0.38:
+			GameState.bleeding_time = maxf(GameState.bleeding_time, 14.0)
 	queue_redraw()
 
 
@@ -268,6 +296,8 @@ func _display_name() -> String:
 		"slime": return "幽光孢子史莱姆"
 		"skeleton": return "地牢骨戟卫士"
 		"mimic": return "诅咒宝箱怪"
+		"mini_spider_queen": return "1层头目·矿道蛛母"
+		"mini_fungal_colossus": return "2层头目·菌窟腐化巨像"
 		"boss_warden": return "深渊守坛骑士"
 	return "深渊怪物"
 
@@ -313,9 +343,15 @@ func take_ballistic_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_ve
 
 
 func _die() -> void:
-	AudioManager.play_sfx("sfx_explosion" if kind == "boss_warden" else "sfx_crate_smash", -5.0, 0.12)
-	Fx.play_vfx(get_parent(), "dark-explosion" if kind == "boss_warden" else "poof", global_position + Vector2(0, -16), 0.48)
-	_spawn_loot()
+	var is_big: bool = kind in ["boss_warden", "mini_spider_queen", "mini_fungal_colossus"]
+	AudioManager.play_sfx("sfx_explosion" if is_big else "sfx_crate_smash", -5.0, 0.12)
+	Fx.play_vfx(get_parent(), "dark-explosion" if is_big else "poof", global_position + Vector2(0, -16), 0.48)
+	GameState.discover_mob(kind)
+	GameState.record_quest_progress("kill_mobs", 1)
+	if is_big:
+		GameState.record_quest_progress("kill_boss", 1)
+	if kind in ["bat", "slime"]:
+		_spawn_loot()
 	killed.emit(kind, global_position)
 	queue_free()
 

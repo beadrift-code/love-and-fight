@@ -69,13 +69,13 @@ func _build_ui() -> void:
 	body.add_child(left_v)
 
 	var eq_head := Label.new()
-	eq_head.text = "【7 槽位纸娃娃装备】"
+	eq_head.text = "【11 槽位纸娃娃装备】"
 	eq_head.add_theme_color_override("font_color", Color("#e85d68"))
 	left_v.add_child(eq_head)
 
 	_equip_lbl = Label.new()
 	_equip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_equip_lbl.custom_minimum_size = Vector2(164, 158)
+	_equip_lbl.custom_minimum_size = Vector2(164, 174)
 	left_v.add_child(_equip_lbl)
 
 	_weight_lbl = Label.new()
@@ -114,7 +114,7 @@ func _build_ui() -> void:
 	var rig_col := VBoxContainer.new()
 	rig_sb_row.add_child(rig_col)
 	var rig_t := Label.new()
-	rig_t.text = "战术胸挂(快取)"
+	rig_t.text = "装备袋(弹药/药品)"
 	rig_t.add_theme_color_override("font_color", Color("#fae078"))
 	rig_col.add_child(rig_t)
 	_rig_view = TarkovGridView.new()
@@ -184,11 +184,12 @@ func refresh_ui() -> void:
 	if _bp_view == null:
 		return
 	var target_for_bp: GridInventory = GameState.stash if show_stash else GameState.safe_box
-	var bp_cpx: int = 13 if GameState.backpack.cols >= 8 else 15
+	var bp_cpx: int = 12 if GameState.backpack.cols >= 9 else (13 if GameState.backpack.cols >= 8 else 15)
+	var rig_cpx: int = 12 if GameState.rig_inv.cols >= 5 else 14
 	_bp_view.bind_inventory(GameState.backpack, target_for_bp, bp_cpx)
-	_rig_view.bind_inventory(GameState.rig_inv, GameState.backpack, 15)
-	_sb_view.bind_inventory(GameState.safe_box, GameState.backpack, 15)
-	_stash_view.bind_inventory(GameState.stash, GameState.backpack, 15)
+	_rig_view.bind_inventory(GameState.rig_inv, GameState.backpack, rig_cpx)
+	_sb_view.bind_inventory(GameState.safe_box, GameState.backpack, 14)
+	_stash_view.bind_inventory(GameState.stash, GameState.backpack, 14)
 	_stash_box.visible = show_stash
 	_sell_btn.visible = show_stash
 	_insure_btn.visible = show_stash
@@ -198,14 +199,18 @@ func refresh_ui() -> void:
 	_insure_btn.disabled = (ins_cost <= 0 or GameState.gold < ins_cost)
 
 	var gdef: Dictionary = ItemDB.get_girl(GameState.active_partner_id)
-	_equip_lbl.text = "%s\n%s\n%s\n%s\n%s\n%s\n%s\n契约: %s" % [
+	_equip_lbl.text = "%s\n%s\n%s\n%s | %s\n%s | %s\n%s\n%s\n%s | %s | %s\n契约: %s" % [
 		_slot_text("primary", "主手"),
 		_slot_text("secondary", "副手"),
 		_slot_text("pickaxe", "矿镐"),
 		_slot_text("helmet", "头盔"),
 		_slot_text("armor", "胸甲"),
-		_slot_text("rig", "胸挂"),
+		_slot_text("legs", "腿甲"),
+		_slot_text("rig", "装备袋"),
 		_slot_text("bag", "背包"),
+		_slot_text("acc1", "饰1"),
+		_slot_text("acc2", "饰2"),
+		_slot_text("acc3", "饰3"),
 		str(gdef.get("name", "无")),
 	]
 	var w: float = GameState.get_total_weight_kg()

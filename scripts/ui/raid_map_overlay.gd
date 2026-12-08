@@ -149,8 +149,9 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 			continue
 		var cp: Vector2i = tile_world.world_to_tile(ch["pos"])
 		if cp.x >= 0 and cp.x < map_w and cp.y >= 0 and cp.y < map_h:
-			if explored[cp.y * map_w + cp.x] == 1 or GameState.has_chest_sonar_blessing():
-				_map_img.set_pixel(cp.x, cp.y, Color("#fae078"))
+			var div_show: bool = GameState.divination_active_today and str(ch.get("cat", "")) in ["high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]
+			if explored[cp.y * map_w + cp.x] == 1 or GameState.has_chest_sonar_blessing() or div_show:
+				_map_img.set_pixel(cp.x, cp.y, Color("#ff5c6c") if div_show else Color("#fae078"))
 
 	if changed or true:
 		_map_tex.update(_map_img)

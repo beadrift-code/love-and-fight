@@ -1,8 +1,9 @@
 extends Node
 ## 全量物品、暗区6阶品质(T1~T6)、穿甲/护甲耐久弹道公式、7槽位装备、18种5大主题家具、商人声望商品与全5位怪物娘数据库
 
-# 暗区突围·无限风格 6 阶品质色板与名称
+# 暗区突围·无限风格 6 阶品质色板与名称 + 0阶泰拉式无阶唯一奇物饰品
 const RARITY_META: Dictionary = {
+	0: {"name": "无阶奇物", "tag": "奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.94), "search_sec": 1.15},
 	1: {"name": "普通", "tag": "T1", "color": Color("#ded5d8"), "bg": Color(0.22, 0.21, 0.27, 0.90), "search_sec": 0.45},
 	2: {"name": "精良", "tag": "T2", "color": Color("#6ee08a"), "bg": Color(0.14, 0.30, 0.22, 0.90), "search_sec": 0.55},
 	3: {"name": "稀有", "tag": "T3", "color": Color("#49a6bf"), "bg": Color(0.13, 0.26, 0.38, 0.90), "search_sec": 0.68},
@@ -11,7 +12,9 @@ const RARITY_META: Dictionary = {
 	6: {"name": "绝密大红", "tag": "T6", "color": Color("#ff5c6c"), "bg": Color(0.48, 0.11, 0.17, 0.96), "search_sec": 1.35},
 }
 
-const ITEMS: Dictionary = {
+var ITEMS: Dictionary = {}
+
+const BASE_ITEMS: Dictionary = {
 	# ==================== PICKAXES (1x2) ====================
 	"pick_copper": {
 		"id": "pick_copper", "name": "锈蚀铜镐", "cat": "pickaxe", "rarity": 1, "req_rep": 1,
@@ -233,6 +236,73 @@ const ITEMS: Dictionary = {
 		"icon": "res://assets/sprites/items/item_lockpick.png",
 		"desc": "下矿自带！可撬开【上锁容器】、【上锁密室铁门】以及每 35m 处的【应急小锁撤离闸】直接撤退！"
 	},
+	"item_rope": {
+		"id": "item_rope", "name": "矿道攀爬绳索", "cat": "tool", "rarity": 1, "req_rep": 1,
+		"w": 1, "h": 1, "max_stack": 40, "weight": 0.04, "price": 5, "sell_value": 2,
+		"icon": "res://assets/sprites/items/item_rope.png",
+		"desc": "垂直铺设攀爬绳：靠近按 W/S 自由上下爬升竖井！"
+	},
+	"med_bandage": {
+		"id": "med_bandage", "name": "野战止血绷带", "cat": "consumable", "rarity": 1, "req_rep": 1,
+		"w": 1, "h": 1, "max_stack": 6, "weight": 0.15, "price": 24, "sell_value": 10,
+		"heal": 18, "cures": "bleed", "use_sec": 1.3,
+		"icon": "res://assets/sprites/items/med_bandage.png",
+		"desc": "读条 1.3s | 立即治愈【流血】状态并恢复 18 点生命。"
+	},
+	"med_splint": {
+		"id": "med_splint", "name": "外科固定夹板", "cat": "consumable", "rarity": 2, "req_rep": 1,
+		"w": 1, "h": 1, "max_stack": 4, "weight": 0.25, "price": 38, "sell_value": 16,
+		"heal": 20, "cures": "fracture", "use_sec": 1.9,
+		"icon": "res://assets/sprites/items/med_splint.png",
+		"desc": "读条 1.9s | 修复高空坠落导致的【骨折减速】并恢复 20 生命。"
+	},
+	"med_antidote": {
+		"id": "med_antidote", "name": "菌窟解毒血清", "cat": "consumable", "rarity": 2, "req_rep": 1,
+		"w": 1, "h": 1, "max_stack": 4, "weight": 0.22, "price": 42, "sell_value": 18,
+		"heal": 25, "cures": "poison", "use_sec": 1.5,
+		"icon": "res://assets/sprites/items/med_antidote.png",
+		"desc": "读条 1.5s | 清除【孢子中毒】持续掉血并恢复 25 生命。"
+	},
+	"key_dungeon_gold": {
+		"id": "key_dungeon_gold", "name": "地牢金库钥匙", "cat": "keycard", "rarity": 4, "req_rep": 2,
+		"w": 1, "h": 1, "max_stack": 3, "weight": 0.1, "price": 280, "sell_value": 140,
+		"icon": "res://assets/sprites/items/key_dungeon_gold.png",
+		"desc": "T4 专属钥匙 | 可瞬间开启任意上锁密室或保险箱（免撬锁读条）！"
+	},
+	"key_crimson_red": {
+		"id": "key_crimson_red", "name": "绝密·血族红卡门禁", "cat": "keycard", "rarity": 6, "req_rep": 3,
+		"w": 1, "h": 1, "max_stack": 2, "weight": 0.08, "price": 680, "sell_value": 340,
+		"icon": "res://assets/sprites/items/key_crimson_red.png",
+		"desc": "T6 绝密红卡！开启中深层【红卡绝密宝库】，必出 T5/T6 大红与稀有饰品！"
+	},
+	"acc_hermes_boots": {
+		"id": "acc_hermes_boots", "name": "暗月疾风长靴", "cat": "accessory", "rarity": 3, "req_rep": 1,
+		"w": 1, "h": 1, "max_stack": 1, "weight": 0.6, "price": 260, "sell_value": 120,
+		"speed_bonus": 0.22,
+		"icon": "res://assets/sprites/items/acc_hermes_boots.png",
+		"desc": "饰品槽 | 移动速度永久 +22%，跑刀搜刮神装！"
+	},
+	"acc_cobalt_shield": {
+		"id": "acc_cobalt_shield", "name": "秘银抗衡圆盾", "cat": "accessory", "rarity": 4, "req_rep": 2,
+		"w": 1, "h": 1, "max_stack": 1, "weight": 1.2, "price": 380, "sell_value": 175,
+		"no_knockback": true, "hp_bonus": 20,
+		"icon": "res://assets/sprites/items/acc_cobalt_shield.png",
+		"desc": "饰品槽 | 免疫击退并提升 +20 生命上限，硬刚 Boss 必备！"
+	},
+	"acc_lucky_charm": {
+		"id": "acc_lucky_charm", "name": "摸金暗月护符", "cat": "accessory", "rarity": 5, "req_rep": 2,
+		"w": 1, "h": 1, "max_stack": 1, "weight": 0.2, "price": 520, "sell_value": 240,
+		"loot_luck": 0.35,
+		"icon": "res://assets/sprites/items/acc_lucky_charm.png",
+		"desc": "饰品槽 | 所有容器与精英尸体出 T5 大金 / T6 大红概率 +35%！"
+	},
+	"acc_miner_band": {
+		"id": "acc_miner_band", "name": "深渊疾掘指环", "cat": "accessory", "rarity": 3, "req_rep": 1,
+		"w": 1, "h": 1, "max_stack": 1, "weight": 0.15, "price": 290, "sell_value": 130,
+		"mine_bonus": 0.30, "reach_bonus": 20.0,
+		"icon": "res://assets/sprites/items/acc_miner_band.png",
+		"desc": "饰品槽 | 挖掘速度 +30%，挖掘与搭平台触及距离 +1.2 格！"
+	},
 	"item_bomb": {
 		"id": "item_bomb", "name": "黑火药爆破弹", "cat": "tool", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 10, "weight": 0.45, "price": 38, "sell_value": 15,
@@ -241,15 +311,15 @@ const ITEMS: Dictionary = {
 	},
 	"pot_heal": {
 		"id": "pot_heal", "name": "猩红愈合药剂", "cat": "consumable", "rarity": 2, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 5, "weight": 0.35, "price": 45, "sell_value": 20, "heal": 55,
+		"w": 1, "h": 1, "max_stack": 5, "weight": 0.35, "price": 45, "sell_value": 20, "heal": 55, "use_sec": 2.1,
 		"icon": "res://assets/sprites/items/pot_heal.png",
-		"desc": "按 H 饮用：立即恢复 55 点生命值。"
+		"desc": "读条 2.1s | 恢复 55 点生命值（读条期间移速降低，按Shift翻滚可取消）。"
 	},
 	"pot_crimson_elixir": {
 		"id": "pot_crimson_elixir", "name": "浓缩血髓合剂", "cat": "consumable", "rarity": 4, "req_rep": 2,
-		"w": 1, "h": 1, "max_stack": 4, "weight": 0.45, "price": 115, "sell_value": 52, "heal": 120,
-		"icon": "res://assets/sprites/items/pot_heal.png",
-		"desc": "史诗急救剂：立即恢复 120 生命并回满耐力！"
+		"w": 1, "h": 1, "max_stack": 4, "weight": 0.45, "price": 115, "sell_value": 52, "heal": 120, "cures": "all", "use_sec": 2.5,
+		"icon": "res://assets/sprites/items/pot_crimson_elixir.png",
+		"desc": "读条 2.5s | 恢复 120 生命、回满耐力并净化全部流血/骨折/中毒！"
 	},
 	"pot_feather": {
 		"id": "pot_feather", "name": "羽落疾行灵药", "cat": "consumable", "rarity": 3, "req_rep": 1,
@@ -337,6 +407,29 @@ const ITEMS: Dictionary = {
 		"gift_affection": 65, "fav_girl": "any",
 		"icon": "res://assets/sprites/items/relic_heart_of_moon.png",
 		"desc": "2×2 | T6 终极绝密大红！刚好塞入 2×2 安全箱，价值 1250G！"
+	},
+}
+
+const WEAPON_MODS: Dictionary = {
+	"silencer": {
+		"id": "silencer", "name": "暗月消音器", "noise_mult": 0.45,
+		"cost_ores": {"ore_iron": 2, "ore_mithril": 1}, "cost_gold": 120,
+		"desc": "开火与挥击噪音降低 55%，潜行摸箱不惊动邻近怪群！"
+	},
+	"ext_mag": {
+		"id": "ext_mag", "name": "扩容弹匣 / 疾速握柄", "mag_mult": 1.5, "cd_mult": 0.88,
+		"cost_ores": {"ore_iron": 2, "ore_gold": 1}, "cost_gold": 150,
+		"desc": "远程弹匣容量 +50%，近战/法杖攻速提升 12%！"
+	},
+	"ap_barrel": {
+		"id": "ap_barrel", "name": "血晶穿甲附魔", "pen_bonus": 1, "dmg_mult": 1.18,
+		"cost_ores": {"ore_mithril": 2, "ore_bloodstone": 1}, "cost_gold": 220,
+		"desc": "全武器穿透等级 +1 且伤害 +18%，轻松击穿重甲精英！"
+	},
+	"vamp_rune": {
+		"id": "vamp_rune", "name": "永夜嗜血符文", "crit_bonus": 0.12, "lifesteal_bonus": 0.05,
+		"cost_ores": {"ore_gold": 1, "ore_bloodstone": 2}, "cost_gold": 260,
+		"desc": "暴击率 +12%，命中敌人额外附带 5% 吸血效果！"
 	},
 }
 
@@ -547,16 +640,79 @@ static func compute_ballistic_damage(raw_dmg: float, armor_dmg: float, pen_level
 		}
 
 
+func _init() -> void:
+	ITEMS = BASE_ITEMS.duplicate(true)
+	for d in [WeaponsCatalog.build_all(), ArmorBagsCatalog.build_all(), AccessoriesCatalog.build_all()]:
+		for k in (d as Dictionary).keys():
+			ITEMS[str(k)] = (d as Dictionary)[k]
+
+
 func get_item(def_id: String) -> Dictionary:
 	return ITEMS.get(def_id, {})
 
 
 func get_rarity_info(rarity: int) -> Dictionary:
+	if rarity == 0:
+		return RARITY_META[0]
 	return RARITY_META.get(clampi(rarity, 1, 6), RARITY_META[1])
 
 
 func get_item_rarity(def_id: String) -> int:
 	return int(get_item(def_id).get("rarity", 1))
+
+
+func get_items_by_cat(cat: String) -> Array[String]:
+	var out: Array[String] = []
+	for k in ITEMS.keys():
+		if str((ITEMS[k] as Dictionary).get("cat", "")) == cat:
+			out.append(str(k))
+	out.sort_custom(func(a: String, b: String) -> bool:
+		var da: Dictionary = ITEMS[a]
+		var db: Dictionary = ITEMS[b]
+		var ra: int = int(da.get("rarity", 1))
+		var rb: int = int(db.get("rarity", 1))
+		if ra != rb:
+			return ra < rb
+		return int(da.get("price", 0)) < int(db.get("price", 0))
+	)
+	return out
+
+
+func get_weapons_by_tier(min_t: int, max_t: int) -> Array[String]:
+	var out: Array[String] = []
+	for k in ITEMS.keys():
+		var d: Dictionary = ITEMS[k]
+		if str(d.get("cat", "")) == "weapon":
+			var r: int = int(d.get("rarity", 1))
+			if r >= min_t and r <= max_t:
+				out.append(str(k))
+	return out
+
+
+func get_armors_by_tier(min_t: int, max_t: int) -> Array[String]:
+	var out: Array[String] = []
+	for k in ITEMS.keys():
+		var d: Dictionary = ITEMS[k]
+		if str(d.get("cat", "")) in ["helmet", "armor", "legs"]:
+			var r: int = int(d.get("rarity", 1))
+			if r >= min_t and r <= max_t:
+				out.append(str(k))
+	return out
+
+
+func get_bags_rigs_by_tier(min_t: int, max_t: int) -> Array[String]:
+	var out: Array[String] = []
+	for k in ITEMS.keys():
+		var d: Dictionary = ITEMS[k]
+		if str(d.get("cat", "")) in ["bag", "rig"]:
+			var r: int = int(d.get("rarity", 1))
+			if r >= min_t and r <= max_t:
+				out.append(str(k))
+	return out
+
+
+func get_all_accessories() -> Array[String]:
+	return get_items_by_cat("accessory")
 
 
 func get_furniture(furn_id: String) -> Dictionary:
@@ -571,19 +727,29 @@ func get_theme_label(theme_key: String) -> String:
 	return str(THEME_NAMES.get(theme_key, "古典通用"))
 
 
-func get_shop_items(shop_type: String) -> Array[String]:
+func get_shop_items(shop_type: String, filter_key: String = "all") -> Array[String]:
 	if shop_type == "smith":
-		return [
-			"pick_copper", "pick_iron", "pick_mithril",
-			"ammo_lead", "ammo_silver_ap", "ammo_abyss_tungsten",
-			"wpn_shortsword", "wpn_crossbow", "wpn_musket", "wpn_scattergun", "wpn_astral_staff", "wpn_bloodsword", "wpn_void_scepter",
-			"helm_leather", "helm_iron_sallet", "helm_abyss_crown",
-			"arm_hunter_coat", "arm_inquisitor_plate", "arm_crimson_aegis",
-			"rig_scout", "rig_hunter", "rig_abyss_tactical",
-			"bag_delver", "bag_darkmoon", "bag_abyss_expedition"
-		]
+		var out: Array[String] = []
+		if filter_key in ["all", "ammo_pick"]:
+			out.append_array(["pick_copper", "pick_iron", "pick_mithril", "ammo_lead", "ammo_silver_ap", "ammo_abyss_tungsten"])
+		if filter_key in ["all", "ranged"]:
+			for id in get_items_by_cat("weapon"):
+				if str(ITEMS[id].get("wtype", "")) == "ranged":
+					out.append(id)
+		if filter_key in ["all", "melee"]:
+			for id in get_items_by_cat("weapon"):
+				if str(ITEMS[id].get("wtype", "")) in ["melee", "magic"]:
+					out.append(id)
+		if filter_key in ["all", "armor"]:
+			out.append_array(get_items_by_cat("helmet"))
+			out.append_array(get_items_by_cat("armor"))
+			out.append_array(get_items_by_cat("legs"))
+		if filter_key in ["all", "bag_rig"]:
+			out.append_array(get_items_by_cat("bag"))
+			out.append_array(get_items_by_cat("rig"))
+		return out
 	elif shop_type == "alchemy":
-		return ["item_lockpick", "item_torch", "item_platform", "item_bomb", "pot_heal", "pot_crimson_elixir", "pot_feather"]
+		return ["item_lockpick", "item_rope", "item_torch", "item_platform", "item_bomb", "med_bandage", "med_splint", "med_antidote", "pot_heal", "pot_crimson_elixir", "pot_feather", "key_dungeon_gold", "key_crimson_red"]
 	return []
 
 

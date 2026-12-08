@@ -171,6 +171,7 @@ func _process(delta: float) -> void:
 		_box_view.queue_redraw()
 		if _search_elapsed >= _search_dur:
 			_searching_inst.searched = true
+			GameState.discover_item(_searching_inst.def_id)
 			var d: Dictionary = ItemDB.get_item(_searching_inst.def_id)
 			var r: int = int(d.get("rarity", 1))
 			if r >= 5:

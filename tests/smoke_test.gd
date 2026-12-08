@@ -25,6 +25,8 @@ func _ready() -> void:
 	_test_5_homestead_4_rooms_and_5_girls_romance()
 	await _test_6_combat_rig_reload_roguelike_and_fog_map()
 	_test_7_save_load_v2_roundtrip()
+	_test_8_all_10_new_gameplay_pillars()
+	_test_9_full_equipment_expansion()
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
@@ -65,7 +67,7 @@ func _test_2_seven_slot_gear_weight_repair_insurance() -> void:
 
 	# Tactical Rig Resizing & Reload Speed bonus
 	GameState.equip_item_by_id("rig", "rig_abyss_tactical", false)
-	_assert(GameState.rig_inv.cols == 4 and GameState.rig_inv.rows == 3, "Abyss Tactical Rig expands rig grid to 4x3")
+	_assert(GameState.rig_inv.cols == 6 and GameState.rig_inv.rows == 3, "Abyss Tactical Rig expands rig grid to 6x3")
 	_assert(GameState.get_reload_speed_mult() > 1.30, "Abyss Rig grants +38% reload speed")
 
 	# Active Weapon Swap + Reload from Rig
@@ -172,7 +174,7 @@ func _test_6_combat_rig_reload_roguelike_and_fog_map() -> void:
 	_assert(raid.player.rig != null, "Player uses layered CharacterRig")
 	_assert(raid.player.try_dodge_roll() and raid.player.roll_timer > 0.0, "Player executes Shift Dodge Roll with stamina")
 	_assert(raid.blessing_altars.size() == 2, "2 In-Raid Roguelike Blessing Altars spawned")
-	_assert(raid.extractions.size() == 6, "All 6 Fixed Extractions present (4x 35m Lockpick Hatches + Rail + Abyss Altar)")
+	_assert(raid.extractions.size() == 7, "All 7 Fixed Extractions present (4x Lockpick Hatches + Rail + No-Bag Hatch + Abyss Altar)")
 	_assert(GameState.count_carried_item("item_lockpick") >= 3, "Player starts raid carrying >= 3 Lockpicks")
 	_assert(raid.map_overlay != null and raid.map_overlay.explored_count > 100, "Fog-of-War Minimap reveals tiles around player")
 	_assert(raid.chests.size() >= 25, "High-density container count (>= 25 searchable containers)")
@@ -209,6 +211,28 @@ func _test_6_combat_rig_reload_roguelike_and_fog_map() -> void:
 
 	# Verify Locked Vault Doors exist
 	_assert(raid.locked_doors.size() >= 3, ">= 3 Locked Iron-Door Vaults generated")
+	_assert(raid.red_card_doors.size() == 1, "Red-Card Secret Vault generated")
+	_assert(raid.target_puzzles.size() == 1, "Timed Target-Shoot Crystal Puzzle Vault generated")
+	_assert(raid.dart_traps.size() >= 4, "Pressure-Plate Poison Dart Traps spawned")
+
+	# Test Target-Shoot Puzzle 3-crystal unlock!
+	var tp: Dictionary = raid.target_puzzles[0]
+	for cprop in tp["targets"]:
+		(cprop as ShootableProp).on_shot_hit()
+	_assert(bool(tp["solved"]), "Hitting all 3 crystal targets solves target puzzle vault")
+
+	# Test Searchable Corpse Loot Bag spawned when elite/mini-boss dies!
+	var chests_before: int = raid.chests.size()
+	raid._on_enemy_killed("mini_spider_queen", Vector2(500, 500))
+	_assert(raid.chests.size() == chests_before + 1 and str(raid.chests[-1]["cat"]) == "corpse",
+		"Killing Mini-Boss spawns a Searchable Enemy Corpse Loot Bag")
+
+	# Test Channeled Medical Use curing Bleeding!
+	GameState.bleeding_time = 15.0
+	_assert(raid.player.start_smart_medical_channel() and raid.player.med_item_id == "med_bandage",
+		"Smart medical channel prioritizes Bandage when bleeding")
+	raid.player._complete_med_channel()
+	_assert(GameState.bleeding_time == 0.0, "Bandage cures Bleeding cleanly")
 
 	# Test Enemy Armor Class & Boss Phase 2 transition
 	var boss := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, Vector2(100, 100), "boss_warden")
@@ -231,3 +255,133 @@ func _test_7_save_load_v2_roundtrip() -> void:
 	_assert(GameState.gold == 999, "Gold restored")
 	_assert((GameState.equip_slots["helmet"] as ItemInstance).def_id == "helm_abyss_crown", "7-slot helmet restored")
 	_assert(GameState.get_merchant_level("smith") >= 2, "Merchant reputation restored")
+
+
+func _test_8_all_10_new_gameplay_pillars() -> void:
+	GameState.reset_new_game()
+	GameState.add_gold(1500)
+
+	# 1. Merchant Bounty Quest progress & claim
+	_assert(GameState.active_quests.size() == 3, "3 Daily Merchant Bounties generated")
+	var q0_type: String = str(GameState.active_quests[0]["qtype"])
+	var q0_tgt: int = int(GameState.active_quests[0]["target"])
+	GameState.record_quest_progress(q0_type, q0_tgt)
+	_assert(bool(GameState.claim_quest_reward(0).get("ok", false)), "Completed Bounty Quest claims Gold + Rep + Reward Item")
+
+	# 2. Ore Weapon Modding & Supply Crafting
+	GameState.stash.add_item_auto("ore_iron", 4)
+	GameState.stash.add_item_auto("ore_mithril", 4)
+	GameState.stash.add_item_auto("ore_bloodstone", 4)
+	_assert(bool(GameState.install_weapon_mod("wpn_shortsword", "ap_barrel").get("ok", false)), "Install Bloodstone AP Enchantment on weapon")
+	_assert(int(GameState.get_weapon_mod_stats("wpn_shortsword")["pen_bonus"]) == 1, "Weapon mod grants +1 Pen")
+	_assert(bool(GameState.craft_supply_from_ores("craft_lockpick").get("ok", false)), "Craft 2x Lockpicks from Iron Ore")
+
+	# 3. 2 Accessory Slots
+	GameState.equip_item_by_id("acc1", "acc_hermes_boots", true)
+	GameState.equip_item_by_id("acc2", "acc_cobalt_shield", true)
+	_assert(GameState.get_accessory_speed_bonus() >= 0.20 and GameState.has_knockback_immunity(),
+		"Both Accessory Slots apply Speed Bonus & Knockback Immunity")
+
+	# 4. Settled Monster-Girl Daily Homestead Production Assist
+	GameState.girls_state["vivian"]["status"] = "settled"
+	_assert(bool(GameState.claim_girl_daily_assist("vivian").get("ok", false)), "Claim Vivian's daily Blood Feast homestead assist")
+	_assert(GameState.blood_feast_hp_bonus == 15, "Vivian daily assist grants +15 Max HP")
+
+	# 5. T6 Trophy Pedestal Mounting, Compendium & One-Click Restock Preset
+	GameState.backpack.add_item_auto("relic_heart_of_moon", 1)
+	_assert(bool(GameState.mount_trophy_to_pedestal("relic_heart_of_moon").get("ok", false)), "Mount T6 Heart of Moon on Manor Trophy Pedestal")
+	_assert(GameState.displayed_trophies.has("relic_heart_of_moon"), "Trophy persisted in displayed_trophies")
+	GameState.backpack.clear()
+	GameState.rig_inv.clear()
+	_assert(bool(GameState.quick_restock_preset().get("ok", false)), "One-click Raid Restock Preset buys missing meds/lockpicks/ammo")
+	_assert(GameState.count_carried_item("item_lockpick") >= 3 and GameState.count_carried_item("med_bandage") >= 2,
+		"Restock preset replenished lockpicks & bandages")
+
+
+func _test_9_full_equipment_expansion() -> void:
+	# 1. Verify 60+ Unique Weapons (30+ Ranged across 5 subtypes, 30+ Melee across 8 subtypes, Tiers 1..6)
+	var ranged_cnt: int = 0
+	var melee_cnt: int = 0
+	var r_subs: Dictionary = {}
+	var m_subs: Dictionary = {}
+	var w_tiers: Dictionary = {}
+	var missing_icons: int = 0
+
+	for id in ItemDB.get_items_by_cat("weapon"):
+		var d: Dictionary = ItemDB.get_item(id)
+		var wt: String = str(d.get("wtype", ""))
+		var st: String = str(d.get("subtype", ""))
+		var r: int = int(d.get("rarity", 1))
+		w_tiers[r] = true
+		if not ResourceLoader.exists(str(d.get("icon", ""))):
+			missing_icons += 1
+		if wt == "ranged":
+			ranged_cnt += 1
+			r_subs[st] = int(r_subs.get(st, 0)) + 1
+		elif wt == "melee":
+			melee_cnt += 1
+			m_subs[st] = int(m_subs.get(st, 0)) + 1
+
+	_assert(ranged_cnt >= 30 and melee_cnt >= 30 and (ranged_cnt + melee_cnt) >= 60,
+		"Weapons catalog has 60+ unique weapons (Ranged=%d, Melee=%d)" % [ranged_cnt, melee_cnt])
+	for rs in ["shortbow", "longbow", "crossbow", "matchlock", "handcannon"]:
+		_assert(int(r_subs.get(rs, 0)) >= 5, "Ranged subtype '%s' has >=5 weapons (%d)" % [rs, int(r_subs.get(rs, 0))])
+	for ms in ["blade", "sword", "dagger", "mace", "flail", "axe", "spear", "shield"]:
+		_assert(int(m_subs.get(ms, 0)) >= 4, "Melee subtype '%s' has >=4 weapons (%d)" % [ms, int(m_subs.get(ms, 0))])
+	_assert(w_tiers.size() == 6, "Weapons span all 6 tiers T1~T6")
+
+	# 2. Verify 30+ Armors across Helmet / Chest / Legs & Tiers 1..6
+	var helms: Array[String] = ItemDB.get_items_by_cat("helmet")
+	var chests: Array[String] = ItemDB.get_items_by_cat("armor")
+	var legs: Array[String] = ItemDB.get_items_by_cat("legs")
+	_assert(helms.size() >= 10 and chests.size() >= 10 and legs.size() >= 10 and (helms.size() + chests.size() + legs.size()) >= 30,
+		"Armors catalog has 30+ pieces (H=%d, C=%d, L=%d)" % [helms.size(), chests.size(), legs.size()])
+	for aid in helms + chests + legs:
+		if not ResourceLoader.exists(str(ItemDB.get_item(aid).get("icon", ""))):
+			missing_icons += 1
+
+	# 3. Verify 6-Tier Backpacks & 6-Tier Tactical Rigs
+	var bags: Array[String] = ItemDB.get_items_by_cat("bag")
+	var rigs: Array[String] = ItemDB.get_items_by_cat("rig")
+	_assert(bags.size() == 6, "Exactly 6 Backpack tiers T1~T6 (%d)" % bags.size())
+	_assert(rigs.size() == 6, "Exactly 6 Tactical Rig tiers T1~T6 (%d)" % rigs.size())
+	for bid in bags + rigs:
+		if not ResourceLoader.exists(str(ItemDB.get_item(bid).get("icon", ""))):
+			missing_icons += 1
+
+	# 4. Verify 50+ Unique Rarity-less Terraria-style Accessories
+	var accs: Array[String] = ItemDB.get_all_accessories()
+	_assert(accs.size() >= 50, "Accessories catalog has 50+ unique items (%d)" % accs.size())
+	var rarity_less_ok: bool = true
+	for acc_id in accs:
+		var ad: Dictionary = ItemDB.get_item(acc_id)
+		if int(ad.get("rarity", -1)) != 0:
+			rarity_less_ok = false
+		if not ResourceLoader.exists(str(ad.get("icon", ""))):
+			missing_icons += 1
+	_assert(rarity_less_ok, "All 50+ Accessories are rarity-less (rarity == 0)")
+	_assert(missing_icons == 0, "All 150+ new equipment & accessory icons exist on disk (missing=%d)" % missing_icons)
+
+	# 5. Verify Legs Slot, 3 Accessory Slots, 6-Tier Bag/Rig Resizing, and Modifiers
+	GameState.reset_new_game()
+	GameState.equip_item_by_id("legs", "legs_t6_phantom", true)
+	_assert(GameState.get_accessory_speed_bonus() >= 0.14, "T6 Phantom Leggings grant +15% movement speed")
+	GameState.equip_item_by_id("bag", "bag_t6_void_pack", true)
+	_assert(GameState.backpack.cols == 10 and GameState.backpack.rows == 7, "T6 Void Backpack resizes grid to 10x7")
+	GameState.equip_item_by_id("rig", "rig_t6_sovereign", true)
+	_assert(GameState.rig_inv.cols == 6 and GameState.rig_inv.rows == 4, "T6 Sovereign Rig resizes quick-use grid to 6x4")
+
+	GameState.equip_item_by_id("acc1", "acc_cloud_bottle", true)
+	GameState.equip_item_by_id("acc2", "acc_iron_skin_brooch", true)
+	GameState.equip_item_by_id("acc3", "acc_phoenix_totem", true)
+	var am: Dictionary = GameState.get_accessory_modifiers()
+	_assert(int(am["extra_jumps"]) == 1, "Cloud Bottle grants +1 extra jump")
+	_assert(int(am["armor_class_bonus"]) == 1, "Iron Skin Brooch grants +1 effective armor class")
+	_assert(bool(am["revive_totem"]), "Phoenix Totem equips cleanly in 3rd accessory slot")
+
+	# Save/Load roundtrip preserves legs & acc3
+	_assert(SaveSystem.save_game(), "Save with legs & 3 accessories succeeded")
+	GameState.reset_new_game()
+	_assert(SaveSystem.load_game(), "Load with legs & 3 accessories succeeded")
+	_assert((GameState.equip_slots["legs"] as ItemInstance).def_id == "legs_t6_phantom", "Legs slot persisted across Save/Load")
+	_assert((GameState.equip_slots["acc3"] as ItemInstance).def_id == "acc_phoenix_totem", "3rd Accessory slot persisted across Save/Load")

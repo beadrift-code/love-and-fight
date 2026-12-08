@@ -228,6 +228,18 @@ func _refresh_view(dialogue_text: String) -> void:
 		settle_btn.pressed.connect(_on_invite_settle)
 		_actions_box.add_child(settle_btn)
 
+	if settled:
+		var ast_btn := Button.new()
+		var claimed_ast: bool = bool(gs.get("assist_claimed_today", false))
+		ast_btn.text = "今日协助已领" if claimed_ast else "领取今日家园协助!"
+		ast_btn.disabled = claimed_ast
+		ast_btn.pressed.connect(func():
+			var ar: Dictionary = GameState.claim_girl_daily_assist(girl_id)
+			if bool(ar["ok"]): AudioManager.play_sfx("sfx_reveal_high", -4.0, 0.08)
+			current_expr = 1
+			_refresh_view(str(ar["msg"])))
+		_actions_box.add_child(ast_btn)
+
 	var pact_btn := Button.new()
 	var is_active: bool = (GameState.active_partner_id == girl_id)
 	pact_btn.text = "★ 当前契约中" if is_active else "缔结助战契约"

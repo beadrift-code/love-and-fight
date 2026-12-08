@@ -5,12 +5,14 @@ extends CanvasLayer
 signal closed
 
 var shop_kind: String = "smith"
+var _smith_filter: String = "ranged"
 var _title_lbl: Label = null
 var _rep_lbl: Label = null
 var _gold_lbl: Label = null
 var _list_box: VBoxContainer = null
 var _status_lbl: Label = null
 var _util_box: HBoxContainer = null
+var _filter_box: HBoxContainer = null
 
 
 func _ready() -> void:
@@ -64,6 +66,26 @@ func _build_ui() -> void:
 	_rep_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rep_lbl.add_theme_color_override("font_color", Color("#cfa8f5"))
 	_util_box.add_child(_rep_lbl)
+
+	# Smithy category filter tabs (Ranged / Melee / Armor / Bags & Rigs / Ammo & Picks)
+	_filter_box = HBoxContainer.new()
+	_filter_box.add_theme_constant_override("separation", 4)
+	vbox.add_child(_filter_box)
+	var tabs: Array[Array] = [
+		["ranged", "枪械/弓弩(35)"],
+		["melee", "近战武器(35+)"],
+		["armor", "头/胸/腿甲(36)"],
+		["bag_rig", "背包/装备袋(12)"],
+		["ammo_pick", "矿镐/穿甲弹"],
+	]
+	for t in tabs:
+		var fk: String = str(t[0])
+		var fb := Button.new()
+		fb.text = str(t[1])
+		fb.pressed.connect(func():
+			_smith_filter = fk
+			refresh_shop())
+		_filter_box.add_child(fb)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -135,8 +157,11 @@ func refresh_shop() -> void:
 	sell_btn.pressed.connect(_on_sell_loot)
 	_util_box.add_child(sell_btn)
 
+	if _filter_box != null:
+		_filter_box.visible = (shop_kind == "smith")
+
 	if shop_kind == "smith":
-		for id in ItemDB.get_shop_items("smith"):
+		for id in ItemDB.get_shop_items("smith", _smith_filter):
 			var pack_n: int = 15 if str(ItemDB.get_item(id).get("cat", "")) == "ammo" else 1
 			_add_item_row(id, pack_n, m_lvl)
 	elif shop_kind == "alchemy":
@@ -219,7 +244,8 @@ func _add_item_row(def_id: String, pack_qty: int, m_lvl: int) -> void:
 		icon.texture = load(ip) as Texture2D
 	row.add_child(icon)
 
-	var total_cost: int = int(d.get("price", 20)) * pack_qty
+	var disc: float = float(GameState.get_accessory_modifiers()["shop_discount"])
+	var total_cost: int = maxi(1, int(round(float(int(d.get("price", 20)) * pack_qty) * (1.0 - disc))))
 	var qty_txt: String = (" ×%d" % pack_qty) if pack_qty > 1 else ""
 	var lbl := Label.new()
 	lbl.text = "[%s] %s%s — %s" % [str(rinfo["tag"]), str(d.get("name", "")), qty_txt, str(d.get("desc", ""))]

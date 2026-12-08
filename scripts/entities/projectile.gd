@@ -12,6 +12,9 @@ var bounces_left: int = 0
 var pierce_left: int = 0
 var from_player: bool = true
 var is_crescent_beam: bool = false
+var gravity_scale: float = 0.0
+var blast_radius: float = 0.0
+var crit_mult: float = 1.5
 var proj_color: Color = Color("#fae078")
 var tile_world: TileWorld = null
 var life: float = 2.4
@@ -21,7 +24,8 @@ var _hit_uids: Dictionary = {}
 static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 		p_dmg: int, p_kb: float, p_col: Color, p_from_player: bool = true,
 		p_bounces: int = 0, p_pierce: int = 0, p_beam: bool = false,
-		p_pen: int = 1, p_armor_dmg: float = 10.0, p_crit: float = 0.10) -> Projectile:
+		p_pen: int = 1, p_armor_dmg: float = 10.0, p_crit: float = 0.10,
+		p_grav: float = 0.0, p_blast: float = 0.0, p_crit_mult: float = 1.5) -> Projectile:
 	var pr := Projectile.new()
 	pr.tile_world = world
 	pr.position = pos
@@ -36,6 +40,9 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 	pr.pen_level = p_pen
 	pr.armor_dmg = p_armor_dmg
 	pr.crit_chance = p_crit
+	pr.gravity_scale = p_grav
+	pr.blast_radius = p_blast
+	pr.crit_mult = p_crit_mult
 	pr.rotation = p_vel.angle()
 	parent.add_child(pr)
 	return pr
@@ -66,6 +73,10 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
+	if gravity_scale > 0.0:
+		vel.y += 520.0 * gravity_scale * delta
+		rotation = vel.angle()
+
 	var next_pos: Vector2 = position + vel * delta
 	if tile_world != null:
 		var tc_next: Vector2i = tile_world.world_to_tile(next_pos)
@@ -85,6 +96,8 @@ func _physics_process(delta: float) -> void:
 				Fx.play_vfx(get_parent(), "ricochet", position, 0.28, rotation)
 				next_pos = position + vel * delta
 			else:
+				if blast_radius > 0.0 and from_player:
+					_trigger_blast()
 				Fx.play_vfx(get_parent(), "bullet-impact", position, 0.30, rotation)
 				queue_free()
 				return
@@ -92,6 +105,17 @@ func _physics_process(delta: float) -> void:
 	position = next_pos
 
 	if from_player:
+		# Check shootable world targets (Explosive Powder Barrels & Crystal Puzzle Targets!)
+		for st in get_tree().get_nodes_in_group("shootable_prop"):
+			if not is_instance_valid(st): continue
+			var s2d := st as Node2D
+			if global_position.distance_to(s2d.global_position) <= 15.0:
+				if st.has_method("on_shot_hit"):
+					st.call("on_shot_hit")
+				Fx.play_vfx(get_parent(), "hit-spark", global_position, 0.32)
+				queue_free()
+				return
+
 		for e in get_tree().get_nodes_in_group("enemy"):
 			if not is_instance_valid(e):
 				continue
@@ -103,11 +127,13 @@ func _physics_process(delta: float) -> void:
 			if global_position.distance_to(e2d.global_position + Vector2(0, -hit_r * 0.7)) <= hit_r + (8.0 if is_crescent_beam else 4.5):
 				_hit_uids[eid] = true
 				var is_crit: bool = randf() < crit_chance
-				var final_d: int = int(round(float(damage) * (1.5 if is_crit else 1.0)))
+				var final_d: int = int(round(float(damage) * (crit_mult if is_crit else 1.0)))
 				if e.has_method("take_ballistic_hit"):
 					e.call("take_ballistic_hit", final_d, armor_dmg, pen_level, vel.normalized() * knockback, is_crit, true)
 				elif e.has_method("take_damage"):
 					e.call("take_damage", final_d, vel.normalized() * knockback, true)
+				if blast_radius > 0.0:
+					_trigger_blast(eid)
 				Fx.play_vfx(get_parent(), "crit-hit" if is_crit else ("zap-hit" if bounces_left > 0 else "hit-spark"), global_position, 0.36)
 				if pierce_left > 0:
 					pierce_left -= 1
@@ -125,3 +151,19 @@ func _physics_process(delta: float) -> void:
 				Fx.play_vfx(get_parent(), "hit-spark", global_position, 0.34)
 				queue_free()
 				return
+
+
+func _trigger_blast(skip_eid: int = -1) -> void:
+	Fx.play_vfx(get_parent(), "explosion", global_position, 0.55)
+	Fx.camera_shake(get_tree(), 4.5, 0.14)
+	AudioManager.play_sfx("sfx_explosion", -5.0, 0.12)
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if not is_instance_valid(e) or e.get_instance_id() == skip_eid:
+			continue
+		var e2d := e as Node2D
+		if global_position.distance_to(e2d.global_position + Vector2(0, -14)) <= blast_radius:
+			var kb_v: Vector2 = (e2d.global_position - global_position).normalized() * knockback * 1.1
+			if e.has_method("take_ballistic_hit"):
+				e.call("take_ballistic_hit", int(round(float(damage) * 0.75)), armor_dmg * 0.9, pen_level, kb_v, false, true)
+			elif e.has_method("take_damage"):
+				e.call("take_damage", int(round(float(damage) * 0.75)), kb_v, true)

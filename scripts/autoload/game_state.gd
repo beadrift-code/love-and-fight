@@ -15,16 +15,21 @@ signal romance_changed(girl_id: String)
 var day: int = 1
 var gold: int = 450
 
-# 7 大装备槽位（存储 ItemInstance，直接保留耐久度与投保状态！）
+# 11 大装备槽位（主武器/副武器/矿镐/头盔/胸甲/腿甲/装备袋/背包 + 3 个泰拉式奇物饰品槽）
 var equip_slots: Dictionary = {
 	"primary": null,
 	"secondary": null,
 	"pickaxe": null,
 	"helmet": null,
 	"armor": null,
+	"legs": null,
 	"rig": null,
 	"bag": null,
+	"acc1": null,
+	"acc2": null,
+	"acc3": null,
 }
+var phoenix_revive_used: bool = false
 
 # 当前远程武器弹匣状态：{mag_count: int, ammo_id: String}
 var primary_mag: Dictionary = {"count": 8, "ammo_id": "ammo_lead"}
@@ -56,6 +61,22 @@ var hp: int = 125
 var stamina: float = 100.0
 var max_stamina: float = 100.0
 var feather_buff_time: float = 0.0
+
+# 暗区异常健康状态（流血 / 坠落骨折减速 / 菌窟中毒）
+var bleeding_time: float = 0.0
+var fracture_time: float = 0.0
+var poison_time: float = 0.0
+
+# 武器矿石改装/附魔记录: def_id -> Array[String]
+var weapon_mods: Dictionary = {}
+# 商人悬赏委托任务板
+var active_quests: Array[Dictionary] = []
+# 大红战利品陈列架 & 图鉴收集进度
+var displayed_trophies: Array[String] = []
+var discovered_items: Dictionary = {}
+var discovered_mobs: Dictionary = {}
+var divination_active_today: bool = false
+var blood_feast_hp_bonus: int = 0
 
 # 4 大塔科夫空间网格
 var backpack: GridInventory = GridInventory.new(6, 5)
@@ -102,8 +123,23 @@ func reset_new_game() -> void:
 	equip_slots["pickaxe"] = ItemInstance.create("pick_copper", 1, true)
 	equip_slots["helmet"] = ItemInstance.create("helm_leather", 1, true)
 	equip_slots["armor"] = ItemInstance.create("arm_hunter_coat", 1, true)
+	equip_slots["legs"] = ItemInstance.create("legs_t1_cloth", 1, true)
 	equip_slots["rig"] = ItemInstance.create("rig_scout", 1, true)
 	equip_slots["bag"] = ItemInstance.create("bag_delver", 1, true)
+	equip_slots["acc1"] = null
+	equip_slots["acc2"] = null
+	equip_slots["acc3"] = null
+	phoenix_revive_used = false
+
+	bleeding_time = 0.0
+	fracture_time = 0.0
+	poison_time = 0.0
+	weapon_mods = {}
+	displayed_trophies = []
+	discovered_items = {}
+	discovered_mobs = {}
+	divination_active_today = false
+	blood_feast_hp_bonus = 0
 
 	primary_mag = {"count": 8, "ammo_id": "ammo_lead"}
 	secondary_mag = {"count": 8, "ammo_id": "ammo_lead"}
@@ -113,21 +149,26 @@ func reset_new_game() -> void:
 	safe_box = GridInventory.new(2, 2)
 	stash = GridInventory.new(10, 8)
 
-	# 战术胸挂预置弹药、开锁器具和急救药，背包预置矿道物资
+	# 战术胸挂预置弹药、开锁器具、止血绷带和急救药，背包预置矿道物资
 	rig_inv.add_item_auto("ammo_lead", 30)
 	rig_inv.add_item_auto("ammo_silver_ap", 15)
 	rig_inv.add_item_auto("item_lockpick", 4, true)
+	rig_inv.add_item_auto("med_bandage", 2)
 	rig_inv.add_item_auto("pot_heal", 2)
 
 	backpack.add_item_auto("item_torch", 20)
 	backpack.add_item_auto("item_platform", 25)
+	backpack.add_item_auto("item_rope", 12)
 	backpack.add_item_auto("item_bomb", 4)
+	backpack.add_item_auto("med_splint", 1)
 
 	stash.add_item_auto("pot_feather", 2)
 	stash.add_item_auto("ammo_silver_ap", 20)
+	stash.add_item_auto("med_antidote", 2)
 
 	merchant_spent = {"smith": 0, "furniture": 0, "alchemy": 0}
 	_roll_daily_black_market()
+	_roll_daily_quests()
 
 	furniture_bag = {"furn_candelabra": 1, "furn_rose_vase": 1}
 	_next_furn_uid = 1
@@ -208,9 +249,322 @@ func slot_for_item_cat(cat: String) -> String:
 		"pickaxe": return "pickaxe"
 		"helmet": return "helmet"
 		"armor": return "armor"
+		"legs": return "legs"
 		"rig": return "rig"
 		"bag": return "bag"
+		"accessory":
+			for sk in ["acc1", "acc2", "acc3"]:
+				if equip_slots.get(sk) == null:
+					return sk
+			return "acc1"
 	return ""
+
+
+## 聚合 3 个饰品槽的全部 52 种泰拉瑞亚式独特奇物效果！
+func get_accessory_modifiers() -> Dictionary:
+	var m: Dictionary = {
+		"speed_bonus": 0.0, "extra_jumps": 0, "jump_bonus": 0.0, "no_fall_dmg": false,
+		"roll_cd_mult": 1.0, "roll_iframe_bonus": 0.0, "grapple_range_bonus": 0.0,
+		"low_gravity": 0.0, "roll_stam_mult": 1.0, "wall_slide": false,
+		"no_knockback": false, "hp_bonus": 0, "immune_poison": false,
+		"immune_bleed": false, "immune_fracture": false, "immune_spike": false,
+		"thorns_pct": 0.0, "hp_regen": 0.0, "armor_class_bonus": 0,
+		"revive_totem": false, "lifesteal_bonus": 0.0, "med_speed_bonus": 0.0,
+		"heal_bonus": 0.0, "melee_spd_bonus": 0.0, "melee_kb_bonus": 0.0,
+		"melee_reach_bonus": 0.0, "ranged_crit_bonus": 0.0, "proj_speed_bonus": 0.0,
+		"bow_dmg_bonus": 0.0, "ammo_save_chance": 0.0, "gun_dmg_bonus": 0.0,
+		"blast_bonus": 0.0, "pen_bonus": 0, "all_dmg_bonus": 0.0,
+		"all_crit_bonus": 0.0, "reload_bonus": 0.0, "pierce_bonus": 0,
+		"bounce_bonus": 0, "crit_mult_bonus": 0.0, "low_hp_dmg_bonus": 0.0,
+		"armor_dmg_bonus": 0.0, "noise_mult": 1.0, "mine_bonus": 0.0,
+		"reach_bonus": 0.0, "light_bonus": 0.0, "chest_sonar": false,
+		"loot_luck": 0.0, "lockpick_speed": 0.0, "lockpick_save": 0.0,
+		"extract_speed": 0.0, "carry_bonus": 0.0, "double_ore_chance": 0.0,
+		"stamina_max_bonus": 0.0, "stamina_regen_bonus": 0.0,
+		"shop_discount": 0.0, "sell_bonus": 0.0, "insure_discount": 0.0,
+		"repair_discount": 0.0, "gift_affection_bonus": 0.0, "fog_radius_bonus": 0.0,
+	}
+	var seen: Dictionary = {}
+	for sk in ["acc1", "acc2", "acc3"]:
+		var inst: ItemInstance = equip_slots.get(sk)
+		if inst == null or seen.has(inst.def_id):
+			continue
+		seen[inst.def_id] = true
+		var d: Dictionary = ItemDB.get_item(inst.def_id)
+		for k in m.keys():
+			if not d.has(k):
+				continue
+			var cur: Variant = m[k]
+			var v: Variant = d[k]
+			if cur is bool:
+				m[k] = bool(cur) or bool(v)
+			elif k in ["roll_cd_mult", "roll_stam_mult", "noise_mult"]:
+				m[k] = float(cur) * float(v)
+			elif cur is int:
+				m[k] = int(cur) + int(v)
+			else:
+				m[k] = float(cur) + float(v)
+	# Also include legs speed_bonus for convenient unified queries
+	var legs_inst: ItemInstance = equip_slots.get("legs")
+	if legs_inst != null:
+		m["speed_bonus"] = float(m["speed_bonus"]) + float(ItemDB.get_item(legs_inst.def_id).get("speed_bonus", 0.0))
+	return m
+
+
+func get_accessory_speed_bonus() -> float:
+	return float(get_accessory_modifiers()["speed_bonus"])
+
+
+func get_accessory_mine_bonus() -> float:
+	return float(get_accessory_modifiers()["mine_bonus"])
+
+
+func get_reach_bonus() -> float:
+	return float(get_accessory_modifiers()["reach_bonus"])
+
+
+func has_knockback_immunity() -> bool:
+	return bool(get_accessory_modifiers()["no_knockback"])
+
+
+func get_loot_luck_bonus() -> float:
+	return float(get_accessory_modifiers()["loot_luck"])
+
+
+func get_max_stamina() -> float:
+	return max_stamina + float(get_accessory_modifiers()["stamina_max_bonus"])
+
+
+func get_med_speed_mult() -> float:
+	var mult: float = 1.0 + float(get_accessory_modifiers()["med_speed_bonus"])
+	var rig_inst: ItemInstance = equip_slots.get("rig")
+	if rig_inst != null:
+		mult += float(ItemDB.get_item(rig_inst.def_id).get("med_speed_bonus", 0.0))
+	return mult
+
+
+func has_weapon_mod(wpn_id: String, mod_id: String) -> bool:
+	var arr: Array = weapon_mods.get(wpn_id, [])
+	return arr.has(mod_id)
+
+
+func get_weapon_mod_stats(wpn_id: String) -> Dictionary:
+	var out: Dictionary = {"noise_mult": 1.0, "mag_mult": 1.0, "cd_mult": 1.0, "pen_bonus": 0, "dmg_mult": 1.0, "crit_bonus": 0.0, "lifesteal_bonus": 0.0}
+	var arr: Array = weapon_mods.get(wpn_id, [])
+	for mid in arr:
+		var md: Dictionary = ItemDB.WEAPON_MODS.get(str(mid), {})
+		if md.is_empty(): continue
+		out["noise_mult"] = float(out["noise_mult"]) * float(md.get("noise_mult", 1.0))
+		out["mag_mult"] = float(out["mag_mult"]) * float(md.get("mag_mult", 1.0))
+		out["cd_mult"] = float(out["cd_mult"]) * float(md.get("cd_mult", 1.0))
+		out["pen_bonus"] = int(out["pen_bonus"]) + int(md.get("pen_bonus", 0))
+		out["dmg_mult"] = float(out["dmg_mult"]) * float(md.get("dmg_mult", 1.0))
+		out["crit_bonus"] = float(out["crit_bonus"]) + float(md.get("crit_bonus", 0.0))
+		out["lifesteal_bonus"] = float(out["lifesteal_bonus"]) + float(md.get("lifesteal_bonus", 0.0))
+	return out
+
+
+func count_all_owned(def_id: String) -> int:
+	return count_carried_item(def_id) + stash.count_def(def_id)
+
+
+func consume_any_owned(def_id: String, amount: int) -> int:
+	var got: int = consume_carried_item(def_id, amount)
+	if got < amount:
+		got += stash.consume_def(def_id, amount - got)
+	return got
+
+
+func install_weapon_mod(wpn_id: String, mod_id: String) -> Dictionary:
+	var md: Dictionary = ItemDB.WEAPON_MODS.get(mod_id, {})
+	if md.is_empty(): return {"ok": false, "msg": "未知改装件"}
+	if has_weapon_mod(wpn_id, mod_id): return {"ok": false, "msg": "该武器已安装此改装件"}
+	var gcost: int = int(md.get("cost_gold", 100))
+	if gold < gcost: return {"ok": false, "msg": "金币不足（需 %dG）" % gcost}
+	var ores: Dictionary = md.get("cost_ores", {})
+	for oid in ores.keys():
+		var need: int = int(ores[oid])
+		if count_all_owned(str(oid)) < need:
+			return {"ok": false, "msg": "矿石不足：需要 %s ×%d" % [str(ItemDB.get_item(str(oid)).get("name", oid)), need]}
+	add_gold(-gcost)
+	for oid2 in ores.keys():
+		consume_any_owned(str(oid2), int(ores[oid2]))
+	if not weapon_mods.has(wpn_id):
+		weapon_mods[wpn_id] = []
+	(weapon_mods[wpn_id] as Array).append(mod_id)
+	state_changed.emit()
+	return {"ok": true, "msg": "成功为【%s】加装【%s】！" % [str(ItemDB.get_item(wpn_id).get("name", "")), str(md["name"])]}
+
+
+func craft_supply_from_ores(recipe_id: String) -> Dictionary:
+	var recipes: Dictionary = {
+		"craft_lockpick": {"out": "item_lockpick", "qty": 2, "ores": {"ore_iron": 1}, "name": "秘银开锁器具 ×2"},
+		"craft_bomb": {"out": "item_bomb", "qty": 2, "ores": {"ore_copper": 2}, "name": "黑火药爆破弹 ×2"},
+		"craft_ap_ammo": {"out": "ammo_silver_ap", "qty": 15, "ores": {"ore_iron": 1, "ore_mithril": 1}, "name": "T3 穿甲银弹 ×15"},
+		"craft_elixir": {"out": "pot_crimson_elixir", "qty": 1, "ores": {"ore_bloodstone": 1}, "name": "浓缩血髓合剂 ×1"},
+		"craft_rope": {"out": "item_rope", "qty": 10, "ores": {"ore_copper": 1}, "name": "矿道攀爬绳索 ×10"},
+	}
+	var rec: Dictionary = recipes.get(recipe_id, {})
+	if rec.is_empty(): return {"ok": false, "msg": "未知配方"}
+	var ores: Dictionary = rec["ores"]
+	for oid in ores.keys():
+		if count_all_owned(str(oid)) < int(ores[oid]):
+			return {"ok": false, "msg": "缺少矿石：%s ×%d" % [str(ItemDB.get_item(str(oid)).get("name", oid)), int(ores[oid])]}
+	for oid2 in ores.keys():
+		consume_any_owned(str(oid2), int(ores[oid2]))
+	var rem: int = backpack.add_item_auto(str(rec["out"]), int(rec["qty"]))
+	if rem > 0: stash.add_item_auto(str(rec["out"]), rem)
+	state_changed.emit()
+	return {"ok": true, "msg": "锻造/合成成功：%s！" % str(rec["name"])}
+
+
+# ==============================================================================
+# 商人悬赏委托任务板
+# ==============================================================================
+func _roll_daily_quests() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = day * 4327 + 19
+	var pool: Array[Dictionary] = [
+		{"id": "q_kill", "merchant": "smith", "title": "清理地底怪物", "qtype": "kill_mobs", "target": 4, "progress": 0, "reward_gold": 180, "reward_item": "ammo_silver_ap", "claimed": false},
+		{"id": "q_loot", "merchant": "furniture", "title": "深度容器搜刮", "qtype": "open_containers", "target": 3, "progress": 0, "reward_gold": 200, "reward_item": "key_dungeon_gold", "claimed": false},
+		{"id": "q_mine", "merchant": "alchemy", "title": "采集地底矿脉", "qtype": "mine_ores", "target": 5, "progress": 0, "reward_gold": 160, "reward_item": "item_lockpick", "claimed": false},
+		{"id": "q_depth", "merchant": "smith", "title": "下探至中层 65m", "qtype": "reach_depth", "target": 65, "progress": 0, "reward_gold": 260, "reward_item": "key_dungeon_gold", "claimed": false},
+		{"id": "q_boss", "merchant": "alchemy", "title": "讨伐区域小Boss或守坛骑士", "qtype": "kill_boss", "target": 1, "progress": 0, "reward_gold": 420, "reward_item": "key_crimson_red", "claimed": false},
+	]
+	active_quests.clear()
+	for i in range(3):
+		active_quests.append(pool[(day + i) % pool.size()].duplicate(true))
+
+
+func record_quest_progress(qtype: String, amount: int, is_max_mode: bool = false) -> void:
+	var changed: bool = false
+	for q in active_quests:
+		if bool(q.get("claimed", false)) or str(q.get("qtype", "")) != qtype:
+			continue
+		if is_max_mode:
+			if amount > int(q["progress"]):
+				q["progress"] = mini(int(q["target"]), amount)
+				changed = true
+		else:
+			q["progress"] = mini(int(q["target"]), int(q["progress"]) + amount)
+			changed = true
+	if changed:
+		state_changed.emit()
+
+
+func claim_quest_reward(q_idx: int) -> Dictionary:
+	if q_idx < 0 or q_idx >= active_quests.size(): return {"ok": false, "msg": "无效委托"}
+	var q: Dictionary = active_quests[q_idx]
+	if bool(q.get("claimed", false)): return {"ok": false, "msg": "奖励已领取"}
+	if int(q["progress"]) < int(q["target"]): return {"ok": false, "msg": "委托进度尚未完成"}
+	q["claimed"] = true
+	var rg: int = int(q["reward_gold"])
+	add_gold(rg)
+	add_merchant_spent(str(q["merchant"]), rg)
+	var ritem: String = str(q.get("reward_item", ""))
+	if ritem != "":
+		var qty: int = 12 if str(ItemDB.get_item(ritem).get("cat", "")) == "ammo" else (2 if ritem == "item_lockpick" else 1)
+		var rem: int = backpack.add_item_auto(ritem, qty)
+		if rem > 0: stash.add_item_auto(ritem, rem)
+	state_changed.emit()
+	return {"ok": true, "msg": "委托完成！获得 +%dG 与【%s】！" % [rg, str(ItemDB.get_item(ritem).get("name", ""))]}
+
+
+# ==============================================================================
+# 怪物娘每日家园生产协助、大红陈列架、图鉴与一键补给预设
+# ==============================================================================
+func claim_girl_daily_assist(girl_id: String) -> Dictionary:
+	var gs: Dictionary = girls_state.get(girl_id, {})
+	if str(gs.get("status", "")) != "settled":
+		return {"ok": false, "msg": "需先邀请她定居窝点后，方可领取每日家园协助！"}
+	if bool(gs.get("assist_claimed_today", false)):
+		return {"ok": false, "msg": "今天已经领取过她的协助啦，明天再来~"}
+	gs["assist_claimed_today"] = true
+	var msg: String = ""
+	if girl_id == "vivian":
+		blood_feast_hp_bonus = 15
+		hp = get_max_hp()
+		backpack.add_item_auto("pot_heal", 1)
+		msg = "薇薇安赐予鲜血盛宴：今日生命上限 +15 并获赠【猩红愈合药剂】×1！"
+	elif girl_id == "arachne":
+		rig_inv.add_item_auto("item_lockpick", 2, true)
+		rig_inv.add_item_auto("med_bandage", 1)
+		msg = "阿拉克涅为你编织了【秘银开锁器具】×2 与【野战止血绷带】×1！"
+	elif girl_id == "luna":
+		backpack.add_item_auto("pot_crimson_elixir", 1)
+		backpack.add_item_auto("med_antidote", 1)
+		msg = "露娜熬制好了【浓缩血髓合剂】×1 与【菌窟解毒血清】×1！"
+	elif girl_id == "ignis":
+		for k in ["helmet", "armor", "legs"]:
+			var inst: ItemInstance = equip_slots.get(k)
+			if inst != null and inst.get_max_durability() > 0.0:
+				inst.durability = inst.get_max_durability()
+		backpack.add_item_auto("ore_gold", 2)
+		msg = "伊格妮丝免费为你修满全部护甲耐久，并送出【古脉金矿】×2！"
+	elif girl_id == "celine":
+		divination_active_today = true
+		rig_inv.add_item_auto("med_splint", 1)
+		msg = "赛琳完成星月占卜：今晚迷雾大地图将直接标出全部密室与高级箱位置！另赠【外科夹板】×1！"
+	state_changed.emit()
+	return {"ok": true, "msg": msg}
+
+
+func mount_trophy_to_pedestal(def_id: String) -> Dictionary:
+	if displayed_trophies.has(def_id):
+		return {"ok": false, "msg": "该绝密珍品已在展示架陈列！"}
+	if count_all_owned(def_id) <= 0:
+		return {"ok": false, "msg": "你尚未拥有这件珍品（需先从深渊带回）"}
+	consume_any_owned(def_id, 1)
+	displayed_trophies.append(def_id)
+	discovered_items[def_id] = true
+	state_changed.emit()
+	furniture_changed.emit()
+	return {"ok": true, "msg": "已将【%s】永久陈列于领主主宅荣誉展示架！" % str(ItemDB.get_item(def_id).get("name", ""))}
+
+
+func discover_item(def_id: String) -> void:
+	if def_id != "" and not discovered_items.has(def_id):
+		discovered_items[def_id] = true
+
+
+func discover_mob(kind: String) -> void:
+	if kind != "" and not discovered_mobs.has(kind):
+		discovered_mobs[kind] = true
+
+
+func quick_restock_preset() -> Dictionary:
+	var targets: Array[Dictionary] = [
+		{"id": "item_lockpick", "want": 3, "dest": "rig"},
+		{"id": "med_bandage", "want": 2, "dest": "rig"},
+		{"id": "med_splint", "want": 1, "dest": "rig"},
+		{"id": "pot_heal", "want": 2, "dest": "rig"},
+		{"id": "item_torch", "want": 15, "dest": "bp"},
+		{"id": "item_platform", "want": 20, "dest": "bp"},
+		{"id": "ammo_lead", "want": 30, "dest": "rig"},
+	]
+	var total_spent: int = 0
+	var bought_items: int = 0
+	for t in targets:
+		var did: String = str(t["id"])
+		var have: int = count_carried_item(did)
+		var need: int = int(t["want"]) - have
+		if need <= 0: continue
+		var unit_p: int = int(ItemDB.get_item(did).get("price", 10))
+		var affordable: int = mini(need, gold / maxi(1, unit_p))
+		if affordable <= 0: continue
+		var cost: int = affordable * unit_p
+		add_gold(-cost)
+		total_spent += cost
+		bought_items += affordable
+		if str(t["dest"]) == "rig":
+			var rem: int = rig_inv.add_item_auto(did, affordable)
+			if rem > 0: backpack.add_item_auto(did, rem)
+		else:
+			backpack.add_item_auto(did, affordable)
+	if bought_items <= 0:
+		return {"ok": false, "msg": "出击常用补给已齐备（或金币不足）！"}
+	add_merchant_spent("alchemy", total_spent)
+	return {"ok": true, "msg": "一键补齐 %d 件出击物资（开锁器/医疗/火把/弹药），花费 %dG！" % [bought_items, total_spent]}
 
 
 func _refresh_container_capacities() -> void:
@@ -251,7 +605,7 @@ func get_total_weight_kg() -> float:
 
 
 func get_max_carry_kg() -> float:
-	var base: float = 28.0
+	var base: float = 28.0 + float(get_accessory_modifiers()["carry_bonus"])
 	var bag_inst: ItemInstance = equip_slots.get("bag")
 	if bag_inst != null:
 		base += float(ItemDB.get_item(bag_inst.def_id).get("carry_bonus", 0.0))
@@ -271,7 +625,7 @@ func get_encumbrance_tier() -> int:
 
 
 func get_reload_speed_mult() -> float:
-	var mult: float = 1.0
+	var mult: float = 1.0 + float(get_accessory_modifiers()["reload_bonus"])
 	var rig_inst: ItemInstance = equip_slots.get("rig")
 	if rig_inst != null:
 		mult += float(ItemDB.get_item(rig_inst.def_id).get("reload_bonus", 0.0))
@@ -279,30 +633,38 @@ func get_reload_speed_mult() -> float:
 
 
 func get_helmet_light_bonus() -> float:
+	var b: float = float(get_accessory_modifiers()["light_bonus"])
 	var h: ItemInstance = equip_slots.get("helmet")
-	if h == null:
-		return 0.0
-	return float(ItemDB.get_item(h.def_id).get("light_bonus", 0.0))
+	if h != null:
+		b += float(ItemDB.get_item(h.def_id).get("light_bonus", 0.0))
+	return b
 
 
 func get_armor_protection() -> Dictionary:
-	# 优先以胸甲防护为主，头盔提供额外减伤与综合防护
+	# 胸甲 + 头盔 + 腿甲三件套综合防弹等级与耐久池！
 	var arm: ItemInstance = equip_slots.get("armor")
 	var helm: ItemInstance = equip_slots.get("helmet")
+	var legs: ItemInstance = equip_slots.get("legs")
 	var ac: int = 0
 	var cur_d: float = 0.0
 	var max_d: float = 0.0
 	if arm != null and arm.durability > 0.0:
 		var ad: Dictionary = ItemDB.get_item(arm.def_id)
-		ac = int(ad.get("armor_class", 0))
-		cur_d = arm.durability
-		max_d = float(ad.get("max_durability", 50.0))
+		ac = maxi(ac, int(ad.get("armor_class", 0)))
+		cur_d += arm.durability
+		max_d += float(ad.get("max_durability", 50.0))
 	if helm != null and helm.durability > 0.0:
 		var hd: Dictionary = ItemDB.get_item(helm.def_id)
-		if int(hd.get("armor_class", 0)) > ac:
-			ac = int(hd.get("armor_class", 0))
-		cur_d += helm.durability * 0.4
-		max_d += float(hd.get("max_durability", 35.0)) * 0.4
+		ac = maxi(ac, int(hd.get("armor_class", 0)))
+		cur_d += helm.durability * 0.45
+		max_d += float(hd.get("max_durability", 35.0)) * 0.45
+	if legs != null and legs.durability > 0.0:
+		var ld: Dictionary = ItemDB.get_item(legs.def_id)
+		ac = maxi(ac, int(ld.get("armor_class", 0)))
+		cur_d += legs.durability * 0.45
+		max_d += float(ld.get("max_durability", 35.0)) * 0.45
+	if ac > 0:
+		ac = mini(7, ac + int(get_accessory_modifiers()["armor_class_bonus"]))
 	return {"armor_class": ac, "cur_dur": cur_d, "max_dur": max_d}
 
 
@@ -311,10 +673,13 @@ func apply_armor_wear(wear: float) -> void:
 		return
 	var arm: ItemInstance = equip_slots.get("armor")
 	if arm != null and arm.durability > 0.0:
-		arm.durability = maxf(0.0, arm.durability - wear)
+		arm.durability = maxf(0.0, arm.durability - wear * 0.65)
 	var helm: ItemInstance = equip_slots.get("helmet")
 	if helm != null and helm.durability > 0.0:
-		helm.durability = maxf(0.0, helm.durability - wear * 0.35)
+		helm.durability = maxf(0.0, helm.durability - wear * 0.25)
+	var legs: ItemInstance = equip_slots.get("legs")
+	if legs != null and legs.durability > 0.0:
+		legs.durability = maxf(0.0, legs.durability - wear * 0.30)
 	state_changed.emit()
 
 
@@ -380,32 +745,33 @@ func reload_primary_weapon() -> Dictionary:
 	return {"ok": true, "loaded": taken, "ammo_id": chosen, "mag_count": int(primary_mag["count"])}
 
 
-## 铁匠维修所有已装备护甲/头盔
+## 铁匠维修所有已装备护甲/头盔/腿甲
 func get_repair_all_cost() -> int:
 	var cost: int = 0
-	for k in ["helmet", "armor"]:
+	for k in ["helmet", "armor", "legs"]:
 		var inst: ItemInstance = equip_slots.get(k)
 		if inst != null:
 			var md: float = inst.get_max_durability()
 			if md > 0.0 and inst.durability < md:
 				cost += maxi(8, int(round((md - inst.durability) * 1.4)))
-	return cost
+	var disc: float = float(get_accessory_modifiers()["repair_discount"])
+	return maxi(0, int(round(float(cost) * (1.0 - clampf(disc, 0.0, 0.75)))))
 
 
 func repair_all_equipped() -> Dictionary:
 	var cost: int = get_repair_all_cost()
 	if cost <= 0:
-		return {"ok": false, "msg": "头盔与护甲耐久均满，无需维修。"}
+		return {"ok": false, "msg": "头盔、胸甲与腿甲耐久均满，无需维修。"}
 	if gold < cost:
 		return {"ok": false, "msg": "金币不足（维修需 %dG）" % cost}
 	add_gold(-cost)
 	add_merchant_spent("smith", cost)
-	for k in ["helmet", "armor"]:
+	for k in ["helmet", "armor", "legs"]:
 		var inst: ItemInstance = equip_slots.get(k)
 		if inst != null and inst.get_max_durability() > 0.0:
 			inst.durability = inst.get_max_durability()
 	state_changed.emit()
-	return {"ok": true, "msg": "已花 %dG 将所有护甲与头盔修复至满耐久！" % cost}
+	return {"ok": true, "msg": "已花 %dG 将头盔、胸甲与腿甲全部修复至满耐久！" % cost}
 
 
 ## 战前一键投保当前所有未投保装备（按估值 12% 收费）
@@ -416,7 +782,8 @@ func get_insure_all_cost() -> int:
 		if inst != null and not inst.insured:
 			var p: int = int(ItemDB.get_item(inst.def_id).get("price", 80))
 			cost += maxi(10, int(round(float(p) * 0.12)))
-	return cost
+	var disc: float = float(get_accessory_modifiers()["insure_discount"])
+	return maxi(0, int(round(float(cost) * (1.0 - clampf(disc, 0.0, 0.75)))))
 
 
 func insure_all_equipped() -> Dictionary:
@@ -484,10 +851,11 @@ func get_days_left_in_month() -> int:
 
 
 func get_max_hp() -> int:
-	var base_hp: int = 100
-	var arm: ItemInstance = equip_slots.get("armor")
-	if arm != null:
-		base_hp += int(ItemDB.get_item(arm.def_id).get("hp_bonus", 0))
+	var base_hp: int = 100 + blood_feast_hp_bonus + int(get_accessory_modifiers()["hp_bonus"])
+	for k in ["helmet", "armor", "legs"]:
+		var inst: ItemInstance = equip_slots.get(k)
+		if inst != null:
+			base_hp += int(ItemDB.get_item(inst.def_id).get("hp_bonus", 0))
 	if active_partner_id == "vivian":
 		base_hp += get_affection_tier("vivian") * 6
 	return base_hp
@@ -505,34 +873,46 @@ func get_mine_speed_mult() -> float:
 	var spd: float = float(ItemDB.get_item(pk.def_id).get("mine_speed", 1.0)) if pk != null else 1.0
 	if active_partner_id == "ignis":
 		spd *= 1.45
-	spd += float(raid_run_buffs.get("mine_bonus", 0.0))
+	spd += get_accessory_mine_bonus() + float(raid_run_buffs.get("mine_bonus", 0.0))
 	return spd
 
 
 func get_extra_pen_bonus() -> int:
-	var b: int = int(raid_run_buffs.get("pen_bonus", 0))
+	var b: int = int(raid_run_buffs.get("pen_bonus", 0)) + int(get_accessory_modifiers()["pen_bonus"])
 	if active_partner_id == "luna":
 		b += 1
 	return b
 
 
 func has_double_jump_blessing() -> bool:
-	return active_partner_id == "vivian"
+	return active_partner_id == "vivian" or int(get_accessory_modifiers()["extra_jumps"]) > 0
+
+
+func get_total_extra_jumps() -> int:
+	return (1 if active_partner_id == "vivian" else 0) + int(get_accessory_modifiers()["extra_jumps"])
 
 
 func get_lifesteal_amount(damage_dealt: int) -> int:
-	if active_partner_id != "vivian":
+	var ratio: float = float(get_accessory_modifiers()["lifesteal_bonus"])
+	var wmods: Dictionary = get_weapon_mod_stats(equipped_weapon)
+	ratio += float(wmods.get("lifesteal_bonus", 0.0))
+	var wdef: Dictionary = ItemDB.get_item(equipped_weapon)
+	ratio += float(wdef.get("lifesteal", 0.0))
+	if active_partner_id == "vivian":
+		ratio += 0.08 + float(get_affection_tier("vivian")) * 0.03
+	if ratio <= 0.0:
 		return 0
-	var ratio: float = 0.08 + float(get_affection_tier("vivian")) * 0.03
 	return maxi(1, int(round(float(damage_dealt) * ratio)))
 
 
 func get_extract_speed_mult() -> float:
-	return 1.35 if active_partner_id == "celine" else 1.0
+	var mult: float = 1.35 if active_partner_id == "celine" else 1.0
+	mult += float(get_accessory_modifiers()["extract_speed"])
+	return mult
 
 
 func has_chest_sonar_blessing() -> bool:
-	return active_partner_id == "celine"
+	return active_partner_id == "celine" or bool(get_accessory_modifiers()["chest_sonar"])
 
 
 func add_gold(delta: int) -> void:
@@ -790,7 +1170,8 @@ func gift_item_to_girl(girl_id: String, item_def_id: String) -> Dictionary:
 	if consumed == 0:
 		return {"ok": false, "msg": "背包或仓库中没有该礼物"}
 	var fav: String = str(idef.get("fav_girl", "any"))
-	var final_gain: int = base_aff + (10 if fav == girl_id else 0)
+	var raw_gain: int = base_aff + (10 if fav == girl_id else 0)
+	var final_gain: int = int(round(float(raw_gain) * (1.0 + float(get_accessory_modifiers()["gift_affection_bonus"]))))
 	gs["gifted_today"] = true
 	gs["affection"] = int(gs.get("affection", 0)) + final_gain
 	var reward_msg: String = _check_tier_reward(girl_id)
@@ -827,6 +1208,9 @@ func prepare_night_raid(custom_seed: int = -1) -> int:
 		current_raid_seed = int(Time.get_ticks_usec() % 899999) + day * 1337 + 100000
 	hp = get_max_hp()
 	stamina = max_stamina
+	bleeding_time = 0.0
+	fracture_time = 0.0
+	poison_time = 0.0
 	feather_buff_time = 0.0
 	raid_run_buffs = {"pen_bonus": 0, "mine_bonus": 0.0, "speed_bonus": 0.0, "blast_bonus": 0.0}
 	# 每次下矿确保玩家至少自带 3 套开锁器具（放入胸挂/背包），随时可开上锁容器与每层撤离小锁！
@@ -890,7 +1274,7 @@ func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: 
 		inv_ref.changed.emit()
 
 	# Uninsured non-starter equipped gear drops; insured gear returns cleanly!
-	for slot_k in ["primary", "secondary", "helmet", "armor", "rig", "bag"]:
+	for slot_k in ["primary", "secondary", "helmet", "armor", "legs", "rig", "bag", "acc1", "acc2", "acc3"]:
 		var eq: ItemInstance = equip_slots.get(slot_k)
 		if eq != null and not eq.insured:
 			lost_count += 1
@@ -930,6 +1314,7 @@ func sell_all_backpack_loot(merchant_kind: String = "smith") -> Dictionary:
 			var btag: String = str(idef.get("buyback_tag", ""))
 			if (merchant_kind == "furniture" and btag == "antique") or (merchant_kind == "alchemy" and btag == "ore"):
 				base_v *= 1.20
+			base_v *= (1.0 + float(get_accessory_modifiers()["sell_bonus"]))
 			sold_gold += int(round(base_v)) * it.count
 			sold_cnt += it.count
 			backpack.items.remove_at(i)
@@ -947,12 +1332,19 @@ func _advance_to_next_day() -> void:
 	day += 1
 	hp = get_max_hp()
 	stamina = max_stamina
+	bleeding_time = 0.0
+	fracture_time = 0.0
+	poison_time = 0.0
+	divination_active_today = false
+	blood_feast_hp_bonus = 0
 	_roll_daily_black_market()
+	_roll_daily_quests()
 
 	for gid in girls_state.keys():
 		var gs: Dictionary = girls_state[gid]
 		gs["talked_today"] = false
 		gs["gifted_today"] = false
+		gs["assist_claimed_today"] = false
 		if str(gs.get("status", "")) == "settled":
 			var ev: Dictionary = evaluate_room(int(gs.get("lair_idx", -1)))
 			gs["affection"] = int(gs.get("affection", 0)) + clampi(int(ev.get("comfort", 0)) / 25, 2, 6)
@@ -995,6 +1387,11 @@ func to_save_dict() -> Dictionary:
 		"girls_state": girls_state.duplicate(true),
 		"current_visitor_id": current_visitor_id,
 		"active_partner_id": active_partner_id,
+		"weapon_mods": weapon_mods.duplicate(true),
+		"active_quests": active_quests.duplicate(true),
+		"displayed_trophies": displayed_trophies.duplicate(),
+		"discovered_items": discovered_items.duplicate(true),
+		"discovered_mobs": discovered_mobs.duplicate(true),
 	}
 
 
@@ -1032,6 +1429,21 @@ func load_save_dict(d: Dictionary) -> void:
 	if d.has("girls_state") and d["girls_state"] is Dictionary:
 		for k in d["girls_state"].keys():
 			girls_state[k] = (d["girls_state"][k] as Dictionary).duplicate(true)
+	if d.has("weapon_mods") and d["weapon_mods"] is Dictionary:
+		weapon_mods = (d["weapon_mods"] as Dictionary).duplicate(true)
+	if d.has("active_quests") and d["active_quests"] is Array and not (d["active_quests"] as Array).is_empty():
+		active_quests.clear()
+		for q in d["active_quests"]:
+			if q is Dictionary: active_quests.append((q as Dictionary).duplicate(true))
+	else:
+		_roll_daily_quests()
+	if d.has("displayed_trophies") and d["displayed_trophies"] is Array:
+		displayed_trophies.clear()
+		for tr in d["displayed_trophies"]: displayed_trophies.append(str(tr))
+	if d.has("discovered_items") and d["discovered_items"] is Dictionary:
+		discovered_items = (d["discovered_items"] as Dictionary).duplicate(true)
+	if d.has("discovered_mobs") and d["discovered_mobs"] is Dictionary:
+		discovered_mobs = (d["discovered_mobs"] as Dictionary).duplicate(true)
 	_roll_daily_black_market()
 	hp = get_max_hp()
 	state_changed.emit()

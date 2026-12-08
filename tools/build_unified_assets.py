@@ -321,6 +321,16 @@ def build_tileset():
     lant = add_outline(lant)
     put_tile(6, 1, lant)
 
+    # (7,1) ROPE_TILE (Climbable vertical mine rope)
+    rope = new_img(16, 16)
+    for ry in range(0, 16, 2):
+        px(rope, 7, ry, "WOOD_H")
+        px(rope, 8, ry, "DIRT_L")
+        px(rope, 7, ry + 1, "DIRT_L")
+        px(rope, 8, ry + 1, "DIRT_M")
+    rope = add_outline(rope)
+    put_tile(7, 1, rope)
+
     # Row 2: Background Walls (subdued contrast so foreground sprites pop 100%)
     bg_manor = make_brick_tile(rng, "VOID_1", "VOID_2", "VOID_3", "STONE_D", "STONE_M")
     put_tile(0, 2, bg_manor)
@@ -1294,6 +1304,26 @@ def build_furniture_and_props():
     hline(im, 7, 16, 18, "MYST_H")
     add_outline(im).save(f"{BASE_DIR}/furniture/furn_spider_loom.png")
 
+    # Explosive Powder Barrel (20x24) & Manor Forge Workbench (32x32)
+    bar = new_img(20, 24)
+    rect(bar, 4, 4, 12, 18, "CRIM_M")
+    rect(bar, 6, 4, 8, 18, "CRIM_L")
+    hline(bar, 4, 8, 12, "STONE_M")
+    hline(bar, 4, 16, 12, "STONE_M")
+    px(bar, 10, 12, "GOLD_H")
+    add_outline(bar).save(f"{BASE_DIR}/furniture/prop_barrel.png")
+
+    wb = new_img(32, 32)
+    rect(wb, 3, 14, 26, 4, "WOOD_H")
+    rect(wb, 5, 18, 4, 12, "DIRT_M")
+    rect(wb, 23, 18, 4, 12, "DIRT_M")
+    # Iron anvil & glowing forge rune on tabletop
+    rect(wb, 8, 9, 10, 5, "STONE_L")
+    hline(wb, 7, 9, 12, "STONE_H")
+    rect(wb, 21, 9, 5, 5, "GLOW_L")
+    px(wb, 23, 11, "WHITE_H")
+    add_outline(wb).save(f"{BASE_DIR}/furniture/prop_workbench.png")
+
     # 14) Market Stalls / Carriage / Elevator / Abyss Altar / Raid Chests
     for idx, (nm, roof_c1, roof_c2, icon_c) in enumerate([
         ("prop_shop_smith", "CRIM_D", "STONE_M", "STONE_H"),
@@ -1505,6 +1535,48 @@ def build_items():
     vline(im, 6, 3, 12, "GOLD_M")
     vline(im, 10, 3, 12, "GOLD_M")
     add_outline(im).save(f"{items_dir}/item_platform.png")
+
+    # Climbing Rope, Medical Items, Keycards & Accessories (1x1 = 16x16)
+    im = new_img(16, 16)  # item_rope
+    circle_fill(im, 8, 8, 5, "DIRT_L")
+    circle_fill(im, 8, 8, 3, "WOOD_H")
+    circle_fill(im, 8, 8, 1, "VOID_1")
+    add_outline(im).save(f"{items_dir}/item_rope.png")
+
+    for nm, c1, c2, cross in [
+        ("med_bandage", "BONE_L", "WHITE_H", "CRIM_L"),
+        ("med_splint", "DIRT_L", "WOOD_H", "BONE_L"),
+        ("med_antidote", "MOSS_D", "MOSS_L", "GLOW_H"),
+        ("pot_crimson_elixir", "CRIM_D", "CRIM_L", "GOLD_H"),
+    ]:
+        im = new_img(16, 16)
+        rect(im, 3, 4, 10, 9, c1)
+        rect(im, 4, 5, 8, 7, c2)
+        hline(im, 6, 8, 4, cross)
+        vline(im, 8, 6, 5, cross)
+        add_outline(im).save(f"{items_dir}/{nm}.png")
+
+    for nm, c1, c2 in [
+        ("key_dungeon_gold", "GOLD_M", "GOLD_H"),
+        ("key_crimson_red", "CRIM_M", "CRIM_H"),
+    ]:
+        im = new_img(16, 16)
+        rect(im, 3, 4, 10, 8, c1)
+        hline(im, 4, 5, 8, c2)
+        rect(im, 5, 8, 3, 2, "WHITE_H")
+        add_outline(im).save(f"{items_dir}/{nm}.png")
+
+    for nm, c1, c2 in [
+        ("acc_hermes_boots", "GLOW_M", "GLOW_H"),
+        ("acc_cobalt_shield", "STONE_M", "GLOW_L"),
+        ("acc_lucky_charm", "GOLD_M", "GOLD_H"),
+        ("acc_miner_band", "MYST_M", "MYST_H"),
+    ]:
+        im = new_img(16, 16)
+        circle_fill(im, 8, 8, 5, c1)
+        circle_fill(im, 7, 7, 3, c2)
+        px(im, 6, 6, "WHITE_H")
+        add_outline(im).save(f"{items_dir}/{nm}.png")
 
     # Lockpick Tool (1x1)
     im = new_img(16, 16)

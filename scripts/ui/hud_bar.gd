@@ -202,9 +202,13 @@ func _update_dynamic_labels() -> void:
 			var aid: String = str(GameState.primary_mag.get("ammo_id", "ammo_lead"))
 			var pen_v: int = int(ItemDB.get_item(aid).get("pen_level", 1))
 			mag_txt = " | 弹%d/%d(T%d)" % [int(GameState.primary_mag.get("count", 0)), msz, pen_v]
-		_gear_lbl.text = "甲T%d:%d/%d | %.1f/%.0fkg%s" % [
+		var st_tags: String = ""
+		if GameState.bleeding_time > 0.0: st_tags += " [流血]"
+		if GameState.fracture_time > 0.0: st_tags += " [骨折]"
+		if GameState.poison_time > 0.0: st_tags += " [中毒]"
+		_gear_lbl.text = "甲T%d:%d/%d | %.1f/%.0fkg%s%s" % [
 			int(prot["armor_class"]), int(prot["cur_dur"]), int(prot["max_dur"]),
-			GameState.get_total_weight_kg(), GameState.get_max_carry_kg(), mag_txt
+			GameState.get_total_weight_kg(), GameState.get_max_carry_kg(), mag_txt, st_tags
 		]
 
 	if _time_lbl != null:
