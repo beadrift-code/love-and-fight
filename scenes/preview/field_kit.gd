@@ -1,0 +1,80 @@
+extends "res://scenes/preview/first_chest.gd"
+## Playable first-mine fitting and encounter scene, using the normal equipment, loot and enemy systems.
+
+const KITS := [
+	["矿工", "helm_t1_miner", "arm_t1_leather", "legs_t1_cloth", "wpn_sbow_t1_oak", "bag_delver", "rig_scout"],
+	["暗影猎手", "helm_t2_hood", "arm_t3_spider", "legs_t2_scout", "wpn_sbow_t1_bone", "bag_darkmoon", "rig_hunter"],
+	["铁卫", "helm_t2_steel", "arm_inquisitor_plate", "legs_t4_plate", "wpn_shd_t4_tower", "bag_t3_tactical", "rig_t4_commando"],
+	["烬龙骑士", "helm_t5_dragon", "arm_t5_obsidian", "legs_t5_dragon", "wpn_lbow_t5_dragonbone", "bag_abyss_expedition", "rig_abyss_tactical"],
+	["虚空冠卫", "helm_t6_void", "arm_t6_sovereign", "legs_t6_phantom", "wpn_lbow_t5_void", "bag_t6_void_pack", "rig_t6_sovereign"],
+]
+const SLOTS := ["helmet", "armor", "legs", "primary", "bag", "rig"]
+const ENCOUNTERS := ["mimic", "spore_bomber", "sniper_skeleton", "lava_golem", "mini_fungal_colossus"]
+const FINDS := [
+	"pot_heal", "ammo_lead", "med_antidote", "gift_blood_wine", "pot_crimson_elixir",
+	"ore_copper", "ammo_silver_ap", "ore_gold", "ore_mithril", "ammo_abyss_tungsten",
+	"acc_ore_magnet", "acc_ricochet_prism", "acc_rose_brooch", "acc_phoenix_totem", "acc_magic_quiver",
+]
+
+var _kit_index := 0
+var _encounter_index := 0
+var _encounter_layer: Node2D
+var _hint := Label.new()
+
+
+func _ready() -> void:
+	super._ready()
+	for chest in chests:
+		if chest.pos == Vector2(FIRST_MINE_CHEST * TileWorld.TILE_SIZE):
+			var contents := GridInventory.new(8, 5)
+			for id: String in FINDS:
+				var item := ItemDB.get_item(id)
+				contents.stock_loot(id, int(item.max_stack) if item.cat == "ammo" else 1)
+			chest.container = contents
+			chest.title = "矿道样品箱"
+			break
+	_hint.position = Vector2(9, 42)
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.get_child(0).add_child(_hint)
+	_fit_kit()
+
+
+func _fit_kit() -> void:
+	var kit: Array = KITS[_kit_index]
+	var health_ratio := float(GameState.hp) / GameState.get_max_hp()
+	for i in SLOTS.size():
+		GameState.equip_item_by_id(SLOTS[i], kit[i+1], false)
+	GameState.hp = roundi(health_ratio * GameState.get_max_hp())
+	GameState.state_changed.emit()
+	player.set_hotbar_slot(0)
+	_hint.text = "%s　 V 换装　 E 搜箱　 N 遇敌　 Z 镜头" % kit[0]
+
+
+func _start_encounter() -> void:
+	if is_instance_valid(_encounter_layer):
+		_encounter_layer.queue_free()
+	_encounter_layer = Node2D.new()
+	entity_layer.add_child(_encounter_layer)
+	var at := Vector2((FIRST_MINE_CHEST + Vector2i(5, 0)) * TileWorld.TILE_SIZE)
+	var enemy := CaveEnemy.spawn(_encounter_layer, tile_world, at, ENCOUNTERS[_encounter_index])
+	enemy.killed.connect(_on_enemy_killed)
+	_encounter_index = (_encounter_index + 1) % ENCOUNTERS.size()
+
+
+func _sync_locks() -> void:
+	super._sync_locks()
+	if player != null: _hint.visible = not player.controls_locked
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and not player.controls_locked:
+		if event.keycode == KEY_V:
+			_kit_index = (_kit_index + 1) % KITS.size()
+			_fit_kit()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_N:
+			_start_encounter()
+			get_viewport().set_input_as_handled()
+			return
+	super._unhandled_input(event)

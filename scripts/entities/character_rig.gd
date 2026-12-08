@@ -3,32 +3,66 @@ extends Node2D
 ## Hunter paper doll. All body layers share a 40×48 frame and a common foot anchor.
 
 enum AnimState { IDLE, RUN, JUMP, FALL, ROLL, HURT }
-enum Pose { IDLE, BREATH, STEP_A, STEP_B, STEP_C, STEP_D, RISE, FALL, TUCK, KNEEL }
-enum Part { LEGS, SHIRT, COAT, HAT, HELMET, PLATE, GAITERS }
+enum Pose { IDLE, BREATH, STEP_A, STEP_B, STEP_C, STEP_D, RISE, FALL, TUCK, KNEEL, FLINCH }
+enum Part { LEGS, SHIRT, COAT, HAT, HELMET, PLATE, GAITERS, BAG, RIG }
 
 const BODY := preload("res://assets/sprites/characters/hunter_layers.png")
 const GEAR := preload("res://assets/sprites/characters/hunter_held.png")
 const HELD_FRAMES := {"pick_copper": 0, "wpn_shortsword": 1, "wpn_crossbow": 2}
+const SUPPLIES := ["item_torch", "item_platform", "item_bomb", "pot_heal"]
+const WEAR := {
+	Part.HELMET: preload("res://assets/sprites/characters/worn_helmet.png"),
+	Part.PLATE: preload("res://assets/sprites/characters/worn_armor.png"),
+	Part.BAG: preload("res://assets/sprites/characters/worn_bag.png"),
+	Part.RIG: preload("res://assets/sprites/characters/worn_rig.png"),
+	Part.GAITERS: preload("res://assets/sprites/characters/worn_legs.png"),
+}
+const LEGACY_WEAPONS := {
+	"wpn_bloodsword": "blade", "wpn_musket": "matchlock", "wpn_scattergun": "handcannon",
+	"wpn_astral_staff": "staff", "wpn_void_scepter": "staff",
+}
+# Tip coordinates in the half-resolution drawing, relative to the common grip at (5, 11).
+const RANGED_TIPS := {"shortbow": Vector2(22,11), "longbow": Vector2(22,11),
+	"crossbow": Vector2(21,8), "matchlock": Vector2(28,8), "handcannon": Vector2(18,8), "staff": Vector2(25,9)}
 const SHOULDERS := [
 	Vector2(0, -24), Vector2(0, -22), Vector2(2, -24), Vector2(0, -22),
 	Vector2(2, -24), Vector2(0, -22), Vector2(0, -26), Vector2(0, -24),
-	Vector2(0, -22), Vector2(2, -16),
+	Vector2(0, -22), Vector2(2, -16), Vector2(-2, -22),
 ]
 
 var anim_state: int = AnimState.IDLE
 var facing: int = 1
 var aim_angle: float = 0.0
 var body_root := Node2D.new()
+var rear_arm := Sprite2D.new()
 var front_arm := Node2D.new()
+var _sleeve := Sprite2D.new()
 var held_spr := Sprite2D.new()
 var hand_socket := Node2D.new()
 var muzzle_socket := Marker2D.new()
 var _layers: Array[Sprite2D] = []
 var _time := 0.0
 var _roll_time := 0.0
+var _windup := 0.0
+var _windup_max := 0.08
 var _swing := 0.0
+var _swing_speed := 5.2
+var _swing_step := 0
+var _swing_finisher := false
+var _swing_style := ""
+var _charge_ratio := 0.0
+var _guard_stance := false
+var _spin_angle := 0.0
+var _hurt_time := 0.0
 var _recoil := 0.0
+var _recoil_pitch := 0.0
 var _held_id := ""
+var _held_kind := ""
+var _held_base_rot := 0.0
+var _held_base_scale := Vector2.ONE
+var _social := false
+var _social_side := 1
+var _offer_time := 0.0
 var _searching := false
 var _search_side := 1
 
@@ -38,17 +72,33 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(body_root)
 	body_root.position.y = -20
+	rear_arm.texture = preload("res://assets/sprites/characters/hunter_rear_arm.png")
+	rear_arm.hframes = Pose.size()
+	rear_arm.centered = false
+	rear_arm.position = Vector2(-20, -28)
+	body_root.add_child(rear_arm)
 	for part in range(Part.size()):
 		var piece := Sprite2D.new()
-		piece.texture = BODY
 		piece.hframes = Pose.size()
-		piece.vframes = Part.size()
+		if WEAR.has(part):
+			piece.texture = WEAR[part]
+			piece.vframes = piece.texture.get_height() / 48
+		else:
+			piece.texture = BODY
+			piece.vframes = BODY.get_height() / 48
+			piece.frame_coords = Vector2i(0, part)
 		piece.centered = false
 		piece.position = Vector2(-20, -28)
 		body_root.add_child(piece)
 		_layers.append(piece)
+	body_root.move_child(_layers[Part.BAG], 0)
 	body_root.add_child(front_arm)
 	front_arm.add_child(_arm_sprite(3, Vector2(-2, -16)))
+	_sleeve.texture = preload("res://assets/sprites/characters/worn_sleeves.png")
+	_sleeve.hframes = _sleeve.texture.get_width() / 20
+	_sleeve.centered = false
+	_sleeve.position = Vector2(-2, -6)
+	front_arm.add_child(_sleeve)
 	front_arm.add_child(hand_socket)
 	hand_socket.position = Vector2(12, 0)
 	hand_socket.add_child(held_spr)
@@ -70,32 +120,50 @@ func _arm_sprite(frame_index: int, at: Vector2) -> Sprite2D:
 
 
 func _set_pose(pose: int) -> void:
+	rear_arm.frame = pose
 	for part in range(_layers.size()):
-		_layers[part].frame_coords = Vector2i(pose, part)
+		_layers[part].frame_coords = Vector2i(pose, _layers[part].frame_coords.y)
 	front_arm.position = SHOULDERS[pose] + Vector2(0, 20)
 
 
 func _update_equipment() -> void:
 	var armor: ItemInstance = GameState.equip_slots.get("armor")
 	var helmet: ItemInstance = GameState.equip_slots.get("helmet")
-	var tier := ItemDB.get_item_rarity(armor.def_id) if armor != null else 0
 	var greaves: ItemInstance = GameState.equip_slots.get("legs")
-	_layers[Part.GAITERS].visible = greaves != null
-	if greaves != null:
-		_layers[Part.GAITERS].self_modulate = Color("#b5cfda") if ItemDB.get_item_rarity(greaves.def_id) >= 3 else Color.WHITE
-	_layers[Part.COAT].visible = armor != null
-	_layers[Part.PLATE].visible = tier >= 3
-	_layers[Part.PLATE].self_modulate = Color("#d88b99") if tier >= 6 else Color.WHITE
+	_layers[Part.COAT].visible = armor != null and armor.def_id == "arm_hunter_coat"
 	_layers[Part.HAT].visible = helmet != null and helmet.def_id == "helm_leather"
-	_layers[Part.HELMET].visible = helmet != null and not _layers[Part.HAT].visible
-	if _layers[Part.HELMET].visible:
-		_layers[Part.HELMET].self_modulate = Color("#efd18d") if ItemDB.get_item_rarity(helmet.def_id) >= 5 else Color.WHITE
+	_wear(Part.HELMET, helmet, "helm_leather")
+	_wear(Part.PLATE, armor, "arm_hunter_coat")
+	_wear(Part.GAITERS, greaves)
+	_wear(Part.BAG, GameState.equip_slots.get("bag"))
+	_wear(Part.RIG, GameState.equip_slots.get("rig"))
+	_sleeve.visible = _layers[Part.PLATE].visible
+	_sleeve.frame = _layers[Part.PLATE].frame_coords.y
+
+
+func _wear(part: int, item: ItemInstance, base_item := "") -> void:
+	var piece := _layers[part]
+	piece.visible = item != null and item.def_id != base_item
+	if piece.visible:
+		var def := ItemDB.get_item(item.def_id)
+		var row := int(def.get("wear_row", clampi(int(def.get("rarity", 1)), 1, 6) - 1))
+		piece.frame_coords = Vector2i(piece.frame_coords.x, row)
 
 
 func set_held_item(def_id: String) -> void:
 	if def_id == _held_id:
 		return
 	_held_id = def_id
+	var item := ItemDB.get_item(def_id)
+	_held_kind = str(item.get("subtype", LEGACY_WEAPONS.get(def_id, "")))
+	if item.get("cat") == "pickaxe": _held_kind = "pick"
+	_swing = 0.0
+	_recoil = 0.0
+	_recoil_pitch = 0.0
+	_held_base_rot = 0.0
+	_held_base_scale = Vector2.ONE
+	held_spr.modulate = Color.WHITE
+	held_spr.vframes = 1
 	held_spr.visible = false
 	held_spr.texture = null
 	if HELD_FRAMES.has(def_id):
@@ -107,8 +175,32 @@ func set_held_item(def_id: String) -> void:
 		held_spr.rotation = 0.0
 		held_spr.scale = Vector2.ONE
 		muzzle_socket.position = Vector2(28, -2)
+	elif def_id in SUPPLIES:
+		held_spr.texture = preload("res://assets/sprites/characters/held_supplies.png")
+		held_spr.hframes = SUPPLIES.size()
+		held_spr.frame = SUPPLIES.find(def_id)
+		held_spr.centered = false
+		held_spr.position = Vector2(-10, -22)
+		held_spr.rotation = 0.0
+		held_spr.scale = Vector2.ONE
+		muzzle_socket.position = Vector2(12, 0)
 	else:
-		var item := ItemDB.get_item(def_id)
+		var kind := _held_kind
+		if not kind.is_empty():
+			var sheet := "res://assets/sprites/characters/held_%s.png" % kind
+			if ResourceLoader.exists(sheet):
+				held_spr.texture = load(sheet)
+				held_spr.hframes = held_spr.texture.get_width() / 60
+				held_spr.vframes = held_spr.texture.get_height() / 46
+				held_spr.frame = int(item.get("held_frame", clampi(int(item.get("rarity", 1)), 1, 6) - 1))
+				held_spr.centered = false
+				held_spr.position = Vector2(-10, -22)
+				held_spr.rotation = 0.0
+				held_spr.scale = Vector2.ONE
+				var tip: Vector2 = item.get("held_tip", RANGED_TIPS.get(kind, Vector2(20, 10)))
+				muzzle_socket.position = (tip - Vector2(5, 11)) * 2.0
+				held_spr.visible = true
+				return
 		var path: String = item.get("icon", "")
 		if path.is_empty() or not ResourceLoader.exists(path):
 			return
@@ -118,8 +210,17 @@ func set_held_item(def_id: String) -> void:
 		held_spr.position = Vector2(3, 0)
 		held_spr.rotation_degrees = 90.0 if int(item.get("h", 1)) > int(item.get("w", 1)) else 0.0
 		held_spr.scale = Vector2(0.76, 0.76)
+		_held_base_rot = held_spr.rotation
+		_held_base_scale = held_spr.scale
 		muzzle_socket.position = Vector2(14, 0)
 	held_spr.visible = true
+
+
+func set_social_pose(active: bool, target := Vector2.ZERO, offer_duration := 0.0) -> void:
+	_social = active
+	_offer_time = offer_duration
+	if active:
+		_social_side = 1 if target.x >= global_position.x else -1
 
 
 func set_search_pose(active: bool, chest_position := Vector2.ZERO) -> void:
@@ -129,12 +230,68 @@ func set_search_pose(active: bool, chest_position := Vector2.ZERO) -> void:
 		_swing = 0.0
 
 
-func trigger_swing() -> void:
+func trigger_windup(dur: float, combo_step: int = 0, is_finisher: bool = false, style: String = "") -> void:
+	_windup_max = maxf(0.025, dur)
+	_windup = _windup_max
+	_swing = 0.0
+	_swing_step = combo_step
+	_swing_finisher = is_finisher
+	_swing_style = style
+
+
+func cancel_swing() -> void:
+	_windup = 0.0
+	_swing = 0.0
+	_swing_style = ""
+	held_spr.rotation = _held_base_rot
+	held_spr.scale = _held_base_scale
+	held_spr.modulate = Color.WHITE
+
+
+func trigger_swing(combo_step: int = 0, is_finisher: bool = false, style: String = "") -> void:
+	_windup = 0.0
 	_swing = 1.0
+	_swing_step = combo_step
+	_swing_finisher = is_finisher
+	_swing_style = style
+	match _held_kind:
+		"dagger":
+			_swing_speed = 6.2 if not is_finisher else 4.6
+		"axe", "mace":
+			_swing_speed = 3.5 if not is_finisher else 2.8
+		"flail":
+			_swing_speed = 3.8
+		"spear":
+			_swing_speed = 5.4 if not is_finisher else 4.2
+		_:
+			_swing_speed = 4.9 if not is_finisher else 3.6
+
+
+func set_combat_stance(charge_ratio: float, guard_active: bool = false, spin_angle: float = 0.0) -> void:
+	_charge_ratio = clampf(charge_ratio, 0.0, 1.35)
+	_guard_stance = guard_active
+	_spin_angle = spin_angle
+
+
+func trigger_hurt() -> void:
+	_hurt_time = 0.14
 
 
 func trigger_recoil() -> void:
-	_recoil = -5.0
+	match _held_kind:
+		"shortbow", "longbow":
+			_recoil = -3.0
+			_recoil_pitch = -0.09
+			held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, 1)
+		"handcannon":
+			_recoil = -7.5
+			_recoil_pitch = -0.52
+		"matchlock":
+			_recoil = -5.8
+			_recoil_pitch = -0.26
+		_:
+			_recoil = -4.8
+			_recoil_pitch = -0.12
 
 
 func get_muzzle_global_pos() -> Vector2:
@@ -154,24 +311,41 @@ func _aim_local(world_angle: float) -> float:
 	return atan2(sin(world_angle), cos(world_angle) * facing)
 
 
+func update_equipment_preview(delta: float) -> void:
+	# Hold the shield low and keep the inspected outfit visible in front of the weapon.
+	held_spr.z_index = -1
+	var angle := 0.28 if _held_kind == "shield" else -0.23
+	update_rig(delta, AnimState.IDLE, 1, angle, false, false)
+
+
 func update_rig(delta: float, state: int, side: int, world_angle: float, reloading: bool, hurt_flash: bool) -> void:
 	anim_state = state
-	facing = _search_side if _searching else side
+	facing = _social_side if _social else (_search_side if _searching else side)
+	_hurt_time = maxf(0, _hurt_time - delta)
+	_offer_time = maxf(0.0, _offer_time - delta)
 	aim_angle = world_angle
 	_time += delta
-	_swing = maxf(0.0, _swing - delta * 4.5)
+	_windup = maxf(0.0, _windup - delta)
+	_swing = maxf(0.0, _swing - delta * _swing_speed)
 	_recoil = move_toward(_recoil, 0.0, 28.0 * delta)
+	_recoil_pitch = move_toward(_recoil_pitch, 0.0, 2.4 * delta)
 	var pose := Pose.IDLE
-	body_root.scale = Vector2(float(facing), 1.0)
-	body_root.rotation = 0.0
-	body_root.position.y = -20
+	var body_lean := 0.0
+	var body_y := -20.0
+	var body_squash := Vector2.ONE
+	var weapon_rot := _held_base_rot
+	var weapon_scale := _held_base_scale
+	var weapon_tint := Color.WHITE
+
 	if _searching:
 		pose = Pose.KNEEL
 	elif state == AnimState.ROLL:
 		pose = Pose.TUCK
 		_roll_time += delta
-		body_root.position.y = -17
-		body_root.rotation = snappedf(_roll_time * TAU / 0.30, PI / 8.0) * facing
+		body_y = -17.0
+		body_lean = snappedf(_roll_time * TAU / 0.30, PI / 8.0) * facing
+	elif _hurt_time > 0.0 or state == AnimState.HURT:
+		pose = Pose.FLINCH
 	elif state == AnimState.RUN:
 		pose = Pose.STEP_A + int(_time * 11.0) % 4
 	elif state == AnimState.JUMP:
@@ -182,15 +356,266 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		pose = Pose.BREATH
 	if state != AnimState.ROLL:
 		_roll_time = 0.0
+
+	var angle := _aim_local(world_angle)
+	var reach := _recoil
+	angle += _recoil_pitch
+	if absf(_recoil_pitch) > 0.04 and state != AnimState.ROLL:
+		body_lean += _recoil_pitch * 0.28 * float(facing)
+
+	if _social:
+		angle = -0.12 if _offer_time > 0.0 else 1.1
+	elif _searching:
+		angle = 0.27 if int(_time * 3.0) % 2 == 0 else 0.52
+	elif reloading:
+		angle = 0.72 + sin(_time * 14.0) * 0.14
+		weapon_rot += sin(_time * 18.0) * 0.18
+	elif _windup > 0.0:
+		var coil := 1.0 - (_windup / maxf(0.025, _windup_max))
+		var rev_step: bool = (_swing_step % 2 == 1) and not _swing_finisher
+		match _held_kind:
+			"spear":
+				reach -= 5.0 + coil * 6.5
+				body_lean = -0.10 * coil * float(facing)
+				if state == AnimState.IDLE: pose = Pose.STEP_D
+			"dagger":
+				if rev_step:
+					angle += 0.65 + coil * 0.45
+					weapon_scale.y = -_held_base_scale.y
+				else:
+					reach -= 4.0 + coil * 4.5
+					angle -= 0.25 * coil
+				body_lean = 0.08 * coil * float(facing)
+			"axe", "mace":
+				angle -= 1.15 + coil * (0.95 if _swing_finisher else 0.72)
+				weapon_rot -= 0.35 * coil
+				body_lean = -(0.16 + 0.08 * coil) * float(facing)
+				body_y = -20.5
+				if state == AnimState.IDLE: pose = Pose.RISE
+			"flail":
+				var dir_f: float = 1.0 if not rev_step else -1.0
+				angle -= dir_f * (1.05 + coil * 0.70)
+				body_lean = -0.14 * dir_f * coil * float(facing)
+			"shield":
+				reach -= 4.5 * coil
+				body_y = -18.5
+				if state == AnimState.IDLE: pose = Pose.KNEEL
+			_:
+				if _swing_style == "iaido":
+					angle = 1.95
+					reach -= 5.0
+					body_y = -17.5
+					body_lean = 0.14 * float(facing)
+					if state == AnimState.IDLE: pose = Pose.KNEEL
+				elif rev_step:
+					# 第二段反手下潜撩斩蓄势：压低刀身、翻转刀刃！
+					angle += 0.75 + coil * 0.52
+					weapon_scale.y = -_held_base_scale.y
+					weapon_rot += 0.24 * coil
+					body_y = -18.8
+					body_lean = 0.08 * coil * float(facing)
+				else:
+					# 第一段 / 终结重斩高举蓄势：扬臂侧身拉满弓背！
+					angle -= (0.88 if not _swing_finisher else 1.32) + coil * 0.58
+					weapon_rot -= 0.32 * coil
+					body_lean = -(0.12 if not _swing_finisher else 0.20) * coil * float(facing)
+					if state == AnimState.IDLE: pose = Pose.STEP_D
+	elif _swing > 0.0:
+		var t: float = 1.0 - _swing
+		var whip: float = ease(clampf(t / 0.56, 0.0, 1.0), 0.32)
+		var settle: float = clampf((t - 0.68) / 0.32, 0.0, 1.0)
+		var punch: float = sin(clampf(t / 0.45, 0.0, 1.0) * PI)
+		if _swing_style == "pogo":
+			# 空中下劈：收腿俯冲，兵刃在脚底拉出半月下斩！
+			pose = Pose.FALL
+			angle = lerpf(0.65, 2.35, whip)
+			reach += 7.0 * punch
+			weapon_rot += 0.25
+			body_lean = 0.16 * float(facing) * (1.0 - settle)
+		elif _swing_style == "kick":
+			# 战斧右键破防重踢：兵刃后甩、上身后仰蹬腿猛踹！
+			if state == AnimState.IDLE: pose = Pose.STEP_A
+			angle = -1.35 * (1.0 - settle)
+			reach -= 4.0 * (1.0 - settle)
+			body_lean = -0.22 * float(facing) * (1.0 - settle)
+			body_squash = Vector2(1.08, 0.94) if t < 0.35 else Vector2.ONE
+		elif _swing_style == "buttstroke":
+			# 火绳枪刺刀/枪托猛砸
+			if state == AnimState.IDLE: pose = Pose.STEP_A
+			angle += lerpf(-1.05, 0.78, whip) * (1.0 - settle)
+			reach += 11.0 * punch
+			body_lean = 0.20 * float(facing) * (1.0 - settle)
+		else:
+			match _held_kind:
+				"spear":
+					if _swing_style == "uppercut":
+						if state == AnimState.IDLE: pose = Pose.RISE
+						angle += lerpf(1.18, -1.42, whip) * (1.0 - settle)
+						reach += 11.0 * punch
+						weapon_rot -= 0.25 * (1.0 - settle)
+						body_lean = -0.14 * float(facing) * (1.0 - settle)
+					else:
+						# 直线贯刺：在 t=0 首帧即向前猛探 +15px（兼容枪尖判定测试），中段深刺 +18~23px！
+						var ext: float = sin(minf(1.0, t * 1.35 + 0.35) * PI) * (1.0 - settle * 0.8)
+						var max_ext: float = 23.0 if _swing_finisher else (18.5 if _swing_step == 1 else 16.5)
+						reach += max_ext * ext
+						if _swing_step == 1 and t > 0.02:
+							angle -= 0.12 * punch
+						if state == AnimState.IDLE and t > 0.02:
+							pose = Pose.STEP_A
+						body_lean = (0.18 if _swing_finisher else 0.11) * float(facing) * ext
+						weapon_scale.x = _held_base_scale.x * (1.0 + 0.12 * punch)
+				"dagger":
+					if _swing_finisher or _swing_style == "spin":
+						# 第四段终结：360° 刺客旋身双牙环斩！
+						body_lean = snappedf(t * TAU, PI / 6.0) * float(facing)
+						angle += lerpf(-1.6, 1.5, whip) * (1.0 - settle)
+						reach += 11.0 * punch
+						weapon_scale *= (1.0 + 0.16 * punch)
+					elif _swing_step % 2 == 1:
+						# 第二段：反握上撩割喉！
+						weapon_scale.y = -_held_base_scale.y
+						angle += lerpf(1.05, -1.05, whip) * (1.0 - settle)
+						reach += 9.0 * punch
+						if state == AnimState.IDLE: pose = Pose.STEP_C
+					else:
+						# 第一 / 三段：极速错位突刺！
+						var stab_ext: float = sin(minf(1.0, t * 1.4 + 0.32) * PI) * (1.0 - settle * 0.8)
+						reach += (11.5 if _swing_step == 0 else 13.5) * stab_ext
+						angle += (-0.12 if _swing_step == 0 else 0.14) * stab_ext
+						body_lean = 0.14 * float(facing) * stab_ext
+						if state == AnimState.IDLE: pose = Pose.STEP_A
+				"axe", "mace":
+					if _swing_finisher or _swing_style == "slam":
+						# 重武器终结技：双手过顶断头裂地重砸！
+						var sw_h: float = lerpf(-2.15, 1.28, whip)
+						angle += lerpf(sw_h, 0.0, settle)
+						weapon_rot += lerpf(-0.35, 0.48, whip) * (1.0 - settle)
+						reach += 11.0 * punch
+						weapon_scale *= (1.0 + 0.18 * punch)
+						body_lean = lerpf(-0.15, 0.28, whip) * float(facing) * (1.0 - settle)
+						if whip > 0.65 and settle < 0.6 and state == AnimState.IDLE:
+							pose = Pose.KNEEL
+							body_y = -18.0
+						elif state == AnimState.IDLE:
+							pose = Pose.STEP_A
+						body_squash = Vector2(1.10, 0.91) if (whip > 0.6 and t < 0.62) else Vector2.ONE
+					else:
+						# 第一段：沉重斜劈大开大合
+						var sw1: float = lerpf(-1.58, 1.08, whip)
+						angle += lerpf(sw1, 0.0, settle)
+						weapon_rot += lerpf(-0.25, 0.38, whip) * (1.0 - settle)
+						reach += 8.5 * punch
+						weapon_scale *= (1.0 + 0.12 * punch)
+						body_lean = 0.20 * float(facing) * (1.0 - settle)
+						if state == AnimState.IDLE: pose = Pose.STEP_A
+				"flail":
+					var dir_fl: float = -1.0 if (_swing_step % 2 == 1) else 1.0
+					angle += lerpf(-1.65 * dir_fl, 1.25 * dir_fl, whip) * (1.0 - settle)
+					reach += 10.0 * punch
+					body_lean = 0.18 * float(facing) * (1.0 - settle)
+					if state == AnimState.IDLE: pose = Pose.STEP_A
+				"shield":
+					if _swing_finisher:
+						angle += lerpf(0.62, -0.68, whip) * (1.0 - settle)
+						reach += 14.5 * punch
+						if state == AnimState.IDLE: pose = Pose.RISE
+					else:
+						reach += 12.5 * sin(minf(1.0, t * 1.4 + 0.30) * PI) * (1.0 - settle)
+						if state == AnimState.IDLE: pose = Pose.STEP_A
+					weapon_scale *= (1.0 + 0.14 * punch)
+					body_lean = 0.22 * float(facing) * (1.0 - settle)
+				_:
+					# 剑 / 刀 / 矿镐：三段式截然不同的正劈 -> 反手撩斩 -> 踏步横扫大终结 / 居合拔刀！
+					if _swing_style == "iaido":
+						if state == AnimState.IDLE: pose = Pose.KNEEL
+						body_y = -17.5
+						angle += lerpf(1.75, -0.62, whip) * (1.0 - settle)
+						weapon_scale.y = -_held_base_scale.y
+						weapon_scale.x = _held_base_scale.x * (1.0 + 0.22 * punch)
+						reach += 14.0 * punch
+						body_lean = 0.25 * float(facing) * (1.0 - settle)
+					elif _swing_finisher:
+						if state == AnimState.IDLE: pose = Pose.STEP_A
+						var sw_fin: float = lerpf(-1.72, 1.28, whip)
+						angle += lerpf(sw_fin, 0.0, settle)
+						weapon_rot += lerpf(-0.35, 0.45, whip) * (1.0 - settle)
+						reach += 11.5 * punch
+						weapon_scale *= (1.0 + 0.18 * punch)
+						body_lean = 0.22 * float(facing) * (1.0 - settle)
+						body_squash = Vector2(1.08, 0.93) if punch > 0.55 else Vector2.ONE
+					elif _swing_step % 2 == 1:
+						# 第二段：反刃下潜上撩斩！（翻转刀锋，从下往上挑劈）
+						if state == AnimState.IDLE: pose = Pose.STEP_C
+						weapon_scale.y = -_held_base_scale.y
+						var sw_up: float = lerpf(1.22, -1.20, whip)
+						angle += lerpf(sw_up, 0.0, settle)
+						weapon_rot += lerpf(0.28, -0.36, whip) * (1.0 - settle)
+						reach += 7.5 * punch
+						body_lean = 0.10 * float(facing) * (1.0 - settle)
+					else:
+						# 第一段：干脆利落的劈斩（从高举穿过准星劈至下方收刀位）
+						if state == AnimState.IDLE: pose = Pose.STEP_A
+						var sw_dn: float = lerpf(-1.32, 0.98, whip)
+						angle += lerpf(sw_dn, 0.0, settle)
+						weapon_rot += lerpf(-0.28, 0.34, whip) * (1.0 - settle)
+						reach += 6.5 * punch
+						body_lean = 0.15 * float(facing) * (1.0 - settle)
+	elif _charge_ratio > 0.04 or _guard_stance:
+		# 按住左键蓄力 / 旋风链轮 / 举盾推进的持续动作演出！
+		var cr: float = clampf(_charge_ratio, 0.0, 1.0)
+		var tremble: float = sin(_time * 48.0) * 0.045 if cr >= 0.98 else 0.0
+		if cr >= 0.98:
+			var pulse: float = 1.15 + 0.25 * sin(_time * 18.0)
+			weapon_tint = Color(pulse, pulse * 0.96, 0.82, 1.0)
+		if _guard_stance or _held_kind == "shield":
+			if state == AnimState.IDLE: pose = Pose.KNEEL
+			body_y = -18.5
+			angle = lerp_angle(angle, 0.0, 0.75)
+			reach += 5.5
+			body_lean = 0.10 * float(facing)
+		elif _held_kind == "flail":
+			angle = _aim_local(_spin_angle)
+			reach += 6.0
+			body_lean = sin(_spin_angle) * 0.12 * float(facing)
+		elif _held_kind == "blade":
+			# 太刀/马刀居合纳刀蹲伏蓄力姿！
+			if state == AnimState.IDLE: pose = Pose.KNEEL
+			body_y = -17.5
+			angle = lerpf(angle, 2.05, cr) + tremble
+			reach -= 6.0 * cr
+			body_lean = 0.16 * cr * float(facing)
+		elif _held_kind in ["axe", "mace"]:
+			# 巨斧/重锤双手高举过顶蓄力震颤！
+			angle -= (0.95 + 1.05 * cr) + tremble
+			weapon_rot -= 0.35 * cr
+			body_lean = -0.20 * cr * float(facing)
+			if state == AnimState.IDLE: pose = Pose.RISE
+		elif _held_kind in ["spear", "sword", "dagger"]:
+			# 枪/剑/匕沉身收臂蓄刺姿！
+			if state == AnimState.IDLE: pose = Pose.STEP_D
+			body_y = -18.8
+			reach -= (7.5 if _held_kind == "spear" else 5.5) * cr
+			angle += tremble
+			body_lean = -0.10 * cr * float(facing)
+		elif _held_kind in ["longbow", "shortbow", "matchlock"]:
+			# 拉弓满弦 / 屏息端枪瞄准蓄力！
+			reach -= 3.5 * cr
+			angle += tremble * 0.5
+			body_lean = -0.06 * cr * float(facing)
+
+	body_root.scale = Vector2(float(facing) * body_squash.x, body_squash.y)
+	body_root.rotation = body_lean
+	body_root.position.y = body_y
 	_set_pose(pose)
 	_update_equipment()
 	front_arm.visible = pose != Pose.TUCK
-	held_spr.visible = not _searching and held_spr.texture != null
-	var angle := _aim_local(world_angle) - sin(_swing * PI) * 1.35
-	if _searching:
-		angle = 0.27 if int(_time * 3.0) % 2 == 0 else 0.52
-	elif reloading:
-		angle = 0.72 + sin(_time * 14.0) * 0.12
+	held_spr.visible = not _searching and not _social and held_spr.texture != null
+	held_spr.rotation = weapon_rot
+	held_spr.scale = weapon_scale
+	held_spr.modulate = weapon_tint
+	if held_spr.vframes == 2 and _recoil == 0.0 and held_spr.frame_coords.y == 1:
+		held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, 0)
 	front_arm.rotation = angle
-	front_arm.position += (Vector2.RIGHT.rotated(angle) * _recoil).round()
+	front_arm.position += (Vector2.RIGHT.rotated(angle) * reach).round()
 	modulate = Color(1.5, 0.55, 0.55, 0.85) if hurt_flash else Color.WHITE

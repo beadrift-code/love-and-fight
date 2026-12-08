@@ -1,0 +1,80 @@
+{
+  "provisions": [
+    "pot_heal", "pot_crimson_elixir", "pot_feather", "med_antidote",
+    "med_bandage", "med_splint", "ammo_lead", "ammo_silver_ap",
+    "ammo_abyss_tungsten", "item_bomb", "item_torch", "item_platform",
+    "item_rope", "item_lockpick", "gift_blood_wine", "gift_silk_amber"
+  ],
+  "treasury": [
+    "ore_copper", "ore_iron", "ore_gold", "ore_mithril",
+    "ore_bloodstone", "relic_chalice", "relic_idol", "relic_abyss_core",
+    "relic_painting", "relic_heart_of_moon", "key_miner_foreman", "key_fungal_lab",
+    "key_spider_sanctum", "key_dungeon_gold", "key_blood_cellar", "key_crimson_red"
+  ],
+  "blades": [
+    "wpn_shortsword", ["wpn_sword_t2_broad", "ico_sword_t2"], ["wpn_sword_t3_bastard", "ico_sword_t3"], ["wpn_bloodsword", "ico_sword_t5"],
+    ["wpn_sword_t6_sovereign", "ico_sword_t6"], ["wpn_blade_t1_machete", "ico_blade_t1"], ["wpn_blade_t2_saber", "ico_blade_t2"], ["wpn_blade_t3_katana", "ico_blade_t3"],
+    ["wpn_blade_t5_crimson", "ico_blade_t5"], ["wpn_blade_t6_mooncut", "ico_blade_t6"], ["wpn_dag_t1_shiv", "ico_dagger_t1"], ["wpn_dag_t2_dirk", "ico_dagger_t2"],
+    ["wpn_dag_t3_fang", "ico_dagger_t3"], ["wpn_dag_t4_phantom", "ico_dagger_t4"], ["wpn_dag_t6_reaper", "ico_dagger_t6"], ["wpn_axe_t1_hatchet", "ico_axe_t1"]
+  ],
+  "polearms": [
+    ["wpn_axe_t2_battle", "ico_axe_t2"], ["wpn_axe_t4_exec", "ico_axe_t4"], ["wpn_axe_t6_berserk", "ico_axe_t6"], ["wpn_mace_t1_club", "ico_mace_t1"],
+    ["wpn_mace_t2_morning", "ico_mace_t2"], ["wpn_mace_t4_inquisitor", "ico_mace_t4"], ["wpn_mace_t6_titan", "ico_mace_t6"], ["wpn_flail_t1_iron", "ico_flail_t1"],
+    ["wpn_flail_t3_spiked", "ico_flail_t3"], ["wpn_flail_t4_hell", "ico_flail_t4"], ["wpn_flail_t6_abyss", "ico_flail_t6"], ["wpn_spear_t1_pike", "ico_spear_t1"],
+    ["wpn_spear_t2_halberd", "ico_spear_t2"], ["wpn_spear_t4_silver", "ico_spear_t4"], ["wpn_spear_t6_longinus", "ico_spear_t6"], "pick_copper"
+  ],
+  "archery": [
+    ["wpn_sbow_t1_oak", "ico_shortbow_t1"], "wpn_sbow_t1_bone", ["wpn_sbow_t2_recurve", "ico_shortbow_t2"], ["wpn_sbow_t3_spider", "ico_shortbow_t3"],
+    ["wpn_sbow_t4_crimson", "ico_shortbow_t4"], ["wpn_sbow_t5_astral", "ico_shortbow_t5"], ["wpn_sbow_t6_eclipse", "ico_shortbow_t6"], ["wpn_lbow_t1_yew", "ico_longbow_t1"],
+    ["wpn_lbow_t2_ironwood", "ico_longbow_t2"], ["wpn_lbow_t3_silver", "ico_longbow_t3"], ["wpn_lbow_t4_valkyrie", "ico_longbow_t4"], ["wpn_lbow_t5_dragonbone", "ico_longbow_t5"],
+    "wpn_lbow_t5_void", ["wpn_lbow_t6_starfall", "ico_longbow_t6"], "wpn_astral_staff", "wpn_void_scepter"
+  ],
+  "ranged": [
+    ["wpn_xbow_t1_hand", "ico_crossbow_t1"], "wpn_crossbow", ["wpn_xbow_t2_heavy", "ico_crossbow_t2"], ["wpn_xbow_t3_repeat", "ico_crossbow_t3"],
+    ["wpn_xbow_t4_inquisitor", "ico_crossbow_t4"], ["wpn_xbow_t5_phantom", "ico_crossbow_t5"], ["wpn_xbow_t6_judgement", "ico_crossbow_t6"], ["wpn_mlock_t1_rust", "ico_matchlock_t1"],
+    ["wpn_mlock_t2_iron", "ico_matchlock_t2"], ["wpn_musket", "ico_matchlock_t3"], "wpn_mlock_t3_carbine", ["wpn_mlock_t4_silver", "ico_matchlock_t4"],
+    ["wpn_mlock_t5_dragoon", "ico_matchlock_t5"], ["wpn_mlock_t6_abyss", "ico_matchlock_t6"], ["wpn_hcan_t1_pipe", "ico_handcannon_t1"], ["wpn_hcan_t2_blunder", "ico_handcannon_t2"]
+  ],
+  "guards": [
+    ["wpn_hcan_t3_grape", "ico_handcannon_t3"], ["wpn_scattergun", "ico_handcannon_t4"], "wpn_hcan_t4_mortar", ["wpn_hcan_t5_hellfire", "ico_handcannon_t5"],
+    ["wpn_hcan_t6_doom", "ico_handcannon_t6"], ["wpn_shd_t1_buckler", "ico_shield_t1"], ["wpn_shd_t2_kite", "ico_shield_t2"], ["wpn_shd_t4_tower", "ico_shield_t4"],
+    ["wpn_shd_t6_aegis", "ico_shield_t6"], "pick_iron", "pick_mithril", "helm_leather",
+    "helm_t1_miner", "helm_t2_hood", "helm_t2_steel", "helm_iron_sallet"
+  ],
+  "armours": [
+    "helm_t3_bone", "helm_t4_inquisitor", "helm_t4_mithril", "helm_abyss_crown",
+    "helm_t5_dragon", "helm_t6_crimson", "helm_t6_void", "arm_t1_padded",
+    "arm_t1_leather", "arm_hunter_coat", "arm_t2_chain", "arm_t3_brigandine",
+    "arm_t3_spider", "arm_inquisitor_plate", "arm_t4_bloodcoat", "arm_t5_astral"
+  ],
+  "greaves": [
+    "arm_t5_obsidian", "arm_crimson_aegis", "arm_t6_sovereign", "legs_t1_cloth",
+    "legs_t1_leather", "legs_t2_iron", "legs_t2_scout", "legs_t3_chain",
+    "legs_t3_spider", "legs_t4_plate", "legs_t4_wind", "legs_t5_astral",
+    "legs_t5_dragon", "legs_t6_crimson", "legs_t6_phantom", ["bag_t1_satchel", "ico_bag_t1"]
+  ],
+  "packs": [
+    ["bag_delver", "ico_bag_t2"], ["bag_t3_tactical", "ico_bag_t3"], ["bag_darkmoon", "ico_bag_t4"], ["bag_abyss_expedition", "ico_bag_t5"],
+    ["bag_t6_void_pack", "ico_bag_t6"], ["rig_scout", "ico_rig_t1"], ["rig_t2_bandolier", "ico_rig_t2"], ["rig_hunter", "ico_rig_t3"],
+    ["rig_t4_commando", "ico_rig_t4"], ["rig_abyss_tactical", "ico_rig_t5"], ["rig_t6_sovereign", "ico_rig_t6"], "acc_rose_brooch",
+    "acc_ore_magnet", "acc_ricochet_prism", "acc_magic_quiver", "acc_phoenix_totem"
+  ],
+  "charms": [
+    "acc_abyss_compass", "acc_adhesive_bandage", "acc_armor_shredder", "acc_band_regen",
+    "acc_berserk_heart", "acc_bezoar", "acc_blizzard_bottle", "acc_bomb_satchel",
+    "acc_brace_splint", "acc_cloud_bottle", "acc_cobalt_shield", "acc_destroyer_emblem",
+    "acc_discount_card", "acc_executioner_seal", "acc_extract_beacon", "acc_feather_pendant"
+  ],
+  "trinkets": [
+    "acc_feral_claws", "acc_frog_leg", "acc_grapple_spool", "acc_greedy_coin",
+    "acc_gunpowder_horn", "acc_hermes_boots", "acc_insurance_seal", "acc_iron_skin_brooch",
+    "acc_life_crystal_charm", "acc_lucky_charm", "acc_lucky_horseshoe", "acc_master_lockpick",
+    "acc_med_pouch", "acc_miner_band", "acc_night_owl_lens", "acc_obsidian_skull"
+  ],
+  "talismans": [
+    "acc_pack_mule", "acc_pierce_sigil", "acc_quick_loader", "acc_repair_kit",
+    "acc_shadow_cape", "acc_shark_tooth", "acc_silent_muzzle", "acc_sniper_scope",
+    "acc_sprint_anklet", "acc_stamina_flask", "acc_thorns_ring", "acc_titan_glove",
+    "acc_treasure_sonar", "acc_vampire_fang", "acc_wall_claws", null
+  ]
+}

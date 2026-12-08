@@ -111,6 +111,11 @@ var _light_b: PackedFloat32Array = PackedFloat32Array()
 var _light_img: Image = null
 var _light_map_tex: ImageTexture = null
 var _light_sprite: Sprite2D = null
+var _fixture_lights: Dictionary[Vector2i, Color] = {}
+var _light_dirty := true
+var _last_light_camera := Vector2i.ZERO
+var _last_light_player := Vector2i.ZERO
+var _last_light_rgb := Color.BLACK
 var lantern_colors: Dictionary[Vector2i, Color] = {}
 var _surface_y_light: int = 8
 
@@ -176,6 +181,8 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 	_damage_map.clear()
 	_cracking_tiles.clear()
 	lantern_colors.clear()
+	_fixture_lights.clear()
+	_light_dirty = true
 	blocks_mined_count = 0
 
 	if _light_tex == null:
@@ -407,6 +414,7 @@ func _add_light(pos: Vector2i, tid: int) -> void:
 func set_bg(tx: int, ty: int, bg_id: int) -> void:
 	if not in_bounds(tx, ty): return
 	var key := ty * width + tx
+	_light_dirty = true
 	_bg_grid[key] = bg_id
 	if _building: return
 	if bg_id == BG_NONE: bg_layer.erase_cell(Vector2i(tx, ty))
@@ -418,6 +426,7 @@ func set_tile(tx: int, ty: int, tid: int) -> void:
 	var key := ty * width + tx
 	var old := get_tile(tx, ty)
 	var pos := Vector2i(tx, ty)
+	_light_dirty = true
 	_fg_grid[key] = tid
 	_damage_map.erase(key)
 	_cracking_tiles.erase(pos)
@@ -518,12 +527,23 @@ func can_place_support_tile(tx: int, ty: int, player_rect_world: Rect2, is_solid
 	return false
 
 
+func set_fixture_light(tile: Vector2i, color: Color) -> void:
+	_fixture_lights[tile] = color
+	_light_dirty = true
+
+
 ## 泰拉瑞亚式逐格 RGB 泛洪光照引擎：
 ## - 空气格衰减 0.90/格（火把照亮约 12 格洞穴），实心岩壁强遮挡衰减 0.56/格（墙后深处纯黑！）
 ## - 仅在当前视野窗口 (+16 格缓冲) 内执行双轮四向扫描，极速无卡顿！
 func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_rgb: Color, surface_y: int = 8) -> void:
 	if not use_terraria_lighting or _light_img == null:
 		return
+	if not _light_dirty and cam_tile == _last_light_camera and player_tile == _last_light_player and player_rgb == _last_light_rgb and surface_y == _surface_y_light:
+		return
+	_light_dirty = false
+	_last_light_camera = cam_tile
+	_last_light_player = player_tile
+	_last_light_rgb = player_rgb
 	_surface_y_light = surface_y
 	var x0: int = maxi(0, cam_tile.x - 56)
 	var x1: int = mini(width - 1, cam_tile.x + 56)
@@ -559,6 +579,14 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 			_light_r[idx] = r
 			_light_g[idx] = g
 			_light_b[idx] = b
+
+	for tile: Vector2i in _fixture_lights:
+		if tile.x < x0 or tile.x > x1 or tile.y < y0 or tile.y > y1: continue
+		var lamp: Color = _fixture_lights[tile]
+		var idx := tile.y * width + tile.x
+		_light_r[idx] = maxf(_light_r[idx], lamp.r)
+		_light_g[idx] = maxf(_light_g[idx], lamp.g)
+		_light_b[idx] = maxf(_light_b[idx], lamp.b)
 
 	# 2. Seed player dynamic light (handheld torch or faint helmet/personal aura)
 	if in_bounds(player_tile.x, player_tile.y):

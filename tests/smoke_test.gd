@@ -32,6 +32,9 @@ func _ready() -> void:
 	await _test_11_combat_feel_12_mobs_and_4_bosses()
 	await _test_12_procedural_biomes_pois_and_camp()
 	_test_13_furniture_decoration_and_romance_loop()
+	await _test_equipped_art_and_gifts()
+	await _test_inventory_interface()
+	_test_item_packing()
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
@@ -78,6 +81,7 @@ func _test_2_seven_slot_gear_weight_repair_insurance() -> void:
 	# Active Weapon Swap + Reload from Rig
 	GameState.swap_primary_secondary_weapons()
 	_assert(GameState.equipped_weapon == "wpn_crossbow", "Swapped to Crossbow secondary")
+	GameState.rig_inv.add_item_auto("ammo_silver_ap", 12)
 	GameState.primary_mag["count"] = 0
 	var rres: Dictionary = GameState.reload_primary_weapon()
 	_assert(bool(rres.get("ok", false)) and str(rres["ammo_id"]) == "ammo_silver_ap" and int(rres["mag_count"]) == 8,
@@ -101,18 +105,18 @@ func _test_2_seven_slot_gear_weight_repair_insurance() -> void:
 
 
 func _test_3_tarkov_rotatable_grid_split_and_search() -> void:
-	var g := GridInventory.new(3, 3)
+	var g := GridInventory.new(5, 4)
 	var paint := ItemInstance.create("relic_painting", 1)
-	_assert(g.place_instance(paint, 0, 0, false), "Place 2x3 T6 painting at (0,0)")
+	_assert(g.place_instance(paint, 0, 0, false), "Place 3x4 T6 painting at (0,0)")
 	var musket := ItemInstance.create("wpn_musket", 1)
-	_assert(not g.can_place(musket, 2, 0, false), "Unrotated 3x1 musket blocked in 1x3 gap")
-	_assert(g.place_instance(musket, 2, 0, true), "Rotated 1x3 musket fits cleanly in 1x3 gap")
+	_assert(not g.can_place(musket, 3, 0, false), "Unrotated 4x2 musket blocked in 2x4 gap")
+	_assert(g.place_instance(musket, 3, 0, true), "Rotated 2x4 musket fits cleanly in the remaining columns")
 
 	# Stack split
-	var g2 := GridInventory.new(3, 2)
-	g2.add_item_auto("ammo_silver_ap", 20)
+	var g2 := GridInventory.new(4, 2)
+	g2.add_item_auto("ammo_lead", 20)
 	var first_uid: int = g2.items[0].uid
-	_assert(g2.split_stack(first_uid) and g2.items.size() == 2 and g2.count_def("ammo_silver_ap") == 20,
+	_assert(g2.split_stack(first_uid) and g2.items.size() == 2 and g2.count_def("ammo_lead") == 20,
 		"Stack split divides 20 ammo into 10 + 10")
 
 	# Unsearched container item
@@ -151,10 +155,10 @@ func _test_5_homestead_4_rooms_and_5_girls_romance() -> void:
 	GameState.place_furniture_from_bag("furn_vanity_mirror", 112, 30)
 	_assert(bool(GameState.invite_girl_to_settle("vivian").get("ok", false)), "Vivian settles into Lair #1")
 
-	# Branching romance talk + Tier-3 Lover Gift reward (110+ affection)
-	GameState.girls_state["vivian"]["affection"] = 105
+	# Branching romance talk + Tier-3 Lover Gift reward (500+ affection)
+	GameState.girls_state["vivian"]["affection"] = 496
 	var tres: Dictionary = GameState.talk_to_girl("vivian", 6)
-	_assert(int(tres["affection"]) >= 119 and str(tres["reward_msg"]) != "", "Reaching 110+ affection triggers Lover Legendary Gift")
+	_assert(int(tres["affection"]) >= 500 and str(tres["reward_msg"]) != "", "Reaching 500+ affection triggers Lover Legendary Gift")
 	_assert(GameState.stash.count_def("wpn_bloodsword") >= 1, "Vivian's Lover Gift (Crimson Moonbeam Greatsword) delivered to Stash")
 
 	# Test all 5 Monster Girl Blessings!
@@ -223,15 +227,34 @@ func _test_compact_raid(raid: AbyssRaidScene) -> void:
 		_assert(rig.held_spr.texture == null, "Empty hands clear the previous weapon artwork")
 		raid.player._refresh_held_sprite()
 		raid._open_container(first_chest)
+		var subtitle_time := raid.story_banner._timer
+		raid.story_banner._process(0.5)
+		_assert(not raid.story_banner.visible and raid.story_banner._timer == subtitle_time, "Opening a chest holds the mine subtitle until its text can be read")
 		rig.update_rig(0.0, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
 		_assert(rig._layers[CharacterRig.Part.COAT].frame_coords.x == CharacterRig.Pose.KNEEL and not rig.held_spr.visible, "Player kneels and stows their weapon while searching")
 		_assert(raid.loot_modal._panel.get_rect().end.x < 300, "Loot card leaves the center of the game visible")
 		_assert(sprite.frame_coords.y == 1 and raid.loot_modal.visible, "Opening a chest raises the lid")
 		first_chest.container.clear()
+		_assert(sprite.frame_coords.y == 2, "Emptying an open chest immediately reveals its empty interior")
 		raid.loot_modal.close_modal()
+		_assert(raid.story_banner.visible, "Closing the chest restores the mine subtitle")
 		rig.update_rig(0.0, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
 		_assert(rig.held_spr.visible and rig._layers[CharacterRig.Part.COAT].frame_coords.x != CharacterRig.Pose.KNEEL, "Closing the container restores the equipped weapon and standing pose")
 		_assert(sprite.frame_coords.y == 2, "Looted chest shows its empty interior")
+	var body_columns := {}
+	for chest in raid.chests:
+		if chest.cat == "corpse": continue
+		var image: Sprite2D = chest.spr
+		body_columns[chest.cat] = image.frame_coords.x
+	_assert(body_columns.size() == 7 and body_columns.values().count(0) == 1 and body_columns.get("boss_room") == 6, "Seven mine chest types use seven distinct designs")
+	var gate_tile: Vector2i = raid.locked_doors[0].door_tiles[1]
+	world.set_tile(gate_tile.x, gate_tile.y, TileWorld.T_EMPTY)
+	raid._refresh_fittings()
+	_assert(not raid._gate_segments[gate_tile].visible, "Removing a door tile also removes its matching gate segment")
+	var exit_bodies := {}
+	for fitting in raid.extractions:
+		exit_bodies[fitting.spr.texture.resource_path] = fitting.spr.hframes
+	_assert(exit_bodies.size() == 4 and exit_bodies.values().count(3) == 4, "Four exit mechanisms each expose three progress frames")
 	# Exercise a controlled solid patch away from the playable galleries.
 	for y in range(2, 5):
 		for x in range(7, 10):
@@ -393,7 +416,7 @@ func _test_8_all_10_new_gameplay_pillars() -> void:
 	_assert(GameState.blood_feast_hp_bonus == 15, "Vivian daily assist grants +15 Max HP")
 
 	# 5. T6 Trophy Pedestal Mounting, Compendium & One-Click Restock Preset
-	GameState.backpack.add_item_auto("relic_heart_of_moon", 1)
+	GameState.stash.add_item_auto("relic_heart_of_moon", 1)
 	_assert(bool(GameState.mount_trophy_to_pedestal("relic_heart_of_moon").get("ok", false)), "Mount T6 Heart of Moon on Manor Trophy Pedestal")
 	_assert(GameState.displayed_trophies.has("relic_heart_of_moon"), "Trophy persisted in displayed_trophies")
 	GameState.backpack.clear()
@@ -562,6 +585,17 @@ func _test_10_master_numerical_balance() -> void:
 	var t6_sec: float = float(ItemDB.get_rarity_info(6)["search_sec"])
 	_assert(acc_sec > t6_sec and acc_sec >= 1.80, "Keystone Accessory scan time (%.2fs) exceeds T6 Secret Red (%.2fs)" % [acc_sec, t6_sec])
 
+	# 7. Verify Arena Breakout Keychain: accepts keys/lockpicks, rejects ore, death-protected & expands with Alchemy Rep
+	GameState.reset_new_game()
+	_assert(GameState.keychain.add_item_auto("ore_copper", 1) == 1, "Keychain strictly rejects non-key items")
+	_assert(GameState.keychain.add_item_auto("key_miner_foreman", 1) == 0 and GameState.keychain.add_item_auto("item_lockpick", 2) == 0,
+		"Keychain accepts boss/room keys and lockpicks")
+	GameState.fail_raid_death("测试钥匙串防掉落", 0, 0, 20)
+	_assert(GameState.keychain.count_def("key_miner_foreman") == 2, "Keychain items survive raid death intact")
+	GameState.add_merchant_spent("alchemy", 1900)
+	GameState._refresh_container_capacities()
+	_assert(GameState.keychain.cols == 3 and GameState.keychain.rows == 3, "Alchemy Lv.3 expands Keychain to 3x3")
+
 
 func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	GameState.reset_new_game()
@@ -582,6 +616,26 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	raid.player._attack_with_weapon(raid.player.global_position + Vector2(30, -10))
 	_assert(raid.player._combo_step == 0, "Melee combo finisher loops 2 -> 0")
 
+	# Verify distinct multi-stage CharacterRig attack poses (downward chop vs reverse-edge upward slash vs iaido kneel charge)
+	raid.player.rig.set_held_item("wpn_blade_t3_katana")
+	raid.player.rig.trigger_swing(0, false)
+	raid.player.rig.update_rig(0.02, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+	var rot_step0: float = raid.player.rig.front_arm.rotation
+	var scale_y0: float = raid.player.rig.held_spr.scale.y
+	raid.player.rig.trigger_swing(1, false)
+	raid.player.rig.update_rig(0.02, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+	var rot_step1: float = raid.player.rig.front_arm.rotation
+	var scale_y1: float = raid.player.rig.held_spr.scale.y
+	_assert(signf(rot_step0) != signf(rot_step1) and scale_y0 > 0.0 and scale_y1 < 0.0 and absf(raid.player.rig.body_root.rotation) > 0.05,
+		"Combo 1 downward chop and Combo 2 reverse-blade upward slash animate opposite arm arcs, blade flip & torso lean")
+	raid.player.rig.cancel_swing()
+	raid.player.rig.set_combat_stance(1.0, false, 0.0)
+	raid.player.rig.update_rig(0.02, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+	_assert(raid.player.rig._layers[CharacterRig.Part.COAT].frame_coords.x == CharacterRig.Pose.KNEEL,
+		"Holding LMB with Katana enters coiled Iaido sheath crouch")
+	raid.player.rig.set_combat_stance(0.0, false, 0.0)
+	raid.player._refresh_held_sprite()
+
 	var attacker := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, raid.player.global_position + Vector2(20, 0), "skeleton", 2)
 	var hp_before: int = GameState.hp
 	_assert(raid.player.try_parry(), "Right-click Perfect Parry activates window")
@@ -589,6 +643,71 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	_assert(GameState.hp == hp_before, "Perfect Parry negates 100% incoming damage")
 	_assert(attacker._stun_t >= 1.5, "Perfect Parry stuns attacker for 1.6s")
 	_assert(raid.player._parry_crit_timer > 0.0, "Perfect Parry grants guaranteed crit window")
+	attacker.queue_free()
+
+	# 1b. Verify P1-P3 Weapon Archetypes, 6 Status Synergies, Active Reload & Swap Attack
+	GameState.equip_item_by_id("primary", "wpn_dag_t1_shiv", true)
+	raid.player._combo_step = 0
+	for expected_step in [1, 2, 3, 0]:
+		raid.player._action_cd = 0.0
+		raid.player._cancel_melee_swing()
+		raid.player._attack_with_weapon(raid.player.global_position + Vector2(22, -10))
+		_assert(raid.player._combo_step == expected_step, "Dagger 4-hit combo step -> %d" % expected_step)
+
+	var dummy := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, raid.player.global_position + Vector2(24, 0), "skeleton", 2)
+	dummy.max_hp = 500
+	dummy.hp = 500
+	# 5-stack Bleed triggers Hemorrhage burst
+	for _b in range(5):
+		dummy.add_bleed_stacks(1)
+	_assert(dummy.bleed_stacks == 0 and dummy.hp <= 430, "5-stack Bleed triggers instant Hemorrhage burst (14% max HP)")
+
+	# Spear RMB upward launch -> airborne status -> ranged +50% air-juggle bonus
+	GameState.equip_item_by_id("primary", "wpn_spear_t1_pike", true)
+	raid.player._alt_skill_cd = 0.0
+	raid.player._cancel_melee_swing()
+	raid.player.perform_secondary_action(dummy.global_position)
+	_assert(dummy.airborne_t > 0.0, "Spear RMB launches enemy into Airborne state")
+	var hp_pre_air: int = dummy.hp
+	dummy.take_combat_hit(20, 5.0, 6, Vector2(20, 0), false, false, 10.0, false)
+	var air_dealt: int = hp_pre_air - dummy.hp
+	dummy.airborne_t = 0.0
+	var hp_pre_gnd: int = dummy.hp
+	dummy.take_combat_hit(20, 5.0, 6, Vector2(20, 0), false, false, 10.0, false)
+	var gnd_dealt: int = hp_pre_gnd - dummy.hp
+	_assert(air_dealt > gnd_dealt, "Ranged hit against Airborne target deals +50%% air-juggle bonus (%d vs %d)" % [air_dealt, gnd_dealt])
+
+	# Powder status detonates on melee hit & Shortbow mark consumed on melee hit
+	dummy.apply_powder_coat(4.0)
+	dummy.apply_hunter_mark(5.0)
+	var hp_pre_syn: int = dummy.hp
+	dummy.take_combat_hit(24, 8.0, 6, Vector2(40, 0), false, false, 16.0, true)
+	_assert(dummy.powder_t == 0.0 and dummy.marked_t == 0.0 and (hp_pre_syn - dummy.hp) >= 45,
+		"Melee hit consumes Hunter Mark (+30%) and detonates Black Powder AoE")
+	dummy.queue_free()
+
+	# Active Reload sweet spot [42%..70%] finishes reload immediately & arms +30% first-shot buff
+	GameState.equip_item_by_id("primary", "wpn_musket", true)
+	GameState.backpack.add_item_auto("ammo_lead", 20)
+	GameState.primary_mag["count"] = 0
+	_assert(raid.player.start_reload(), "Manual reload starts timer")
+	raid.player.reload_timer = raid.player.reload_total * 0.45 # prog = 0.55 inside [0.42, 0.70]
+	_assert(raid.player.start_reload() and raid.player.reload_timer == 0.0 and raid.player._active_reload_buff,
+		"Active Reload inside golden zone finishes immediately and buffs next shot")
+
+	# Quick Swap Attack (X/V within 0.58s of landing hit) fires free snap-shot / zero-windup rush
+	GameState.equip_item_by_id("primary", "wpn_shortsword", true)
+	GameState.equip_item_by_id("secondary", "wpn_crossbow", true)
+	raid.player.notify_landed_hit("melee")
+	var projs_before: int = 0
+	for ch in raid.get_children():
+		if ch is Projectile: projs_before += 1
+	raid.player.trigger_weapon_swap()
+	var projs_after: int = 0
+	for ch2 in raid.get_children():
+		if ch2 is Projectile: projs_after += 1
+	_assert(GameState.equipped_weapon == "wpn_crossbow" and projs_after > projs_before,
+		"Quick Swap Melee->Ranged after hit fires instant Swap Snap-Shot")
 
 	# 2. Verify all 12 ecological enemies spawn cleanly
 	var mob_types: Array[String] = [
@@ -596,19 +715,38 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 		"skeleton", "mimic", "spore_bomber", "sniper_skeleton",
 		"shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"
 	]
+	var bodies := {}
 	var mob_ok: bool = true
 	for mk in mob_types:
 		var m := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, Vector2(200, 200), mk, 2)
+		bodies[m._spr.texture.resource_path] = m._spr.hframes
 		if m.max_hp <= 0 or m._display_name() == "深渊怪物":
 			mob_ok = false
 		m.queue_free()
+	_assert(bodies.size() == 12 and bodies.values().count(8) == 12, "Every mine species has its own eight-pose sheet")
 	_assert(mob_ok, "All 12 ecological enemies instantiate cleanly with unique stats & names")
+
+	var bat := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, raid.player.position + Vector2(20,0), "bat", 1)
+	bat._act_cd = 0.0
+	bat._physics_process(0.016)
+	_assert(bat._spr.frame_coords.x == 4 and bat._bat_windup > 0 and bat._bat_dive == 0, "A close bat folds its wings before diving")
+	bat._physics_process(0.31)
+	_assert(bat._spr.frame_coords.x == 5 and bat._bat_dive > 0, "Bat extends its wings only after the attack warning")
+	bat.queue_free()
+
+	var bomber := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, raid.player.position + Vector2(24,0), "spore_bomber")
+	bomber._physics_process(0.016)
+	_assert(bomber._fuse_t > 0.36 and bomber._spr.frame_coords.x == 4, "Spore gills open when its proximity fuse starts")
+	bomber._physics_process(0.64)
+	_assert(bomber._fuse_t > 0 and bomber._spr.frame_coords.x == 7, "Spore sac reaches its expanded silhouette before detonating")
+	bomber.queue_free()
 
 	# 3. Verify all 4 Multi-Phase Bosses & destructible Boss mechanic nodes (within player active range)
 	var bpos: Vector2 = raid.player.global_position + Vector2(80, 0)
 	var sq := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, bpos, "mini_spider_queen", 1)
 	sq.hp = int(sq.max_hp * 0.40)
 	sq._physics_process(0.016)
+	_assert(sq._spr.frame_coords.y == 1, "Spider queen changes her silhouette in phase two")
 	_assert(sq.boss_phase == 2, "Layer 1 Boss Spider Queen enters Phase 2")
 
 	var fc := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, bpos, "mini_fungal_colossus", 2)
@@ -619,6 +757,8 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	var cores_copy: Array[Node] = fc._active_boss_nodes.duplicate()
 	for cnode in cores_copy:
 		for _h in range(3): (cnode as ShootableProp).on_shot_hit()
+	fc._physics_process(0.016)
+	_assert(fc._spr.frame_coords == Vector2i(6, 1), "Broken fungal cores expose the stunned body instead of the defensive shell")
 	_assert(fc._shell_heal_t <= 0.0 and fc._stun_t >= 2.5, "Destroying both Fungal Cores interrupts heal & stuns Boss")
 
 	var duke := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, bpos, "mini_crimson_duke", 3)
@@ -633,6 +773,7 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 		"Final Boss Warden P2 spawns 2 Shadow DR Totems")
 	warden.hp = int(warden.max_hp * 0.25)
 	warden._physics_process(0.016)
+	_assert(warden._spr.frame_coords.y == 2, "Warden exposes a third silhouette in the lightning phase")
 	_assert(warden.boss_phase == 3, "Final Boss Warden transitions to Phase 3 Enrage (<30% HP)")
 
 	raid.queue_free()
@@ -699,7 +840,7 @@ func _test_13_furniture_decoration_and_romance_loop() -> void:
 	_assert(GameState.lair_rooms.size() == 6, "Manor Hall + 5 Monster-Girl Suites available (%d rooms)" % GameState.lair_rooms.size())
 
 	# 2. Verify T6 Secret Red -> Luxury Furniture Conversion
-	GameState.backpack.add_item_auto("relic_painting", 1)
+	GameState.stash.add_item_auto("relic_painting", 1)
 	var conv: Dictionary = GameState.convert_relic_to_furniture("relic_painting")
 	_assert(bool(conv.get("ok", false)) and int(GameState.furniture_bag.get("furn_relic_painting", 0)) == 1,
 		"T6 Blood Ancestor Painting converted into Luxury Bedroom Furniture")
@@ -714,8 +855,8 @@ func _test_13_furniture_decoration_and_romance_loop() -> void:
 	var ev5: Dictionary = GameState.evaluate_room(1)
 	_assert(int(ev5["set_tier"]) >= 3 and bool(ev5["has_luxury"]) and bool(ev5["has_interactive"]),
 		"Room 1 achieves 3+ Theme Set Bonus, Luxury status & Interactive status")
-	_assert(int(ev5["stars"]) == 5 and int(ev5["daily_aff"]) == 10,
-		"Luxury + Theme Set elevates Room 1 to 5★ (+10 daily affection, stars=%d)" % int(ev5["stars"]))
+	_assert(int(ev5["stars"]) == 5 and int(ev5["daily_aff"]) == 6,
+		"Luxury + Theme Set elevates Room 1 to 5★ (+6 daily affection, stars=%d)" % int(ev5["stars"]))
 
 	# 4. Verify Settled 5★ Doubled Daily Production Assist & Furniture Date Event
 	_assert(bool(GameState.invite_girl_to_settle("vivian").get("ok", false)), "Vivian settles into 5★ Room 1")
@@ -724,14 +865,296 @@ func _test_13_furniture_decoration_and_romance_loop() -> void:
 		"5★ Luxury Room doubles Vivian's daily Blood Feast HP bonus (+30 HP!)")
 	var aff_before: int = GameState.get_affection("vivian")
 	var date_res: Dictionary = GameState.trigger_furniture_date("vivian", true)
-	_assert(bool(date_res.get("ok", false)) and GameState.get_affection("vivian") == aff_before + 12,
-		"Interactive Furniture Date Event grants +12 affection & tonight's raid buff")
+	_assert(bool(date_res.get("ok", false)) and GameState.get_affection("vivian") == aff_before + 8,
+		"Interactive Furniture Date Event grants +8 affection & tonight's raid buff")
 
-	# 5. Verify Lv.4 Eternal Vow (160 Affection) Dual-Pact Resonance!
-	GameState.girls_state["vivian"]["affection"] = 165
+	# 5. Verify Lv.4 Eternal Vow (800 Affection) Dual-Pact Resonance!
+	GameState.girls_state["vivian"]["affection"] = 805
 	GameState.girls_state["celine"]["pact_unlocked"] = true
 	_assert(GameState.can_use_dual_pact(), "Lv.4 Eternal Vow unlocks Dual-Pact Resonance")
 	var dp: Dictionary = GameState.set_secondary_partner("celine")
 	_assert(bool(dp.get("ok", false)), "Set Celine as Secondary Partner alongside Vivian")
 	_assert(GameState.has_double_jump_blessing() and GameState.has_chest_sonar_blessing(),
 		"Dual-Pact Resonance simultaneously activates Vivian's Double Jump & Celine's Chest Sonar!")
+
+func _test_equipped_art_and_gifts() -> void:
+	GameState.reset_new_game()
+	var estate := HomesteadScene.new()
+	add_child(estate)
+	var portraits := {}
+	for id: String in ItemDB.GIRL_DEFS:
+		estate.romance_modal.open_for_girl(id)
+		var atlas := estate.romance_modal._portrait_atlas
+		estate.romance_modal._set_expression(3)
+		portraits[atlas.atlas.resource_path] = atlas.atlas.get_size() == Vector2(512,160) and atlas.region.position.x == 384
+	estate.romance_modal.close_modal()
+	_assert(portraits.size() == 5 and not portraits.values().has(false), "All five portraits display four native expressions")
+	var sprites := {}
+	var fits := true
+	for id: String in ItemDB.FURNITURE_DEFS:
+		var definition := ItemDB.get_furniture(id)
+		var texture := load(definition.sprite as String) as Texture2D
+		fits = fits and texture != null and texture.get_size() == Vector2(definition.tw, definition.th) * TileWorld.TILE_SIZE
+		sprites[definition.sprite] = true
+	_assert(fits and sprites.size() == ItemDB.FURNITURE_DEFS.size(), "Every furniture ID has an independent sprite matching its saved footprint")
+	var partner: Sprite2D = estate._girl_ai.vivian.spr
+	GameState.backpack.add_item_auto("gift_blood_wine",1)
+	estate.romance_modal.open_for_girl("vivian")
+	await get_tree().process_frame
+	var dialogue: Control = estate.romance_modal.get_child(0).get_child(0)
+	_assert(estate.player.get_global_transform_with_canvas().origin.y < dialogue.get_global_rect().position.y - 20, "Conversation keeps the actors above the panel at exploration zoom")
+	estate.romance_modal._on_gift("gift_blood_wine")
+	_assert(estate._girl_ai.vivian.spr == partner and estate._gift_time > 0 and estate.romance_modal.current_expr == 2, "A favourite gift updates the expression without respawning the recipient")
+	estate.romance_modal.close_modal()
+	GameState.equip_item_by_id("armor", "arm_inquisitor_plate", true)
+	GameState.equip_item_by_id("primary", "wpn_astral_staff", true)
+	GameState.equip_item_by_id("bag", "bag_t6_void_pack", false)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(GameState.to_save_dict()))
+	GameState.reset_new_game()
+	GameState.load_save_dict(saved)
+	estate._rebuild_placed_furniture_and_npcs()
+	_assert(estate._girl_ai.has("vivian"), "JSON-loaded room coordinates support the roof, furniture and resident")
+	estate.inv_modal.open_modal(true)
+	await get_tree().process_frame
+	var doll := estate.inv_modal._doll
+	var chest_piece: Sprite2D = doll._layers[CharacterRig.Part.PLATE]
+	_assert(chest_piece.visible and chest_piece.frame_coords.y == 3 and doll.held_spr.texture.resource_path.ends_with("/held_staff.png"), "Restored legacy armour and staff appear on the live paper doll")
+	var pointer := estate.inv_modal._pointer
+	var equipped_slot: EquipmentSlot = estate.inv_modal._slot_widgets.primary
+	pointer._present(equipped_slot.item, equipped_slot)
+	pointer._card.reset_size()
+	pointer._position_card(equipped_slot.get_global_rect().get_center(), estate.inv_modal._equipment)
+	_assert(not pointer._card.get_rect().intersects(estate.inv_modal._equipment.get_rect()) and get_viewport().get_visible_rect().encloses(pointer._card.get_rect()), "Equipment details leave the full hunter and all worn slots visible with the stash open")
+	_assert(pointer._name.get_theme_color("font_color") == ItemDB.get_item_color(equipped_slot.item.def_id), "The inspection name uses the same quality color as the occupied slot")
+	_assert(GameState.backpack.cols == 10 and estate.inv_modal.get_child(0).get_child(1).get_global_rect().end.x <= get_viewport().get_visible_rect().size.x, "Largest backpack and stash fit together at native UI size")
+	estate.inv_modal.close_modal()
+	var wearable := true
+	var rig := estate.player.rig
+	for def_id: String in ItemDB.ITEMS:
+		var item := ItemDB.get_item(def_id)
+		if item.cat in ["weapon", "pickaxe"]:
+			rig.set_held_item(def_id)
+			wearable = wearable and rig.held_spr.texture != null and rig.held_spr.texture.resource_path.contains("/characters/")
+	_assert(wearable, "Every catalogue weapon and pick uses a real held sprite")
+	var icons := {}
+	for id: String in ItemDB.ITEMS:
+		var path: String = ItemDB.get_item(id).icon
+		if ResourceLoader.exists(path): icons[path] = true
+	_assert(icons.size() == ItemDB.ITEMS.size(), "Every catalogued item resolves to its own inventory icon")
+	GameState.equip_item_by_id("helmet","helm_t2_steel")
+	rig._update_equipment()
+	var steel_row := rig._layers[CharacterRig.Part.HELMET].frame_coords.y
+	GameState.equip_item_by_id("helmet","helm_t2_hood")
+	rig._update_equipment()
+	doll._update_equipment()
+	rig._set_pose(CharacterRig.Pose.KNEEL)
+	var hood := rig._layers[CharacterRig.Part.HELMET].frame_coords
+	_assert(hood.x == CharacterRig.Pose.KNEEL and hood.y != steel_row and hood.y == doll._layers[CharacterRig.Part.HELMET].frame_coords.y, "Equal-tier steel helm and hood keep their distinct cut in the world and on the inventory doll")
+	var pack := rig._layers[CharacterRig.Part.BAG]
+	_assert(pack.visible and pack.frame_coords == Vector2i(CharacterRig.Pose.KNEEL,5), "Loaded expedition pack follows the hunter into the chest-search pose")
+	rig.set_held_item("wpn_sbow_t1_oak")
+	var oak := rig.held_spr.frame
+	rig.set_held_item("wpn_sbow_t1_bone")
+	_assert(rig.held_spr.frame != oak, "Same-tier oak and bone shortbows have different held silhouettes")
+	rig.trigger_recoil()
+	_assert(rig.held_spr.frame_coords == Vector2i(6,1), "Releasing the bone bow drops the nocked arrow on the shot frame")
+	rig.update_rig(0.2,CharacterRig.AnimState.IDLE,1,0.0,false,false)
+	_assert(rig.held_spr.frame_coords == Vector2i(6,0), "Bow returns to its own nocked variant after release")
+	rig.set_held_item("wpn_spear_t1_pike")
+	rig.update_rig(0.0,CharacterRig.AnimState.IDLE,1,0.0,false,false)
+	var resting_hand := rig.hand_socket.global_position
+	rig.trigger_swing()
+	rig.update_rig(0.0,CharacterRig.AnimState.IDLE,1,0.0,false,false)
+	_assert(rig.hand_socket.global_position.x > resting_hand.x + 8 and absf(rig.front_arm.rotation) < 0.2, "Spear art extends along the aim direction on contact")
+	rig.set_held_item("wpn_mlock_t3_carbine")
+	_assert(rig.muzzle_socket.position == Vector2(36,-6), "Short carbine uses the tip of its own artwork")
+	var rose := WorldDrop.spawn(estate,estate.tile_world,Vector2.ZERO,"acc_rose_brooch",1)
+	_assert(rose._spr.texture.resource_path == ItemDB.get_item("acc_rose_brooch").icon, "Floor loot and the one-cell inventory use the same brooch")
+	estate.free()
+
+
+func _test_inventory_interface() -> void:
+	GameState.reset_new_game()
+	GameState.equip_item_by_id("bag","bag_t6_void_pack")
+	GameState.equip_item_by_id("rig","rig_t6_sovereign")
+	GameState.safe_box.resize_grid(3,2)
+	var inventory := InventoryModal.new()
+	add_child(inventory)
+	inventory.open_modal(true)
+	await get_tree().process_frame
+	var screen := get_viewport().get_visible_rect()
+	var pack := inventory._pack.get_global_rect()
+	var stash := inventory._stash_box.get_global_rect()
+	var equipment := inventory._equipment.get_global_rect()
+	_assert(screen.encloses(pack) and screen.encloses(stash) and screen.encloses(equipment) and pack.end.x < stash.position.x and stash.end.x < equipment.position.x, "Maximum pack, secure box, stash and equipment fit as separate banks")
+	_assert(inventory._slot_widgets.size()==11 and (inventory._slot_widgets.acc3 as EquipmentSlot).accepts(ItemInstance.create("acc_rose_brooch")), "Each worn slot is interactive, including the third charm socket")
+	GameState.backpack.clear()
+	var blade := ItemInstance.create("wpn_shortsword",1,true)
+	GameState.backpack.place_instance(blade,0,0,false)
+	inventory._bp_view._handle_left_click(0,0)
+	TarkovGridView.rotate_active_drag()
+	inventory.close_modal()
+	_assert(TarkovGridView.drag_state.is_empty() and GameState.backpack.get_at(0,0)==blade and not blade.rotated and blade.insured, "Closing a rotated carry leaves the original instance in its reserved place")
+	inventory.open_modal(false)
+	await get_tree().process_frame
+	_assert(not inventory._stash_box.visible and inventory._pack.get_global_rect().end.x < screen.size.x/2 and inventory._equipment.position.x > screen.size.x/2, "Field equipment leaves the middle of the mine visible")
+	inventory._bp_view._handle_left_click(0,2)
+	inventory._bp_view._handle_left_click(4,3)
+	_assert(blade.gx == 4 and blade.gy == 1 and TarkovGridView.drag_state.is_empty(), "Picking up a sword by its tip keeps the tip under the drop cell")
+	inventory._bp_view._handle_left_click(4,1)
+	TarkovGridView.rotate_active_drag()
+	TarkovGridView.rotate_active_drag()
+	_assert(TarkovGridView.drag_state.grab_cell == Vector2i.ZERO, "Two turns restore the original grip")
+	TarkovGridView.rotate_active_drag()
+	inventory._bp_view._handle_left_click(0,0)
+	_assert(not TarkovGridView.drag_state.is_empty() and GameState.backpack.get_at(4,1) == blade, "A rotated footprint crossing the edge stays reserved at its source")
+	inventory._bp_view._handle_left_click(2,4)
+	_assert(blade.rotated and blade.gx == 0 and blade.gy == 4 and TarkovGridView.drag_state.is_empty(), "A rotated grip at the right tip places the sword at the left edge")
+	inventory.close_modal()
+	inventory.free()
+
+	var bag := GridInventory.new(2,1)
+	var chest := GridInventory.new(2,2)
+	var stack_limit: int = ItemDB.get_item("ammo_lead").max_stack
+	bag.add_item_auto("ammo_lead",stack_limit-1)
+	chest.add_item_auto("ammo_lead",3)
+	var rounds := chest.items[0]
+	_assert(chest.transfer_to(rounds,bag)==1 and rounds.count==2 and bag.count_def("ammo_lead")==stack_limit, "Quick transfer fills one free stack unit and leaves the exact remainder in the chest")
+	_assert(chest.transfer_to(rounds,bag)==0 and rounds.count==2, "Repeated collection from a full pack does not duplicate a stack")
+
+	var loot := LootContainerModal.new()
+	add_child(loot)
+	var contents := GridInventory.new(6,4)
+	contents.add_item_auto("ore_copper",1,false,false)
+	contents.add_item_auto("acc_rose_brooch",1,false,false)
+	var title := "地下王室矿务署封存的特别长中文物资保险箱"
+	loot.open_container(contents,title)
+	await get_tree().process_frame
+	_assert(loot._title_lbl.tooltip_text==title and loot._panel.get_global_rect().end.x<300 and screen.encloses(loot._panel.get_global_rect()), "A long chest title and maximum pack keep the search card left of the hunter")
+	_assert(loot._take_all.disabled and loot._box_view.searching_uid==contents.items[0].uid, "Unidentified loot stays sealed while the first cell shows appraisal progress")
+	loot._pointer._present(contents.items[0], null)
+	var sealed_mark := loot._pointer._picture as AtlasTexture
+	_assert(sealed_mark != null and sealed_mark.atlas == InventorySkin.MARKS and sealed_mark.region == InventorySkin.symbol("sealed").region, "An unappraised item conceals its illustration on the inspection card")
+	loot._process(0.6)
+	loot._box_view._handle_left_click(0,0)
+	_assert(loot._take_all.disabled, "Holding the only revealed item reserves it against collect-all")
+	TarkovGridView.cancel_drag_restore()
+	_assert(not loot._take_all.disabled, "Cancelling the carry immediately enables collecting the revealed item")
+	loot._on_take_all_revealed()
+	_assert(contents.items.size()==1 and not contents.items[0].searched and GameState.backpack.count_def("ore_copper")==1, "Collect-all transfers only revealed items while the next appraisal continues")
+	loot.close_modal()
+	loot.open_container(contents,title)
+	loot._process(2.0)
+	_assert(loot._status_lbl.text=="搜索完毕" and not loot._take_all.disabled, "Returning to a partly emptied container can finish its final appraisal")
+	loot.close_modal()
+	loot.free()
+
+func _test_item_packing() -> void:
+	GameState.reset_new_game()
+	var pack := GameState.backpack
+	var occupied := 0
+	for item in pack.items:
+		var size := item.get_size()
+		occupied += size.x * size.y
+	_assert(pack.cols * pack.rows == 30 and occupied == 7 and GameState.rig_inv.free_cells() == 2, "Starter supplies use seven of 30 pack cells and four of six rig cells")
+	_assert(pack.can_place(ItemInstance.create("wpn_lbow_t5_dragonbone"), 3, 0, false), "The starter kit leaves a contiguous 3x5 space for a greatbow")
+	var miners_pack := pack.copy_layout()
+	_assert(miners_pack.add_item_auto("ore_iron", 8) == 0 and miners_pack.free_cells() == 21 and miners_pack.has_space_for("relic_painting"), "Eight iron pieces use two cells and leave room for a painting")
+	var old_ore := ItemInstance.create("ore_iron", 4, true, false)
+	old_ore.gx = 2
+	old_ore.gy = 1
+	var loaded_pack := GridInventory.new(4, 3)
+	var excess := loaded_pack.load_array([old_ore.to_dict()])
+	var loaded_ore := loaded_pack.get_at(2, 1)
+	_assert(excess.is_empty() and loaded_ore != null and loaded_ore.uid == old_ore.uid and loaded_ore.insured and not loaded_ore.searched and loaded_ore.count == 4 and loaded_pack.free_cells() == 11 and is_equal_approx(loaded_pack.total_weight_kg(), 2.2), "A saved four-piece ore bundle keeps its anchor, appraisal and weight while freeing three cells")
+	var compact_materials := true
+	var clean_names := true
+	var tier_text := RegEx.create_from_string("T[1-6]")
+	var all_previews := true
+	var pocket_supplies := true
+	for id: String in ItemDB.ITEMS:
+		var def := ItemDB.get_item(id)
+		if def.cat in ["tool", "loot"] and def.sell_value < 100:
+			compact_materials = compact_materials and def.w * def.h <= 2
+		clean_names = clean_names and tier_text.search(str(def.name) + " " + str(def.desc)) == null
+		clean_names = clean_names and not str(def.name).begins_with("绝密·")
+		var preview := InventorySkin.item_preview(id)
+		var icon := InventorySkin.item_icon(id)
+		all_previews = all_previews and (
+			preview != null and icon != null
+			and preview.resource_path == "res://assets/sprites/items/inspection/%s.png" % id
+			and preview.get_size().length_squared() > icon.get_size().length_squared()
+		)
+		if def.cat in ["consumable", "ammo"] or id == "item_bomb":
+			pocket_supplies = pocket_supplies and def.w * def.h in [1, 2]
+	_assert(compact_materials, "Low-value tools and loose loot fit in one or two cells per stack")
+	_assert(clean_names, "Every catalogue name and description is free of visible tier codes")
+	_assert(all_previews, "Every catalogue item has a dedicated inspection drawing larger than its compact icon")
+	_assert(pocket_supplies, "All medical supplies, ammunition boxes and throwables occupy one or two cells")
+	var pocket := GridInventory.new(1, 1)
+	_assert(pocket.add_item_auto("pot_heal", 2) == 1 and pocket.items.size() == 1, "Each basic healing flask takes one cell")
+	pocket.clear()
+	_assert(pocket.add_item_auto("item_bomb", 2) == 1 and pocket.items[0].count == 1, "Each throwable reserves its own cell")
+	var old_flask := ItemInstance.create("pot_heal").to_dict()
+	old_flask.rotated = true
+	_assert(not ItemInstance.from_dict(old_flask).rotated, "Previously rotated flasks load upright in a square pocket")
+	var old_bombs := ItemInstance.create("item_bomb", 2, true, false)
+	old_bombs.gx = 1
+	var migrated := GridInventory.new(4, 5)
+	var overflow := migrated.load_array([ItemInstance.create("wpn_spear_t2_halberd").to_dict(), old_bombs.to_dict()])
+	var bomb := migrated.get_by_uid(old_bombs.uid)
+	_assert(overflow.is_empty() and migrated.count_def("item_bomb") == 2 and migrated.items.size() == 3 and bomb != null and bomb.count == 1 and bomb.insured and not bomb.searched and bomb.gx >= 2, "A wider halberd displaces an old double throwable stack into two pockets and preserves the original instance")
+	var secure := GridInventory.new(2, 2)
+	_assert(secure.has_space_for("relic_chalice") and secure.has_space_for("relic_abyss_core") and not secure.has_space_for("relic_heart_of_moon"), "A basic secure box can protect a chalice or a crystal core")
+	secure.resize_grid(3, 2)
+	_assert(secure.has_space_for("relic_heart_of_moon") and not secure.has_space_for("relic_painting"), "The expanded secure box can hold the moon gem on its side, while a framed painting needs the pack")
+	var rounds := GridInventory.new(4, 1)
+	_assert(rounds.add_item_auto("ammo_lead", 61) == 0 and rounds.items[0].count == 60 and rounds.items[1].count == 1 and rounds.free_cells() == 0, "The sixty-first ordinary round requires a second 2x1 box")
+	_assert(is_equal_approx(rounds.items[0].get_weight_kg(), 2.60) and is_equal_approx(rounds.total_weight_kg(), 2.84), "Every ammunition box adds tare weight and every round adds its unit mass")
+	rounds.remove_by_uid(rounds.items[1].uid)
+	rounds.consume_def("ammo_lead", 30)
+	_assert(is_equal_approx(rounds.items[0].get_weight_kg(), 1.40), "Firing or consuming ammunition lightens the remaining box")
+	var large_stack := ItemInstance.create("ammo_lead", 61)
+	var one_box := GridInventory.new(2, 1)
+	_assert(not one_box.place_instance(large_stack, 0, 0, false) and not one_box.try_place_instance_auto(large_stack) and large_stack.count == 1 and one_box.items[0].count == 60, "Direct placement and automatic transfers both enforce the 60-round cap")
+	GameState.swap_primary_secondary_weapons()
+	GameState.primary_mag = {"count": 0, "ammo_id": "ammo_lead"}
+	var loaded_weight := GameState.get_total_weight_kg()
+	var reload := GameState.reload_primary_weapon()
+	_assert(reload.ok and reload.loaded > 0 and is_equal_approx(loaded_weight, GameState.get_total_weight_kg()), "Moving ordinary rounds from the half box to a magazine preserves their carried weight")
+	var old := GameState.to_save_dict()
+	old.version = 2
+	old.home_parcels = []
+	old.backpack = []
+	old.safe_box = []
+	old.stash = []
+	for y in 8:
+		for x in 10:
+			var coin := ItemInstance.create("acc_greedy_coin")
+			coin.gx = x
+			coin.gy = y
+			old.stash.append(coin.to_dict())
+	var first := ItemInstance.create("pot_heal", 5, true)
+	old.safe_box.append(first.to_dict())
+	for x in 6:
+		var bottle := ItemInstance.create("pot_heal", 5)
+		bottle.gx = x
+		old.backpack.append(bottle.to_dict())
+	GameState.load_save_dict(old)
+	var packed := GameState.backpack.count_def("pot_heal") + GameState.safe_box.count_def("pot_heal")
+	var preserved := 0
+	var found_original := false
+	var seen := {}
+	var unique := true
+	for item in GameState.home_parcels + GameState.backpack.items + GameState.safe_box.items:
+		preserved += item.count
+		found_original = found_original or (item.uid == first.uid and item.insured)
+		unique = unique and not seen.has(item.uid) and item.count == 1
+		seen[item.uid] = true
+	_assert(preserved == 35 and found_original and unique and packed < 35, "Legacy stacks split without losing counts, original insurance or UIDs even when the warehouse is full")
+	var saved := GameState.to_save_dict()
+	GameState.load_save_dict(saved)
+	_assert(GameState.home_parcels.size() == 35-packed and GameState.collect_home_parcels() == 0, "Reloading and retrying in a full stash does not duplicate or lose deferred cargo")
+	GameState.stash.clear()
+	var collected := GameState.collect_home_parcels()
+	_assert(collected > 0 and GameState.stash.count_def("pot_heal") == collected and GameState.home_parcels.size() + collected + packed == 35, "Manor parcels can be reclaimed as warehouse space becomes available")

@@ -7,6 +7,13 @@ signal changed
 var cols: int = 6
 var rows: int = 5
 var items: Array[ItemInstance] = []
+var accepts_filter: Callable = Callable()
+
+
+func accepts_def(def_id: String) -> bool:
+	if not accepts_filter.is_valid():
+		return true
+	return bool(accepts_filter.call(def_id))
 
 
 func _init(p_cols: int = 6, p_rows: int = 5) -> void:
@@ -86,6 +93,8 @@ func get_by_uid(uid: int) -> ItemInstance:
 
 
 func can_place(inst: ItemInstance, x: int, y: int, rot: bool, ignore_uid: int = -1) -> bool:
+	if not accepts_def(inst.def_id):
+		return false
 	var sz: Vector2i = inst.get_size_for_rot(rot)
 	if x < 0 or y < 0 or x + sz.x > cols or y + sz.y > rows:
 		return false
@@ -101,6 +110,8 @@ func can_place(inst: ItemInstance, x: int, y: int, rot: bool, ignore_uid: int = 
 
 
 func place_instance(inst: ItemInstance, x: int, y: int, rot: bool) -> bool:
+	if inst.count < 1 or inst.count > _get_max_stack(inst.def_id):
+		return false
 	if not can_place(inst, x, y, rot, inst.uid):
 		return false
 	inst.gx = x
@@ -125,10 +136,12 @@ func find_spot_for(inst: ItemInstance) -> Dictionary:
 
 
 func try_place_instance_auto(inst: ItemInstance) -> bool:
+	if not accepts_def(inst.def_id): return false
+	var original_count := inst.count
 	var max_st: int = _get_max_stack(inst.def_id)
 	if max_st > 1:
 		for existing in items:
-			if existing.def_id == inst.def_id and existing.count < max_st and existing.searched == inst.searched:
+			if existing != inst and existing.can_stack_with(inst) and existing.count < max_st:
 				var space: int = max_st - existing.count
 				var add_n: int = mini(space, inst.count)
 				existing.count += add_n
@@ -136,21 +149,43 @@ func try_place_instance_auto(inst: ItemInstance) -> bool:
 				if inst.count <= 0:
 					changed.emit()
 					return true
-	var spot: Dictionary = find_spot_for(inst)
-	if not bool(spot.get("ok", false)):
-		return false
-	return place_instance(inst, int(spot["x"]), int(spot["y"]), bool(spot["rot"]))
+	while inst.count > 0:
+		var spot := find_spot_for(inst)
+		if not spot.get("ok", false):
+			if inst.count != original_count: changed.emit()
+			return false
+		if inst.count <= max_st:
+			return place_instance(inst, spot.x, spot.y, spot.rot)
+		var part := inst.split_off(max_st)
+		place_instance(part, spot.x, spot.y, spot.rot)
+	return true
+
+
+## Move exactly what the other grid can accept, including a partial stack in a full bag.
+func transfer_to(inst: ItemInstance, target: GridInventory) -> int:
+	if target == null or target == self or get_by_uid(inst.uid) != inst:
+		return 0
+	var amount := inst.count
+	var copy := ItemInstance.from_dict(inst.to_dict())
+	if target.try_place_instance_auto(copy):
+		remove_by_uid(inst.uid)
+		return amount
+	var moved := amount - copy.count
+	if moved > 0:
+		inst.count = copy.count
+		changed.emit()
+	return moved
 
 
 func add_item_auto(def_id: String, count: int = 1, insured: bool = false, searched: bool = true) -> int:
 	var rem: int = maxi(0, count)
-	if rem == 0:
-		return 0
+	if rem == 0 or not accepts_def(def_id):
+		return rem
 	var max_st: int = _get_max_stack(def_id)
 	var modified: bool = false
 	if max_st > 1 and searched:
 		for existing in items:
-			if existing.def_id == def_id and existing.count < max_st and existing.searched:
+			if existing.def_id == def_id and existing.count < max_st and existing.searched and existing.insured == insured:
 				var take: int = mini(max_st - existing.count, rem)
 				existing.count += take
 				rem -= take
@@ -175,13 +210,27 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 	return rem
 
 
-## 拆分堆叠物品一半至空位（Shift+右键 或 拆分按钮）
+## Generated loot may need another row. Carried and player-owned grids stay fixed.
+func stock_loot(def_id: String, count: int = 1) -> void:
+	assert(accepts_def(def_id), "A generated chest must accept its own loot")
+	if not accepts_def(def_id): return
+	var rem := add_item_auto(def_id, count, false, false)
+	if rem == 0: return
+	var size := ItemInstance.create(def_id).get_base_size()
+	cols = maxi(cols, mini(size.x, size.y))
+	while rem > 0:
+		rows += 1
+		rem = add_item_auto(def_id, rem, false, false)
+
+
+## Alt＋右键在空位拆分堆叠。
 func split_stack(uid: int) -> bool:
 	var it: ItemInstance = get_by_uid(uid)
 	if it == null or it.count <= 1:
 		return false
 	var half: int = it.count / 2
 	var new_inst: ItemInstance = ItemInstance.create(it.def_id, half, it.insured, it.searched)
+	new_inst.durability = it.durability
 	var spot: Dictionary = find_spot_for(new_inst)
 	if not bool(spot.get("ok", false)):
 		return false
@@ -194,19 +243,25 @@ func split_stack(uid: int) -> bool:
 	return true
 
 
-func has_space_for(def_id: String, count: int = 1) -> bool:
-	var max_st: int = _get_max_stack(def_id)
-	var rem: int = count
-	if max_st > 1:
-		for existing in items:
-			if existing.def_id == def_id and existing.count < max_st:
-				rem -= (max_st - existing.count)
-				if rem <= 0:
-					return true
+func copy_layout() -> GridInventory:
 	var sim := GridInventory.new(cols, rows)
+	sim.accepts_filter = accepts_filter
 	for it in items:
 		sim.items.append(ItemInstance.from_dict(it.to_dict()))
-	return sim.add_item_auto(def_id, rem) == 0
+	return sim
+
+
+func has_space_for(def_id: String, count: int = 1, insured := false) -> bool:
+	if not accepts_def(def_id): return false
+	var remaining := count
+	var limit := _get_max_stack(def_id)
+	for item in items:
+		if item.def_id == def_id and item.searched and item.insured == insured:
+			remaining -= limit - item.count
+	if remaining <= 0: return true
+	if remaining <= limit:
+		return find_spot_for(ItemInstance.create(def_id, 1, insured)).get("ok", false)
+	return copy_layout().add_item_auto(def_id, count, insured) == 0
 
 
 func remove_by_uid(uid: int) -> ItemInstance:
@@ -260,6 +315,14 @@ func total_weight_kg() -> float:
 	return w
 
 
+func free_cells() -> int:
+	var free := cols * rows
+	for item in items:
+		var size := item.get_size()
+		free -= size.x * size.y
+	return free
+
+
 func to_array() -> Array:
 	var out: Array = []
 	for it in items:
@@ -267,18 +330,22 @@ func to_array() -> Array:
 	return out
 
 
-func load_array(arr: Array) -> void:
+func load_array(arr: Array) -> Array[ItemInstance]:
 	items.clear()
+	var overflow: Array[ItemInstance] = []
+	var displaced: Array[ItemInstance] = []
 	for entry in arr:
 		if entry is Dictionary:
 			var inst: ItemInstance = ItemInstance.from_dict(entry)
+			var limit := _get_max_stack(inst.def_id)
+			while inst.count > limit:
+				displaced.append(inst.split_off(mini(limit, inst.count - limit)))
 			if can_place(inst, inst.gx, inst.gy, inst.rotated, inst.uid):
 				items.append(inst)
 			else:
-				var spot: Dictionary = find_spot_for(inst)
-				if bool(spot.get("ok", false)):
-					inst.gx = int(spot["x"])
-					inst.gy = int(spot["y"])
-					inst.rotated = bool(spot["rot"])
-					items.append(inst)
+				displaced.push_front(inst)
+	for inst in displaced:
+		if not try_place_instance_auto(inst):
+			overflow.append(inst)
 	changed.emit()
+	return overflow

@@ -6,16 +6,20 @@ Terrain and mine chests use the two-pixel brush masters in build_map_art.py.
 import math
 import os
 import random
+from pathlib import Path
 from PIL import Image, ImageDraw
 
 if __package__:
+    from .build_town_art import build as build_town_art
     from .build_hunter_art import build as build_hunter_art
     from .build_map_art import build_mine_chests, build_tileset
 else:
+    from build_town_art import build as build_town_art
     from build_hunter_art import build as build_hunter_art
     from build_map_art import build_mine_chests, build_tileset
 
-BASE_DIR = "/Users/libenshi/Desktop/godot/love_and_fight/assets/sprites"
+
+BASE_DIR = Path(__file__).resolve().parents[1] / "assets/sprites"
 
 # ==============================================================================
 # LOCKED 32-COLOR "DARK MOON ABYSS" PALETTE
@@ -1505,42 +1509,6 @@ def build_ui():
     add_outline(cn).save(f"{ui_dir}/ui_coin_icon.png")
 
 
-def build_preview_sheet():
-    """Creates a scaled 2x contact sheet in the brain scratch folder for visual inspection."""
-    sheet = new_img(760, 460, PAL["VOID_1"])
-    bg = Image.open(f"{BASE_DIR}/backgrounds/bg_day_sky.png")
-    sheet.paste(bg.resize((320, 180), Image.NEAREST), (8, 8))
-
-    tiles = Image.open(f"{BASE_DIR}/tiles/tileset_atlas.png")
-    tiles = tiles.crop((0, 0, 16 * 14, 16 * 4))
-    sheet.paste(tiles.resize((392, 112), Image.NEAREST), (340, 8))
-
-    vp = Image.open(f"{BASE_DIR}/portraits/vivian_portraits.png")
-    sheet.paste(vp, (8, 200))
-
-    ps = Image.open(f"{BASE_DIR}/characters/player_sheet.png")
-    sheet.paste(ps.resize((ps.width * 2, ps.height * 2), Image.NEAREST), (8, 366))
-
-    vs = Image.open(f"{BASE_DIR}/characters/girl_vivian_sheet.png")
-    sheet.paste(vs.resize((vs.width * 2, vs.height * 2), Image.NEAREST), (530, 206))
-
-    bw = Image.open(f"{BASE_DIR}/monsters/boss_warden.png")
-    sheet.paste(bw, (500, 310))
-
-    cb = Image.open(f"{BASE_DIR}/furniture/furn_coffin_bed.png")
-    sheet.paste(cb.resize((96, 64), Image.NEAREST), (500, 382))
-
-    vm = Image.open(f"{BASE_DIR}/furniture/furn_vanity_mirror.png")
-    sheet.paste(vm.resize((64, 96), Image.NEAREST), (610, 360))
-
-    rp = Image.open(f"{BASE_DIR}/items/relic_painting.png")
-    sheet.paste(rp.resize((64, 96), Image.NEAREST), (684, 360))
-
-    out_dir = "/Users/libenshi/.gemini/antigravity/brain/23532dc0-96c2-4b82-97c3-0ea38812bb01/scratch"
-    os.makedirs(out_dir, exist_ok=True)
-    sheet.save(f"{out_dir}/asset_contact_sheet.png")
-
-
 if __name__ == "__main__":
     build_tileset()
     build_backgrounds()
@@ -1551,5 +1519,5 @@ if __name__ == "__main__":
     build_items()
     build_hunter_art()
     build_ui()
-    build_preview_sheet()
-    print("Unified 32-color Dark Moon Abyss asset suite generated cleanly!")
+    build_town_art()
+    print("Love and Fight production sprites rebuilt.")

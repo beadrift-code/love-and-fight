@@ -31,7 +31,12 @@ class MapView extends Control:
 		for pin in pins:
 			var at := view_point(pin.tile).floor()
 			if rect.grow(-2).has_point(at):
-				draw_rect(Rect2(at - Vector2.ONE, Vector2(3, 3)), pin.color)
+				if pin.get("site", false):
+					draw_rect(Rect2(at - Vector2(2, 0), Vector2(5, 2)), pin.color)
+					draw_rect(Rect2(at - Vector2(1, 2), Vector2(3, 2)), pin.color)
+				else:
+					draw_rect(Rect2(at - Vector2(2, 1), Vector2(4, 3)), pin.color)
+					draw_rect(Rect2(at, Vector2(1, 1)), Color("#4b394a"))
 		var at := view_point(player_tile).floor()
 		if rect.grow(-2).has_point(at):
 			draw_rect(Rect2(at - Vector2(2, 2), Vector2(5, 5)), Color("#2d1727"))
@@ -110,6 +115,7 @@ func _build_ui() -> void:
 	stack.add_child(bar)
 	var title := Label.new()
 	title.text = "深渊地图  #%d" % GameState.current_raid_seed if _raid else "领地地图"
+	title.add_theme_color_override("font_color", Color("#edc586"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(title)
 	for spec in [["−", -1], ["＋", 1], ["定位", 2], ["全图", 3], ["关闭 [M]", 4]]:
@@ -217,9 +223,11 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 	var names := PackedStringArray()
 	for ext in extractions:
 		var color := EXIT if ext.get("kind", "") == "lockpick_hatch" else SPECIAL_EXIT
+		if not _raid and ext.get("kind", "") in ["shop", "coach", "gate"]:
+			color = CHEST
 		var label := str(ext.get("name", ext.get("label", "")))
 		if ext.get("active", false): label += "  撤离中"
-		pins.append({"tile": tile_world.world_to_tile(ext.pos), "color": color, "label": label})
+		pins.append({"tile": tile_world.world_to_tile(ext.pos), "color": color, "label": label, "site": true})
 		names.append(label)
 	var sonar := _raid and GameState.has_chest_sonar_blessing()
 	for chest in chests:
@@ -240,7 +248,7 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 		_sites.text = "撤离点\n" + "\n".join(names) + "\n\n今晚夜象\n" + " · ".join(effects)
 		_info.text = "已探 %.1f%%  ·  红 人物    青 撤离点    金 宝箱" % (100.0 * explored_count / (_bounds.x * _bounds.y))
 	else:
-		_info.text = "红 人物    青 仓库与升降笼"
+		_info.text = "红 人物    金 西门、商铺与驿站    青 工坊、仓库与升降井"
 
 func _color_for_tile(tid: int) -> Color:
 	match tid:

@@ -28,6 +28,27 @@ var boss_phase: int = 1
 var is_split_child: bool = false
 var _boss_intro_done: bool = false
 
+# P0 韧性(Poise)、体型重量级(0轻/1中/2重/3Boss)、小硬直、破绽与局部顿帧
+var max_poise: float = 40.0
+var poise: float = 40.0
+var mob_weight: int = 0
+var vulnerable_t: float = 0.0
+var _flinch_t: float = 0.0
+var _poise_regen_delay: float = 0.0
+var _hitstop_t: float = 0.0
+var _pending_kb_vel: Vector2 = Vector2.ZERO
+var _has_pending_kb: bool = false
+var _last_hit_vel: Vector2 = Vector2(90.0, -80.0)
+
+# P1/P2 近远程联动状态：浮空 / 钉墙 / 流血叠层放血 / 火药附着引爆 / 猎手标记
+var airborne_t: float = 0.0
+var pinned_t: float = 0.0
+var bleed_stacks: int = 0
+var bleed_t: float = 0.0
+var _bleed_tick: float = 0.0
+var powder_t: float = 0.0
+var marked_t: float = 0.0
+
 var _bat_windup := 0.0
 var _bat_dive := 0.0
 var _bat_heading := Vector2.RIGHT
@@ -99,82 +120,97 @@ func _ready() -> void:
 			max_hp = int(38.0 * hp_mult); contact_dmg = 10 + dmg_bonus
 			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 20); attack_pen = mini(5, depth_tier)
 			hit_radius = 12.0; shape.size = Vector2(14, 14)
-			collision_mask = 1
+			collision_mask = 1; max_poise = 20.0; mob_weight = 0
 		"slime":
 			max_hp = int((24.0 if is_split_child else 52.0) * hp_mult); contact_dmg = 13 + dmg_bonus
 			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 24); attack_pen = mini(5, depth_tier + 1)
 			hit_radius = 10.0 if is_split_child else 13.0; shape.size = Vector2(16, 14)
 			if is_split_child: _spr.scale = Vector2(0.7, 0.7)
+			max_poise = 16.0 if is_split_child else 28.0; mob_weight = 0
 
 		"goblin_bomber":
 			max_hp = int(46.0 * hp_mult); contact_dmg = 11 + dmg_bonus
 			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 20); attack_pen = mini(5, depth_tier + 1)
 			hit_radius = 14.0; shape.size = Vector2(14, 24)
+			max_poise = 30.0; mob_weight = 0
 
 		"cave_spider":
 			max_hp = int(44.0 * hp_mult); contact_dmg = 12 + dmg_bonus
 			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 18); attack_pen = mini(5, depth_tier)
 			hit_radius = 13.0; shape.size = Vector2(16, 14)
+			max_poise = 26.0; mob_weight = 0
 
 		"skeleton":
 			max_hp = int(68.0 * hp_mult); armor_class = mini(5, 1 + arm_bonus); max_armor_dur = 42.0 + float(arm_bonus * 24)
 			contact_dmg = 17 + dmg_bonus; attack_pen = mini(5, 1 + depth_tier)
 			hit_radius = 16.0; shape.size = Vector2(14, 32)
+			max_poise = 52.0 + float(depth_tier * 8); mob_weight = 1
 
 		"mimic":
 			max_hp = int(96.0 * hp_mult); armor_class = mini(5, 2 + arm_bonus); max_armor_dur = 52.0 + float(arm_bonus * 25)
 			contact_dmg = 24 + dmg_bonus; attack_pen = mini(5, 2 + depth_tier)
 			hit_radius = 15.0; dormant_mimic = true; shape.size = Vector2(18, 18)
+			max_poise = 72.0; mob_weight = 1
 
 		"spore_bomber":
 			max_hp = int(56.0 * hp_mult); armor_class = mini(4, arm_bonus); max_armor_dur = 25.0
 			contact_dmg = 30 + dmg_bonus; attack_pen = 3
 			hit_radius = 14.0; shape.size = Vector2(16, 16)
+			max_poise = 32.0; mob_weight = 0
 
 		"sniper_skeleton":
 			max_hp = int(58.0 * hp_mult); armor_class = mini(5, 1 + arm_bonus); max_armor_dur = 35.0
 			contact_dmg = 15 + dmg_bonus; attack_pen = mini(5, 2 + depth_tier)
 			hit_radius = 15.0; shape.size = Vector2(14, 30)
+			max_poise = 42.0; mob_weight = 1
 
 		"shadow_assassin":
 			max_hp = int(78.0 * hp_mult); armor_class = 3; max_armor_dur = 55.0
 			contact_dmg = 28 + dmg_bonus; attack_pen = 4
 			hit_radius = 15.0; shape.size = Vector2(14, 30)
+			max_poise = 48.0; mob_weight = 1
 
 		"abyss_shieldbearer":
 			max_hp = int(115.0 * hp_mult); armor_class = 5; max_armor_dur = 110.0
 			contact_dmg = 24 + dmg_bonus; attack_pen = 4
 			hit_radius = 17.0; shape.size = Vector2(18, 34)
+			max_poise = 96.0; mob_weight = 2
 
 		"crimson_warlock":
 			max_hp = int(84.0 * hp_mult); armor_class = 3; max_armor_dur = 60.0
 			contact_dmg = 20 + dmg_bonus; attack_pen = 4
 			hit_radius = 15.0; shape.size = Vector2(16, 26); collision_mask = 1
+			max_poise = 48.0; mob_weight = 1
 
 		"lava_golem":
 			max_hp = int(145.0 * hp_mult); armor_class = 5; max_armor_dur = 135.0
 			contact_dmg = 34 + dmg_bonus; attack_pen = 5
 			hit_radius = 20.0; shape.size = Vector2(22, 36)
+			max_poise = 128.0; mob_weight = 2
 
 		"mini_spider_queen":
 			max_hp = 260; armor_class = 2; max_armor_dur = 65.0; contact_dmg = 22; attack_pen = 3
 			hit_radius = 20.0; shape.size = Vector2(22, 24)
+			max_poise = 135.0; mob_weight = 3
 
 		"mini_fungal_colossus":
 			max_hp = 420; armor_class = 3; max_armor_dur = 100.0; contact_dmg = 28; attack_pen = 4
 			hit_radius = 22.0; shape.size = Vector2(24, 38)
+			max_poise = 170.0; mob_weight = 3
 
 		"mini_crimson_duke":
 			max_hp = 540; armor_class = 4; max_armor_dur = 130.0; contact_dmg = 34; attack_pen = 5
 			hit_radius = 20.0; shape.size = Vector2(18, 38)
+			max_poise = 185.0; mob_weight = 3
 
 		"boss_warden":
 			max_hp = int(720.0 * (1.20 if GameState.has_raid_modifier("blood_moon") else 1.0))
 			armor_class = 5; max_armor_dur = 180.0; contact_dmg = 38; attack_pen = 5
 			hit_radius = 24.0; shape.size = Vector2(24, 46)
+			max_poise = 235.0; mob_weight = 3
 
 		_:
-			max_hp = 45; contact_dmg = 12; shape.size = Vector2(16, 16)
+			max_hp = 45; contact_dmg = 12; shape.size = Vector2(16, 16); max_poise = 35.0; mob_weight = 0
 	var filename := kind if is_boss() else "mob_" + kind
 	var path := "res://assets/sprites/monsters/%s.png" % filename
 	_spr.texture = load(path) if ResourceLoader.exists(path) else preload("res://assets/sprites/monsters/mob_slime.png")
@@ -184,6 +220,7 @@ func _ready() -> void:
 
 	hp = max_hp
 	armor_dur = max_armor_dur
+	poise = max_poise
 	var col := CollisionShape2D.new()
 	col.shape = shape
 	col.position = Vector2(0, -shape.size.y * 0.5)
@@ -204,10 +241,27 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(_active_boss_nodes[i]):
 			_active_boss_nodes.remove_at(i)
 
+	# 局部受击顿帧：冻结动作并在原位产生高频受击微颤，顿帧结束瞬间释放击退动量！
+	if _hitstop_t > 0.0:
+		_hitstop_t = maxf(0.0, _hitstop_t - delta)
+		_spr.position.x = 1.6 if (int(Time.get_ticks_msec() / 22) % 2 == 0) else -1.6
+		_spr.modulate = Color(2.5, 2.5, 2.5, 1.0)
+		if _hitstop_t <= 0.0:
+			_spr.position.x = 0.0
+			if _has_pending_kb:
+				velocity = _pending_kb_vel
+				_has_pending_kb = false
+		queue_redraw()
+		return
+	_spr.position.x = 0.0
+
 	_strike_pose = maxf(0.0, _strike_pose - delta)
 	if _hurt_flash > 0.0:
 		_hurt_flash -= delta
 		_spr.modulate = Color(2.4, 2.4, 2.4, 1.0)  # Crisp pure-white impact flash!
+	elif vulnerable_t > 0.0:
+		var pulse: float = 0.85 + 0.30 * sin(float(Time.get_ticks_msec()) * 0.018)
+		_spr.modulate = Color(1.45 * pulse, 1.18 * pulse, 0.45, 1.0)
 	elif _stun_t > 0.0:
 		_spr.modulate = Color("#fae078")
 	elif _telegraph_t > 0.0:
@@ -219,6 +273,22 @@ func _physics_process(delta: float) -> void:
 
 	if _act_cd > 0.0: _act_cd -= delta
 	if alert_timer > 0.0: alert_timer -= delta
+	if powder_t > 0.0: powder_t = maxf(0.0, powder_t - delta)
+	if marked_t > 0.0: marked_t = maxf(0.0, marked_t - delta)
+	if bleed_t > 0.0:
+		bleed_t -= delta
+		_bleed_tick += delta
+		if _bleed_tick >= 1.0 and hp > 1:
+			_bleed_tick = 0.0
+			var bdot: int = maxi(1, bleed_stacks * 2)
+			hp = maxi(1, hp - bdot)
+			Fx.float_text(get_parent(), global_position + Vector2(0, -10), "-%d 流血" % bdot, Color("#e85d68"), 0.85)
+		if bleed_t <= 0.0:
+			bleed_stacks = 0
+	if _poise_regen_delay > 0.0:
+		_poise_regen_delay -= delta
+	elif vulnerable_t <= 0.0 and poise < max_poise:
+		poise = minf(max_poise, poise + max_poise * 0.22 * delta)
 
 	var player: PlayerSide = null
 	var pnodes: Array[Node] = get_tree().get_nodes_in_group("player")
@@ -234,9 +304,40 @@ func _physics_process(delta: float) -> void:
 	if dist_to_p > 560.0 and alert_timer <= 0.0:
 		return
 
-	if _stun_t > 0.0:
+	if pinned_t > 0.0:
 		_combat_art(6)
-		_stun_t -= delta
+		pinned_t -= delta
+		velocity = Vector2.ZERO
+		queue_redraw()
+		return
+
+	if airborne_t > 0.0:
+		_combat_art(6)
+		airborne_t -= delta
+		velocity.x = move_toward(velocity.x, 0.0, 180.0 * delta)
+		velocity.y = minf(velocity.y + 300.0 * delta, 210.0)
+		move_and_slide()
+		if is_on_floor() and velocity.y >= 0.0 and airborne_t < 0.45:
+			airborne_t = 0.0
+		queue_redraw()
+		return
+
+	if vulnerable_t > 0.0:
+		_combat_art(6)
+		vulnerable_t -= delta
+		if vulnerable_t <= 0.0:
+			poise = max_poise
+		velocity.x = move_toward(velocity.x, 0.0, 480.0 * delta)
+		if kind not in ["bat", "crimson_warlock"]:
+			velocity.y = minf(velocity.y + 700.0 * delta, 350.0)
+		move_and_slide()
+		queue_redraw()
+		return
+
+	if _stun_t > 0.0 or _flinch_t > 0.0:
+		_combat_art(6)
+		if _stun_t > 0.0: _stun_t -= delta
+		if _flinch_t > 0.0: _flinch_t -= delta
 		velocity.x = move_toward(velocity.x, 0.0, 500.0 * delta)
 		if kind not in ["bat", "crimson_warlock"]:
 			velocity.y = minf(velocity.y + 700.0 * delta, 350.0)
@@ -580,6 +681,31 @@ func _draw() -> void:
 		var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off - 1.0, bw + 2.0, 4.0), Color("#100c16"))
 		draw_rect(Rect2(-bw * 0.5, y_off, bw * ratio, 2.0), Color("#ba2d42"))
+	if poise < max_poise or vulnerable_t > 0.0 or is_boss():
+		var pratio: float = 1.0 if vulnerable_t > 0.0 else clampf(poise / maxf(1.0, max_poise), 0.0, 1.0)
+		var pcol: Color = Color("#ff5c6c") if (vulnerable_t > 0.0 and int(Time.get_ticks_msec() / 90) % 2 == 0) else Color("#dba948")
+		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off + 3.0, bw + 2.0, 3.0), Color("#100c16"))
+		draw_rect(Rect2(-bw * 0.5, y_off + 3.5, bw * pratio, 1.5), pcol)
+	if vulnerable_t > 0.0:
+		var m_y: float = y_off - 11.0
+		var pts := PackedVector2Array([Vector2(0, m_y - 4.0), Vector2(4.0, m_y), Vector2(0, m_y + 4.0), Vector2(-4.0, m_y)])
+		draw_colored_polygon(pts, Color("#fae078"))
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color("#100c16"), 1.0)
+	# 绘制跨武器联动状态小徽标（钉墙 / 浮空 / 火药 / 标记 / 流血层数）
+	var tag_y: float = y_off - (19.0 if vulnerable_t > 0.0 else 10.0)
+	var badge_x: float = -8.0
+	if pinned_t > 0.0:
+		draw_rect(Rect2(badge_x - 3, tag_y - 3, 6, 6), Color("#8ce6eb"))
+		badge_x += 8.0
+	if powder_t > 0.0:
+		draw_circle(Vector2(badge_x, tag_y), 3.2, Color("#ff8a65"))
+		badge_x += 8.0
+	if marked_t > 0.0:
+		draw_arc(Vector2(badge_x, tag_y), 3.4, 0.0, TAU, 10, Color("#6ee08a"), 1.3)
+		badge_x += 8.0
+	if bleed_stacks > 0:
+		for bi in range(bleed_stacks):
+			draw_circle(Vector2(-bw * 0.5 + float(bi) * 4.2, y_off - 7.5), 1.5, Color("#ff5c6c"))
 	if armor_class > 0 and armor_dur > 0.0 and (armor_dur < max_armor_dur or hp < max_hp or is_boss()):
 		var aratio: float = clampf(armor_dur / maxf(1.0, max_armor_dur), 0.0, 1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off - 5.0, bw + 2.0, 3.0), Color("#100c16"))
@@ -600,10 +726,10 @@ func _display_name() -> String:
 		"abyss_shieldbearer": return "深渊重甲盾卫"
 		"crimson_warlock": return "猩红唤魔师"
 		"lava_golem": return "黑曜石熔岩傀儡"
-		"mini_spider_queen": return "1层Boss·织影蛛后"
-		"mini_fungal_colossus": return "2层Boss·腐菌巨像"
-		"mini_crimson_duke": return "3层Boss·猩红大公爵"
-		"boss_warden": return "终极Boss·深渊守坛骑士"
+		"mini_spider_queen": return "织影蛛后"
+		"mini_fungal_colossus": return "腐菌巨像"
+		"mini_crimson_duke": return "猩红大公爵"
+		"boss_warden": return "深渊守坛骑士"
 	return "深渊怪物"
 
 
@@ -611,61 +737,244 @@ func take_damage(dmg: int, knock_vec: Vector2, trigger_lifesteal: bool = true) -
 	take_ballistic_hit(dmg, float(dmg) * 0.5, 2, knock_vec, false, trigger_lifesteal)
 
 
-func take_ballistic_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: Vector2, is_crit: bool = false, trigger_lifesteal: bool = true) -> void:
+func is_hit_from_behind(attacker_x: float) -> bool:
+	if pinned_t > 0.0:
+		return true
+	var enemy_facing: float = -1.0 if _spr.flip_h else 1.0
+	return signf(attacker_x - global_position.x) == -enemy_facing
+
+
+func apply_launch_airborne(dur: float = 0.72, up_vel: float = -225.0) -> bool:
+	if hp <= 0 or mob_weight >= 2 or is_boss():
+		return false
+	airborne_t = maxf(airborne_t, dur)
+	_telegraph_t = 0.0
+	_bat_windup = 0.0
+	velocity.y = minf(velocity.y, up_vel)
+	Fx.float_text(get_parent(), global_position + Vector2(0, -24), "▲ 浮空!", Color("#8ce6eb"), 1.08)
+	return true
+
+
+func try_apply_wall_pin(push_dir_x: float, dur: float = 1.55) -> bool:
+	if hp <= 0 or is_boss():
+		return false
+	var dir_s: int = 1 if push_dir_x >= 0.0 else -1
+	var wall_near: bool = is_on_wall()
+	if not wall_near and tile_world != null:
+		var tc: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, -14))
+		for step in [1, 2]:
+			if tile_world.is_solid(tc.x + dir_s * step, tc.y):
+				wall_near = true
+				global_position.x = float((tc.x + dir_s * step) * 16 - dir_s * 10)
+				break
+	if wall_near:
+		pinned_t = maxf(pinned_t, dur)
+		_telegraph_t = 0.0
+		_bat_windup = 0.0
+		velocity = Vector2.ZERO
+		AudioManager.play_sfx("sfx_parry", -4.0, 0.08)
+		Fx.play_vfx(get_parent(), "hit-spark", global_position + Vector2(dir_s * 8, -16), 0.45)
+		Fx.float_text(get_parent(), global_position + Vector2(0, -28), "★ 钉墙定身!", Color("#8ce6eb"), 1.20)
+		return true
+	return false
+
+
+func add_bleed_stacks(amount: int) -> bool:
+	if hp <= 0 or amount <= 0:
+		return false
+	bleed_stacks = mini(5, bleed_stacks + amount)
+	bleed_t = 6.5
+	if bleed_stacks >= 5:
+		bleed_stacks = 0
+		bleed_t = 0.0
+		var burst: int = clampi(int(round(float(max_hp) * 0.14)), 18, 95 if is_boss() else 140)
+		hp -= burst
+		AudioManager.play_sfx("sfx_devour", -2.5, 0.08)
+		Fx.play_vfx(get_parent(), "bleeding", global_position + Vector2(0, -18), 0.65)
+		Fx.float_text(get_parent(), global_position + Vector2(0, -28), "★ 放血 -%d!" % burst, Color("#ff5c6c"), 1.34)
+		if hp <= 0:
+			_die()
+		return true
+	return false
+
+
+func apply_powder_coat(dur: float = 5.5) -> void:
 	if hp <= 0:
 		return
+	var was_dry: bool = (powder_t <= 0.0)
+	powder_t = maxf(powder_t, dur)
+	if was_dry:
+		Fx.float_text(get_parent(), global_position + Vector2(0, -22), "火药附着", Color("#ff8a65"), 0.92)
+
+
+func apply_hunter_mark(dur: float = 6.0) -> void:
+	if hp <= 0:
+		return
+	var was_unmarked: bool = (marked_t <= 0.0)
+	marked_t = maxf(marked_t, dur)
+	if was_unmarked:
+		Fx.float_text(get_parent(), global_position + Vector2(0, -22), "◎ 猎标", Color("#6ee08a"), 0.92)
+
+
+func apply_poise_damage(p_dmg: float, kb_vec: Vector2 = Vector2.ZERO) -> bool:
+	if hp <= 0 or vulnerable_t > 0.0 or p_dmg <= 0.0:
+		return false
+	_poise_regen_delay = 3.2
+	poise = maxf(0.0, poise - p_dmg)
+	if poise <= 0.0:
+		vulnerable_t = 1.85 if is_boss() else (1.65 if mob_weight >= 2 else 1.45)
+		_telegraph_t = 0.0
+		_bat_windup = 0.0
+		_aim_line_end = Vector2.ZERO
+		if kb_vec != Vector2.ZERO:
+			velocity = kb_vec * 0.45
+		return true
+	return false
+
+
+func take_ballistic_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: Vector2, is_crit: bool = false, trigger_lifesteal: bool = true) -> void:
+	take_combat_hit(raw_dmg, armor_dmg, pen_level, knock_vec, is_crit, trigger_lifesteal, 18.0, false, 2.4)
+
+
+func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: Vector2,
+		is_crit: bool = false, trigger_lifesteal: bool = true, poise_dmg: float = 18.0,
+		from_melee: bool = false, shake_base: float = 2.6) -> Dictionary:
+	if hp <= 0:
+		return {"outcome": "dead", "killed": false, "executed": false}
 	dormant_mimic = false
 	alert_timer = 8.0
-	var res: Dictionary = ItemDB.compute_ballistic_damage(float(raw_dmg), armor_dmg, pen_level, armor_class, armor_dur, max_armor_dur)
+
+	# 破绽与跨武器状态引爆联动！
+	var is_execution: bool = false
+	var eff_pen: int = pen_level
+	var dmg_in: float = float(raw_dmg)
+	var crit_in: bool = is_crit
+	var eff_poise: float = poise_dmg
+
+	# 1. 【猎手标记】近战引爆：+30% 伤害、+40% 削韧
+	if from_melee and marked_t > 0.0:
+		marked_t = 0.0
+		dmg_in *= 1.30
+		eff_poise *= 1.40
+		Fx.float_text(get_parent(), global_position + Vector2(0, -26), "◎ 猎标破袭!", Color("#6ee08a"), 1.15)
+
+	# 2. 【钉墙定身】近战引爆：必定背刺暴击 ×1.55
+	if from_melee and pinned_t > 0.0:
+		crit_in = true
+		dmg_in *= 1.55
+
+	# 3. 【浮空连射】远程引爆：空中追射 +50% 伤害并延续滞空！
+	if not from_melee and airborne_t > 0.0:
+		dmg_in *= 1.50
+		airborne_t = minf(0.85, airborne_t + 0.22)
+		velocity.y = minf(velocity.y, -95.0)
+		Fx.float_text(get_parent(), global_position + Vector2(0, -26), "▲ 空中追射!", Color("#8ce6eb"), 1.15)
+
+	# 4. 【破绽】近战自动处决 / 远程弱点必暴
+	if vulnerable_t > 0.0:
+		crit_in = true
+		if from_melee:
+			is_execution = true
+			dmg_in *= 1.75
+			eff_pen += 2
+			vulnerable_t = 0.0
+			poise = max_poise
+		else:
+			dmg_in *= 1.35
+			eff_pen += 1
+
+	# 5. 【火药附着】近战引爆：范围黑火药爆轰！
+	var detonate_powder: bool = (from_melee and powder_t > 0.0)
+	if detonate_powder:
+		powder_t = 0.0
+		dmg_in *= 1.45
+		eff_poise += 28.0
+
+	var res: Dictionary = ItemDB.compute_ballistic_damage(dmg_in, armor_dmg, eff_pen, armor_class, armor_dur, max_armor_dur)
 	var final_dmg: int = int(res["flesh_dmg"])
 	var out_str: String = str(res["outcome"])
 
-	# Abyss Shieldbearer frontal 80% block (unless stunned or hit from behind!)
-	if kind == "abyss_shieldbearer" and _stun_t <= 0.0 and armor_dur > 0.0:
+	# Abyss Shieldbearer frontal 80% block (unless stunned, vulnerable, or hit from behind!)
+	var front_shielded: bool = false
+	if kind == "abyss_shieldbearer" and _stun_t <= 0.0 and vulnerable_t <= 0.0 and not is_execution and armor_dur > 0.0:
 		var facing_dir: float = -1.0 if _spr.flip_h else 1.0
 		if signf(knock_vec.x) != facing_dir and absf(knock_vec.x) > 5.0:
 			final_dmg = maxi(1, int(round(float(final_dmg) * 0.20)))
 			out_str = "block"
+			front_shielded = true
 	# Boss protective mechanics (Fungal Shell 70% DR / Warden Shadow Totems 50% DR)
 	if _shell_heal_t > 0.0:
 		final_dmg = maxi(1, int(round(float(final_dmg) * 0.30)))
 	elif kind == "boss_warden" and not _active_boss_nodes.is_empty():
 		final_dmg = maxi(1, int(round(float(final_dmg) * 0.50)))
 	# Stunned enemies take 1.35x bonus damage!
-	if _stun_t > 0.0:
+	if _stun_t > 0.0 and not is_execution:
 		final_dmg = int(round(float(final_dmg) * 1.35))
 
+	var armor_broken: bool = false
 	if armor_dur > 0.0:
 		armor_dur = maxf(0.0, armor_dur - float(res["armor_wear"]))
 		if armor_dur <= 0.0:
-			_stun_t = maxf(_stun_t, 0.80)
-			Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -18), 0.35)
-			Fx.float_text(get_parent(), global_position + Vector2(0, -26), "★ 护甲击碎! 踉跄!", Color("#8ce6eb"))
+			armor_broken = true
+			_stun_t = maxf(_stun_t, 0.85)
+			poise = 0.0
+
+	# 韧性削减与体型硬直判定（被护甲完全弹开时韧性削减减半）
+	var poise_broken: bool = false
+	if not is_execution:
+		var p_mult: float = 0.35 if front_shielded else (0.50 if out_str == "block" else (1.35 if armor_broken else 1.0))
+		poise_broken = apply_poise_damage(eff_poise * p_mult, knock_vec)
+		if not poise_broken and out_str != "block":
+			# 轻型怪任意命中都会产生小硬直并打断起手（自爆虫引线已点燃时除外）
+			if mob_weight == 0 and not (kind == "spore_bomber" and _fuse_t > 0.0):
+				_flinch_t = maxf(_flinch_t, 0.15)
+				_telegraph_t = 0.0
+				_bat_windup = 0.0
+			elif mob_weight == 1 and poise_dmg >= 34.0 and _telegraph_t <= 0.0:
+				_flinch_t = maxf(_flinch_t, 0.12)
 
 	hp -= maxi(1, final_dmg)
 	_hurt_flash = 0.09
-	velocity = knock_vec * (0.24 if is_boss() else (0.30 if kind in ["lava_golem", "abyss_shieldbearer"] else 0.72))
-
+	var kb_scale: float = 0.16 if mob_weight == 3 else (0.24 if mob_weight == 2 else (0.58 if mob_weight == 1 else 0.95))
 	if out_str == "block":
-		AudioManager.play_sfx("sfx_parry", -6.0, 0.14)
-		Fx.play_vfx(get_parent(), "hunter-parry", global_position + Vector2(0, -16), 0.34)
-		Fx.float_text(get_parent(), global_position + Vector2(0, -14), "弹开 -%d" % final_dmg, Color("#8ce6eb"))
+		kb_scale *= 0.35
+	elif is_execution or hp <= 0:
+		kb_scale *= 1.35
+	var applied_kb: Vector2 = knock_vec * kb_scale
+	_last_hit_vel = knock_vec
+	if _hitstop_t > 0.0:
+		_pending_kb_vel = applied_kb
+		_has_pending_kb = true
 	else:
-		AudioManager.play_sfx("sfx_hit", -6.0, 0.14)
-		var tag: String = "暴击!" if is_crit else ("破甲" if out_str == "pen" else "")
-		Fx.float_text(get_parent(), global_position + Vector2(0, -14), "-%d %s" % [final_dmg, tag],
-			Color("#ff5c6c") if is_crit else Color("#fae078"))
+		velocity = applied_kb
+
+	var will_die: bool = (hp <= 0)
+	var hit_dir: Vector2 = knock_vec.normalized() if knock_vec.length_squared() > 0.01 else Vector2.RIGHT
+	CombatFeedback.emit_hit_result(get_parent(), get_tree(), global_position + Vector2(0, -16), hit_dir,
+		out_str, final_dmg, crit_in, is_execution, armor_broken, poise_broken, will_die, shake_base)
+
+	if detonate_powder and get_parent() != null:
+		AudioManager.play_sfx("sfx_explosion", -3.5, 0.08)
+		Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -16), 0.52)
+		Fx.float_text(get_parent(), global_position + Vector2(0, -32), "★ 火药引爆!", Color("#ff8a65"), 1.28)
+		var splash_d: int = maxi(12, int(round(float(final_dmg) * 0.65)))
+		for ne in get_tree().get_nodes_in_group("enemy"):
+			if ne != self and is_instance_valid(ne) and (ne as Node2D).global_position.distance_to(global_position) <= 52.0:
+				if ne.has_method("take_combat_hit"):
+					ne.call("take_combat_hit", splash_d, 16.0, maxi(3, eff_pen),
+						((ne as Node2D).global_position - global_position).normalized() * 160.0, false, false, 24.0, false, 3.0)
 
 	if trigger_lifesteal:
 		var pnodes: Array[Node] = get_tree().get_nodes_in_group("player")
 		if not pnodes.is_empty():
 			(pnodes[0] as PlayerSide).on_dealt_damage_to_enemy(final_dmg)
 
-	if hp <= 0:
+	if will_die:
 		if kind == "spore_bomber" and _fuse_t <= 0.0:
 			_trigger_spore_self_destruct()
-			return
+			return {"outcome": out_str, "killed": true, "executed": is_execution}
 		_die()
+	return {"outcome": out_str, "killed": will_die, "executed": is_execution}
 
 
 func _die() -> void:
@@ -673,8 +982,9 @@ func _die() -> void:
 		if is_instance_valid(nd): nd.queue_free()
 	_active_boss_nodes.clear()
 	var is_big: bool = is_boss()
-	AudioManager.play_sfx("sfx_explosion" if is_big else "sfx_crate_smash", -5.0, 0.12)
-	Fx.play_vfx(get_parent(), "dark-explosion" if is_big else "poof", global_position + Vector2(0, -16), 0.48)
+	AudioManager.play_sfx("sfx_explosion" if is_big else ("sfx_crate_smash" if kind in ["skeleton", "sniper_skeleton", "lava_golem", "abyss_shieldbearer"] else "sfx_hit"), -4.5, 0.12)
+	Fx.play_vfx(get_parent(), "dark-explosion" if is_big else "poof", global_position + Vector2(0, -16), 0.52 if is_big else 0.42)
+	_spawn_death_ragdoll_fx()
 	GameState.discover_mob(kind)
 	GameState.record_quest_progress("kill_mobs", 1)
 	if is_big:
@@ -709,3 +1019,31 @@ func _spawn_loot() -> void:
 		WorldDrop.spawn(parent, tile_world, global_position, "item_bomb", 1)
 	elif kind == "cave_spider":
 		WorldDrop.spawn(parent, tile_world, global_position, "gift_silk_amber", 1)
+
+
+func _spawn_death_ragdoll_fx() -> void:
+	var parent: Node = get_parent()
+	if parent == null or _spr == null or DisplayServer.get_name().contains("headless"):
+		return
+	var ghost := Sprite2D.new()
+	ghost.texture = _spr.texture
+	ghost.hframes = _spr.hframes
+	ghost.vframes = _spr.vframes
+	ghost.frame_coords = Vector2i(6, clampi(boss_phase - 1, 0, _spr.vframes - 1))
+	ghost.flip_h = _spr.flip_h
+	ghost.scale = _spr.scale
+	ghost.z_index = 3
+	ghost.position = global_position + _spr.position
+	ghost.modulate = Color(0.85, 0.72, 0.76, 0.95)
+	parent.add_child(ghost)
+	var dir_x: float = signf(_last_hit_vel.x) if absf(_last_hit_vel.x) > 4.0 else (-1.0 if _spr.flip_h else 1.0)
+	var launch_dist: float = clampf(_last_hit_vel.length() * (0.14 if is_boss() else 0.24), 14.0, 48.0)
+	var dest := ghost.position + Vector2(dir_x * launch_dist, 6.0)
+	var tw := ghost.create_tween().set_parallel()
+	tw.tween_property(ghost, "position:x", dest.x, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ghost, "position:y", ghost.position.y - 10.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(ghost, "position:y", dest.y, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var tw2 := ghost.create_tween().set_parallel()
+	tw2.tween_property(ghost, "rotation", dir_x * (0.45 if is_boss() else 1.35), 0.34)
+	tw2.tween_property(ghost, "modulate:a", 0.0, 0.34).set_delay(0.06)
+	tw2.finished.connect(ghost.queue_free)

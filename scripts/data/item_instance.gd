@@ -63,7 +63,19 @@ func can_rotate() -> bool:
 
 func get_weight_kg() -> float:
 	var d: Dictionary = _lookup_def(def_id)
-	return float(d.get("weight", 0.3)) * float(count)
+	return float(d.get("weight", 0.3)) * count + float(d.get("pack_weight", 0.0))
+
+
+func split_off(amount: int) -> ItemInstance:
+	var part := ItemInstance.create(def_id, amount, insured, searched)
+	part.durability = durability
+	part.rotated = rotated
+	count -= amount
+	return part
+
+
+func can_stack_with(other: ItemInstance) -> bool:
+	return def_id == other.def_id and searched == other.searched and insured == other.insured and durability == other.durability
 
 
 func get_max_durability() -> float:
@@ -95,7 +107,7 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 		_next_uid = inst.uid + 1
 	inst.def_id = str(d.get("def_id", ""))
 	inst.count = maxi(1, int(d.get("count", 1)))
-	inst.rotated = bool(d.get("rotated", false))
+	inst.rotated = bool(d.get("rotated", false)) and inst.can_rotate()
 	inst.gx = int(d.get("gx", 0))
 	inst.gy = int(d.get("gy", 0))
 	inst.insured = bool(d.get("insured", false))

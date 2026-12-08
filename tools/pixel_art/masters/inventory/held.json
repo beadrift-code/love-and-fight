@@ -1,0 +1,17 @@
+{
+  "axe": ["wpn_axe_t1_hatchet", "wpn_axe_t2_battle", null, "wpn_axe_t4_exec", null, "wpn_axe_t6_berserk"],
+  "blade": ["wpn_blade_t1_machete", "wpn_blade_t2_saber", "wpn_blade_t3_katana", null, "wpn_blade_t5_crimson", "wpn_blade_t6_mooncut"],
+  "crossbow": ["wpn_xbow_t1_hand", "wpn_xbow_t2_heavy", "wpn_xbow_t3_repeat", "wpn_xbow_t4_inquisitor", "wpn_xbow_t5_phantom", "wpn_xbow_t6_judgement"],
+  "dagger": ["wpn_dag_t1_shiv", "wpn_dag_t2_dirk", "wpn_dag_t3_fang", "wpn_dag_t4_phantom", null, "wpn_dag_t6_reaper"],
+  "flail": ["wpn_flail_t1_iron", null, "wpn_flail_t3_spiked", "wpn_flail_t4_hell", null, "wpn_flail_t6_abyss"],
+  "handcannon": ["wpn_hcan_t1_pipe", "wpn_hcan_t2_blunder", "wpn_hcan_t3_grape", "wpn_scattergun", "wpn_hcan_t5_hellfire", "wpn_hcan_t6_doom"],
+  "longbow": ["wpn_lbow_t1_yew", "wpn_lbow_t2_ironwood", "wpn_lbow_t3_silver", "wpn_lbow_t4_valkyrie", "wpn_lbow_t5_dragonbone", "wpn_lbow_t6_starfall"],
+  "mace": ["wpn_mace_t1_club", "wpn_mace_t2_morning", null, "wpn_mace_t4_inquisitor", null, "wpn_mace_t6_titan"],
+  "matchlock": ["wpn_mlock_t1_rust", "wpn_mlock_t2_iron", "wpn_musket", "wpn_mlock_t4_silver", "wpn_mlock_t5_dragoon", "wpn_mlock_t6_abyss"],
+  "pick": ["pick_copper", "pick_iron", null, "pick_mithril", null, null],
+  "shield": ["wpn_shd_t1_buckler", "wpn_shd_t2_kite", null, "wpn_shd_t4_tower", null, "wpn_shd_t6_aegis"],
+  "shortbow": ["wpn_sbow_t1_oak", "wpn_sbow_t2_recurve", "wpn_sbow_t3_spider", "wpn_sbow_t4_crimson", "wpn_sbow_t5_astral", "wpn_sbow_t6_eclipse"],
+  "spear": ["wpn_spear_t1_pike", "wpn_spear_t2_halberd", null, "wpn_spear_t4_silver", null, "wpn_spear_t6_longinus"],
+  "staff": [null, null, null, "wpn_astral_staff", null, "wpn_void_scepter"],
+  "sword": ["wpn_shortsword", "wpn_sword_t2_broad", "wpn_sword_t3_bastard", null, "wpn_bloodsword", "wpn_sword_t6_sovereign"]
+}

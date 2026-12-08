@@ -81,11 +81,13 @@ var seen_ending: bool = false
 var divination_active_today: bool = false
 var blood_feast_hp_bonus: int = 0
 
-# 4 大塔科夫空间网格
+# 5 大塔科夫空间网格（背包 / 战术胸挂 / 秘银安全箱 / 暗月钥匙串 / 主宅仓库）
 var backpack: GridInventory = GridInventory.new(6, 5)
 var rig_inv: GridInventory = GridInventory.new(3, 2)
 var safe_box: GridInventory = GridInventory.new(2, 2)
+var keychain: GridInventory = GridInventory.new(2, 2)
 var stash: GridInventory = GridInventory.new(10, 8)
+var home_parcels: Array[ItemInstance] = []
 
 # 商人声望（累计交易额 -> Lv.1: 0, Lv.2: 600, Lv.3: 1800）与每日特价库存
 var merchant_spent: Dictionary = {"smith": 0, "furniture": 0, "alchemy": 0}
@@ -154,24 +156,29 @@ func reset_new_game() -> void:
 	backpack = GridInventory.new(6, 5)
 	rig_inv = GridInventory.new(3, 2)
 	safe_box = GridInventory.new(2, 2)
+	keychain = GridInventory.new(2, 2)
+	keychain.accepts_filter = Callable(ItemDB, "is_keychain_item")
 	stash = GridInventory.new(10, 8)
 
-	# 战术胸挂预置弹药、开锁器具、止血绷带和急救药，背包预置矿道物资
+	# 钥匙串预置一把矿工工头室钥匙，阵亡永久保留！
+	keychain.add_item_auto("key_miner_foreman", 1, true)
+
+	home_parcels.clear()
+	# The half box and lockpick roll leave two cells in the starter rig.
 	rig_inv.add_item_auto("ammo_lead", 30)
-	rig_inv.add_item_auto("ammo_silver_ap", 15)
-	rig_inv.add_item_auto("item_lockpick", 4, true)
-	rig_inv.add_item_auto("med_bandage", 2)
-	rig_inv.add_item_auto("pot_heal", 2)
+	rig_inv.add_item_auto("item_lockpick", 3, true)
+	# Pack the kit against the left edge so a long weapon can use the full height.
+	backpack.place_instance(ItemInstance.create("item_platform", 8), 0, 0, false)
+	backpack.place_instance(ItemInstance.create("item_rope", 6), 2, 0, false)
+	backpack.place_instance(ItemInstance.create("item_torch", 8), 0, 1, false)
+	backpack.place_instance(ItemInstance.create("pot_heal"), 1, 1, false)
+	backpack.place_instance(ItemInstance.create("med_bandage", 2), 2, 1, false)
 
-	backpack.add_item_auto("item_torch", 20)
-	backpack.add_item_auto("item_platform", 25)
-	backpack.add_item_auto("item_rope", 12)
-	backpack.add_item_auto("item_bomb", 4)
-	backpack.add_item_auto("med_splint", 1)
-
-	stash.add_item_auto("pot_feather", 2)
-	stash.add_item_auto("ammo_silver_ap", 20)
-	stash.add_item_auto("med_antidote", 2)
+	stash.add_item_auto("pot_feather", 1)
+	stash.add_item_auto("ammo_silver_ap", 12)
+	stash.add_item_auto("med_antidote", 1)
+	stash.add_item_auto("med_splint", 1)
+	stash.add_item_auto("item_bomb", 2)
 
 	merchant_spent = {"smith": 0, "furniture": 0, "alchemy": 0}
 	_roll_daily_black_market()
@@ -193,7 +200,7 @@ func reset_new_game() -> void:
 	_seed_furniture("furn_candelabra", 1, 105, 31)
 
 	girls_state = {
-		"vivian": {"id": "vivian", "status": "visiting", "affection": 18, "lair_idx": -1, "talked_today": false, "gifted_today": false, "pact_unlocked": true, "reward_claimed": false},
+		"vivian": {"id": "vivian", "status": "visiting", "affection": 10, "lair_idx": -1, "talked_today": false, "gifted_today": false, "pact_unlocked": true, "reward_claimed": false},
 		"arachne": {"id": "arachne", "status": "away", "affection": 0, "lair_idx": -1, "talked_today": false, "gifted_today": false, "pact_unlocked": false, "reward_claimed": false},
 		"luna": {"id": "luna", "status": "away", "affection": 0, "lair_idx": -1, "talked_today": false, "gifted_today": false, "pact_unlocked": false, "reward_claimed": false},
 		"ignis": {"id": "ignis", "status": "away", "affection": 0, "lair_idx": -1, "talked_today": false, "gifted_today": false, "pact_unlocked": false, "reward_claimed": false},
@@ -413,15 +420,17 @@ func install_weapon_mod(wpn_id: String, mod_id: String) -> Dictionary:
 	return {"ok": true, "msg": "成功为【%s】加装【%s】！" % [str(ItemDB.get_item(wpn_id).get("name", "")), str(md["name"])]}
 
 
+const ORE_RECIPES := {
+	"craft_lockpick": {"out": "item_lockpick", "qty": 2, "ores": {"ore_iron": 1}},
+	"craft_bomb": {"out": "item_bomb", "qty": 2, "ores": {"ore_copper": 2}},
+	"craft_ap_ammo": {"out": "ammo_silver_ap", "qty": 15, "ores": {"ore_iron": 1, "ore_mithril": 1}},
+	"craft_elixir": {"out": "pot_crimson_elixir", "qty": 1, "ores": {"ore_bloodstone": 1}},
+	"craft_rope": {"out": "item_rope", "qty": 10, "ores": {"ore_copper": 1}},
+}
+
+
 func craft_supply_from_ores(recipe_id: String) -> Dictionary:
-	var recipes: Dictionary = {
-		"craft_lockpick": {"out": "item_lockpick", "qty": 2, "ores": {"ore_iron": 1}, "name": "秘银开锁器具 ×2"},
-		"craft_bomb": {"out": "item_bomb", "qty": 2, "ores": {"ore_copper": 2}, "name": "黑火药爆破弹 ×2"},
-		"craft_ap_ammo": {"out": "ammo_silver_ap", "qty": 15, "ores": {"ore_iron": 1, "ore_mithril": 1}, "name": "T3 穿甲银弹 ×15"},
-		"craft_elixir": {"out": "pot_crimson_elixir", "qty": 1, "ores": {"ore_bloodstone": 1}, "name": "浓缩血髓合剂 ×1"},
-		"craft_rope": {"out": "item_rope", "qty": 10, "ores": {"ore_copper": 1}, "name": "矿道攀爬绳索 ×10"},
-	}
-	var rec: Dictionary = recipes.get(recipe_id, {})
+	var rec: Dictionary = ORE_RECIPES.get(recipe_id, {})
 	if rec.is_empty(): return {"ok": false, "msg": "未知配方"}
 	var ores: Dictionary = rec["ores"]
 	for oid in ores.keys():
@@ -429,10 +438,9 @@ func craft_supply_from_ores(recipe_id: String) -> Dictionary:
 			return {"ok": false, "msg": "缺少矿石：%s ×%d" % [str(ItemDB.get_item(str(oid)).get("name", oid)), int(ores[oid])]}
 	for oid2 in ores.keys():
 		consume_any_owned(str(oid2), int(ores[oid2]))
-	var rem: int = backpack.add_item_auto(str(rec["out"]), int(rec["qty"]))
-	if rem > 0: stash.add_item_auto(str(rec["out"]), rem)
+	deliver_home_supply(str(rec["out"]), int(rec["qty"]), backpack)
 	state_changed.emit()
-	return {"ok": true, "msg": "锻造/合成成功：%s！" % str(rec["name"])}
+	return {"ok": true, "msg": "已制成%s ×%d" % [ItemDB.get_item(rec.out).name, rec.qty]}
 
 
 # ==============================================================================
@@ -481,8 +489,7 @@ func claim_quest_reward(q_idx: int) -> Dictionary:
 	var ritem: String = str(q.get("reward_item", ""))
 	if ritem != "":
 		var qty: int = 12 if str(ItemDB.get_item(ritem).get("cat", "")) == "ammo" else (2 if ritem == "item_lockpick" else 1)
-		var rem: int = backpack.add_item_auto(ritem, qty)
-		if rem > 0: stash.add_item_auto(ritem, rem)
+		deliver_home_supply(ritem, qty, backpack)
 	state_changed.emit()
 	return {"ok": true, "msg": "委托完成！获得 +%dG 与【%s】！" % [rg, str(ItemDB.get_item(ritem).get("name", ""))]}
 
@@ -504,26 +511,26 @@ func claim_girl_daily_assist(girl_id: String) -> Dictionary:
 	if girl_id == "vivian":
 		blood_feast_hp_bonus = 15 * mult
 		hp = get_max_hp()
-		backpack.add_item_auto("pot_heal", 1 * mult)
+		deliver_home_supply("pot_heal", 1 * mult, backpack)
 		msg = "%s薇薇安赐予鲜血盛宴：今日生命上限 +%d 并获赠【猩红愈合药剂】×%d！" % [star_tag, blood_feast_hp_bonus, mult]
 	elif girl_id == "arachne":
-		rig_inv.add_item_auto("item_lockpick", 2 * mult, true)
-		rig_inv.add_item_auto("med_bandage", 1 * mult)
+		deliver_home_supply("item_lockpick", 2 * mult, rig_inv, true)
+		deliver_home_supply("med_bandage", 1 * mult, rig_inv)
 		msg = "%s阿拉克涅为你编织了【秘银开锁器具】×%d 与【野战止血绷带】×%d！" % [star_tag, 2 * mult, mult]
 	elif girl_id == "luna":
-		backpack.add_item_auto("pot_crimson_elixir", 1 * mult)
-		backpack.add_item_auto("med_antidote", 1 * mult)
+		deliver_home_supply("pot_crimson_elixir", 1 * mult, backpack)
+		deliver_home_supply("med_antidote", 1 * mult, backpack)
 		msg = "%s露娜熬制好了【浓缩血髓合剂】×%d 与【菌窟解毒血清】×%d！" % [star_tag, mult, mult]
 	elif girl_id == "ignis":
 		for k in ["helmet", "armor", "legs"]:
 			var inst: ItemInstance = equip_slots.get(k)
 			if inst != null and inst.get_max_durability() > 0.0:
 				inst.durability = inst.get_max_durability()
-		backpack.add_item_auto("ore_gold", 2 * mult)
+		deliver_home_supply("ore_gold", 2 * mult, backpack)
 		msg = "%s伊格妮丝免费为你修满全部护甲耐久，并送出【古脉金矿】×%d！" % [star_tag, 2 * mult]
 	elif girl_id == "celine":
 		divination_active_today = true
-		rig_inv.add_item_auto("med_splint", 1 * mult)
+		deliver_home_supply("med_splint", 1 * mult, rig_inv)
 		msg = "%s赛琳完成星月占卜：今晚迷雾大地图标出全部密室与高级箱！另赠【外科夹板】×%d！" % [star_tag, mult]
 	state_changed.emit()
 	return {"ok": true, "msg": msg, "doubled": mult == 2}
@@ -561,7 +568,7 @@ func trigger_furniture_date(girl_id: String, good_choice: bool = true) -> Dictio
 	if not bool(ev.get("has_interactive", false)):
 		return {"ok": false, "msg": "房间内需摆放至少 1 件【互动家具】(如酒柜/魔镜/壁炉/占卜桌) 才可触发室内约会！"}
 	gs["dated_today"] = true
-	var gain: int = 12 if good_choice else 5
+	var gain: int = 8 if good_choice else 4
 	gs["affection"] = int(gs.get("affection", 0)) + gain
 	var buff_txt: String = ""
 	if good_choice:
@@ -579,7 +586,7 @@ func trigger_furniture_date(girl_id: String, good_choice: bool = true) -> Dictio
 	return {"ok": true, "gain": gain, "msg": "室内家具约会圆满！好感 +%d%s" % [gain, ("，获赠【%s】！" % buff_txt) if buff_txt != "" else ""]}
 
 
-## 双契约共鸣：当任意怪物娘达 Lv.4 永夜誓约(160好感)时，可同时激活副契约！
+## 双契约共鸣：当任意怪物娘达 Lv.4 永夜誓约(800好感)时，可同时激活副契约！
 func can_use_dual_pact() -> bool:
 	for gid in girls_state.keys():
 		if get_affection_tier(str(gid)) >= 4:
@@ -589,7 +596,7 @@ func can_use_dual_pact() -> bool:
 
 func set_secondary_partner(girl_id: String) -> Dictionary:
 	if not can_use_dual_pact():
-		return {"ok": false, "msg": "需至少有 1 位怪物娘达到 Lv.4【永夜誓约】(160好感) 才可解锁双契约共鸣！"}
+		return {"ok": false, "msg": "需至少有 1 位怪物娘达到 Lv.4【永夜誓约】(800好感) 才可解锁双契约共鸣！"}
 	if girl_id == active_partner_id:
 		return {"ok": false, "msg": "该怪物娘已是当前主契约伙伴"}
 	if not bool(girls_state.get(girl_id, {}).get("pact_unlocked", false)):
@@ -632,13 +639,12 @@ func discover_mob(kind: String) -> void:
 
 func quick_restock_preset() -> Dictionary:
 	var targets: Array[Dictionary] = [
-		{"id": "item_lockpick", "want": 3, "dest": "rig"},
-		{"id": "med_bandage", "want": 2, "dest": "rig"},
-		{"id": "med_splint", "want": 1, "dest": "rig"},
-		{"id": "pot_heal", "want": 2, "dest": "rig"},
-		{"id": "item_torch", "want": 15, "dest": "bp"},
-		{"id": "item_platform", "want": 20, "dest": "bp"},
 		{"id": "ammo_lead", "want": 30, "dest": "rig"},
+		{"id": "item_lockpick", "want": 3, "dest": "rig"},
+		{"id": "pot_heal", "want": 1, "dest": "bp"},
+		{"id": "med_bandage", "want": 2, "dest": "bp"},
+		{"id": "item_torch", "want": 8, "dest": "bp"},
+		{"id": "item_platform", "want": 8, "dest": "bp"},
 	]
 	var total_spent: int = 0
 	var bought_items: int = 0
@@ -650,19 +656,59 @@ func quick_restock_preset() -> Dictionary:
 		var unit_p: int = int(ItemDB.get_item(did).get("price", 10))
 		var affordable: int = mini(need, gold / maxi(1, unit_p))
 		if affordable <= 0: continue
-		var cost: int = affordable * unit_p
+		var remaining := affordable
+		if str(t.dest) == "rig":
+			remaining = rig_inv.add_item_auto(did, remaining)
+		remaining = backpack.add_item_auto(did, remaining)
+		var bought := affordable - remaining
+		var cost := bought * unit_p
 		add_gold(-cost)
 		total_spent += cost
-		bought_items += affordable
-		if str(t["dest"]) == "rig":
-			var rem: int = rig_inv.add_item_auto(did, affordable)
-			if rem > 0: backpack.add_item_auto(did, rem)
-		else:
-			backpack.add_item_auto(did, affordable)
+		bought_items += bought
 	if bought_items <= 0:
-		return {"ok": false, "msg": "出击常用补给已齐备（或金币不足）！"}
+		return {"ok": false, "msg": "未购入补给，请检查现有物资、金币和背包空间。"}
 	add_merchant_spent("alchemy", total_spent)
 	return {"ok": true, "msg": "一键补齐 %d 件出击物资（开锁器/医疗/火把/弹药），花费 %dG！" % [bought_items, total_spent]}
+
+
+func carrier_contents_fit(slot: String, carrier_id := "") -> bool:
+	if slot != "bag" and slot != "rig":
+		return true
+	var grid := backpack if slot == "bag" else rig_inv
+	var definition := ItemDB.get_item(carrier_id)
+	var cols := int(definition.get("grid_cols", 6 if slot == "bag" else 3))
+	var rows := int(definition.get("grid_rows", 5 if slot == "bag" else 2))
+	if cols >= grid.cols and rows >= grid.rows:
+		return true
+	return grid.copy_layout().set_dimensions(cols, rows).is_empty()
+
+
+func deliver_home_supply(id: String, qty: int, preferred: GridInventory, insured := false) -> void:
+	var remaining := preferred.add_item_auto(id, qty, insured)
+	if preferred != stash and remaining > 0:
+		remaining = stash.add_item_auto(id, remaining, insured)
+	var limit := int(ItemDB.get_item(id).get("max_stack", 1))
+	while remaining > 0:
+		var part := mini(remaining, limit)
+		home_parcels.append(ItemInstance.create(id, part, insured))
+		remaining -= part
+
+
+func store_at_home(item: ItemInstance) -> void:
+	if not stash.try_place_instance_auto(item):
+		home_parcels.append(item)
+
+
+func collect_home_parcels() -> int:
+	var collected := 0
+	for item: ItemInstance in home_parcels.duplicate():
+		var before := item.count
+		if stash.try_place_instance_auto(item):
+			home_parcels.erase(item)
+			collected += before
+		else:
+			collected += before - item.count
+	return collected
 
 
 func _refresh_container_capacities() -> void:
@@ -675,7 +721,7 @@ func _refresh_container_capacities() -> void:
 		br = int(bd.get("grid_rows", 5))
 	var ov_b: Array[ItemInstance] = backpack.set_dimensions(bc, br)
 	for it in ov_b:
-		stash.try_place_instance_auto(it)
+		store_at_home(it)
 
 	var rig_inst: ItemInstance = equip_slots.get("rig")
 	var rc: int = 3
@@ -687,19 +733,32 @@ func _refresh_container_capacities() -> void:
 	var ov_r: Array[ItemInstance] = rig_inv.set_dimensions(rc, rr)
 	for it2 in ov_r:
 		if not backpack.try_place_instance_auto(it2):
-			stash.try_place_instance_auto(it2)
+			store_at_home(it2)
 
 	if has_partner_active("luna"):
 		safe_box.resize_grid(3, 2)
+	var alc_lvl: int = get_merchant_level("alchemy")
+	if alc_lvl >= 3:
+		keychain.resize_grid(3, 3)
+	elif alc_lvl >= 2:
+		keychain.resize_grid(3, 2)
 
 
 func get_total_weight_kg() -> float:
-	var w: float = backpack.total_weight_kg() + rig_inv.total_weight_kg() + safe_box.total_weight_kg()
+	var w: float = backpack.total_weight_kg() + rig_inv.total_weight_kg() + safe_box.total_weight_kg() + keychain.total_weight_kg()
 	for k in equip_slots.keys():
 		var inst: ItemInstance = equip_slots[k]
 		if inst != null:
 			w += inst.get_weight_kg()
-	return w
+	return w + _magazine_weight("primary", primary_mag) + _magazine_weight("secondary", secondary_mag)
+
+
+func _magazine_weight(slot: String, magazine: Dictionary) -> float:
+	var gun: ItemInstance = equip_slots.get(slot)
+	if gun == null: return 0.0
+	var size := int(ItemDB.get_item(gun.def_id).get("mag_size", 0))
+	var rounds := clampi(int(magazine.get("count", 0)), 0, size)
+	return rounds * float(ItemDB.get_item(str(magazine.get("ammo_id", ""))).get("weight", 0.0))
 
 
 func get_max_carry_kg() -> float:
@@ -781,21 +840,38 @@ func apply_armor_wear(wear: float) -> void:
 	state_changed.emit()
 
 
-## 统计玩家胸挂+背包中的某物品总量，并优先从胸挂消耗（符合塔科夫战术胸挂逻辑！）
+## 统计玩家钥匙串+胸挂+背包+安全箱中的某物品总量，并优先从钥匙串与胸挂消耗
 func count_carried_item(def_id: String) -> int:
-	return rig_inv.count_def(def_id) + backpack.count_def(def_id) + safe_box.count_def(def_id)
+	return keychain.count_def(def_id) + rig_inv.count_def(def_id) + backpack.count_def(def_id) + safe_box.count_def(def_id)
 
 
 func consume_carried_item(def_id: String, amount: int = 1) -> int:
 	var need: int = amount
-	var got: int = rig_inv.consume_def(def_id, need)
+	var got: int = keychain.consume_def(def_id, need)
 	need -= got
+	if need > 0:
+		got += rig_inv.consume_def(def_id, need)
+		need = amount - got
 	if need > 0:
 		got += backpack.consume_def(def_id, need)
 		need = amount - got
 	if need > 0:
 		got += safe_box.consume_def(def_id, need)
 	return got
+
+
+func consume_any_vault_key() -> String:
+	for kid in ["key_miner_foreman", "key_spider_sanctum", "key_fungal_lab", "key_dungeon_gold", "key_blood_cellar"]:
+		if consume_carried_item(kid, 1) > 0:
+			return kid
+	return ""
+
+
+func count_any_vault_keys() -> int:
+	var total: int = 0
+	for kid in ["key_miner_foreman", "key_spider_sanctum", "key_fungal_lab", "key_dungeon_gold", "key_blood_cellar"]:
+		total += count_carried_item(kid)
+	return total
 
 
 ## 为当前主武器从胸挂/背包寻找最高穿透或可用弹药装填！
@@ -830,11 +906,17 @@ func reload_primary_weapon() -> Dictionary:
 	# If switching ammo type in magazine, refund remaining old ammo back to rig/backpack
 	var old_aid: String = str(primary_mag.get("ammo_id", chosen))
 	if cur_cnt > 0 and old_aid != chosen:
-		var rem_r: int = rig_inv.add_item_auto(old_aid, cur_cnt)
-		if rem_r > 0:
-			backpack.add_item_auto(old_aid, rem_r)
-		cur_cnt = 0
-		need = mag_sz
+		var rig_trial := rig_inv.copy_layout()
+		var pack_trial := backpack.copy_layout()
+		var from_rig := rig_trial.consume_def(chosen, mag_sz)
+		pack_trial.consume_def(chosen, mag_sz - from_rig)
+		if pack_trial.add_item_auto(old_aid, rig_trial.add_item_auto(old_aid, cur_cnt)) > 0:
+			return {"ok": false, "msg": "请先腾出旧弹药的盒位"}
+		var loaded := consume_carried_item(chosen, mag_sz)
+		backpack.add_item_auto(old_aid, rig_inv.add_item_auto(old_aid, cur_cnt))
+		primary_mag = {"ammo_id": chosen, "count": loaded}
+		state_changed.emit()
+		return {"ok": true, "loaded": loaded, "ammo_id": chosen, "mag_count": loaded}
 
 	var taken: int = consume_carried_item(chosen, need)
 	primary_mag["ammo_id"] = chosen
@@ -1190,7 +1272,7 @@ func evaluate_room(room_idx: int) -> Dictionary:
 		if comfort >= 95 and set_tier >= 3: stars = 3
 		if comfort >= 140 and (set_tier >= 3 or has_luxury): stars = 4
 		if comfort >= 180 and (set_tier >= 5 or (set_tier >= 3 and has_luxury)): stars = 5
-	var daily_aff: int = 0 if stars == 0 else [0, 3, 4, 6, 8, 10][stars]
+	var daily_aff: int = 0 if stars == 0 else [0, 1, 2, 3, 4, 6][stars]
 	return {
 		"valid": valid, "has_bed": has_bed, "has_light": has_light,
 		"has_luxury": has_luxury, "has_interactive": has_interactive,
@@ -1208,10 +1290,10 @@ func get_affection(girl_id: String) -> int:
 
 func get_affection_tier(girl_id: String) -> int:
 	var aff: int = get_affection(girl_id)
-	if aff >= 160: return 4
-	elif aff >= 110: return 3
-	elif aff >= 65: return 2
-	elif aff >= 30: return 1
+	if aff >= 800: return 4
+	elif aff >= 500: return 3
+	elif aff >= 250: return 2
+	elif aff >= 100: return 1
 	return 0
 
 
@@ -1260,11 +1342,11 @@ func invite_girl_to_settle(girl_id: String) -> Dictionary:
 			gs["status"] = "settled"
 			gs["lair_idx"] = r_idx
 			gs["pact_unlocked"] = true
-			gs["affection"] = int(gs.get("affection", 0)) + 20
+			gs["affection"] = int(gs.get("affection", 0)) + 15
 			lair_rooms[r_idx]["resident_id"] = girl_id
 			romance_changed.emit(girl_id)
 			state_changed.emit()
-			return {"ok": true, "room_idx": r_idx, "msg": "已正式搬入【%s】永久定居！好感 +20！" % str(lair_rooms[r_idx]["name"])}
+			return {"ok": true, "room_idx": r_idx, "msg": "已正式搬入【%s】长住，羁绊 +15。" % str(lair_rooms[r_idx]["name"])}
 		else:
 			last_reason = str(chk.get("msg", last_reason))
 	return {"ok": false, "msg": last_reason}
@@ -1277,7 +1359,7 @@ func talk_to_girl(girl_id: String, bonus_gain: int = 0) -> Dictionary:
 	var gain: int = 0
 	if not bool(gs.get("talked_today", false)):
 		gs["talked_today"] = true
-		gain = 8 + bonus_gain
+		gain = 4 + bonus_gain
 		gs["affection"] = int(gs.get("affection", 0)) + gain
 	gs["pact_unlocked"] = true
 	var reward_msg: String = _check_tier_reward(girl_id)
@@ -1302,7 +1384,7 @@ func gift_item_to_girl(girl_id: String, item_def_id: String) -> Dictionary:
 	if consumed == 0:
 		return {"ok": false, "msg": "背包或仓库中没有该礼物"}
 	var fav: String = str(idef.get("fav_girl", "any"))
-	var raw_gain: int = base_aff + (10 if fav == girl_id else 0)
+	var raw_gain: int = base_aff + (8 if fav == girl_id else 0)
 	var final_gain: int = int(round(float(raw_gain) * (1.0 + float(get_accessory_modifiers()["gift_affection_bonus"]))))
 	gs["gifted_today"] = true
 	gs["affection"] = int(gs.get("affection", 0)) + final_gain
@@ -1315,7 +1397,7 @@ func gift_item_to_girl(girl_id: String, item_def_id: String) -> Dictionary:
 	}
 
 
-## 好感达到 3 阶（绯夜恋人 110+）自动回赠专属传说武器/装备至主宅仓库！
+## 好感达到 3 阶（绯夜恋人 500+）自动回赠专属传说武器/装备至主宅仓库！
 func _check_tier_reward(girl_id: String) -> String:
 	var gs: Dictionary = girls_state.get(girl_id, {})
 	if bool(gs.get("reward_claimed", false)) or get_affection_tier(girl_id) < 3:
@@ -1324,7 +1406,7 @@ func _check_tier_reward(girl_id: String) -> String:
 	var gdef: Dictionary = ItemDB.get_girl(girl_id)
 	var rew_id: String = str(gdef.get("reward_item", ""))
 	if rew_id != "":
-		stash.add_item_auto(rew_id, 1, true)
+		deliver_home_supply(rew_id, 1, stash, true)
 		var iname: String = str(ItemDB.get_item(rew_id).get("name", rew_id))
 		return "★ 恋人定情回礼：已赠予【%s】存入主宅大仓库！" % iname
 	return ""
@@ -1494,7 +1576,7 @@ func _advance_to_next_day() -> void:
 		gs["dated_today"] = false
 		if str(gs.get("status", "")) == "settled":
 			var ev: Dictionary = evaluate_room(int(gs.get("lair_idx", -1)))
-			gs["affection"] = int(gs.get("affection", 0)) + maxi(2, int(ev.get("daily_aff", 3)))
+			gs["affection"] = int(gs.get("affection", 0)) + maxi(1, int(ev.get("daily_aff", 1)))
 
 	if get_day_in_month() == 1:
 		if current_visitor_id != "" and girls_state.has(current_visitor_id):
@@ -1517,14 +1599,20 @@ func to_save_dict() -> Dictionary:
 	for k in equip_slots.keys():
 		var inst: ItemInstance = equip_slots[k]
 		eq_out[k] = inst.to_dict() if inst != null else null
+	var parcels_out: Array = []
+	for item in home_parcels:
+		parcels_out.append(item.to_dict())
 	return {
-		"version": 2, "day": day, "gold": gold,
+		"version": 3, "home_parcels": parcels_out, "day": day, "gold": gold,
 		"equip_slots": eq_out,
 		"primary_mag": primary_mag.duplicate(),
 		"secondary_mag": secondary_mag.duplicate(),
 		"backpack": backpack.to_array(),
 		"rig_inv": rig_inv.to_array(),
+		"safe_box_size": [safe_box.cols, safe_box.rows],
+		"keychain_size": [keychain.cols, keychain.rows],
 		"safe_box": safe_box.to_array(),
+		"keychain": keychain.to_array(),
 		"stash": stash.to_array(),
 		"merchant_spent": merchant_spent.duplicate(true),
 		"furniture_bag": furniture_bag.duplicate(true),
@@ -1563,14 +1651,33 @@ func load_save_dict(d: Dictionary) -> void:
 	if d.has("secondary_mag") and d["secondary_mag"] is Dictionary:
 		secondary_mag = (d["secondary_mag"] as Dictionary).duplicate()
 
-	_refresh_container_capacities()
-	backpack.load_array(d.get("backpack", []))
-	rig_inv.load_array(d.get("rig_inv", []))
-	safe_box.load_array(d.get("safe_box", []))
-	stash.load_array(d.get("stash", []))
-
 	if d.has("merchant_spent") and d["merchant_spent"] is Dictionary:
 		merchant_spent = (d["merchant_spent"] as Dictionary).duplicate(true)
+	# Split oversized legacy stacks only after reserving every saved UID.
+	for key in ["backpack", "rig_inv", "safe_box", "keychain", "stash", "home_parcels"]:
+		for raw in d.get(key, []):
+			if raw is Dictionary:
+				ItemInstance._next_uid = maxi(ItemInstance._next_uid, int(raw.get("uid", 0)))
+	backpack.clear()
+	rig_inv.clear()
+	safe_box = GridInventory.new(2, 2)
+	keychain = GridInventory.new(2, 2)
+	keychain.accepts_filter = Callable(ItemDB, "is_keychain_item")
+	var safe_size: Array = d.get("safe_box_size", [2, 2])
+	if safe_size.size() == 2: safe_box.resize_grid(clampi(int(safe_size[0]), 2, 3), 2)
+	var key_size: Array = d.get("keychain_size", [2, 2])
+	if key_size.size() == 2: keychain.resize_grid(clampi(int(key_size[0]), 2, 3), clampi(int(key_size[1]), 2, 3))
+	_refresh_container_capacities()
+	home_parcels.clear()
+	for raw in d.get("home_parcels", []):
+		if raw is Dictionary: home_parcels.append(ItemInstance.from_dict(raw))
+	var displaced := stash.load_array(d.get("stash", []))
+	displaced.append_array(safe_box.load_array(d.get("safe_box", [])))
+	displaced.append_array(keychain.load_array(d.get("keychain", [])))
+	displaced.append_array(rig_inv.load_array(d.get("rig_inv", [])))
+	displaced.append_array(backpack.load_array(d.get("backpack", [])))
+	for item in displaced:
+		store_at_home(item)
 	if d.has("furniture_bag") and d["furniture_bag"] is Dictionary:
 		furniture_bag = (d["furniture_bag"] as Dictionary).duplicate(true)
 	if d.has("lair_rooms") and d["lair_rooms"] is Array:

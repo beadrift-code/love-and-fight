@@ -18,6 +18,15 @@ var crit_mult: float = 1.5
 var bounce_dmg_bonus: float = 0.0
 var is_web_slow: bool = false
 var is_homing: bool = false
+var poise_dmg: float = 16.0
+var hitstop_dur: float = 0.024
+var shake_base: float = 2.0
+var shooter: Node = null
+var applies_mark: bool = false
+var applies_powder: bool = false
+var applies_wall_pin: bool = false
+var point_blank_falloff: bool = false
+var spawn_origin: Vector2 = Vector2.ZERO
 var proj_color: Color = Color("#fae078")
 var tile_world: TileWorld = null
 var life: float = 2.4
@@ -33,6 +42,7 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 	var pr := Projectile.new()
 	pr.tile_world = world
 	pr.position = pos
+	pr.spawn_origin = pos
 	pr.vel = p_vel
 	pr.damage = p_dmg
 	pr.knockback = p_kb
@@ -88,6 +98,20 @@ func _physics_process(delta: float) -> void:
 			var want: Vector2 = (tgt - global_position).normalized() * vel.length()
 			vel = vel.lerp(want, clampf(delta * 3.2, 0.0, 1.0))
 			rotation = vel.angle()
+	elif is_homing and from_player:
+		var best_enemy: Node2D = null
+		var best_dist_sq: float = 280.0 * 280.0
+		for en: Node in get_tree().get_nodes_in_group("enemy"):
+			if is_instance_valid(en) and en is Node2D and int(en.get("hp")) > 0:
+				var d2: float = ((en as Node2D).global_position + Vector2(0, -12)).distance_squared_to(global_position)
+				if d2 < best_dist_sq:
+					best_dist_sq = d2
+					best_enemy = en as Node2D
+		if best_enemy != null:
+			var etgt: Vector2 = best_enemy.global_position + Vector2(0, -12)
+			var ewant: Vector2 = (etgt - global_position).normalized() * vel.length()
+			vel = vel.lerp(ewant, clampf(delta * 6.5, 0.0, 1.0))
+			rotation = vel.angle()
 
 	var next_pos: Vector2 = position + vel * delta
 	if tile_world != null:
@@ -126,7 +150,7 @@ func _physics_process(delta: float) -> void:
 			if global_position.distance_to(s2d.global_position) <= 15.0:
 				if st.has_method("on_shot_hit"):
 					st.call("on_shot_hit")
-				Fx.play_vfx(get_parent(), "hit-spark", global_position, 0.32)
+				Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.32)
 				queue_free()
 				return
 
@@ -141,14 +165,33 @@ func _physics_process(delta: float) -> void:
 			if global_position.distance_to(e2d.global_position + Vector2(0, -hit_r * 0.7)) <= hit_r + (8.0 if is_crescent_beam else 4.5):
 				_hit_uids[eid] = true
 				var is_crit: bool = randf() < crit_chance
-				var final_d: int = int(round(float(damage) * (crit_mult if is_crit else 1.0)))
-				if e.has_method("take_ballistic_hit"):
+				var raw_d: float = float(damage)
+				if point_blank_falloff:
+					var dist_traveled: float = global_position.distance_to(spawn_origin)
+					if dist_traveled <= 68.0:
+						raw_d *= 1.35
+					elif dist_traveled > 135.0:
+						raw_d *= clampf(1.0 - (dist_traveled - 135.0) / 145.0, 0.38, 1.0)
+				var final_d: int = maxi(1, int(round(raw_d * (crit_mult if is_crit else 1.0))))
+				if applies_mark and e.has_method("apply_hunter_mark"):
+					e.call("apply_hunter_mark", 6.0)
+				if applies_powder and e.has_method("apply_powder_coat"):
+					e.call("apply_powder_coat", 5.5)
+				if e.has_method("take_combat_hit"):
+					var hres: Dictionary = e.call("take_combat_hit", final_d, armor_dmg, pen_level,
+						vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base)
+					if applies_wall_pin and not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
+						e.call("try_apply_wall_pin", vel.x, 1.60)
+					if shooter != null and is_instance_valid(shooter) and shooter.has_method("notify_landed_hit"):
+						shooter.call("notify_landed_hit", "ranged")
+					if hitstop_dur > 0.015:
+						CombatFeedback.apply_local_hitstop(null, [e], hitstop_dur + (0.02 if is_crit else 0.0), bool(hres.get("killed", false)))
+				elif e.has_method("take_ballistic_hit"):
 					e.call("take_ballistic_hit", final_d, armor_dmg, pen_level, vel.normalized() * knockback, is_crit, true)
 				elif e.has_method("take_damage"):
 					e.call("take_damage", final_d, vel.normalized() * knockback, true)
 				if blast_radius > 0.0:
 					_trigger_blast(eid)
-				Fx.play_vfx(get_parent(), "crit-hit" if is_crit else ("zap-hit" if bounces_left > 0 else "hit-spark"), global_position, 0.36)
 				if pierce_left > 0:
 					pierce_left -= 1
 				else:
@@ -176,7 +219,7 @@ func _physics_process(delta: float) -> void:
 					p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, "怪物投射物")
 				elif p.has_method("take_damage"):
 					p.call("take_damage", damage, vel.normalized() * knockback, "怪物投射物")
-				Fx.play_vfx(get_parent(), "hit-spark", global_position, 0.34)
+				Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.34)
 				queue_free()
 				return
 
@@ -190,6 +233,8 @@ func _trigger_blast(skip_eid: int = -1) -> void:
 			continue
 		var e2d := e as Node2D
 		if global_position.distance_to(e2d.global_position + Vector2(0, -14)) <= blast_radius:
+			if applies_powder and e.has_method("apply_powder_coat"):
+				e.call("apply_powder_coat", 5.5)
 			var kb_v: Vector2 = (e2d.global_position - global_position).normalized() * knockback * 1.1
 			if e.has_method("take_ballistic_hit"):
 				e.call("take_ballistic_hit", int(round(float(damage) * 0.75)), armor_dmg * 0.9, pen_level, kb_v, false, true)

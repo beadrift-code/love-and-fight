@@ -599,6 +599,12 @@ func _build_underground_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> vo
 	generated_pois.append("underground_camp")
 
 
+func _place_camp_supplies(rig: GridInventory, pack: GridInventory) -> bool:
+	var bandages := rig.add_item_auto("med_bandage", 2)
+	var picks := rig.add_item_auto("item_lockpick", 1, true)
+	return pack.add_item_auto("med_bandage", bandages) == 0 and pack.add_item_auto("item_lockpick", picks, true) == 0
+
+
 func use_underground_camp() -> Dictionary:
 	if underground_camp.is_empty():
 		return {"ok": false, "msg": "未发现地底营地"}
@@ -612,22 +618,22 @@ func use_underground_camp() -> Dictionary:
 				best_v = v
 				best_it = it
 		if best_it != null and best_v >= 80:
-			var copy_it: ItemInstance = ItemInstance.from_dict(best_it.to_dict())
-			if GameState.stash.try_place_instance_auto(copy_it):
-				GameState.backpack.remove_by_uid(best_it.uid)
+			if GameState.stash.copy_layout().try_place_instance_auto(ItemInstance.from_dict(best_it.to_dict())):
+				GameState.backpack.transfer_to(best_it, GameState.stash)
 				GameState.add_gold(-180)
 				underground_camp["courier_used"] = true
 				AudioManager.play_sfx("sfx_bell", -3.0, 0.08)
 				var nm: String = str(ItemDB.get_item(best_it.def_id).get("name", ""))
-				Fx.float_text(self, underground_camp["pos"], "★ 索道快递成功！【%s】已直达主宅仓库！" % nm, Color("#6ee08a"))
+				Fx.float_text(self, underground_camp["pos"], "★ 索道快递成功！【%s】已直达主宅仓库！" % nm, ItemDB.get_item_color(best_it.def_id))
 				if story_banner != null:
 					story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["courier_ok"], "#6ee08a", 4.5, "", true)
 				return {"ok": true, "mode": "courier", "item": best_it.def_id}
 	# Priority 2: Emergency Field Supply Kit (65G -> 2 Bandages + 1 Lockpick)
 	if GameState.gold >= 65:
+		if not _place_camp_supplies(GameState.rig_inv.copy_layout(), GameState.backpack.copy_layout()):
+			return {"ok": false, "msg": "腾出绷带和开锁器的空间再购买"}
+		_place_camp_supplies(GameState.rig_inv, GameState.backpack)
 		GameState.add_gold(-65)
-		GameState.rig_inv.add_item_auto("med_bandage", 2)
-		GameState.rig_inv.add_item_auto("item_lockpick", 1, true)
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		Fx.float_text(self, underground_camp["pos"], "购入地底应急包(绷带×2+开锁器×1) -65G", Color("#fae078"))
 		if story_banner != null:
@@ -788,7 +794,7 @@ func _spawn_blessing_altar(rng: RandomNumberGenerator, pos: Vector2, idx: int) -
 		{"id": "pen", "name": "破甲赐福 (本局全攻击穿透 +1)"},
 		{"id": "mine", "name": "疾掘赐福 (本局挖矿提速 +35%)"},
 		{"id": "speed", "name": "疾风赐福 (本局移速 +18%)"},
-		{"id": "supply", "name": "弹药补给 (满血 + T3穿甲银弹×15)"},
+		{"id": "supply", "name": "弹药补给（恢复生命，获得猎魔淬银穿甲弹 ×15）"},
 	]
 	var pick: Dictionary = buffs[(idx + rng.randi_range(0, 3)) % buffs.size()]
 	blessing_altars.append({"pos": Vector2(float(tc.x) * 16.0 + 8.0, float((tc.y + 1) * 16)), "used": false, "buff_id": str(pick["id"]), "name": str(pick["name"]), "spr": spr})
@@ -903,30 +909,30 @@ func _dress_first_mine_bay() -> void:
 func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: String, d_tier: int, is_locked: bool) -> void:
 	var frame_i := maxi(0, CHEST_KINDS.find(cat))
 	var title: String = "矿工木箱"
-	var grid_sz := Vector2i(3, 3)
+	var grid_sz := Vector2i(5, 3)
 
 	match cat:
 		"normal":
-			title = ["[普通]矿工木箱", "[普通]遗弃物资箱", "[普通]补给工具箱"][rng.randi_range(0, 2)]
-			grid_sz = Vector2i(3, 3)
+			title = ["陈旧矿工木箱", "遗弃补给箱", "铁箍工具匣"][rng.randi_range(0, 2)]
+			grid_sz = Vector2i(5, 3)
 		"special":
-			title = ["[特殊]军械弹药箱", "[特殊]炼金药剂柜", "[特殊]血族酒窖桶"][rng.randi_range(0, 2)]
-			grid_sz = Vector2i(4, 3)
+			title = ["旧军械弹药箱", "炼金药剂木柜", "血族酒窖橡木桶"][rng.randi_range(0, 2)]
+			grid_sz = Vector2i(6, 4)
 		"high":
-			title = "[高级]镀金保险箱"
-			grid_sz = Vector2i(4, 4)
+			title = "镀金密藏铁匣"
+			grid_sz = Vector2i(7, 4)
 		"locked_safe":
-			title = "🔒[上锁]重型密码保险箱"
-			grid_sz = Vector2i(4, 4)
+			title = "上锁沉重铁箱"
+			grid_sz = Vector2i(7, 4)
 		"locked_vault":
-			title = "★[密室]青砖宝库秘匣"
-			grid_sz = Vector2i(4, 4)
+			title = "青砖宝库秘匣"
+			grid_sz = Vector2i(7, 4)
 		"puzzle_vault":
-			title = "★[解谜]古神符文绝密箱"
-			grid_sz = Vector2i(4, 4)
+			title = "封渊符文古匣"
+			grid_sz = Vector2i(7, 4)
 		"boss_room":
-			title = "★[Boss房]深渊古神绝密保险箱"
-			grid_sz = Vector2i(5, 4)
+			title = "封渊祭坛铁匣"
+			grid_sz = Vector2i(8, 5)
 
 	var spr := Sprite2D.new()
 	spr.texture = load("res://assets/sprites/furniture/mine_containers.png") as Texture2D
@@ -941,7 +947,7 @@ func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: Strin
 	var loot_list: Array[String] = _roll_container_loot(rng, cat, d_tier)
 	for sid in loot_list:
 		var qty: int = 12 if str(ItemDB.get_item(sid).get("cat", "")) == "ammo" else (4 if sid in ["item_torch", "item_platform"] else 1)
-		cinv.add_item_auto(sid, qty, false, false)
+		cinv.stock_loot(sid, qty)
 
 	chests.append({
 		"pos": pos, "cat": cat, "tier": d_tier, "title": title,
@@ -1181,42 +1187,42 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 		Fx.float_text(self, player.global_position, "深渊守坛骑士已讨伐！圣坛传送门解锁！", Color("#fae078"))
 	# 精英怪、区域Boss、宝箱怪与终极Boss击杀后生成【可摸索尸体战利品袋】！
 	if kind in ["skeleton", "sniper_skeleton", "mimic", "shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem", "mini_spider_queen", "mini_fungal_colossus", "mini_crimson_duke", "boss_warden"]:
-		var cinv := GridInventory.new(4, 3)
+		var cinv := GridInventory.new(6, 4)
 		var luck: float = 1.0 + GameState.get_loot_luck_bonus()
 		var crng := RandomNumberGenerator.new()
 		crng.randomize()
 		if kind in ["skeleton", "sniper_skeleton", "shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"]:
-			cinv.add_item_auto("ammo_abyss_tungsten" if kind in ["abyss_shieldbearer", "lava_golem"] else "ammo_silver_ap", 10, false, false)
-			cinv.add_item_auto("relic_chalice" if randf() < 0.55 * luck else "ore_gold", 1, false, false)
-			if randf() < 0.25 * luck: cinv.add_item_auto("key_dungeon_gold", 1, false, false)
-			if randf() < 0.008 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
+			cinv.stock_loot("ammo_abyss_tungsten" if kind in ["abyss_shieldbearer", "lava_golem"] else "ammo_silver_ap", 10)
+			cinv.stock_loot("relic_chalice" if randf() < 0.55 * luck else "ore_gold", 1)
+			if randf() < 0.25 * luck: cinv.stock_loot("key_dungeon_gold", 1)
+			if randf() < 0.008 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 		elif kind == "mimic":
-			cinv.add_item_auto("gift_blood_wine", 1, false, false)
-			cinv.add_item_auto("relic_idol", 1, false, false)
-			if randf() < 0.035 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
+			cinv.stock_loot("gift_blood_wine", 1)
+			cinv.stock_loot("relic_idol", 1)
+			if randf() < 0.035 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 		elif kind == "mini_spider_queen":
-			cinv.add_item_auto("key_dungeon_gold", 1, false, false)
-			cinv.add_item_auto("gift_silk_amber", 2, false, false)
-			if randf() < 0.10 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
+			cinv.stock_loot("key_dungeon_gold", 1)
+			cinv.stock_loot("gift_silk_amber", 2)
+			if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 		elif kind == "mini_fungal_colossus":
-			cinv.add_item_auto("key_crimson_red", 1, false, false)
-			cinv.add_item_auto("relic_idol", 1, false, false)
-			if randf() < 0.10 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
+			cinv.stock_loot("key_crimson_red", 1)
+			cinv.stock_loot("relic_idol", 1)
+			if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 		elif kind == "mini_crimson_duke":
-			cinv.add_item_auto("key_crimson_red", 1, false, false)
-			cinv.add_item_auto("relic_painting", 1, false, false)
-			if randf() < 0.12 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
+			cinv.stock_loot("key_crimson_red", 1)
+			cinv.stock_loot("relic_painting", 1)
+			if randf() < 0.12 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 		elif kind == "boss_warden":
-			cinv.add_item_auto("relic_abyss_core", 1, false, false)
-			cinv.add_item_auto("relic_heart_of_moon", 1, false, false)
-			if randf() < 0.18 * luck: cinv.add_item_auto(_pick_weighted_accessory(crng), 1, false, false)
+			cinv.stock_loot("relic_abyss_core", 1)
+			cinv.stock_loot("relic_heart_of_moon", 1)
+			if randf() < 0.18 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 		var cspr := Sprite2D.new()
 		cspr.texture = load("res://assets/sprites/items/bag_delver.png") as Texture2D
 		cspr.scale = Vector2(0.75, 0.75)
 		cspr.position = pos + Vector2(0, -10)
 		prop_layer.add_child(cspr)
 		chests.append({
-			"pos": pos, "cat": "corpse", "tier": 2, "title": "💀 [尸体袋]战利品包",
+			"pos": pos, "cat": "corpse", "tier": 2, "title": "遇难猎人遗囊",
 			"locked": false, "lock_progress": 0.0, "lock_dur": 0.0,
 			"opened": false, "spr": cspr, "lbl": null, "container": cinv,
 		})
@@ -1224,7 +1230,7 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 
 func _on_item_dropped(inst: ItemInstance) -> void:
 	if inst != null and player != null:
-		WorldDrop.spawn(entity_layer, tile_world, player.global_position + Vector2(player.facing * 14.0, -14.0), inst.def_id, inst.count)
+		WorldDrop.spawn(entity_layer, tile_world, player.global_position + Vector2(player.facing * 14.0, -14.0), inst.def_id, inst.count, inst)
 
 
 func _on_player_died(cause: String) -> void:
@@ -1247,8 +1253,11 @@ func trigger_extraction_success(ext_name: String) -> void:
 
 
 func _sync_locks() -> void:
+	var sorting_items := inv_modal.visible or loot_modal.visible
 	if player != null:
-		player.controls_locked = inv_modal.visible or loot_modal.visible or (map_overlay != null and map_overlay.full_map_open)
+		player.controls_locked = sorting_items or (map_overlay != null and map_overlay.full_map_open)
+	if story_banner != null:
+		story_banner.visible = not sorting_items
 
 
 func _process(delta: float) -> void:
@@ -1402,13 +1411,13 @@ func _update_extractions_and_prompts(delta: float) -> void:
 	if prompt == "":
 		for rd in red_card_doors:
 			if not bool(rd["unlocked"]) and ppos.distance_to(rd["pos"]) < 40.0:
-				prompt = "按 [E] 刷【绝密红卡门禁】开启红卡宝库！(持有:%d)" % GameState.count_carried_item("key_crimson_red")
+				prompt = "按 [E] 刷【血族红卡门禁】开启红卡宝库！(持有:%d)" % GameState.count_carried_item("key_crimson_red")
 				break
 	if prompt == "":
 		for ld in locked_doors:
 			if not bool(ld["unlocked"]) and ppos.distance_to(ld["pos"]) < 40.0:
-				var gk: int = GameState.count_carried_item("key_dungeon_gold")
-				prompt = "按 [E] 用地牢金库钥匙秒开铁门(持有:%d) 或用开锁器具撬锁(剩余:%d)！" % [gk, lp_cnt]
+				var gk: int = GameState.count_any_vault_keys()
+				prompt = "按 [E] 用钥匙串钥匙秒开铁门(持有:%d) 或用开锁器具撬锁(剩余:%d)！" % [gk, lp_cnt]
 				break
 
 	# 2. Check nearby Puzzle Pillars
@@ -1496,7 +1505,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 				prompt = "按 [E] 启动撤离点 — 【%s】(%.0f秒)" % [str(ext["name"]), float(ext["duration"]) / speed_mult]
 
 	if hud != null:
-		hud.context_prompt = "" if loot_modal.visible else (prompt if prompt != "" else nearest_ext_txt)
+		hud.context_prompt = "" if loot_modal.visible or inv_modal.visible else (prompt if prompt != "" else nearest_ext_txt)
 
 
 func _spawn_holdout_ambush(epos: Vector2) -> void:
@@ -1649,7 +1658,7 @@ func _try_interact_in_raid() -> void:
 	for rd in red_card_doors:
 		if not bool(rd["unlocked"]) and ppos.distance_to(rd["pos"]) < 42.0:
 			if GameState.consume_carried_item("key_crimson_red", 1) <= 0:
-				Fx.float_text(self, rd["pos"], "需要【绝密·血族红卡门禁】！", Color("#ff5c6c"))
+				Fx.float_text(self, rd["pos"], "需要【血族红卡门禁】！", ItemDB.get_item_color("key_crimson_red"))
 				return
 			rd["unlocked"] = true
 			for dt in rd["door_tiles"]: tile_world.set_tile(dt.x, dt.y, TileWorld.T_EMPTY)
@@ -1659,14 +1668,17 @@ func _try_interact_in_raid() -> void:
 			Fx.play_vfx(self, "collect-burst", rd["pos"] + Vector2(0, -20), 0.55)
 			return
 
-	# 1. Locked Vault Door (instant with Gold Keycard, or 2.0s with Lockpick!)
+	# 1. Locked Vault Door (instant with any Vault Key from Keychain, or 2.0s with Lockpick!)
 	for ld in locked_doors:
 		if not bool(ld["unlocked"]) and ppos.distance_to(ld["pos"]) < 42.0:
-			if GameState.consume_carried_item("key_dungeon_gold", 1) > 0:
+			var used_k: String = GameState.consume_any_vault_key()
+			if used_k != "":
 				ld["unlocked"] = true
 				for dt in ld["door_tiles"]: tile_world.set_tile(dt.x, dt.y, TileWorld.T_EMPTY)
+				var knm: String = str(ItemDB.get_item(used_k).get("name", "密室钥匙"))
 				var ldlbl: Variant = ld.get("lbl")
-				if ldlbl != null and is_instance_valid(ldlbl): (ldlbl as Label).text = "🔓 金库钥匙已开启"
+				if ldlbl != null and is_instance_valid(ldlbl): (ldlbl as Label).text = "🔓 %s 已开启" % knm
+				Fx.float_text(self, ld["pos"], "【%s】瞬间开启密室！" % knm, Color("#fae078"))
 				AudioManager.play_sfx("sfx_bell", -4.0, 0.08)
 				return
 			if GameState.consume_carried_item("item_lockpick", 1) <= 0:
@@ -1688,8 +1700,11 @@ func _try_interact_in_raid() -> void:
 	for ch in chests:
 		if ppos.distance_to(ch["pos"]) < 36.0:
 			if bool(ch["locked"]):
-				if GameState.consume_carried_item("key_dungeon_gold", 1) > 0:
+				var used_ck: String = GameState.consume_any_vault_key()
+				if used_ck != "":
 					ch["locked"] = false
+					var cknm: String = str(ItemDB.get_item(used_ck).get("name", "密室钥匙"))
+					Fx.float_text(self, ch["pos"], "【%s】秒开保险箱！" % cknm, Color("#fae078"))
 					AudioManager.play_sfx("sfx_bell", -5.0, 0.1)
 				elif GameState.consume_carried_item("item_lockpick", 1) <= 0:
 					Fx.float_text(self, ch["pos"], "上锁保险箱！需要钥匙或 1 把开锁器具", Color("#e85d68"))
@@ -1715,7 +1730,9 @@ func _try_interact_in_raid() -> void:
 			elif bid == "speed": GameState.raid_run_buffs["speed_bonus"] = float(GameState.raid_run_buffs.get("speed_bonus", 0.0)) + 0.18
 			elif bid == "supply":
 				GameState.hp = GameState.get_max_hp()
-				GameState.rig_inv.add_item_auto("ammo_silver_ap", 15)
+				var remaining := GameState.rig_inv.add_item_auto("ammo_silver_ap", 15)
+				remaining = GameState.backpack.add_item_auto("ammo_silver_ap", remaining)
+				if remaining > 0: WorldDrop.spawn(entity_layer, tile_world, alt.pos, "ammo_silver_ap", remaining)
 			AudioManager.play_sfx("sfx_arcane", -4.0, 0.08)
 			Fx.play_vfx(self, "hex-sigil", alt["pos"] + Vector2(0, -16), 0.45)
 			Fx.float_text(self, alt["pos"], "获得: %s!" % str(alt["name"]), Color("#cfa8f5"))

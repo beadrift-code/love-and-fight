@@ -5,6 +5,11 @@ extends Node2D
 const MAP_W: int = 190
 const MAP_H: int = 44
 const GROUND_Y: int = 33
+const STREET := preload("res://scripts/world/estate_street.gd")
+const ROOM_BANNERS := preload("res://assets/sprites/furniture/estate_livery.png")
+const RESIDENT_BANNERS := ["player", "vivian", "arachne", "luna", "ignis", "celine"]
+const ESTATE_ZOOM := Vector2.ONE
+const CAMERA_RISE := 120.0
 
 
 var tile_world: TileWorld = null
@@ -53,6 +58,10 @@ func _ready() -> void:
 	add_child(_npc_layer)
 
 	_build_domain_terrain()
+	var street := STREET.new()
+	street.name = "EstateStreet"
+	add_child(street)
+	street.build(MAP_W, GROUND_Y)
 	var below_estate := ColorRect.new()
 	below_estate.color = Color("#322e3c")
 	below_estate.position.y = MAP_H * TileWorld.TILE_SIZE
@@ -69,7 +78,8 @@ func _ready() -> void:
 
 	cam = Camera2D.new()
 	cam.add_to_group("main_cam")
-	cam.zoom = TileWorld.WORLD_ZOOM
+	cam.zoom = ESTATE_ZOOM
+	cam.position.y = -CAMERA_RISE
 	cam.limit_left = 0
 	cam.limit_right = MAP_W * 16
 	cam.limit_top = -10 * 16
@@ -145,6 +155,7 @@ func _on_romance_changed(gid: String) -> void:
 
 func _frame_conversation(active: bool) -> void:
 	var height := get_viewport().get_visible_rect().size.y
+	cam.position.y = 0 if active else -CAMERA_RISE
 	# At exploration zoom the estate's lower camera limit otherwise puts the ground behind the dialogue.
 	cam.limit_bottom = MAP_H * TileWorld.TILE_SIZE + (ceili(height / cam.zoom.y) if active else 0)
 	cam.reset_smoothing()
@@ -213,7 +224,7 @@ func _build_domain_terrain() -> void:
 	tile_world.setup_world(MAP_W, MAP_H, false, false, true)
 	for x in range(MAP_W):
 		var surface_tile: int = TileWorld.T_GRASS
-		if (x >= 28 and x <= 74) or (x >= 81 and x <= 122) or (x >= 130 and x <= 160):
+		if x >= STREET.WEST_GATE_X - 4 and x <= 166:
 			surface_tile = TileWorld.T_MOSS_COBBLE
 		if x >= 153 and x <= 155:
 			for sy in range(GROUND_Y, MAP_H):
@@ -221,15 +232,21 @@ func _build_domain_terrain() -> void:
 				if sy == GROUND_Y: tile_world.set_tile(x, sy, TileWorld.T_PLATFORM)
 			continue
 		tile_world.set_tile(x, GROUND_Y, surface_tile)
-		for y in range(GROUND_Y + 1, GROUND_Y + 4): tile_world.set_tile(x, y, TileWorld.T_DIRT)
-		for y in range(GROUND_Y + 4, MAP_H): tile_world.set_tile(x, y, TileWorld.T_STONE)
+		var soil_depth := 3 + roundi(1.6 * sin(x * 0.12) + 0.8 * sin(x * 0.33))
+		for y in range(GROUND_Y + 1, MAP_H):
+			var material := TileWorld.T_DIRT if y <= GROUND_Y + soil_depth else TileWorld.T_STONE
+			if y == GROUND_Y + 1 and surface_tile == TileWorld.T_MOSS_COBBLE:
+				material = TileWorld.T_MANOR_BRICK
+			tile_world.set_tile(x, y, material)
 
-	for x in range(0, 14):
-		for y in range(10, GROUND_Y): tile_world.set_tile(x, y, TileWorld.T_STONE)
-	for x in range(MAP_W - 14, MAP_W):
-		for y in range(10, GROUND_Y): tile_world.set_tile(x, y, TileWorld.T_STONE)
+	var ridge := [21, 21, 20, 18, 16, 14, 12, 11, 9, 8, 6, 5, 4, 3, 2, 1]
+	for step in ridge.size():
+		for x: int in [step, MAP_W - 1 - step]:
+			var top := GROUND_Y - int(ridge[step])
+			for y in range(top, GROUND_Y):
+				tile_world.set_tile(x, y, TileWorld.T_GRASS if y == top else TileWorld.T_STONE)
 
-	for lx in [30, 42, 58, 73, 127, 144, 151]:
+	for lx in [26, 42, 58, 74, 121, 145, 165]:
 		for py in range(GROUND_Y - 3, GROUND_Y): tile_world.set_tile(lx, py, TileWorld.T_WOOD_BEAM)
 		tile_world.set_tile(lx, GROUND_Y - 4, TileWorld.T_LANTERN)
 
@@ -279,8 +296,10 @@ func _on_furniture_or_room_updated() -> void:
 
 
 func _rebuild_placed_furniture_and_npcs() -> void:
-	for c in _furn_layer.get_children(): c.queue_free()
-	for c in _npc_layer.get_children(): c.queue_free()
+	for layer: Node2D in [_furn_layer, _npc_layer]:
+		for child in layer.get_children():
+			layer.remove_child(child)
+			child.queue_free()
 	_hotspots.clear()
 	_girl_ai.clear()
 
@@ -291,12 +310,14 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 			rooflines[column] = mini(int(room.ty), int(rooflines.get(column, room.ty)))
 	for x: int in rooflines:
 		var roof := Sprite2D.new()
-		roof.texture = preload("res://assets/sprites/furniture/manor_roof.png")
+		roof.texture = preload("res://assets/sprites/furniture/estate_roofs.png")
+		roof.hframes = 2
+		roof.frame = 0 if x == int(GameState.lair_rooms[0].tx) else 1
 		roof.centered = false
-		roof.position = Vector2(x * 16 - 6, int(rooflines[x]) * 16 - 54)
+		roof.position = Vector2(x * 16 - 6, int(rooflines[x]) * 16 + 4 - roof.texture.get_height())
 		roof.z_index = -3
 		_furn_layer.add_child(roof)
-	for x: int in [20, 24, 77, 124, 129, 147, 167, 171]:
+	for x: int in [16, 25, 74, 80, 121, 143, 167, 170]:
 		var tree := Sprite2D.new()
 		tree.texture = preload("res://assets/sprites/furniture/estate_trees.png")
 		tree.hframes = 2
@@ -316,19 +337,21 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		wall.z_index = -3
 		wall.position = Vector2(int(room.tx) + 1, int(room.ty) + 1) * TileWorld.TILE_SIZE
 		_furn_layer.add_child(wall)
+		var resident := RESIDENT_BANNERS.find(str(room.get("resident_id", "")))
+		if resident >= 0:
+			var banner := Sprite2D.new()
+			banner.name = "ResidentBanner%d" % int(room.idx)
+			banner.texture = ROOM_BANNERS
+			banner.hframes = RESIDENT_BANNERS.size()
+			banner.frame = resident
+			banner.position = Vector2(int(room.tx) + 3.5, int(room.ty) + 2.5) * TileWorld.TILE_SIZE
+			banner.z_index = -2
+			_furn_layer.add_child(banner)
 
-	# 1. Market Street Stalls
-	for sh in [
-		{"tx": 34, "prop": "prop_shop_smith", "npc": "npc_smith", "kind": "smith", "title": "巴林军械维修铺 (Lv.%d)" % GameState.get_merchant_level("smith")},
-		{"tx": 50, "prop": "prop_shop_furn", "npc": "npc_carpenter", "kind": "furniture", "title": "薇尔莉特家具地产行 (Lv.%d)" % GameState.get_merchant_level("furniture")},
-		{"tx": 66, "prop": "prop_shop_alch", "npc": "npc_alchemist", "kind": "alchemy", "title": "鸦羽炼金黑市铺 (Lv.%d)" % GameState.get_merchant_level("alchemy")},
-	]:
-		var wx: float = float(int(sh["tx"]) * 16)
+	# Merchants stand in front of their corresponding street facades.
+	for sh: Dictionary in STREET.SHOPS:
+		var wx: float = float(int(sh.x) * TileWorld.TILE_SIZE)
 		var wy: float = float(GROUND_Y * 16)
-		var stall := Sprite2D.new()
-		stall.texture = load("res://assets/sprites/furniture/%s.png" % str(sh["prop"])) as Texture2D
-		stall.position = Vector2(wx, wy - 28.0)
-		_furn_layer.add_child(stall)
 
 		var nspr := Sprite2D.new()
 		nspr.texture = load("res://assets/sprites/characters/%s.png" % str(sh["npc"])) as Texture2D
@@ -337,8 +360,7 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		nspr.add_to_group("idle_2f_npc")
 		_npc_layer.add_child(nspr)
 
-		_add_world_sign(Vector2(wx, wy - 66.0), str(sh["title"]), Color("#fae078"))
-		_hotspots.append({"pos": Vector2(wx, wy - 16.0), "kind": "shop", "param": str(sh["kind"]), "label": "按 [E] 交易 — %s" % str(sh["title"])})
+		_hotspots.append({"pos": Vector2(wx, wy - 16.0), "kind": "shop", "param": sh.id, "name": sh.map_name, "label": "E  交易 · %s  Lv.%d" % [sh.name, GameState.get_merchant_level(sh.id)]})
 
 	# 2. Manor Stash Chest + Interactive Forge Workbench & T6 Trophy Pedestal!
 	var stash_pos := Vector2(96.0 * 16.0, float(GROUND_Y * 16) - 16.0)
@@ -346,14 +368,14 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	st_spr.texture = load("res://assets/sprites/furniture/furn_stash_chest.png") as Texture2D
 	st_spr.position = stash_pos
 	_furn_layer.add_child(st_spr)
-	_hotspots.append({"pos": stash_pos, "kind": "stash", "param": "", "label": "E  查看主宅仓库"})
+	_hotspots.append({"pos": stash_pos, "kind": "stash", "param": "", "name": "主宅仓库", "label": "E  查看主宅仓库"})
 
 	var wb_pos := Vector2(92.5 * 16.0, float(GROUND_Y * 16) - 16.0)
 	var wb_spr := Sprite2D.new()
 	wb_spr.texture = load("res://assets/sprites/furniture/prop_workbench.png") as Texture2D
 	wb_spr.position = wb_pos
 	_furn_layer.add_child(wb_spr)
-	_hotspots.append({"pos": wb_pos, "kind": "workbench", "param": "", "label": "E  打开主宅工坊"})
+	_hotspots.append({"pos": wb_pos, "kind": "workbench", "param": "", "name": "主宅工坊", "label": "E  打开主宅工坊"})
 
 	# Render permanently mounted T6 Secret Red Trophies on Manor Wall Showcase!
 	for ti in range(GameState.displayed_trophies.size()):
@@ -404,11 +426,7 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 				_add_world_sign(Vector2(rx_px, ry_px), "%s | 舒适 %d (按B装修)" % [str(r["name"]), int(ev.get("comfort", 0))], Color("#8ce6eb"))
 
 	# 4. Visitor Carriage & All Active / Settled Monster Girls with Living AI!
-	var car_pos := Vector2(135.0 * 16.0, float(GROUND_Y * 16) - 32.0)
-	var car_spr := Sprite2D.new()
-	car_spr.texture = load("res://assets/sprites/furniture/prop_carriage.png") as Texture2D
-	car_spr.position = car_pos
-	_furn_layer.add_child(car_spr)
+	var car_pos := Vector2(STREET.COACH_X * 16.0, float(GROUND_Y * 16) - 32.0)
 	_add_world_sign(Vector2(car_pos.x, car_pos.y - 42.0), "暗月访客驿站 (每10天新访客)", Color("#cfa8f5"))
 
 	for gid in GameState.girls_state.keys():
@@ -444,14 +462,8 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		}
 
 	# 5. Abyss Elevator
-	var elev_pos := Vector2(154.5 * 16.0, float(GROUND_Y * 16) - 32.0)
-	var elev_spr := Sprite2D.new()
-	elev_spr.texture = load("res://assets/sprites/furniture/exit_noisy_holdout.png") as Texture2D
-	elev_spr.hframes = 3
-	elev_spr.position = elev_pos
-	_furn_layer.add_child(elev_spr)
-	_add_world_sign(Vector2(elev_pos.x, elev_pos.y - 42.0), "深渊升降井", Color("#e85d68"))
-	_hotspots.append({"pos": Vector2(elev_pos.x, float(GROUND_Y * 16) - 16.0), "kind": "raid_elevator", "param": "", "label": "E  乘升降笼入夜"})
+	var elev_pos := Vector2(STREET.SHAFT_X * 16.0, float(GROUND_Y * 16) - 16.0)
+	_hotspots.append({"pos": elev_pos, "kind": "raid_elevator", "param": "", "name": "深渊升降井", "label": "E  乘升降笼入夜"})
 
 
 func _add_world_sign(pos: Vector2, txt: String, col: Color) -> Label:
@@ -462,6 +474,8 @@ func _add_world_sign(pos: Vector2, txt: String, col: Color) -> Label:
 	lbl.custom_minimum_size = Vector2(180, 16)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_constant_override("outline_size", 2)
+	lbl.add_theme_color_override("font_outline_color", Color("#292330"))
 	_furn_layer.add_child(lbl)
 	return lbl
 
@@ -636,13 +650,16 @@ func _any_modal_open() -> bool:
 func _sync_player_lock() -> void:
 	if player != null:
 		player.controls_locked = _any_modal_open()
+	if story_banner != null:
+		story_banner.visible = not inv_modal.visible
 
 
 func _reveal_estate() -> void:
-	var landmarks: Array = []
+	var landmarks: Array = [{"pos": Vector2(STREET.WEST_GATE_X, GROUND_Y - 1) * TileWorld.TILE_SIZE, "kind": "gate", "name": "暗月庄园西门"}]
 	for spot in _hotspots:
-		if spot["kind"] in ["raid_elevator", "stash"]:
+		if spot["kind"] in ["raid_elevator", "stash", "workbench", "shop"]:
 			landmarks.append(spot)
+	landmarks.append({"pos": Vector2(STREET.COACH_X, GROUND_Y - 1) * TileWorld.TILE_SIZE, "kind": "coach", "name": "访客驿站"})
 	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), landmarks, [], 18)
 
 
@@ -718,7 +735,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if _any_modal_open(): return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_TAB, KEY_I]:
+		if event.keycode == KEY_Z:
+			cam.zoom = TileWorld.WORLD_ZOOM if cam.zoom == ESTATE_ZOOM else ESTATE_ZOOM
+			_frame_conversation(false)
+			get_viewport().set_input_as_handled()
+		elif event.keycode in [KEY_TAB, KEY_I]:
 			if build_mode: toggle_build_mode()
 			inv_modal.open_modal(true)
 			_sync_player_lock()

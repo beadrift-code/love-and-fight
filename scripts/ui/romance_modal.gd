@@ -201,8 +201,8 @@ func _refresh_view(dialogue_text: String) -> void:
 	_name_lbl.text = str(gdef.get("name", ""))
 	_name_lbl.tooltip_text = str(gdef.get("title", ""))
 	var residence := "已定居" if settled else "到访还剩 %d 天" % GameState.get_days_left_in_month()
-	_tier_lbl.text = "%s  ·  好感 %d  ·  %s" % [GameState.get_relationship_label(girl_id), aff, residence]
-	_tier_lbl.tooltip_text = "%s · %s\n好感达到 110 可领取回礼" % [gdef.get("blessing_name", ""), gdef.get("blessing_desc", "")]
+	_tier_lbl.text = "%s  ·  羁绊 %d  ·  %s" % [GameState.get_relationship_label(girl_id), aff, residence]
+	_tier_lbl.tooltip_text = "%s · %s\n羁绊达到 500（绯夜恋人）可获定情回礼，800 解锁双契共鸣" % [gdef.get("blessing_name", ""), gdef.get("blessing_desc", "")]
 
 	var room_diag: Dictionary = {"can": false, "text": ""}
 	if settled:
@@ -246,17 +246,17 @@ func _refresh_view(dialogue_text: String) -> void:
 	# Branching Dialogue Options!
 	if not bool(gs.get("talked_today", false)):
 		var b1 := Button.new()
-		b1.text = "夸赞她的品味 (+14♥)"
+		b1.text = "夸赞她的品味"
 		b1.pressed.connect(func(): _on_branch_talk(true))
 		_actions_box.add_child(b1)
 
 		var b2 := Button.new()
-		b2.text = "聊今晚深渊战术 (+8♥)"
+		b2.text = "聊聊今晚的矿道"
 		b2.pressed.connect(func(): _on_branch_talk(false))
 		_actions_box.add_child(b2)
 	else:
 		var b3 := Button.new()
-		b3.text = "继续闲聊"
+		b3.text = "再坐会儿"
 		b3.pressed.connect(func(): _on_branch_talk(false))
 		_actions_box.add_child(b3)
 
@@ -281,7 +281,7 @@ func _refresh_view(dialogue_text: String) -> void:
 
 		var date_btn := Button.new()
 		var dated_ok: bool = bool(gs.get("dated_today", false))
-		date_btn.text = "今日约会完成" if dated_ok else "室内家具约会(+12♥)"
+		date_btn.text = "今日约会完成" if dated_ok else "室内约会"
 		date_btn.disabled = dated_ok
 		date_btn.pressed.connect(func():
 			var dr: Dictionary = GameState.trigger_furniture_date(girl_id, true)
@@ -311,7 +311,7 @@ func _refresh_view(dialogue_text: String) -> void:
 
 
 func _on_branch_talk(romantic: bool) -> void:
-	var res: Dictionary = GameState.talk_to_girl(girl_id, 6 if romantic else 0)
+	var res: Dictionary = GameState.talk_to_girl(girl_id, 2 if romantic else 0)
 	var gain: int = int(res.get("gain", 0))
 	var rew: String = str(res.get("reward_msg", ""))
 	AudioManager.play_sfx("sfx_bell", -7.0, 0.12)

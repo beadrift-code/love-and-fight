@@ -9,15 +9,19 @@ var tile_world: TileWorld = null
 var _age: float = 0.0
 var _full_warn_cd: float = 0.0
 var _spr: Sprite2D = null
+var _original: ItemInstance
+var _waiting_for_player_to_leave := false
 
 
-static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: String, p_count: int = 1) -> WorldDrop:
+static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: String, p_count: int = 1, original: ItemInstance = null) -> WorldDrop:
 	if parent == null or p_item_id == "":
 		return null
 	var d := WorldDrop.new()
 	d.tile_world = world
 	d.item_id = p_item_id
 	d.count = maxi(1, p_count)
+	d._original = original
+	d._waiting_for_player_to_leave = original != null
 	d.position = pos
 	d.vel = Vector2(randf_range(-48.0, 48.0), randf_range(-135.0, -85.0))
 	parent.add_child(d)
@@ -31,10 +35,9 @@ func _ready() -> void:
 	var icon_path: String = str(idef.get("icon", ""))
 	if icon_path != "" and ResourceLoader.exists(icon_path):
 		_spr.texture = load(icon_path) as Texture2D
-		var w: int = maxi(1, int(idef.get("w", 1)))
-		var h: int = maxi(1, int(idef.get("h", 1)))
-		var sc: float = 12.0 / float(maxi(w, h) * 16)
-		_spr.scale = Vector2(sc, sc)
+		var texture_size := _spr.texture.get_size()
+		var factor := minf(1.0, 20.0 / maxf(texture_size.x, texture_size.y))
+		_spr.scale = Vector2.ONE * factor
 	add_child(_spr)
 
 
@@ -43,7 +46,7 @@ func _physics_process(delta: float) -> void:
 	if _full_warn_cd > 0.0:
 		_full_warn_cd -= delta
 	if _spr != null:
-		_spr.position.y = sin(_age * 5.0) * 1.8
+		_spr.position.y = roundf(sin(_age * 5.0) * 2.0)
 
 	# Check magnet attraction toward player
 	var players: Array[Node] = get_tree().get_nodes_in_group("player")
@@ -51,24 +54,32 @@ func _physics_process(delta: float) -> void:
 		var p := players[0] as Node2D
 		var to_p: Vector2 = (p.global_position + Vector2(0, -14)) - global_position
 		var dist: float = to_p.length()
-		if dist < 64.0:
+		if dist >= 64.0:
+			_waiting_for_player_to_leave = false
+		elif not _waiting_for_player_to_leave:
 			var idef_chk: Dictionary = ItemDB.get_item(item_id)
 			var eq_slot: String = GameState.slot_for_item_cat(str(idef_chk.get("cat", "")))
-			var can_auto_equip: bool = (eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null)
-			if can_auto_equip or GameState.backpack.has_space_for(item_id, count):
+			var can_auto_equip := eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null and GameState.carrier_contents_fit(eq_slot, item_id)
+			if can_auto_equip or GameState.backpack.has_space_for(item_id, 1, _original != null and _original.insured):
 				position += to_p.normalized() * 230.0 * delta
 				if dist < 14.0:
 					if can_auto_equip:
-						GameState.equip_item_by_id(eq_slot, item_id, false)
+						GameState.equip_item_instance(eq_slot, _original if _original != null else ItemInstance.create(item_id))
+						Fx.play_vfx(get_parent(), "hunter-pickup", global_position, 0.40)
 						AudioManager.play_sfx("sfx_reload", -5.0, 0.1)
-						Fx.float_text(get_parent(), global_position, "★ 直接装备 %s!" % str(idef_chk.get("name", item_id)), Color("#6ee08a"))
+						Fx.float_text(get_parent(), global_position, "★ 直接装备 %s!" % str(idef_chk.get("name", item_id)), ItemDB.get_item_color(item_id))
 						queue_free()
 						return
-					var rem: int = GameState.backpack.add_item_auto(item_id, count)
+					var rem: int
+					if _original == null:
+						rem = GameState.backpack.add_item_auto(item_id, count)
+					elif not GameState.backpack.try_place_instance_auto(_original):
+						rem = _original.count
 					var picked: int = count - rem
 					if picked > 0:
+						Fx.play_vfx(get_parent(), "hunter-pickup", global_position, 0.40)
 						AudioManager.play_sfx("sfx_coin", -7.0, 0.12)
-						Fx.float_text(get_parent(), global_position, "+%d %s" % [picked, str(idef_chk.get("name", item_id))], Color("#8ce6eb"))
+						Fx.float_text(get_parent(), global_position, "+%d %s" % [picked, str(idef_chk.get("name", item_id))], ItemDB.get_item_color(item_id))
 					if rem <= 0:
 						queue_free()
 						return

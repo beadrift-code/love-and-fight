@@ -1,0 +1,13 @@
+{
+  "wear": {
+    "helmet": ["helm_leather","helm_t2_steel","helm_iron_sallet","helm_t4_inquisitor","helm_abyss_crown","helm_t6_crimson","helm_t1_miner","helm_t2_hood","helm_t3_bone","helm_t4_mithril","helm_t5_dragon","helm_t6_void"],
+    "armor": ["arm_t1_padded","arm_hunter_coat","arm_t3_brigandine","arm_inquisitor_plate","arm_t5_obsidian","arm_crimson_aegis","arm_t1_leather","arm_t2_chain","arm_t3_spider","arm_t4_bloodcoat","arm_t5_astral","arm_t6_sovereign"],
+    "legs": ["legs_t1_cloth","legs_t2_iron","legs_t3_chain","legs_t4_plate","legs_t5_dragon","legs_t6_crimson","legs_t1_leather","legs_t2_scout","legs_t3_spider","legs_t4_wind","legs_t5_astral","legs_t6_phantom"]
+  },
+  "held": {
+    "shortbow": [{"id":"wpn_sbow_t1_bone","tier":1,"tip":[22,11]}],
+    "longbow": [{"id":"wpn_lbow_t5_void","tier":5,"tip":[22,11]}],
+    "matchlock": [{"id":"wpn_mlock_t3_carbine","tier":3,"tip":[23,8]}],
+    "handcannon": [{"id":"wpn_hcan_t4_mortar","tier":4,"tip":[18,6]}]
+  }
+}

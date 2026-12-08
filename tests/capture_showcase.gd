@@ -1,17 +1,20 @@
 extends Node
-## 实机 1280×720 高清截图验收（新增：真塔科夫摸箱鉴定、7槽位装备+胸挂+大红背包、迷雾大地图、商人声望维修）
+## 领地、满尺寸背包、夜矿和赠礼的实机截图。LAF_ART_OUTPUT 可指定输出目录。
 
-const OUT_DIR: String = "/Users/libenshi/.gemini/antigravity/brain/23532dc0-96c2-4b82-97c3-0ea38812bb01"
+var output_dir: String
 
 
 func _snap(filename: String) -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()
-	img.save_png("%s/%s" % [OUT_DIR, filename])
+	img.save_png("%s/%s" % [output_dir, filename])
 
 
 func _ready() -> void:
+	output_dir = OS.get_environment("LAF_ART_OUTPUT")
+	if output_dir.is_empty(): output_dir = ProjectSettings.globalize_path("user://art_captures")
+	DirAccess.make_dir_recursive_absolute(output_dir)
 	AudioManager.muted = true
 	SaveSystem.save_path = "user://love_and_fight_shot_tmp.json"
 	GameState.reset_new_game()
@@ -30,13 +33,13 @@ func _ready() -> void:
 	await _snap("lf_v2_merchant.png")
 	hs.shop_modal.close_modal()
 
-	# 2. Full 11-Slot Visual Paper-Doll + Tactical Rig + 8x6 Darkmoon Bag + Safe Box + Stash
+	# 2. Full 11-Slot Visual Paper-Doll + Tactical Rig + 10x7 Void Pack + Safe Box + Stash
 	GameState.equip_item_by_id("primary", "wpn_bloodsword", true)
 	GameState.equip_item_by_id("secondary", "wpn_scattergun", true)
 	GameState.equip_item_by_id("helmet", "helm_iron_sallet", true)
 	GameState.equip_item_by_id("armor", "arm_inquisitor_plate", true)
 	GameState.equip_item_by_id("legs", "legs_t4_wind", true)
-	GameState.equip_item_by_id("bag", "bag_darkmoon", false)
+	GameState.equip_item_by_id("bag", "bag_t6_void_pack", false)
 	GameState.equip_item_by_id("acc1", "acc_hermes_boots", true)
 	GameState.equip_item_by_id("acc2", "acc_ricochet_prism", true)
 	GameState.equip_item_by_id("acc3", "acc_phoenix_totem", false)
@@ -63,12 +66,22 @@ func _ready() -> void:
 	await get_tree().create_timer(0.10).timeout
 	await _snap("lf_v2_terraria_light.png")
 
-	var test_box := GridInventory.new(4, 4)
-	test_box.add_item_auto("relic_heart_of_moon", 1, false, true)
-	test_box.add_item_auto("gift_blood_wine", 1, false, true)
-	test_box.add_item_auto("ammo_abyss_tungsten", 15, false, false)
-	test_box.add_item_auto("relic_idol", 1, false, false)
-	raid.loot_modal.open_container(test_box, "封锁地牢绝密保险箱")
+	raid._try_interact_in_raid()
+	await get_tree().create_timer(0.25).timeout
+	await _snap("lf_extraction.png")
+	raid.extractions[0].active = false
+	raid.extractions[0].progress = 0.0
+
+	var first: Dictionary = {}
+	for chest: Dictionary in raid.chests:
+		if raid.tile_world.world_to_tile(chest.pos) == AbyssRaidScene.FIRST_MINE_CHEST and chest.cat == "normal":
+			first = chest
+			break
+	raid.player.position = first.pos + Vector2(28, -1)
+	raid.cam.force_update_scroll()
+	raid._update_terraria_cave_lighting()
+	await _snap("lf_exploration.png")
+	raid._open_container(first)
 	await get_tree().create_timer(0.35).timeout
 	await _snap("lf_v2_loot_search.png")
 	raid.loot_modal.close_modal()
@@ -78,6 +91,19 @@ func _ready() -> void:
 	await get_tree().create_timer(0.15).timeout
 	await _snap("lf_v2_full_map.png")
 	raid.queue_free()
+	await get_tree().process_frame
+	SaveSystem.delete_save()
+	var estate: HomesteadScene = (load("res://scenes/preview/estate_room.tscn") as PackedScene).instantiate()
+	add_child(estate)
+	estate.cam.zoom = TileWorld.WORLD_ZOOM
+	estate.cam.reset_smoothing()
+	estate.romance_modal.open_for_girl("vivian")
+	estate.romance_modal._set_mode(1)
+	estate.romance_modal._on_gift("gift_blood_wine")
+	await get_tree().create_timer(0.2).timeout
+	await _snap("lf_gift.png")
+	estate.queue_free()
+	await get_tree().process_frame
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH

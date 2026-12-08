@@ -10,6 +10,7 @@ PAL = {
     "v": "#513444", "r": "#854652", "p": "#bb6970", "m": "#533b3b",
     "w": "#805744", "a": "#ae7952", "t": "#d39a65", "g": "#efc780",
     "h": "#543b35", "f": "#ac7757", "u": "#d9a47a", "e": "#f3c899",
+    "o": "#422937", "j": "#69414b", "c": "#a36d56", "q": "#e8cea9",
 }
 INK = {key: ImageColor.getcolor(value, "RGBA") for key, value in PAL.items()}
 
@@ -42,8 +43,9 @@ STRIDES = [
     (((9, 16), (6, 18), (6, 16), (8, 16)), ((11, 16), (13, 18), (13, 15), (15, 15))),
     (((9, 19), (7, 21), (6, 22), (9, 23)), ((12, 19), (15, 19), (13, 22), (16, 23))),
 ]
-# idle, breathe, four walk contacts, rising, falling, tucked roll, kneeling at the box
-OFFSETS = [(0, 0), (0, 1), (1, 0), (0, 1), (1, 0), (0, 1), (0, -1), (0, 0), (0, 1), (1, 4)]
+STRIDES.append((((9,16),(6,19),(5,22),(8,23)), ((11,16),(13,19),(14,22),(16,23))))
+# idle, breathe, four walk contacts, rising, falling, tucked roll, kneeling, recoil
+OFFSETS = [(0, 0), (0, 1), (1, 0), (0, 1), (1, 0), (0, 1), (0, -1), (0, 0), (0, 1), (1, 4), (-1, 1)]
 
 
 def legs(image, frame):
@@ -79,16 +81,16 @@ def upper(image, frame, layer):
         d.polygon([(7+dx, 10+dy), (11+dx, 11+dy), (9+dx, 17+dy),
                    (7+dx, 19+dy), (6+dx, 17+dy), (3+dx-trail, 19+dy),
                    (4+dx-trail, 15+dy)], fill=PAL["k"])
-        line(d, [(6+dx, 13+dy), (5+dx-trail, 16+dy), (4+dx-trail, 17+dy)], "b", 2)
+        line(d, [(6+dx, 13+dy), (5+dx-trail, 16+dy), (4+dx-trail, 17+dy)], "j", 2)
         stamp(5, 9, [
-            "...kk...k", "..ksnk.kk", ".klssrrpk", ".ksbbaurk", "..kbabslk",
-            "..kwabnbk", "..kmmgtwk", ".ksbdnbkk", ".klsdkbsk", ".kbk..kbk",
+            "...kk...k", "..krjk.kk", ".kpjjqrvk", ".kcjwcqjk", "..kwacjqk",
+            "..kcatjok", "..koogtwk", ".kjcojokk", ".kcjokjck", ".kjk..kjk",
         ])
     elif layer == 3:  # Pinched felt crown, weathered band and right-facing tilted brim.
         stamp(2, 2, [
-            ".....knk..kk", "....ksbbkkbk", "....kbbnbnbk",
-            "...kmwtagtwk", ".kksbsnnnsbkkk", "kbnndzzkndkkk",
-            ".kkzzkk",
+            ".....kmk..kk", "....kcwjkkjk", "....kwjwwjok",
+            "...krrvqgvrk", ".kkcwwjmjwwkkk", "kwjmoookjokkk",
+            ".kkookk",
         ])
     elif layer == 4:  # Metal helmet for non-leather headgear.
         stamp(5, 3, [
@@ -118,65 +120,39 @@ def build_hunter():
                 upper(cell, frame, layer)
             atlas.paste(cell, (frame * 20, layer * 24))
     save(atlas, "characters/hunter_layers.png")
+    rear = Image.new("RGBA", (20*len(OFFSETS), 24))
+    for frame,(dx,dy) in enumerate(OFFSETS):
+        cell=Image.new("RGBA",(20,24)); d=ImageDraw.Draw(cell)
+        hand=(6+dx,16+dy) if frame in (2,6,10) else (13+dx,15+dy)
+        elbow=(7+dx,14+dy)
+        line(d, [(9+dx,11+dy),elbow,hand],"k",3)
+        line(d, [(9+dx,11+dy),elbow,hand],"n",2)
+        d.point(hand,fill=PAL["f"])
+        rear.paste(cell,(frame*20,0))
+    save(rear, "characters/hunter_rear_arm.png")
 
 
 def build_held():
-    # 20x14 cells. Gear is drawn around the same grip at native (4, 8).
-    cells = [
-        (2, 2, [  # Copper pick. The haft forms a diagonal with an asymmetric curved head.
-            ".....kkkkk", "...kkttaaakk", "..ktaaaaawwakk", ".kakkkgwk..kwwk",
-            ".kk..kawk....kwk", "....kawk.......k", "...kawk",
-            "..kawk", ".kawk", "kwmk", ".kk",
-        ]),
-        (0, 5, [  # Steel shortsword. Bright cutting edge against a cool shaded fuller.
-            "......gk", "......tk..kkkkkkkkk", ".kk..kwkkssllllllik",
-            "kgwawtgassbblllllk", ".kk..ktk.kkkkkkk", "......ak",
-        ]),
-        (0, 2, [  # Repeater. Stock, brass magazine, pulley bow and a visible quarrel.
-            "............kk", "...........klsk", "......kkk..kwk",
-            "......kgak.kbk", "......kttkkbdkkkk", "....kkktalssllliigk",
-            ".kkkawwwwwnnnabkk", "kwawwwmawkkkkbk", ".kkkakmwk..kbk",
-            "....kkwwk..ksk", ".....kkk....kk",
-        ]),
-        (0, 6, ["ksskk", "sbbbnnkk", "nbdnnbak", ".kkdwwmk", "....kkk"]),  # sleeved forearm
-        (0, 7, ["kffk", "mueuk", ".wufk", "..kk"]),  # glove over the grip
-    ]
-    atlas = Image.new("RGBA", (20 * len(cells), 14))
-    for i, (x, y, rows) in enumerate(cells):
-        cell = Image.new("RGBA", (20, 14))
-        bitmap(cell, x, y, rows)
-        atlas.paste(cell, (20 * i, 0))
+    if __package__:
+        from .pixel_art.held_illustrations import frame
+    else:
+        from pixel_art.held_illustrations import frame
+    # The starting gear shares a 20×14 frame, with the wrist at (4, 8).
+    atlas = Image.new("RGBA", (100, 14))
+    for i, (item, kind) in enumerate([("pick_copper", "pick"), ("wpn_shortsword", "sword"), ("wpn_crossbow", "crossbow")]):
+        held = frame(item, kind, tip=(18, 7), size=(20, 14), grip=(4, 8))
+        atlas.paste(held, (20 * i, 0))
+    bitmap(atlas, 60, 6, ["ksskk", "sbbbnnkk", "nbdnnbak", ".kkdwwmk", "....kkk"])
+    bitmap(atlas, 80, 7, ["kffk", "mueuk", ".wufk", "..kk"])
     save(atlas, "characters/hunter_held.png")
 
 
 def build_inventory_art():
-    # Portrait grips and blades fit the original inventory footprints.
-    specs = {
-        "pick_copper": ((8, 16), (0, 1), [
-            "...kk", "..ktaak", ".ktgwawk", "katkkgak", "kk..kwak", "....kawk",
-            "...kawk", "...kwkk", "..kawk", "..kwk", ".kawk", ".kwk", "kwmk", ".kk",
-        ]),
-        "wpn_shortsword": ((8, 16), (0, 0), [
-            ".....kk", "....kik", "....klk", "...kslk", "...klsk", "..kslk",
-            "..klbk", ".kslk", ".kslk", "kgalkk", ".ktgak", "..gkwgk",
-            ".kwk.kk", ".kak", "kgk", ".k",
-        ]),
-        "wpn_crossbow": ((16, 8), (0, 0), [
-            ".........kk", "........klsk", ".....kgakbk", "..kkktatdsliligk",
-            "kawwawwwnbwbdkk", "kwkkkmwkkkkbk", ".k..kwk...ksk", ".....k.....kk",
-        ]),
-    }
-    for item, (size, offset, rows) in specs.items():
-        cell = Image.new("RGBA", size)
-        bitmap(cell, *offset, rows)
-        save(cell, "items/" + item + ".png")
-    for item, layer in [("helm_leather", 3), ("arm_hunter_coat", 2)]:
-        raw = Image.new("RGBA", (20, 24))
-        upper(raw, 0, layer)
-        detail = raw.crop(raw.getbbox())
-        cell = Image.new("RGBA", (16, 16))
-        cell.paste(detail, ((cell.width-detail.width)//2, (cell.height-detail.height)//2))
-        save(cell, "items/" + item + ".png")
+    if __package__:
+        from .pixel_art import inventory_art
+    else:
+        from pixel_art import inventory_art
+    inventory_art.build({"pick_copper", "wpn_shortsword", "wpn_crossbow", "helm_leather", "arm_hunter_coat"})
 
 
 def wooden_chest(state):

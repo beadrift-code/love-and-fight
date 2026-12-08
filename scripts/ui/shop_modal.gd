@@ -211,10 +211,9 @@ func _add_daily_black_market_rows() -> void:
 		row.add_theme_constant_override("separation", 6)
 		_list_box.add_child(row)
 
-		var rinfo: Dictionary = ItemDB.get_rarity_info(int(d.get("rarity", 1)))
 		var lbl := Label.new()
-		lbl.text = "[黑市特价 %s] %s ×%d — %s" % [str(rinfo["tag"]), str(d.get("name", "")), qty, str(d.get("desc", ""))]
-		lbl.add_theme_color_override("font_color", rinfo["color"])
+		lbl.text = "%s ×%d — %s" % [str(d.get("name", "")), qty, str(d.get("desc", ""))]
+		lbl.add_theme_color_override("font_color", ItemDB.get_item_color(def_id))
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_child(lbl)
@@ -243,8 +242,6 @@ func _add_item_row(def_id: String, pack_qty: int, m_lvl: int) -> void:
 	if d.is_empty(): return
 	var req_r: int = int(d.get("req_rep", 1))
 	var locked: bool = m_lvl < req_r
-	var rinfo: Dictionary = ItemDB.get_rarity_info(int(d.get("rarity", 1)))
-
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	_list_box.add_child(row)
@@ -262,10 +259,14 @@ func _add_item_row(def_id: String, pack_qty: int, m_lvl: int) -> void:
 	var total_cost: int = maxi(1, int(round(float(int(d.get("price", 20)) * pack_qty) * (1.0 - disc))))
 	var qty_txt: String = (" ×%d" % pack_qty) if pack_qty > 1 else ""
 	var lbl := Label.new()
-	lbl.text = "%s%s · %s" % [d.name, qty_txt, rinfo.tag]
+	lbl.text = str(d.name) + qty_txt
 	lbl.tooltip_text = str(d.get("desc", ""))
+	if d.cat == "ammo":
+		var boxes := ceili(float(pack_qty) / int(d.max_stack))
+		var weight := pack_qty * float(d.weight) + boxes * float(d.pack_weight)
+		lbl.tooltip_text += "\n每盒 %d×%d 格 · 最多 %d 发\n本次 %d 发，含盒 %.2f kg" % [d.w, d.h, d.max_stack, pack_qty, weight]
 	lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	lbl.add_theme_color_override("font_color", Color("#72708c") if locked else rinfo["color"])
+	lbl.add_theme_color_override("font_color", ItemDB.get_item_color(def_id))
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(lbl)
@@ -289,13 +290,21 @@ func _buy_gear_item(def_id: String, qty: int, cost: int) -> void:
 		var prev: ItemInstance = GameState.equip_item_by_id(slot_nm, def_id, false)
 		if prev != null:
 			if not GameState.backpack.try_place_instance_auto(prev):
-				GameState.stash.try_place_instance_auto(prev)
+				GameState.store_at_home(prev)
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		_status_lbl.text = "已购入并装备【%s】！（记得战前投保，原装备已退回行囊/仓库）" % str(d.get("name", ""))
 		refresh_shop()
 		return
 
-	if GameState.rig_inv.has_space_for(def_id, qty) and str(d.get("cat", "")) in ["ammo", "consumable"]:
+	if ItemDB.is_keychain_item(def_id) and GameState.keychain.has_space_for(def_id, qty, true):
+		GameState.add_gold(-cost)
+		GameState.add_merchant_spent(shop_kind, cost)
+		GameState.keychain.add_item_auto(def_id, qty, true)
+		GameState._refresh_container_capacities()
+		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
+		_status_lbl.text = "已购入【%s ×%d】挂入暗月钥匙串（阵亡不掉）！" % [str(d.get("name", "")), qty]
+		if _bark_lbl != null: _bark_lbl.text = NarrativeDB.get_merchant_line(shop_kind, "buy_red" if def_id == "key_crimson_red" else "buy")
+	elif GameState.rig_inv.has_space_for(def_id, qty) and str(d.get("cat", "")) in ["ammo", "consumable"]:
 		GameState.add_gold(-cost)
 		GameState.add_merchant_spent(shop_kind, cost)
 		GameState.rig_inv.add_item_auto(def_id, qty)

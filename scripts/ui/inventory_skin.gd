@@ -1,0 +1,189 @@
+class_name InventorySkin
+extends RefCounted
+## Shared native-pixel surfaces for the pack, the hunter's equipment and a searched container.
+
+const INK := Color("#17151f")
+const WELL := Color("#252332")
+const TILE := Color("#353142")
+const LINE := Color("#514b5c")
+const PAPER := Color("#f0e5d5")
+const SILVER := Color("#c2b8c4")
+const MUTED := Color("#a299aa")
+const GOLD := Color("#edc78b")
+const SAFE := Color("#9ac7ba")
+const DANGER := Color("#e99791")
+const FONT := preload("res://assets/fonts/fusion_pixel_12.ttf")
+const FRAME := preload("res://assets/sprites/ui/ui_inventory_frame.png")
+const MARKS := preload("res://assets/sprites/ui/ui_inventory_marks.png")
+const SYMBOLS := ["bag","rig","safe","stash","primary","secondary","pickaxe","helmet","armor","legs","charm","scale","coin","lantern","search","sealed"]
+
+
+static func panel() -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := StyleBoxTexture.new()
+	s.texture = FRAME
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		s.set_texture_margin(side,5)
+		s.set_content_margin(side,8)
+	p.add_theme_stylebox_override("panel",s)
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	return p
+
+
+static func flat(fill: Color, edge: Color, padx := 4, pady := 1) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = fill
+	s.border_color = edge
+	s.set_border_width_all(1)
+	s.content_margin_left = padx
+	s.content_margin_right = padx
+	s.content_margin_top = pady
+	s.content_margin_bottom = pady
+	return s
+
+
+static func column(parent: Control, gap := 3) -> VBoxContainer:
+	var result := VBoxContainer.new()
+	result.add_theme_constant_override("separation",gap)
+	parent.add_child(result)
+	return result
+
+
+static func row(parent: Control, gap := 4) -> HBoxContainer:
+	var result := HBoxContainer.new()
+	result.add_theme_constant_override("separation",gap)
+	parent.add_child(result)
+	return result
+
+
+static func label(parent: Control, words: String, color := PAPER) -> Label:
+	var result := Label.new()
+	result.text = words
+	result.add_theme_font_size_override("font_size",12)
+	result.add_theme_color_override("font_color",color)
+	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(result)
+	return result
+
+
+static func symbol(key: String) -> AtlasTexture:
+	var sub := AtlasTexture.new()
+	sub.atlas = MARKS
+	sub.region = Rect2(SYMBOLS.find(key)*12,0,12,12)
+	sub.filter_clip = true
+	return sub
+
+
+static func heading(parent: Control, key: String, title: String, color := GOLD) -> Label:
+	var group := row(parent,4)
+	var mark := TextureRect.new()
+	mark.texture = symbol(key)
+	mark.modulate = color
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	group.add_child(mark)
+	return label(group,title,color)
+
+
+static func rule(parent: Control) -> void:
+	var line := ColorRect.new()
+	line.color = LINE
+	line.custom_minimum_size.y = 1
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(line)
+
+
+static func action(parent: Control, words: String, pressed: Callable, primary := false) -> Button:
+	var b := Button.new()
+	b.text = words
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_stylebox_override("normal",flat(Color("#514047") if primary else TILE,Color("#ac8965") if primary else LINE,6,2))
+	b.add_theme_stylebox_override("hover",flat(Color("#634c4b"),GOLD,6,2))
+	b.add_theme_stylebox_override("pressed",flat(Color("#44353d"),GOLD,6,2))
+	b.add_theme_stylebox_override("disabled",flat(WELL,LINE,6,2))
+	var focus := flat(Color.TRANSPARENT,GOLD,0,0)
+	focus.draw_center = false
+	b.add_theme_stylebox_override("focus",focus)
+	b.add_theme_color_override("font_color",GOLD if primary else SILVER)
+	b.add_theme_color_override("font_hover_color",PAPER)
+	b.add_theme_color_override("font_disabled_color",MUTED)
+	b.pressed.connect(pressed)
+	parent.add_child(b)
+	return b
+
+
+static func slot(canvas: Control, rect: Rect2, fill := TILE, edge := LINE) -> void:
+	canvas.draw_rect(rect,INK)
+	var inner := rect.grow(-1)
+	canvas.draw_rect(inner,fill)
+	canvas.draw_rect(Rect2(inner.position,Vector2(inner.size.x,1)),edge)
+	canvas.draw_rect(Rect2(inner.position,Vector2(1,inner.size.y)),edge)
+
+
+static func corners(canvas: Control, rect: Rect2, color: Color) -> void:
+	var end := rect.end - Vector2.ONE
+	for x: float in [rect.position.x,end.x]:
+		for y: float in [rect.position.y,end.y]:
+			var top := Vector2(x,y)
+			canvas.draw_rect(Rect2(top - Vector2(3 if x==end.x else 0,0),Vector2(4,1)),color)
+			canvas.draw_rect(Rect2(top - Vector2(0,3 if y==end.y else 0),Vector2(1,4)),color)
+
+
+static func draw_icon(canvas: Control, tex: Texture2D, box: Rect2, rotated := false, tint := Color.WHITE, max_scale := 1.0, paired_pixels := false) -> void:
+	if tex == null: return
+	var source := tex.get_size()
+	var displayed := Vector2(source.y,source.x) if rotated else source
+	var scale_factor := minf(max_scale,minf(box.size.x/displayed.x,box.size.y/displayed.y))
+	if paired_pixels and scale_factor >= 0.5:
+		scale_factor = floorf(scale_factor * 2.0) / 2.0
+	elif scale_factor > 1.0:
+		scale_factor = floorf(scale_factor)
+	var size := (source*scale_factor).round()
+	if rotated:
+		canvas.draw_set_transform(box.get_center().round(),PI/2,Vector2.ONE)
+		canvas.draw_texture_rect(tex,Rect2((-size/2).round(),size),false,tint)
+		canvas.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	else:
+		canvas.draw_texture_rect(tex,Rect2((box.get_center()-size/2).round(),size),false,tint)
+
+
+static var _icons: Dictionary = {}
+static var _previews: Dictionary = {}
+
+
+static func draw_item(canvas: Control, id: String, box: Rect2, rotated := false, tint := Color.WHITE) -> void:
+	var detailed := item_preview(id)
+	if detailed == null: return
+	var logical := detailed.get_size() / 2.0
+	if rotated: logical = Vector2(logical.y, logical.x)
+	var tex := detailed if box.size.x >= logical.x and box.size.y >= logical.y else item_icon(id)
+	draw_icon(canvas, tex, box, rotated, tint, 2.0, true)
+
+
+static func item_preview(id: String) -> Texture2D:
+	if not _previews.has(id):
+		var path := "res://assets/sprites/items/inspection/%s.png" % id
+		_previews[id] = load(path) if ResourceLoader.exists(path) else item_icon(id)
+	return _previews[id]
+
+
+static func item_icon(id: String) -> Texture2D:
+	if not _icons.has(id):
+		var path: String = ItemDB.get_item(id).get("icon","")
+		_icons[id] = load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
+	return _icons[id]
+
+
+static func item_slot(canvas: Control, rect: Rect2, item: ItemInstance) -> void:
+	var color := ItemDB.get_item_color(item.def_id)
+	slot(canvas, rect, TILE.lerp(color, 0.15), LINE.lerp(color, 0.35))
+	canvas.draw_rect(Rect2(rect.position + Vector2.ONE, Vector2(rect.size.x - 2, 2)), color)
+
+
+static func condition_bar(canvas: Control, rect: Rect2, item: ItemInstance) -> void:
+	var maximum := item.get_max_durability()
+	if maximum <= 0.0 or item.durability >= maximum: return
+	var ratio := clampf(item.durability/maximum,0,1)
+	var bar := Rect2(rect.position.x+3,rect.end.y-4,rect.size.x-6,2)
+	canvas.draw_rect(bar,INK)
+	canvas.draw_rect(Rect2(bar.position,Vector2(roundf(bar.size.x*ratio),2)),DANGER if ratio<0.35 else GOLD)

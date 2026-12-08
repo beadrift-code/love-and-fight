@@ -26,7 +26,7 @@ func _build_ui() -> void:
 	add_child(root)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.04, 0.08, 0.80)
+	dim.color = Color(0.05, 0.04, 0.08, 0.42)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
 
@@ -43,10 +43,11 @@ func _build_ui() -> void:
 	header.add_theme_constant_override("separation", 5)
 	vb.add_child(header)
 
-	var names: Array[String] = ["⚒ 改枪与矿石锻造", "📜 悬赏委托板", "🏆 大红陈列与图鉴", "⚡ 一键出击补给"]
+	var names: Array[String] = ["锻造与改装", "悬赏", "陈列与图鉴", "出击补给"]
 	for i in range(names.size()):
 		var b := Button.new()
 		b.text = names[i]
+		b.toggle_mode = true
 		b.pressed.connect(func():
 			current_tab = i
 			refresh_ui())
@@ -88,7 +89,7 @@ func refresh_ui() -> void:
 	if _list_box == null: return
 	for c in _list_box.get_children(): c.queue_free()
 	for i in range(_tab_btns.size()):
-		_tab_btns[i].modulate = Color(1.25, 1.15, 0.85, 1.0) if i == current_tab else Color(0.82, 0.82, 0.88, 1.0)
+		_tab_btns[i].set_pressed_no_signal(i == current_tab)
 
 	if current_tab == 0:
 		_render_forge_and_mods()
@@ -140,18 +141,17 @@ func _render_forge_and_mods() -> void:
 	h2.text = "\n◆ 矿石手工锻造/炼金配方（直接把挖回的矿变成下矿神装！）"
 	h2.add_theme_color_override("font_color", Color("#cfa8f5"))
 	_list_box.add_child(h2)
-	for rec in [
-		["craft_lockpick", "秘银开锁器具 ×2 (消耗: 寒铁×1)"],
-		["craft_bomb", "黑火药爆破弹 ×2 (消耗: 粗铜×2)"],
-		["craft_ap_ammo", "T3 穿甲猎魔银弹 ×15 (消耗: 寒铁×1 + 秘银×1)"],
-		["craft_elixir", "浓缩血髓合剂 ×1 (消耗: 深渊血晶×1)"],
-		["craft_rope", "矿道攀爬绳索 ×10 (消耗: 粗铜×1)"],
-	]:
-		var rid: String = rec[0]
+	for rid: String in GameState.ORE_RECIPES:
+		var rec: Dictionary = GameState.ORE_RECIPES[rid]
+		var ingredients := PackedStringArray()
+		for ore_id: String in rec.ores:
+			ingredients.append("%s ×%d" % [ItemDB.get_item(ore_id).name, rec.ores[ore_id]])
 		var row2 := HBoxContainer.new()
 		_list_box.add_child(row2)
 		var l2 := Label.new()
-		l2.text = rec[1]
+		l2.text = "%s ×%d（%s）" % [ItemDB.get_item(rec.out).name, rec.qty, " + ".join(ingredients)]
+		l2.add_theme_color_override("font_color", ItemDB.get_item_color(rec.out))
+		l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row2.add_child(l2)
 		var b2 := Button.new()
@@ -197,7 +197,7 @@ func _render_bounty_quests() -> void:
 
 func _render_trophies_and_codex() -> void:
 	var h := Label.new()
-	h.text = "◆ 主宅绝密珍品陈列架（永久摆放展示你从深渊摸出的大金/大红！）"
+	h.text = "主宅珍品陈列架"
 	h.add_theme_color_override("font_color", Color("#ff5c6c"))
 	_list_box.add_child(h)
 
@@ -207,9 +207,15 @@ func _render_trophies_and_codex() -> void:
 		var own: int = GameState.count_all_owned(tid)
 		var row := HBoxContainer.new()
 		_list_box.add_child(row)
+		var icon := TextureRect.new()
+		icon.texture = load(d.icon)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(20,20)
+		row.add_child(icon)
 		var lbl := Label.new()
 		lbl.text = "★ %s (估值 %dG) — %s" % [str(d.get("name", "")), int(d.get("sell_value", 0)), "已永久陈列于主宅！" if mounted else ("持有 %d 件" % own)]
-		lbl.add_theme_color_override("font_color", Color("#fae078") if mounted else Color("#ded5d8"))
+		lbl.add_theme_color_override("font_color", ItemDB.get_item_color(tid))
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(lbl)
 		var btn := Button.new()
@@ -223,7 +229,7 @@ func _render_trophies_and_codex() -> void:
 		row.add_child(btn)
 
 	var codex := Label.new()
-	codex.text = "\n◆ 暗月图鉴收集进度：已鉴定物品 %d / %d 种  |  已讨伐怪物 %d / 7 种" % [
+	codex.text = "\n◆ 暗月图鉴收集进度：已鉴定物品 %d / %d 种  |  已讨伐怪物 %d 种" % [
 		GameState.discovered_items.size(), ItemDB.ITEMS.size(), GameState.discovered_mobs.size()
 	]
 	codex.add_theme_color_override("font_color", Color("#8ce6eb"))

@@ -112,7 +112,7 @@ func _display(entry: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _active:
+	if not _active or not visible:
 		return
 	_timer -= delta
 	if _timer <= 0.45 and _timer > 0.0:

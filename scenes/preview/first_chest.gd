@@ -3,8 +3,10 @@ extends AbyssRaidScene
 
 const DETAIL_ZOOM := TileWorld.WORLD_ZOOM * 2.0
 
+@export var preview_save_path := "user://first_chest_art_preview.json"
+
 func _ready() -> void:
-	SaveSystem.save_path = "user://first_chest_art_preview.json"
+	SaveSystem.save_path = preview_save_path
 	GameState.reset_new_game()
 	GameState.prepare_night_raid(202699)
 	super._ready()

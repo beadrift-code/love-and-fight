@@ -45,28 +45,16 @@ func _ready() -> void:
 	add_to_group("shootable_prop")
 	z_index = 4
 	_spr = Sprite2D.new()
-	if kind == "barrel":
-		_spr.texture = load("res://assets/sprites/furniture/prop_barrel.png") as Texture2D
-		_spr.position = Vector2(0, -10)
-	elif kind == "fungal_core":
-		_spr.texture = load("res://assets/sprites/items/relic_abyss_core.png") as Texture2D
-		_spr.modulate = Color("#6ee08a")
-		_spr.scale = Vector2(1.25, 1.25)
-		_spr.position = Vector2(0, -12)
-	elif kind == "shadow_totem":
-		_spr.texture = load("res://assets/sprites/furniture/furn_gargoyle.png") as Texture2D
-		_spr.modulate = Color("#ff5c6c")
-		_spr.position = Vector2(0, -16)
-	else:
-		_spr.texture = load("res://assets/sprites/items/relic_abyss_core.png") as Texture2D
-		_spr.modulate = Color("#cfa8f5")
+	_spr.texture = load("res://assets/sprites/furniture/mechanism_%s.png" % kind)
+	_spr.hframes = 2
+	_spr.position = Vector2.ZERO if kind == "crystal_target" else Vector2(0, -16)
 	add_child(_spr)
 
 
 func reset_crystal() -> void:
 	hit_once = false
 	if _spr != null:
-		_spr.modulate = Color("#cfa8f5")
+		_spr.frame = 0
 
 
 func on_shot_hit() -> void:
@@ -87,7 +75,7 @@ func on_shot_hit() -> void:
 		return
 	hit_once = true
 	if kind == "crystal_target" and _spr != null:
-		_spr.modulate = Color("#6ee08a")
+		_spr.frame = 1
 	triggered.emit(self)
 	if kind == "barrel":
 		queue_free()

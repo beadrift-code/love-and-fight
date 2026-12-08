@@ -8,69 +8,39 @@ func _ready() -> void:
 
 func _build_menu() -> void:
 	var bg := TextureRect.new()
-	bg.texture = load("res://assets/sprites/backgrounds/bg_day_sky.png") as Texture2D
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.texture = preload("res://assets/sprites/backgrounds/manor_valley.png")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(bg)
 
-	# Decorative Vivian Portrait & Hunter Showcase on Right
-	var v_card := TextureRect.new()
-	var vat := AtlasTexture.new()
-	vat.atlas = load("res://assets/sprites/portraits/vivian_portraits.png") as Texture2D
-	vat.region = Rect2(128, 0, 128, 160)
-	v_card.texture = vat
-	v_card.position = Vector2(454, 108)
-	v_card.custom_minimum_size = Vector2(128, 160)
-	add_child(v_card)
-
 	var card := PanelContainer.new()
-	card.position = Vector2(44, 48)
-	card.size = Vector2(376, 268)
+	card.position = Vector2(36, 95)
+	card.custom_minimum_size.x = 199
 	add_child(card)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	card.add_child(vbox)
-
+	var margin := MarginContainer.new()
+	for side in ["left", "top", "right", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 6)
+	card.add_child(margin)
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	margin.add_child(actions)
 	var title := Label.new()
 	title.text = "LOVE AND FIGHT"
-	title.add_theme_color_override("font_color", Color("#fae078"))
-	vbox.add_child(title)
-
-	var sub := Label.new()
-	sub.text = "暗黑奇幻横版挖掘 × 塔科夫地底搜打撤 × 怪物娘筑巢恋爱"
-	sub.add_theme_color_override("font_color", Color("#e85d68"))
-	vbox.add_child(sub)
-
-	var desc := Label.new()
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.text = "• 白昼横版领地：逛集市三铺、用战利品金币买哥特家具装修主题窝点、与每月到访的怪物娘恋爱缔结契约。\n• 夜晚随机深渊：挥镐破墙、炸开青砖密室、搭木平台甩钩爪、拼塔科夫旋转背包并在固定撤离点突围上浮！"
-	desc.add_theme_color_override("font_color", Color("#ded5d8"))
-	vbox.add_child(desc)
-
-	var btn_box := HBoxContainer.new()
-	btn_box.add_theme_constant_override("separation", 10)
-	vbox.add_child(btn_box)
-
-	var new_btn := Button.new()
-	new_btn.text = "✦ 开启新征程"
-	new_btn.custom_minimum_size = Vector2(130, 32)
-	new_btn.pressed.connect(_on_new_game)
-	btn_box.add_child(new_btn)
-
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color("#edc586"))
+	actions.add_child(title)
 	if SaveSystem.has_save():
-		var cont_btn := Button.new()
-		cont_btn.text = "▶ 继续领地存档"
-		cont_btn.custom_minimum_size = Vector2(130, 32)
-		cont_btn.pressed.connect(_on_continue)
-		btn_box.add_child(cont_btn)
+		_menu_button(actions, "继续游戏", _on_continue)
+	_menu_button(actions, "新的领地", _on_new_game)
+	_menu_button(actions, "退出", get_tree().quit)
 
-	var quit_btn := Button.new()
-	quit_btn.text = "退出"
-	quit_btn.custom_minimum_size = Vector2(68, 32)
-	quit_btn.pressed.connect(func(): get_tree().quit())
-	btn_box.add_child(quit_btn)
+
+func _menu_button(parent: Control, caption: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.pressed.connect(action)
+	parent.add_child(button)
 
 
 func _on_new_game() -> void:

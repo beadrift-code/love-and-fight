@@ -10,6 +10,7 @@ var _hp_lbl: Label = null
 var _stam_bar: ColorRect = null
 var _gold_lbl: Label = null
 var _gear_lbl: Label = null
+var _ammo_mark: ColorRect
 var _time_lbl: Label = null
 var _pact_lbl: Label = null
 var _hint_lbl: Label = null
@@ -18,6 +19,7 @@ var _slot_panels: Array[PanelContainer] = []
 var _slot_icons: Array[TextureRect] = []
 var _slot_labels: Array[Label] = []
 var _slot_counts: Array[Label] = []
+var _slot_marks: Array[ColorRect] = []
 var _slot_idle: StyleBoxFlat
 var _slot_active: StyleBoxFlat
 
@@ -59,19 +61,14 @@ func _build_hud() -> void:
 
 	# Top-Left Status Panel
 	var top_left := PanelContainer.new()
-	top_left.position = Vector2(8, 6)
-	top_left.custom_minimum_size = Vector2(316, 56)
-	top_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_left)
-	if is_raid_mode:
-		top_left.custom_minimum_size = Vector2.ZERO
-		top_left.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		top_left.offset_right = -106
-		top_left.offset_left = -234
-		top_left.offset_top = 6
-		top_left.offset_bottom = 6
-		top_left.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		top_left.add_theme_stylebox_override("panel", _raid_frame(Color("#635a67"), 5))
+	top_left.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	top_left.offset_right = -106 if is_raid_mode else -8
+	top_left.offset_left = top_left.offset_right - 128
+	top_left.offset_top = 6
+	top_left.offset_bottom = 6
+	top_left.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	top_left.add_theme_stylebox_override("panel", _raid_frame(Color("#635a67"), 5))
 
 	var tl_v := VBoxContainer.new()
 	tl_v.add_theme_constant_override("separation", 2)
@@ -131,9 +128,17 @@ func _build_hud() -> void:
 		_gold_lbl.hide()
 		_pact_lbl.hide()
 
+	var gear_row := HBoxContainer.new()
+	gear_row.add_theme_constant_override("separation", 3)
+	tl_v.add_child(gear_row)
+	_ammo_mark = ColorRect.new()
+	_ammo_mark.custom_minimum_size = Vector2(4, 5)
+	_ammo_mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_ammo_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gear_row.add_child(_ammo_mark)
 	_gear_lbl = Label.new()
 	_gear_lbl.add_theme_color_override("font_color", Color("#ded5d8"))
-	tl_v.add_child(_gear_lbl)
+	gear_row.add_child(_gear_lbl)
 
 	_time_lbl = Label.new()
 	_time_lbl.add_theme_color_override("font_color", Color("#8ce6eb"))
@@ -145,8 +150,8 @@ func _build_hud() -> void:
 
 	# Top-Right Controls Pill
 	var top_right := PanelContainer.new()
-	top_right.position = Vector2(342, 6)
-	top_right.custom_minimum_size = Vector2(290, 26)
+	top_right.position = Vector2(8, 335)
+	top_right.add_theme_stylebox_override("panel", _raid_frame(Color("#625966"), 3))
 	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_right)
 	top_right.visible = not is_raid_mode
@@ -166,39 +171,17 @@ func _build_hud() -> void:
 
 	# Bottom-Left 6-Slot Hotbar
 	var hb := HBoxContainer.new()
-	hb.position = Vector2(8, 6) if is_raid_mode else Vector2(8, 320)
-	hb.add_theme_constant_override("separation", 2 if is_raid_mode else 4)
+	hb.position = Vector2(8, 6)
+	hb.add_theme_constant_override("separation", 2)
 	root.add_child(hb)
-
-	if is_raid_mode:
-		_slot_idle = _raid_frame(Color("#625966"), 0)
-		_slot_active = _raid_frame(Color("#edc586"), 0)
-		_slot_active.border_width_top = 2
-
+	_slot_idle = _raid_frame(Color("#625966"), 0)
+	_slot_active = _raid_frame(Color("#edc586"), 0)
+	_slot_active.border_width_top = 2
 	for i in range(6):
-		var sp := PanelContainer.new()
-		sp.custom_minimum_size = Vector2(54, 34)
-		hb.add_child(sp)
-		_slot_panels.append(sp)
-		if is_raid_mode:
-			_build_raid_slot(sp, i)
-			continue
-
-		var sh := HBoxContainer.new()
-		sh.add_theme_constant_override("separation", 3)
-		sp.add_child(sh)
-
-		var ic := TextureRect.new()
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.custom_minimum_size = Vector2(18, 18)
-		sh.add_child(ic)
-		_slot_icons.append(ic)
-
-		var sl := Label.new()
-		sl.text = str(i + 1)
-		sh.add_child(sl)
-		_slot_labels.append(sl)
+		var slot := PanelContainer.new()
+		hb.add_child(slot)
+		_slot_panels.append(slot)
+		_build_raid_slot(slot, i)
 
 
 func _raid_frame(border: Color, margin: int) -> StyleBoxFlat:
@@ -224,6 +207,12 @@ func _build_raid_slot(slot: PanelContainer, index: int) -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face.add_child(icon)
 	_slot_icons.append(icon)
+	var mark := ColorRect.new()
+	mark.position = Vector2(11, 2)
+	mark.size = Vector2(16, 2)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.add_child(mark)
+	_slot_marks.append(mark)
 	var key := Label.new()
 	key.position = Vector2(2, -1)
 	key.text = str(index + 1)
@@ -251,6 +240,7 @@ func bind_player(p: PlayerSide, raid_mode: bool) -> void:
 		_slot_labels.clear()
 		_slot_panels.clear()
 		_slot_counts.clear()
+		_slot_marks.clear()
 	player_ref = p
 	is_raid_mode = raid_mode
 	_ensure_hud()
@@ -275,6 +265,7 @@ func _update_dynamic_labels() -> void:
 	if _hp_lbl != null:
 		_hp_lbl.text = "%d/%d" % [cur_hp, max_hp]
 	if _stam_bar != null:
+		_stam_bar.get_parent().visible = GameState.stamina < GameState.max_stamina - 0.1
 		_stam_bar.size.x = 90.0 * clampf(GameState.stamina / maxf(1.0, GameState.max_stamina), 0.0, 1.0)
 	if _prompt_lbl != null:
 		_prompt_lbl.text = context_prompt
@@ -282,25 +273,27 @@ func _update_dynamic_labels() -> void:
 	if _gear_lbl != null:
 		var prot: Dictionary = GameState.get_armor_protection()
 		var mag_txt: String = ""
+		var ammo_detail := ""
 		var wd: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
 		var msz: int = int(wd.get("mag_size", 0))
+		_ammo_mark.visible = is_raid_mode and msz > 0
 		if msz > 0:
 			var aid: String = str(GameState.primary_mag.get("ammo_id", "ammo_lead"))
-			var pen_v: int = int(ItemDB.get_item(aid).get("pen_level", 1))
-			mag_txt = " | 弹%d/%d(T%d)" % [int(GameState.primary_mag.get("count", 0)), msz, pen_v]
+			var ammo := ItemDB.get_item(aid)
+			_ammo_mark.color = ItemDB.get_item_color(aid)
+			mag_txt = "弹 %d/%d" % [int(GameState.primary_mag.get("count", 0)), msz]
+			ammo_detail = "\n%s · %s · 穿甲 %d" % [ammo.get("name", "弹药"), mag_txt, ammo.get("pen_level", 1)]
 		var st_tags: String = ""
 		if GameState.bleeding_time > 0.0: st_tags += " [流血]"
 		if GameState.fracture_time > 0.0: st_tags += " [骨折]"
 		if GameState.poison_time > 0.0: st_tags += " [中毒]"
-		_gear_lbl.text = "甲T%d:%d/%d | %.1f/%.0fkg%s%s" % [
+		_gear_lbl.tooltip_text = "防护 %d · 耐久 %d/%d · %.1f/%.0f kg%s%s" % [
 			int(prot["armor_class"]), int(prot["cur_dur"]), int(prot["max_dur"]),
-			GameState.get_total_weight_kg(), GameState.get_max_carry_kg(), mag_txt, st_tags
+			GameState.get_total_weight_kg(), GameState.get_max_carry_kg(), ammo_detail, st_tags
 		]
 
-		if is_raid_mode:
-			_gear_lbl.tooltip_text = _gear_lbl.text
-			_gear_lbl.text = (mag_txt.trim_prefix(" | ") + st_tags).strip_edges()
-			_gear_lbl.visible = not _gear_lbl.text.is_empty()
+		_gear_lbl.text = (mag_txt + st_tags).strip_edges() if is_raid_mode else st_tags.strip_edges()
+		_gear_lbl.get_parent().visible = not _gear_lbl.text.is_empty()
 
 	if _time_lbl != null:
 		if is_raid_mode:
@@ -314,7 +307,7 @@ func _update_dynamic_labels() -> void:
 			_time_lbl.text = "%dm · 破晓 %02d:%02d" % [raid_depth_m, mins, secs]
 			_time_lbl.tooltip_text = "%s · 种子 %d\n%s · %s\n%s\n%s" % [layer_nm, GameState.current_raid_seed, _gold_lbl.text, _pact_lbl.text, _gear_lbl.tooltip_text, _hint_lbl.text]
 		else:
-			_time_lbl.text = "☀ 第%d月·第%d/10天 (月底结算剩%d天)" % [
+			_time_lbl.text = "第%d月 · 第%d天 · 余%d天" % [
 				GameState.get_month(), GameState.get_day_in_month(), GameState.get_days_left_in_month()
 			]
 
@@ -325,7 +318,7 @@ func refresh_hud() -> void:
 	_gold_lbl.text = "%dG" % GameState.gold
 	var gdef: Dictionary = ItemDB.get_girl(GameState.active_partner_id)
 	_pact_lbl.text = "♥%s" % str(gdef.get("name", "无"))
-	_hint_lbl.text = "[Tab]包 [M]图 [Shift]滚 [R]换弹 [X]切枪 [F]钩" if is_raid_mode else "[Tab]仓库 [M]地图 [B]装修 [E]交互/下井"
+	_hint_lbl.text = "[Tab]包 [M]图 [Shift]滚 [R]换弹 [X]切枪 [F]钩" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互    Z 远近"
 
 	var active_idx: int = player_ref.active_slot if player_ref != null else 0
 	var slot_defs: Array[String] = [
@@ -340,18 +333,11 @@ func refresh_hud() -> void:
 		var did: String = slot_defs[i]
 		var d: Dictionary = ItemDB.get_item(did)
 		var ip: String = str(d.get("icon", ""))
-		if ip != "" and ResourceLoader.exists(ip):
-			_slot_icons[i].texture = load(ip) as Texture2D
-		if is_raid_mode:
-			_slot_counts[i].text = str(GameState.count_carried_item(did)) if i >= 2 else ""
-			_slot_panels[i].tooltip_text = "%d · %s" % [i + 1, d.get("name", did)]
-			_slot_panels[i].add_theme_stylebox_override("panel", _slot_active if i == active_idx else _slot_idle)
-			_slot_labels[i].add_theme_color_override("font_color", Color("#edc586") if i == active_idx else Color("#a99da8"))
-			continue
-		var suffix: String = ""
-		if i >= 2:
-			suffix = "×%d" % GameState.count_carried_item(did)
-		_slot_labels[i].text = "[%d]%s" % [i + 1, suffix]
-		_slot_labels[i].add_theme_color_override("font_color", Color("#fae078") if i == active_idx else Color("#b8aeb2"))
-		_slot_panels[i].modulate = Color(1.25, 1.12, 0.92, 1.0) if i == active_idx else Color(0.82, 0.80, 0.88, 0.92)
+		_slot_icons[i].texture = InventorySkin.item_icon(did) if not ip.is_empty() else null
+		_slot_marks[i].visible = not d.is_empty()
+		_slot_marks[i].color = ItemDB.get_item_color(did)
+		_slot_counts[i].text = str(GameState.count_carried_item(did)) if i >= 2 else ""
+		_slot_panels[i].tooltip_text = "%d · %s" % [i + 1, d.get("name", did)]
+		_slot_panels[i].add_theme_stylebox_override("panel", _slot_active if i == active_idx else _slot_idle)
+		_slot_labels[i].add_theme_color_override("font_color", Color("#edc586") if i == active_idx else Color("#a99da8"))
 	_update_dynamic_labels()
