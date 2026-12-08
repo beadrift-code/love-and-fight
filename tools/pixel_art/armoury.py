@@ -5,7 +5,7 @@ BONE="#c7ad8c"
 VIOLET="#9d81ad"
 
 
-def bow(c,kind,tier,identity,colors,released=False):
+def bow(c,kind,tier,identity,colors,released=False,draw_ratio=1.0):
     shade,metal,light=colors
     long=kind=="longbow"
     top=0 if long else 2
@@ -22,7 +22,9 @@ def bow(c,kind,tier,identity,colors,released=False):
     if not long and tier==4: shade,metal,light="#513044","#a54d63","#df9490"
     if not long and tier==5: shade,metal,light="#3b525d","#7599a0","#b8ded5"
     if long and tier==6: shade,metal,light="#3e425b","#7b809b","#cccfce"
-    nock=((outer[0][0]+outer[-1][0])//2,11) if released else (1,11)
+    relaxed_x = (outer[0][0] + outer[-1][0]) // 2
+    nock_x = relaxed_x if released else round(relaxed_x + (1 - relaxed_x) * draw_ratio)
+    nock = (nock_x, 11)
     c.line(SILVER if not ghost else VIOLET,outer[0],nock,outer[-1])
     c.line(INK,*outer,width=3); c.line(metal,*outer,width=2)
     c.line(light,outer[1],outer[2]); c.line(shade,outer[-3],outer[-2])
@@ -47,7 +49,9 @@ def bow(c,kind,tier,identity,colors,released=False):
             c.line(light,(6,1),(9,3)); c.dot(PARCH,(7,20))
     c.line(WALNUT,(5,9),(5,13),width=2); c.dot(BRASS,(5,10),(5,12))
     if not released:
-        c.line(BRASS,(1,11),(20,11)); c.poly(light,(18,9),(22,11),(18,13))
+        tip_x = nock_x + 22 - relaxed_x
+        c.line(BRASS, nock, (tip_x-1,11))
+        c.poly(light, (tip_x-4,9), (tip_x,11), (tip_x-4,13))
 
 
 def guard(c,tier,colors):

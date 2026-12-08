@@ -628,6 +628,17 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	var scale_y1: float = raid.player.rig.held_spr.scale.y
 	_assert(signf(rot_step0) != signf(rot_step1) and scale_y0 > 0.0 and scale_y1 < 0.0 and absf(raid.player.rig.body_root.rotation) > 0.05,
 		"Combo 1 downward chop and Combo 2 reverse-blade upward slash animate opposite arm arcs, blade flip & torso lean")
+	var katana := raid.player.rig.held_spr
+	var grip := katana.to_global(katana.get_rect().position + Vector2(10, 22))
+	_assert(grip.is_equal_approx(raid.player.rig.hand_socket.global_position),
+		"The painted grip stays in the hand when a reverse cut flips the blade")
+	raid.player.rig.trigger_swing(0, false, "", true)
+	raid.player.rig.sync_melee_pose(PlayerSide.MeleePhase.ACTIVE, 0.075, {"active": 0.075})
+	raid.player.rig.update_rig(0.016, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+	var contact_angle := raid.player.rig.front_arm.rotation
+	raid.player.rig.update_rig(0.055, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+	_assert(absf(contact_angle) < 0.45 and is_equal_approx(raid.player.rig.front_arm.rotation, contact_angle),
+		"The blade crosses the target on the first active frame and holds if the attack clock stops")
 	raid.player.rig.cancel_swing()
 	raid.player.rig.set_combat_stance(1.0, false, 0.0)
 	raid.player.rig.update_rig(0.02, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
@@ -704,10 +715,15 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 		if ch is Projectile: projs_before += 1
 	raid.player.trigger_weapon_swap()
 	var projs_after: int = 0
+	var swap_bolt := false
 	for ch2 in raid.get_children():
-		if ch2 is Projectile: projs_after += 1
+		if ch2 is Projectile:
+			projs_after += 1
+			swap_bolt = swap_bolt or (ch2.flight == Projectile.Flight.BOLT and ch2.shooter == raid.player)
 	_assert(GameState.equipped_weapon == "wpn_crossbow" and projs_after > projs_before,
 		"Quick Swap Melee->Ranged after hit fires instant Swap Snap-Shot")
+
+	_assert(swap_bolt, "The crossbow snap-shot uses the bolt silhouette as well as the primary shot")
 
 	# 2. Verify all 12 ecological enemies spawn cleanly
 	var mob_types: Array[String] = [
@@ -723,7 +739,7 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 		if m.max_hp <= 0 or m._display_name() == "深渊怪物":
 			mob_ok = false
 		m.queue_free()
-	_assert(bodies.size() == 12 and bodies.values().count(8) == 12, "Every mine species has its own eight-pose sheet")
+	_assert(bodies.size() == 12 and bodies.values().count(CaveEnemy.Pose.size()) == 12, "Every mine species has its own movement, wind-up, release and recovery poses")
 	_assert(mob_ok, "All 12 ecological enemies instantiate cleanly with unique stats & names")
 
 	var bat := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, raid.player.position + Vector2(20,0), "bat", 1)
@@ -956,6 +972,13 @@ func _test_equipped_art_and_gifts() -> void:
 	var oak := rig.held_spr.frame
 	rig.set_held_item("wpn_sbow_t1_bone")
 	_assert(rig.held_spr.frame != oak, "Same-tier oak and bone shortbows have different held silhouettes")
+	rig.set_combat_stance(0.55)
+	rig.update_rig(0.016,CharacterRig.AnimState.IDLE,1,0.0,false,false)
+	_assert(rig.held_spr.frame_coords == Vector2i(6,2), "Half draw pulls the bowstring partway on its own equipment frame")
+	rig.set_combat_stance(1.0)
+	rig.update_rig(0.016,CharacterRig.AnimState.IDLE,1,0.0,false,false)
+	_assert(rig.held_spr.frame_coords == Vector2i(6,3), "Full draw reaches the final nocked bow frame")
+	rig.set_combat_stance(0.0)
 	rig.trigger_recoil()
 	_assert(rig.held_spr.frame_coords == Vector2i(6,1), "Releasing the bone bow drops the nocked arrow on the shot frame")
 	rig.update_rig(0.2,CharacterRig.AnimState.IDLE,1,0.0,false,false)
@@ -1037,11 +1060,16 @@ func _test_inventory_interface() -> void:
 	_assert(sealed_mark != null and sealed_mark.atlas == InventorySkin.MARKS and sealed_mark.region == InventorySkin.symbol("sealed").region, "An unappraised item conceals its illustration on the inspection card")
 	loot._process(0.6)
 	loot._box_view._handle_left_click(0,0)
+	loot._pointer._process(0.016)
+	_assert(not loot._pointer._drag_id.is_empty() and loot._pointer._drag_box.size.x > 0, "Picked-up chest item keeps a live top-layer sprite throughout dragging")
 	_assert(loot._take_all.disabled, "Holding the only revealed item reserves it against collect-all")
 	TarkovGridView.cancel_drag_restore()
 	_assert(not loot._take_all.disabled, "Cancelling the carry immediately enables collecting the revealed item")
-	loot._on_take_all_revealed()
-	_assert(contents.items.size()==1 and not contents.items[0].searched and GameState.backpack.count_def("ore_copper")==1, "Collect-all transfers only revealed items while the next appraisal continues")
+	# Pressing E while an item in the chest is selected collects it straight into Backpack without closing modal
+	loot._box_view._handle_left_click(0,0)
+	_assert(loot.try_collect_selected_chest_item() and loot.visible and GameState.backpack.count_def("ore_copper")==1,
+		"Pressing E on a selected chest item collects it directly without closing the chest")
+	_assert(contents.items.size()==1 and not contents.items[0].searched, "Collecting the selected revealed item leaves unsearched items appraising")
 	loot.close_modal()
 	loot.open_container(contents,title)
 	loot._process(2.0)
@@ -1059,14 +1087,16 @@ func _test_item_packing() -> void:
 	_assert(pack.cols * pack.rows == 30 and occupied == 7 and GameState.rig_inv.free_cells() == 2, "Starter supplies use seven of 30 pack cells and four of six rig cells")
 	_assert(pack.can_place(ItemInstance.create("wpn_lbow_t5_dragonbone"), 3, 0, false), "The starter kit leaves a contiguous 3x5 space for a greatbow")
 	var miners_pack := pack.copy_layout()
-	_assert(miners_pack.add_item_auto("ore_iron", 8) == 0 and miners_pack.free_cells() == 21 and miners_pack.has_space_for("relic_painting"), "Eight iron pieces use two cells and leave room for a painting")
+	_assert(miners_pack.add_item_auto("ore_iron", 10) == 0 and miners_pack.free_cells() == 22 and miners_pack.has_space_for("relic_painting"), "Ten iron pieces stack into one cell and leave room for a painting")
 	var old_ore := ItemInstance.create("ore_iron", 4, true, false)
 	old_ore.gx = 2
 	old_ore.gy = 1
 	var loaded_pack := GridInventory.new(4, 3)
 	var excess := loaded_pack.load_array([old_ore.to_dict()])
 	var loaded_ore := loaded_pack.get_at(2, 1)
-	_assert(excess.is_empty() and loaded_ore != null and loaded_ore.uid == old_ore.uid and loaded_ore.insured and not loaded_ore.searched and loaded_ore.count == 4 and loaded_pack.free_cells() == 11 and is_equal_approx(loaded_pack.total_weight_kg(), 2.2), "A saved four-piece ore bundle keeps its anchor, appraisal and weight while freeing three cells")
+	_assert(excess.is_empty() and loaded_ore != null and loaded_ore.uid == old_ore.uid and loaded_ore.insured and not loaded_ore.searched and loaded_ore.count == 4 and loaded_pack.free_cells() == 11 and is_equal_approx(loaded_pack.total_weight_kg(), 1.6), "A saved four-piece ore bundle keeps its anchor, appraisal and weight")
+	_assert(int(ItemDB.get_item("ammo_lead").max_stack) == 60 and int(ItemDB.get_item("ammo_silver_ap").max_stack) == 60 and int(ItemDB.get_item("ammo_abyss_tungsten").max_stack) == 60, "All three ammunition tiers stack up to 60 rounds per box")
+	_assert(int(ItemDB.get_item("item_platform").max_stack) == 30 and int(ItemDB.get_item("item_torch").max_stack) == 30 and int(ItemDB.get_item("item_rope").max_stack) == 30, "Wood platforms, torches and ropes stack up to 30 per bundle")
 	var compact_materials := true
 	var clean_names := true
 	var tier_text := RegEx.create_from_string("T[1-6]")
@@ -1092,18 +1122,18 @@ func _test_item_packing() -> void:
 	_assert(all_previews, "Every catalogue item has a dedicated inspection drawing larger than its compact icon")
 	_assert(pocket_supplies, "All medical supplies, ammunition boxes and throwables occupy one or two cells")
 	var pocket := GridInventory.new(1, 1)
-	_assert(pocket.add_item_auto("pot_heal", 2) == 1 and pocket.items.size() == 1, "Each basic healing flask takes one cell")
+	_assert(pocket.add_item_auto("pot_heal", 6) == 1 and pocket.items.size() == 1 and pocket.items[0].count == 5, "Basic healing flasks stack up to 5 per cell")
 	pocket.clear()
-	_assert(pocket.add_item_auto("item_bomb", 2) == 1 and pocket.items[0].count == 1, "Each throwable reserves its own cell")
+	_assert(pocket.add_item_auto("item_bomb", 7) == 1 and pocket.items[0].count == 6, "Black-powder bombs stack up to 6 per cell")
 	var old_flask := ItemInstance.create("pot_heal").to_dict()
 	old_flask.rotated = true
 	_assert(not ItemInstance.from_dict(old_flask).rotated, "Previously rotated flasks load upright in a square pocket")
-	var old_bombs := ItemInstance.create("item_bomb", 2, true, false)
+	var old_bombs := ItemInstance.create("item_bomb", 12, true, false)
 	old_bombs.gx = 1
 	var migrated := GridInventory.new(4, 5)
 	var overflow := migrated.load_array([ItemInstance.create("wpn_spear_t2_halberd").to_dict(), old_bombs.to_dict()])
 	var bomb := migrated.get_by_uid(old_bombs.uid)
-	_assert(overflow.is_empty() and migrated.count_def("item_bomb") == 2 and migrated.items.size() == 3 and bomb != null and bomb.count == 1 and bomb.insured and not bomb.searched and bomb.gx >= 2, "A wider halberd displaces an old double throwable stack into two pockets and preserves the original instance")
+	_assert(overflow.is_empty() and migrated.count_def("item_bomb") == 12 and migrated.items.size() == 3 and bomb != null and bomb.count == 6 and bomb.insured and not bomb.searched and bomb.gx >= 2, "A wider halberd displaces an oversized legacy bomb stack into two 6-bomb pockets and preserves the original instance")
 	var secure := GridInventory.new(2, 2)
 	_assert(secure.has_space_for("relic_chalice") and secure.has_space_for("relic_abyss_core") and not secure.has_space_for("relic_heart_of_moon"), "A basic secure box can protect a chalice or a crystal core")
 	secure.resize_grid(3, 2)
@@ -1134,10 +1164,10 @@ func _test_item_packing() -> void:
 			coin.gx = x
 			coin.gy = y
 			old.stash.append(coin.to_dict())
-	var first := ItemInstance.create("pot_heal", 5, true)
+	var first := ItemInstance.create("pot_heal", 25, true)
 	old.safe_box.append(first.to_dict())
 	for x in 6:
-		var bottle := ItemInstance.create("pot_heal", 5)
+		var bottle := ItemInstance.create("pot_heal", 25)
 		bottle.gx = x
 		old.backpack.append(bottle.to_dict())
 	GameState.load_save_dict(old)
@@ -1149,12 +1179,12 @@ func _test_item_packing() -> void:
 	for item in GameState.home_parcels + GameState.backpack.items + GameState.safe_box.items:
 		preserved += item.count
 		found_original = found_original or (item.uid == first.uid and item.insured)
-		unique = unique and not seen.has(item.uid) and item.count == 1
+		unique = unique and not seen.has(item.uid) and item.count == 5
 		seen[item.uid] = true
-	_assert(preserved == 35 and found_original and unique and packed < 35, "Legacy stacks split without losing counts, original insurance or UIDs even when the warehouse is full")
+	_assert(preserved == 175 and found_original and unique and packed < 175, "Legacy stacks split without losing counts, original insurance or UIDs even when the warehouse is full")
 	var saved := GameState.to_save_dict()
 	GameState.load_save_dict(saved)
-	_assert(GameState.home_parcels.size() == 35-packed and GameState.collect_home_parcels() == 0, "Reloading and retrying in a full stash does not duplicate or lose deferred cargo")
+	_assert(GameState.home_parcels.size() * 5 == 175 - packed and GameState.collect_home_parcels() == 0, "Reloading and retrying in a full stash does not duplicate or lose deferred cargo")
 	GameState.stash.clear()
 	var collected := GameState.collect_home_parcels()
-	_assert(collected > 0 and GameState.stash.count_def("pot_heal") == collected and GameState.home_parcels.size() + collected + packed == 35, "Manor parcels can be reclaimed as warehouse space becomes available")
+	_assert(collected > 0 and GameState.stash.count_def("pot_heal") == collected and GameState.home_parcels.size() * 5 + collected + packed == 175, "Manor parcels can be reclaimed as warehouse space becomes available")

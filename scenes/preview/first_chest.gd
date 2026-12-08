@@ -20,6 +20,7 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Z:
+		Fx.finish_camera_punch(cam)
 		cam.zoom = TileWorld.WORLD_ZOOM if cam.zoom == DETAIL_ZOOM else DETAIL_ZOOM
 		cam.reset_smoothing()
 		get_viewport().set_input_as_handled()

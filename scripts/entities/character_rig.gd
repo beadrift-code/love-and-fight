@@ -50,6 +50,9 @@ var _swing_speed := 5.2
 var _swing_step := 0
 var _swing_finisher := false
 var _swing_style := ""
+var _follows_melee := false
+var _instant_aim := Vector2.ZERO
+var _instant_side := 1
 var _charge_ratio := 0.0
 var _guard_stance := false
 var _spin_angle := 0.0
@@ -157,6 +160,9 @@ func set_held_item(def_id: String) -> void:
 	var item := ItemDB.get_item(def_id)
 	_held_kind = str(item.get("subtype", LEGACY_WEAPONS.get(def_id, "")))
 	if item.get("cat") == "pickaxe": _held_kind = "pick"
+	_follows_melee = false
+	_instant_aim = Vector2.ZERO
+	_windup = 0.0
 	_swing = 0.0
 	_recoil = 0.0
 	_recoil_pitch = 0.0
@@ -166,12 +172,14 @@ func set_held_item(def_id: String) -> void:
 	held_spr.vframes = 1
 	held_spr.visible = false
 	held_spr.texture = null
+	held_spr.position = Vector2.ZERO
+	held_spr.offset = Vector2.ZERO
 	if HELD_FRAMES.has(def_id):
 		held_spr.texture = GEAR
 		held_spr.hframes = 5
 		held_spr.frame = HELD_FRAMES[def_id]
 		held_spr.centered = false
-		held_spr.position = Vector2(-8, -16)
+		held_spr.offset = Vector2(-8, -16)
 		held_spr.rotation = 0.0
 		held_spr.scale = Vector2.ONE
 		muzzle_socket.position = Vector2(28, -2)
@@ -180,7 +188,7 @@ func set_held_item(def_id: String) -> void:
 		held_spr.hframes = SUPPLIES.size()
 		held_spr.frame = SUPPLIES.find(def_id)
 		held_spr.centered = false
-		held_spr.position = Vector2(-10, -22)
+		held_spr.offset = Vector2(-10, -22)
 		held_spr.rotation = 0.0
 		held_spr.scale = Vector2.ONE
 		muzzle_socket.position = Vector2(12, 0)
@@ -194,7 +202,7 @@ func set_held_item(def_id: String) -> void:
 				held_spr.vframes = held_spr.texture.get_height() / 46
 				held_spr.frame = int(item.get("held_frame", clampi(int(item.get("rarity", 1)), 1, 6) - 1))
 				held_spr.centered = false
-				held_spr.position = Vector2(-10, -22)
+				held_spr.offset = Vector2(-10, -22)
 				held_spr.rotation = 0.0
 				held_spr.scale = Vector2.ONE
 				var tip: Vector2 = item.get("held_tip", RANGED_TIPS.get(kind, Vector2(20, 10)))
@@ -231,6 +239,8 @@ func set_search_pose(active: bool, chest_position := Vector2.ZERO) -> void:
 
 
 func trigger_windup(dur: float, combo_step: int = 0, is_finisher: bool = false, style: String = "") -> void:
+	_follows_melee = true
+	_instant_aim = Vector2.ZERO
 	_windup_max = maxf(0.025, dur)
 	_windup = _windup_max
 	_swing = 0.0
@@ -240,6 +250,8 @@ func trigger_windup(dur: float, combo_step: int = 0, is_finisher: bool = false, 
 
 
 func cancel_swing() -> void:
+	_follows_melee = false
+	_instant_aim = Vector2.ZERO
 	_windup = 0.0
 	_swing = 0.0
 	_swing_style = ""
@@ -248,7 +260,9 @@ func cancel_swing() -> void:
 	held_spr.modulate = Color.WHITE
 
 
-func trigger_swing(combo_step: int = 0, is_finisher: bool = false, style: String = "") -> void:
+func trigger_swing(combo_step: int = 0, is_finisher: bool = false, style: String = "", timed: bool = false) -> void:
+	_follows_melee = timed
+	_instant_aim = Vector2.ZERO
 	_windup = 0.0
 	_swing = 1.0
 	_swing_step = combo_step
@@ -267,10 +281,37 @@ func trigger_swing(combo_step: int = 0, is_finisher: bool = false, style: String
 			_swing_speed = 4.9 if not is_finisher else 3.6
 
 
-func set_combat_stance(charge_ratio: float, guard_active: bool = false, spin_angle: float = 0.0) -> void:
+## Instant skills have already made contact when their gameplay event arrives.
+func trigger_strike(direction: Vector2, step: int, finisher: bool, style := "") -> void:
+	trigger_swing(step, finisher, style)
+	_instant_aim = direction
+	_instant_side = int(signf(direction.x)) if absf(direction.x) > 0.05 else facing
+	_swing = 0.84
+	update_rig(0.0, anim_state, facing, direction.angle(), false, false)
+
+
+## Sample the gameplay clock. The first damaging frame already shows the weapon crossing its target.
+func sync_melee_pose(phase: int, remaining: float, attack: Dictionary) -> bool:
+	if not _follows_melee:
+		return false
+	match phase:
+		PlayerSide.MeleePhase.WINDUP:
+			_windup = remaining
+		PlayerSide.MeleePhase.ACTIVE:
+			_swing = lerpf(0.44, 0.84, clampf(remaining / attack.active, 0.0, 1.0))
+		PlayerSide.MeleePhase.RECOVERY:
+			_swing = 0.44 * clampf(remaining / attack.recovery, 0.0, 1.0)
+		_:
+			cancel_swing()
+	return _follows_melee
+
+
+func set_combat_stance(charge_ratio: float, guard_active: bool = false, spin_angle: float = 0.0, chain_out := false) -> void:
 	_charge_ratio = clampf(charge_ratio, 0.0, 1.35)
 	_guard_stance = guard_active
 	_spin_angle = spin_angle
+	if _held_kind == "flail" and held_spr.vframes == 2:
+		held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, 1 if chain_out else 0)
 
 
 func trigger_hurt() -> void:
@@ -320,13 +361,17 @@ func update_equipment_preview(delta: float) -> void:
 
 func update_rig(delta: float, state: int, side: int, world_angle: float, reloading: bool, hurt_flash: bool) -> void:
 	anim_state = state
+	if _swing > 0.0 and not _instant_aim.is_zero_approx():
+		world_angle = _instant_aim.angle()
+		side = _instant_side
 	facing = _social_side if _social else (_search_side if _searching else side)
 	_hurt_time = maxf(0, _hurt_time - delta)
 	_offer_time = maxf(0.0, _offer_time - delta)
 	aim_angle = world_angle
 	_time += delta
-	_windup = maxf(0.0, _windup - delta)
-	_swing = maxf(0.0, _swing - delta * _swing_speed)
+	if not _follows_melee:
+		_windup = maxf(0.0, _windup - delta)
+		_swing = maxf(0.0, _swing - delta * _swing_speed)
 	_recoil = move_toward(_recoil, 0.0, 28.0 * delta)
 	_recoil_pitch = move_toward(_recoil_pitch, 0.0, 2.4 * delta)
 	var pose := Pose.IDLE
@@ -432,6 +477,11 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 			reach += 7.0 * punch
 			weapon_rot += 0.25
 			body_lean = 0.16 * float(facing) * (1.0 - settle)
+		elif _swing_style == "thrust":
+			if state == AnimState.IDLE: pose = Pose.STEP_A
+			reach += 17.0 * punch
+			angle -= 0.10 * punch
+			body_lean = 0.15 * punch * float(facing)
 		elif _swing_style == "kick":
 			# 战斧右键破防重踢：兵刃后甩、上身后仰蹬腿猛踹！
 			if state == AnimState.IDLE: pose = Pose.STEP_A
@@ -571,8 +621,13 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		if _guard_stance or _held_kind == "shield":
 			if state == AnimState.IDLE: pose = Pose.KNEEL
 			body_y = -18.5
-			angle = lerp_angle(angle, 0.0, 0.75)
-			reach += 5.5
+			if _held_kind == "shield":
+				angle = lerp_angle(angle, 0.0, 0.75)
+				reach += 5.5
+			else:
+				# Brace the blade or haft diagonally across the hunter's shoulder.
+				angle = lerp_angle(angle, -0.93, 0.90)
+				reach += 2.0
 			body_lean = 0.10 * float(facing)
 		elif _held_kind == "flail":
 			angle = _aim_local(_spin_angle)
@@ -614,8 +669,12 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 	held_spr.rotation = weapon_rot
 	held_spr.scale = weapon_scale
 	held_spr.modulate = weapon_tint
-	if held_spr.vframes == 2 and _recoil == 0.0 and held_spr.frame_coords.y == 1:
-		held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, 0)
+	if _held_kind in ["shortbow", "longbow"] and held_spr.vframes == 4:
+		var bow_row := 0
+		if _recoil < 0.0: bow_row = 1
+		elif _charge_ratio >= 0.90: bow_row = 3
+		elif _charge_ratio >= 0.32: bow_row = 2
+		held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, bow_row)
 	front_arm.rotation = angle
 	front_arm.position += (Vector2.RIGHT.rotated(angle) * reach).round()
 	modulate = Color(1.5, 0.55, 0.55, 0.85) if hurt_flash else Color.WHITE

@@ -4,6 +4,8 @@ extends RefCounted
 
 static var _vfx_cache: Dictionary = {}
 static var _hitstop_active: bool = false
+const ZOOM_BASE := &"combat_zoom_base"
+const ZOOM_TWEEN := &"combat_zoom_tween"
 
 
 static func play_vfx(parent: Node, fx_name: String, pos: Vector2,
@@ -138,10 +140,25 @@ static func camera_punch_zoom(tree: SceneTree, zoom_mult: float = 1.045, duratio
 	var cam: Camera2D = tree.get_first_node_in_group("main_cam") as Camera2D
 	if cam == null:
 		return
-	var base_zoom: Vector2 = TileWorld.WORLD_ZOOM
+	var base_zoom: Vector2 = cam.get_meta(ZOOM_BASE, cam.zoom)
+	if cam.has_meta(ZOOM_TWEEN):
+		(cam.get_meta(ZOOM_TWEEN) as Tween).kill()
+	cam.set_meta(ZOOM_BASE, base_zoom)
 	var tw := cam.create_tween()
+	cam.set_meta(ZOOM_TWEEN, tw)
 	tw.tween_property(cam, "zoom", base_zoom * zoom_mult, duration * 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(cam, "zoom", base_zoom, duration * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.finished.connect(func():
+		cam.remove_meta(ZOOM_TWEEN)
+		cam.remove_meta(ZOOM_BASE))
+
+
+static func finish_camera_punch(cam: Camera2D) -> void:
+	if cam.has_meta(ZOOM_TWEEN):
+		(cam.get_meta(ZOOM_TWEEN) as Tween).kill()
+		cam.zoom = cam.get_meta(ZOOM_BASE)
+		cam.remove_meta(ZOOM_TWEEN)
+		cam.remove_meta(ZOOM_BASE)
 
 
 static func float_text(parent: Node, pos: Vector2, txt: String, col: Color = Color("#fae078"), pop_scale: float = 1.0) -> void:

@@ -176,14 +176,15 @@ func refresh_shop() -> void:
 
 	if shop_kind == "smith":
 		for id in ItemDB.get_shop_items("smith", _smith_filter):
-			var pack_n: int = 15 if str(ItemDB.get_item(id).get("cat", "")) == "ammo" else 1
+			var pack_n: int = 30 if str(ItemDB.get_item(id).get("cat", "")) == "ammo" else 1
 			_add_item_row(id, pack_n, m_lvl)
 	elif shop_kind == "alchemy":
 		_title_lbl.text = "鸦羽 · 炼金与黑市"
 		_add_daily_black_market_rows()
 		_add_item_row("item_lockpick", 3, m_lvl)
-		_add_item_row("item_torch", 10, m_lvl)
+		_add_item_row("item_torch", 15, m_lvl)
 		_add_item_row("item_platform", 15, m_lvl)
+		_add_item_row("item_rope", 15, m_lvl)
 		_add_item_row("item_bomb", 2, m_lvl)
 		_add_item_row("pot_heal", 1, m_lvl)
 		_add_item_row("pot_crimson_elixir", 1, m_lvl)

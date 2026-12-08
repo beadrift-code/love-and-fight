@@ -1,16 +1,16 @@
 """Rebuild the production art shared by the estate, mines and inventory."""
 if __package__:
     from .build_hunter_art import build_held, build_hunter
-    from .pixel_art import companions, bestiary, interiors, estate, equipment, finds, mineworks, interface, feedback
+    from .pixel_art import companions, bestiary, interiors, estate, equipment, finds, mineworks, interface, feedback, combat_motion, enemy_signals
 else:
     from build_hunter_art import build_held, build_hunter
-    from pixel_art import companions, bestiary, interiors, estate, equipment, finds, mineworks, interface, feedback
+    from pixel_art import companions, bestiary, interiors, estate, equipment, finds, mineworks, interface, feedback, combat_motion, enemy_signals
 
 
 def build():
     build_hunter()
     build_held()
-    for group in (companions, bestiary, interiors, estate, equipment, finds, mineworks, interface, feedback):
+    for group in (companions, bestiary, interiors, estate, equipment, finds, mineworks, interface, feedback, combat_motion, enemy_signals):
         group.build()
 
 

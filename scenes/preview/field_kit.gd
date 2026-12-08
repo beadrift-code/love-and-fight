@@ -8,6 +8,11 @@ const KITS := [
 	["烬龙骑士", "helm_t5_dragon", "arm_t5_obsidian", "legs_t5_dragon", "wpn_lbow_t5_dragonbone", "bag_abyss_expedition", "rig_abyss_tactical"],
 	["虚空冠卫", "helm_t6_void", "arm_t6_sovereign", "legs_t6_phantom", "wpn_lbow_t5_void", "bag_t6_void_pack", "rig_t6_sovereign"],
 ]
+const WEAPON_SAMPLES := [
+	"wpn_blade_t3_katana", "wpn_mace_t4_inquisitor", "wpn_spear_t2_halberd", "wpn_lbow_t5_dragonbone",
+	"wpn_flail_t3_spiked", "wpn_shd_t4_tower", "wpn_dag_t2_dirk", "wpn_shortsword", "wpn_axe_t2_battle",
+	"wpn_crossbow", "wpn_musket", "wpn_scattergun", "wpn_sbow_t1_oak",
+]
 const SLOTS := ["helmet", "armor", "legs", "primary", "bag", "rig"]
 const ENCOUNTERS := ["mimic", "spore_bomber", "sniper_skeleton", "lava_golem", "mini_fungal_colossus"]
 const FINDS := [
@@ -37,6 +42,7 @@ func _ready() -> void:
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.get_child(0).add_child(_hint)
 	_fit_kit()
+	GameState.state_changed.connect(_update_hint)
 
 
 func _fit_kit() -> void:
@@ -47,7 +53,28 @@ func _fit_kit() -> void:
 	GameState.hp = roundi(health_ratio * GameState.get_max_hp())
 	GameState.state_changed.emit()
 	player.set_hotbar_slot(0)
-	_hint.text = "%s　 V 换装　 E 搜箱　 N 遇敌　 Z 镜头" % kit[0]
+	_update_hint()
+
+
+func _next_weapon() -> void:
+	var current := WEAPON_SAMPLES.find(GameState.equipped_weapon)
+	var next_id: String = WEAPON_SAMPLES[(current + 1) % WEAPON_SAMPLES.size()]
+	player._cancel_melee_swing()
+	player.reload_timer = 0.0
+	player._charge_hold_t = 0.0
+	player._charge_ready_pinged = false
+	GameState.equip_item_by_id("primary", next_id)
+	var item := ItemDB.get_item(next_id)
+	if item.get("wtype") == "ranged":
+		GameState.primary_mag.count = int(item.mag_size)
+	GameState.state_changed.emit()
+	player.set_hotbar_slot(0)
+	_update_hint()
+
+
+func _update_hint() -> void:
+	var weapon := ItemDB.get_item(GameState.equipped_weapon)
+	_hint.text = "%s · %s　 J 换武器　 V 换装　 E 搜箱　 N 遇敌　 Z 镜头" % [KITS[_kit_index][0], weapon.get("name", "空手")]
 
 
 func _start_encounter() -> void:
@@ -71,6 +98,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_V:
 			_kit_index = (_kit_index + 1) % KITS.size()
 			_fit_kit()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_J:
+			_next_weapon()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_N:

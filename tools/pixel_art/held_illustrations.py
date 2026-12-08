@@ -23,8 +23,8 @@ def _column_y(image, x):
     raise ValueError("A held illustration has no opaque pixels")
 
 
-def _bow(master, longbow, released):
-    # Remove the display string before drawing the two gameplay states at the live nocks.
+def _bow(master, longbow, released, draw_ratio):
+    # Remove the display string before drawing the gameplay string at the live nocks.
     limb = master.copy()
     for y in range(limb.height // 8, limb.height * 7 // 8):
         xs = [x for x in range(limb.width) if limb.getpixel((x, y))[3]]
@@ -44,19 +44,22 @@ def _bow(master, longbow, released):
     top = max((p for p in points if p[1] <= 2), key=lambda p: (p[0], -p[1]))
     foot = max((p for p in points if p[1] >= pic.height - 3), key=lambda p: (p[0], p[1]))
     tips = [(x + at[0], y + at[1]) for x, y in [top, foot]]
-    nock = ((tips[0][0] + tips[1][0]) // 2 if released else 1, 11)
+    relaxed_x = (tips[0][0] + tips[1][0]) // 2
+    nock_x = relaxed_x if released else round(relaxed_x + (1 - relaxed_x) * draw_ratio)
+    nock = (nock_x, 11)
     d.line([tips[0], nock, tips[1]], fill="#a6a0a4")
     frame.alpha_composite(pic, at)
     if not released:
-        d.line([(1, 11), (21, 11)], fill="#c39e71")
-        d.polygon([(18, 9), (22, 11), (18, 12)], fill="#eee0c6")
+        tip_x = nock_x + 22 - relaxed_x
+        d.line([nock, (tip_x - 1, 11)], fill="#c39e71")
+        d.polygon([(tip_x-4, 9), (tip_x, 11), (tip_x-4, 12)], fill="#eee0c6")
     return frame
 
 
-def frame(item, kind, tip=None, released=False, size=(30, 23), grip=(5, 11)):
+def frame(item, kind, tip=None, released=False, size=(30, 23), grip=(5, 11), draw_ratio=1.0):
     master = illustrations()[item][1]
     if kind in ("shortbow", "longbow"):
-        return _bow(master, kind == "longbow", released)
+        return _bow(master, kind == "longbow", released, draw_ratio)
     if kind in TIPS:
         tx, ty = tip or TIPS[kind]
         pic = fit_pixels(master, tx + 1, min(19, size[1]))

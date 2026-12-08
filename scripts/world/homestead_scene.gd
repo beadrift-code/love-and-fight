@@ -736,6 +736,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _any_modal_open(): return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_Z:
+			Fx.finish_camera_punch(cam)
 			cam.zoom = TileWorld.WORLD_ZOOM if cam.zoom == ESTATE_ZOOM else ESTATE_ZOOM
 			_frame_conversation(false)
 			get_viewport().set_input_as_handled()

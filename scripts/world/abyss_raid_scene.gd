@@ -1298,8 +1298,9 @@ func _process(delta: float) -> void:
 			AudioManager.play_sfx("sfx_crossbow", -5.0, 0.15)
 			Fx.float_text(self, dt["pos"], "触发毒箭机关!", Color("#6ee08a"))
 			var d_origin: Vector2 = dt["pos"] + Vector2(-float(dt["dir_x"]) * 56.0, -14.0)
-			Projectile.spawn(entity_layer, tile_world, d_origin, Vector2(float(dt["dir_x"]) * 340.0, 0.0),
+			var dart := Projectile.spawn(entity_layer, tile_world, d_origin, Vector2(float(dt["dir_x"]) * 340.0, 0.0),
 				14, 70.0, Color("#6ee08a"), false, 0, 0, false, 2, 5.0, 0.0)
+			dart.flight = Projectile.Flight.DART
 			GameState.poison_time = maxf(GameState.poison_time, 12.0)
 	if hud != null:
 		hud.raid_time_left = raid_time_left

@@ -112,14 +112,14 @@ const BASE_ITEMS: Dictionary = {
 	},
 	"ammo_silver_ap": {
 		"id": "ammo_silver_ap", "name": "猎魔淬银穿甲弹", "cat": "ammo", "rarity": 3, "req_rep": 1,
-		"w": 2, "h": 1, "max_stack": 12, "weight": 0.05, "pack_weight": 0.20, "price": 10, "sell_value": 4,
+		"w": 2, "h": 1, "max_stack": 60, "weight": 0.045, "pack_weight": 0.20, "price": 10, "sell_value": 4,
 		"pen_level": 3, "dmg_mult": 1.12, "armor_dmg_mult": 1.35,
 		"icon": "res://assets/sprites/items/ammo_silver_ap.png",
 		"desc": "穿甲 3 · 猎魔公会制式尖头银弹，弹芯混有秘银屑，专为撕开古堡骨戟卫士的旧甲而生。"
 	},
 	"ammo_abyss_tungsten": {
 		"id": "ammo_abyss_tungsten", "name": "深渊钨芯重弹", "cat": "ammo", "rarity": 5, "req_rep": 2,
-		"w": 2, "h": 1, "max_stack": 8, "weight": 0.06, "pack_weight": 0.20, "price": 28, "sell_value": 12,
+		"w": 2, "h": 1, "max_stack": 60, "weight": 0.05, "pack_weight": 0.20, "price": 28, "sell_value": 12,
 		"pen_level": 5, "dmg_mult": 1.25, "armor_dmg_mult": 1.75,
 		"icon": "res://assets/sprites/items/ammo_abyss_tungsten.png",
 		"desc": "穿甲 5 · 每一发都在烧金币的重金属穿甲弹，连封渊骑士团的五级黑曜重甲也能硬生生洞穿。"
@@ -220,45 +220,45 @@ const BASE_ITEMS: Dictionary = {
 	# ==================== TACTICAL TOOLS & MEDS ====================
 	"item_torch": {
 		"id": "item_torch", "name": "松脂火把", "cat": "tool", "rarity": 1, "req_rep": 1,
-		"w": 1, "h": 2, "max_stack": 8, "weight": 0.05, "price": 6, "sell_value": 2,
+		"w": 1, "h": 2, "max_stack": 30, "weight": 0.03, "price": 6, "sell_value": 2,
 		"icon": "res://assets/sprites/items/item_torch.png",
 		"desc": "按 Q 插在岩壁上照亮矿道。老矿工常说，火把灭了的时候，井底下才真正醒过来。"
 	},
 	"item_platform": {
 		"id": "item_platform", "name": "矿道木踏板", "cat": "tool", "rarity": 1, "req_rep": 1,
-		"w": 2, "h": 1, "max_stack": 8, "weight": 0.06, "price": 5, "sell_value": 2,
+		"w": 2, "h": 1, "max_stack": 30, "weight": 0.04, "price": 5, "sell_value": 2,
 		"icon": "res://assets/sprites/items/item_platform.png",
 		"desc": "右键架设单向木台（按 S+空格下穿）。简陋的松木板，却无数次把人从断崖边拉了回来。"
 	},
 	"item_lockpick": {
 		"id": "item_lockpick", "name": "秘银开锁器具", "cat": "tool", "rarity": 3, "req_rep": 1,
-		"w": 1, "h": 2, "max_stack": 3, "weight": 0.15, "price": 42, "sell_value": 18,
+		"w": 1, "h": 2, "max_stack": 10, "weight": 0.10, "price": 42, "sell_value": 18,
 		"icon": "res://assets/sprites/items/item_lockpick.png",
 		"desc": "可挂入钥匙串。细韧的秘银钩针，能撬开上锁暗匣、旧铁门与各层的应急撤离闸。"
 	},
 	"item_rope": {
 		"id": "item_rope", "name": "矿井攀爬索", "cat": "tool", "rarity": 1, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 8, "weight": 0.04, "price": 5, "sell_value": 2,
+		"w": 1, "h": 1, "max_stack": 30, "weight": 0.03, "price": 5, "sell_value": 2,
 		"icon": "res://assets/sprites/items/item_rope.png",
 		"desc": "垂直垂放攀爬（靠近按 W/S 上下）。浸过焦油的麻绳，潮湿竖井里也不容易打滑。"
 	},
 	"med_bandage": {
 		"id": "med_bandage", "name": "野战止血绷带", "cat": "consumable", "rarity": 1, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 2, "weight": 0.15, "price": 24, "sell_value": 10,
+		"w": 1, "h": 1, "max_stack": 6, "weight": 0.12, "price": 24, "sell_value": 10,
 		"heal": 18, "cures": "bleed", "use_sec": 1.3,
 		"icon": "res://assets/sprites/items/med_bandage.png",
 		"desc": "读条 1.3s · 止住【流血】并回复 18 生命。灰布卷上还带着鸦羽药房淡淡的苦艾味。"
 	},
 	"med_splint": {
 		"id": "med_splint", "name": "外科固定夹板", "cat": "consumable", "rarity": 2, "req_rep": 1,
-		"w": 1, "h": 2, "max_stack": 1, "weight": 0.25, "price": 38, "sell_value": 16,
+		"w": 1, "h": 2, "max_stack": 4, "weight": 0.22, "price": 38, "sell_value": 16,
 		"heal": 20, "cures": "fracture", "use_sec": 1.9,
 		"icon": "res://assets/sprites/items/med_splint.png",
 		"desc": "读条 1.9s · 固定【骨折】并回复 20 生命。在断桥摔折腿时，这是逃出瘴气的唯一指望。"
 	},
 	"med_antidote": {
 		"id": "med_antidote", "name": "菌窟解毒血清", "cat": "consumable", "rarity": 2, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 0.22, "price": 42, "sell_value": 18,
+		"w": 1, "h": 1, "max_stack": 5, "weight": 0.18, "price": 42, "sell_value": 18,
 		"heal": 25, "cures": "poison", "use_sec": 1.5,
 		"icon": "res://assets/sprites/items/med_antidote.png",
 		"desc": "读条 1.5s · 清除【孢子中毒】并回复 25 生命。咽下去像吞了一口生锈铁水，但真能保命。"
@@ -271,31 +271,31 @@ const BASE_ITEMS: Dictionary = {
 	},
 	"key_spider_sanctum": {
 		"id": "key_spider_sanctum", "name": "蛛穴祭司密匙", "cat": "keycard", "rarity": 3, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 4, "weight": 0.08, "price": 190, "sell_value": 90,
+		"w": 1, "h": 1, "max_stack": 5, "weight": 0.08, "price": 190, "sell_value": 90,
 		"icon": "res://assets/sprites/items/key_spider_sanctum.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。缠着干涸紫晶蛛丝的细长密匙，可直接开启地底上锁密室与暗匣。"
 	},
 	"key_fungal_lab": {
 		"id": "key_fungal_lab", "name": "菌窟实验门禁", "cat": "keycard", "rarity": 3, "req_rep": 2,
-		"w": 1, "h": 1, "max_stack": 4, "weight": 0.08, "price": 210, "sell_value": 100,
+		"w": 1, "h": 1, "max_stack": 5, "weight": 0.08, "price": 210, "sell_value": 100,
 		"icon": "res://assets/sprites/items/key_fungal_lab.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。皇家炼金术士留下的铜蚀门禁牌，边缘还沾着幽蓝菌斑。"
 	},
 	"key_dungeon_gold": {
 		"id": "key_dungeon_gold", "name": "地牢金库钥匙", "cat": "keycard", "rarity": 4, "req_rep": 2,
-		"w": 1, "h": 2, "max_stack": 2, "weight": 0.1, "price": 280, "sell_value": 140,
+		"w": 1, "h": 2, "max_stack": 3, "weight": 0.1, "price": 280, "sell_value": 140,
 		"icon": "res://assets/sprites/items/key_dungeon_gold.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。刻着灰鸦旧徽的沉重金钥，可免去撬锁直接打开任意密室与保险箱。"
 	},
 	"key_blood_cellar": {
 		"id": "key_blood_cellar", "name": "血族酒窖银钥", "cat": "keycard", "rarity": 5, "req_rep": 2,
-		"w": 1, "h": 1, "max_stack": 3, "weight": 0.09, "price": 390, "sell_value": 190,
+		"w": 1, "h": 1, "max_stack": 5, "weight": 0.09, "price": 390, "sell_value": 190,
 		"icon": "res://assets/sprites/items/key_blood_cellar.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。猩红王庭管家遗落的纯银钥匙，柄端冷得像刚从冰窖里捞出来。"
 	},
 	"key_crimson_red": {
 		"id": "key_crimson_red", "name": "血族红卡门禁", "cat": "keycard", "rarity": 6, "req_rep": 3,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 0.08, "price": 680, "sell_value": 340,
+		"w": 1, "h": 1, "max_stack": 3, "weight": 0.08, "price": 680, "sell_value": 340,
 		"icon": "res://assets/sprites/items/key_crimson_red.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。浸过圣血与审判官指印的暗红门禁，唯一能叩开中深层「血族绝密宝库」的凭证。"
 	},
@@ -329,25 +329,25 @@ const BASE_ITEMS: Dictionary = {
 	},
 	"item_bomb": {
 		"id": "item_bomb", "name": "黑火药爆破弹", "cat": "tool", "rarity": 2, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 0.45, "price": 38, "sell_value": 15,
+		"w": 1, "h": 1, "max_stack": 6, "weight": 0.35, "price": 38, "sell_value": 15,
 		"icon": "res://assets/sprites/items/item_bomb.png",
 		"desc": "按 G 投掷 · 粗铁罐里塞满鸦羽配制的黑火药，能炸穿青砖密室墙，也会把半条矿道的怪物都震醒。"
 	},
 	"pot_heal": {
 		"id": "pot_heal", "name": "猩红愈合药剂", "cat": "consumable", "rarity": 2, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 0.35, "price": 45, "sell_value": 20, "heal": 55, "use_sec": 2.1,
+		"w": 1, "h": 1, "max_stack": 5, "weight": 0.28, "price": 45, "sell_value": 20, "heal": 55, "use_sec": 2.1,
 		"icon": "res://assets/sprites/items/pot_heal.png",
 		"desc": "读条 2.1s · 回复 55 生命（翻滚可中断）。用血苔与烈酒熬成的浓稠药液，喝完喉咙火辣辣地发烫。"
 	},
 	"pot_crimson_elixir": {
 		"id": "pot_crimson_elixir", "name": "浓缩血髓合剂", "cat": "consumable", "rarity": 4, "req_rep": 2,
-		"w": 1, "h": 2, "max_stack": 1, "weight": 0.45, "price": 115, "sell_value": 52, "heal": 120, "cures": "all", "use_sec": 2.5,
+		"w": 1, "h": 2, "max_stack": 3, "weight": 0.35, "price": 115, "sell_value": 52, "heal": 120, "cures": "all", "use_sec": 2.5,
 		"icon": "res://assets/sprites/items/pot_crimson_elixir.png",
 		"desc": "读条 2.5s · 回复 120 生命、回满耐力并净化全部伤病。教会严禁流传的禁药，一瓶足以把半只脚踏进棺材的人拽回来。"
 	},
 	"pot_feather": {
 		"id": "pot_feather", "name": "羽落疾行灵药", "cat": "consumable", "rarity": 3, "req_rep": 1,
-		"w": 1, "h": 2, "max_stack": 1, "weight": 0.3, "price": 55, "sell_value": 24, "buff_feather": 45.0,
+		"w": 1, "h": 2, "max_stack": 3, "weight": 0.25, "price": 55, "sell_value": 24, "buff_feather": 45.0,
 		"icon": "res://assets/sprites/items/pot_feather.png",
 		"desc": "45 秒内免疫坠落伤并提升 20% 移速。瓶里浮着一层夜枭绒羽般的淡蓝微尘，适合深入竖井裂谷。"
 	},
@@ -355,38 +355,38 @@ const BASE_ITEMS: Dictionary = {
 	# ==================== ORES, GIFTS & VALUABLES ====================
 	"ore_copper": {
 		"id": "ore_copper", "name": "粗铜矿石", "cat": "loot", "rarity": 1,
-		"w": 1, "h": 1, "max_stack": 4, "weight": 0.4, "price": 18, "sell_value": 14, "buyback_tag": "ore",
+		"w": 1, "h": 1, "max_stack": 10, "weight": 0.30, "price": 18, "sell_value": 14, "buyback_tag": "ore",
 		"icon": "res://assets/sprites/items/ore_copper.png",
 		"desc": "带着湿泥与绿锈的浅层铜矿，虽不值大钱，却是矿镇炉火不熄的根本。鸦羽愿溢价收矿。"
 	},
 	"ore_iron": {
 		"id": "ore_iron", "name": "寒铁矿石", "cat": "loot", "rarity": 2,
-		"w": 1, "h": 1, "max_stack": 4, "weight": 0.55, "price": 34, "sell_value": 28, "buyback_tag": "ore",
+		"w": 1, "h": 1, "max_stack": 10, "weight": 0.40, "price": 34, "sell_value": 28, "buyback_tag": "ore",
 		"icon": "res://assets/sprites/items/ore_iron.png",
 		"desc": "质地冷硬的黑铁矿块，握久了连指节都会发僵，是巴林锻造甲片与开锁器的首选原料。"
 	},
 	"ore_mithril": {
 		"id": "ore_mithril", "name": "幽光秘银矿", "cat": "loot", "rarity": 3,
-		"w": 1, "h": 1, "max_stack": 3, "weight": 0.5, "price": 72, "sell_value": 58, "buyback_tag": "ore",
+		"w": 1, "h": 1, "max_stack": 8, "weight": 0.38, "price": 72, "sell_value": 58, "buyback_tag": "ore",
 		"icon": "res://assets/sprites/items/ore_mithril.png",
 		"desc": "被旧月以太浸润百年的秘银原矿，在漆黑洞窟里会渗出一丝极淡的冷银微光。"
 	},
 	"ore_gold": {
 		"id": "ore_gold", "name": "古脉金矿", "cat": "loot", "rarity": 4,
-		"w": 1, "h": 1, "max_stack": 3, "weight": 0.85, "price": 98, "sell_value": 82, "buyback_tag": "ore",
+		"w": 1, "h": 1, "max_stack": 8, "weight": 0.55, "price": 98, "sell_value": 82, "buyback_tag": "ore",
 		"icon": "res://assets/sprites/items/ore_gold.png",
 		"desc": "沉甸甸的深层富金矿脉。塞进背包的那一刻很痛快，爬出矿井时却重得让人怀疑人生。"
 	},
 	"ore_bloodstone": {
 		"id": "ore_bloodstone", "name": "深渊血晶", "cat": "loot", "rarity": 5,
-		"w": 1, "h": 2, "max_stack": 2, "weight": 0.6, "price": 165, "sell_value": 135, "buyback_tag": "ore",
+		"w": 1, "h": 2, "max_stack": 5, "weight": 0.45, "price": 165, "sell_value": 135, "buyback_tag": "ore",
 		"gift_affection": 10, "fav_girl": "ignis",
 		"icon": "res://assets/sprites/items/ore_bloodstone.png",
 		"desc": "裂谷地脉凝出的暗红晶石，贴近掌心还能感到灼人的余温。伊格妮丝闻见这股火气总会多看两眼。"
 	},
 	"gift_silk_amber": {
 		"id": "gift_silk_amber", "name": "夜光星珀", "cat": "gift", "rarity": 3,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 0.4, "price": 130, "sell_value": 105, "buyback_tag": "antique",
+		"w": 1, "h": 1, "max_stack": 3, "weight": 0.35, "price": 130, "sell_value": 105, "buyback_tag": "antique",
 		"gift_affection": 14, "fav_girl": "arachne",
 		"icon": "res://assets/sprites/items/gift_silk_amber.png",
 		"desc": "封着一缕未断秘银蛛丝的紫晶琥珀，在暗处泛着静谧微光。阿拉克涅对这种成色的丝珀毫无抵抗力。"

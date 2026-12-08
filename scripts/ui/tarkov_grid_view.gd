@@ -78,6 +78,10 @@ func _cell_at(point: Vector2) -> Vector2i:
 	return cell
 
 
+func is_mouse_over() -> bool:
+	return inventory != null and is_visible_in_tree() and get_global_rect().has_point(get_global_mouse_position())
+
+
 func pointed_item() -> ItemInstance:
 	var cell := _cell_at(get_local_mouse_position())
 	return inventory.get_at(cell.x,cell.y) if cell.x>=0 else null
@@ -85,10 +89,11 @@ func pointed_item() -> ItemInstance:
 
 func _process(_delta: float) -> void:
 	if inventory == null or not is_visible_in_tree(): return
-	var hovered := get_viewport().gui_get_hovered_control() == self
+	var dragging := not drag_state.is_empty()
+	var hovered := is_mouse_over() if dragging else (get_viewport().gui_get_hovered_control() == self)
 	var cell := _cell_at(get_local_mouse_position()) if hovered else Vector2i(-1,-1)
 	var item := inventory.get_at(cell.x,cell.y) if cell.x>=0 else null
-	if cell != _hover_cell or item != _marked_item or (hovered and not drag_state.is_empty()):
+	if cell != _hover_cell or item != _marked_item or (hovered and dragging):
 		_hover_cell = cell
 		if item != _marked_item:
 			_marked_item = item
@@ -109,7 +114,12 @@ func _emit_item_tooltip(item: ItemInstance) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if inventory == null or not (event is InputEventMouseButton and event.pressed): return
+	if inventory == null or not (event is InputEventMouseButton): return
+	if not event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT and not drag_state.is_empty():
+			_try_commit_drag_release_globally()
+			accept_event()
+		return
 	var cell := _cell_at(event.position)
 	if cell.x<0: return
 	_hover_cell = cell
@@ -128,6 +138,59 @@ func _gui_input(event: InputEvent) -> void:
 		else: _handle_right_click(cell.x,cell.y)
 		queue_redraw()
 		accept_event()
+
+
+func _try_commit_drag_release_globally() -> void:
+	if drag_state.is_empty(): return
+	var root_win: Node = get_parent()
+	while root_win != null and not (root_win is CanvasLayer) and root_win.get_parent() != get_tree().root:
+		root_win = root_win.get_parent()
+	if root_win == null:
+		root_win = get_tree().current_scene
+	var mpos := get_global_mouse_position()
+	var carried: ItemInstance = drag_state.get("inst")
+	# 1. Check EquipmentSlot drop target on press-drag-release
+	var target_slot := _find_equip_slot_at(root_win, mpos)
+	if target_slot != null and carried != null and target_slot.accepts(carried):
+		var src_view: TarkovGridView = drag_state.get("source_view")
+		cancel_drag_restore()
+		if is_instance_valid(src_view):
+			src_view.equip_instance(carried, target_slot.key)
+		return
+	# 2. Check TarkovGridView drop target on press-drag-release (if moved to another grid or cell)
+	var target_grid := _find_grid_view_at(root_win, mpos)
+	if target_grid != null:
+		var tcell := target_grid._cell_at(target_grid.get_local_mouse_position())
+		if tcell.x >= 0:
+			var press_v: Variant = drag_state.get("press_view")
+			var press_c: Vector2i = drag_state.get("press_cell", Vector2i(-99, -99))
+			if target_grid != press_v or tcell != press_c:
+				target_grid._hover_cell = tcell
+				target_grid._handle_left_click(tcell.x, tcell.y)
+
+
+static func _find_grid_view_at(node: Node, global_pt: Vector2) -> TarkovGridView:
+	if node == null: return null
+	if node is TarkovGridView:
+		var gv := node as TarkovGridView
+		if gv.is_visible_in_tree() and gv.get_global_rect().has_point(global_pt):
+			return gv
+	for ch in node.get_children():
+		var found := _find_grid_view_at(ch, global_pt)
+		if found != null: return found
+	return null
+
+
+static func _find_equip_slot_at(node: Node, global_pt: Vector2) -> EquipmentSlot:
+	if node == null: return null
+	if node is EquipmentSlot:
+		var es := node as EquipmentSlot
+		if es.is_visible_in_tree() and es.get_global_rect().has_point(global_pt):
+			return es
+	for ch in node.get_children():
+		var found := _find_equip_slot_at(ch, global_pt)
+		if found != null: return found
+	return null
 
 
 func rotate_hovered_item_in_place() -> bool:
@@ -162,6 +225,7 @@ func _handle_left_click(cx: int, cy: int) -> void:
 		drag_state = {
 			"inst": target, "source_view": self, "source_inv": inventory,
 			"cur_rot": target.rotated, "grab_cell": Vector2i(cx - target.gx, cy - target.gy),
+			"press_view": self, "press_cell": Vector2i(cx, cy),
 		}
 		carry_changed.emit()
 		AudioManager.play_sfx("sfx_rummage",-8.0,0.15)
@@ -306,9 +370,7 @@ func _draw() -> void:
 		var visible_box := footprint.intersection(Rect2(Vector2.ZERO,custom_minimum_size))
 		draw_rect(visible_box,Color(color,0.23))
 		InventorySkin.corners(self,visible_box,color)
-		if fits:
-			InventorySkin.draw_item(self, picked.def_id, footprint.grow(-2), rot, Color(1,1,1,0.85))
-		else:
+		if not fits:
 			var center := _rect_at(_hover_cell).get_center().floor()
 			draw_line(center-Vector2(2,2),center+Vector2(2,2),color)
 			draw_line(center+Vector2(-2,2),center+Vector2(2,-2),color)

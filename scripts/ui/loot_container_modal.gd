@@ -51,8 +51,8 @@ func _ready() -> void:
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	var close := InventorySkin.action(header,"关闭 E",close_modal)
-	close.tooltip_text = "E / Tab / Esc 关闭"
+	var close := InventorySkin.action(header,"关闭 Esc",close_modal)
+	close.tooltip_text = "指向箱内物品按 E 直接收取 | 空处按 E / Tab / Esc 关闭"
 	InventorySkin.rule(content)
 	var columns := InventorySkin.row(content,9)
 	var pack := InventorySkin.column(columns,3)
@@ -84,9 +84,9 @@ func _ready() -> void:
 	_weight_lbl = InventorySkin.label(load_row,"",InventorySkin.SILVER)
 	_weight_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	_take_all = InventorySkin.action(bottom,"收取已鉴定",_on_take_all_revealed,true)
-	var hint := InventorySkin.label(content,"Shift 快移　 R 旋转",InventorySkin.MUTED)
+	var hint := InventorySkin.label(content,"E 收取选中　 Shift 快移　 R 旋转",InventorySkin.MUTED)
 	hint.mouse_filter = Control.MOUSE_FILTER_PASS
-	hint.tooltip_text = "左键取放　R 旋转　右键穿戴或使用\nShift 快移　Alt＋右键拆分　Del 丢弃背包物品"
+	hint.tooltip_text = "指向或选中箱内物品按 E 直接收取　左键拖拽取放　R 旋转\n右键穿戴或使用　Shift 快移　Alt＋右键拆分　空处按 E / Esc 关闭"
 	_pointer = InventoryPointer.new()
 	root.add_child(_pointer)
 	get_viewport().size_changed.connect(_on_viewport_resized)
@@ -257,7 +257,11 @@ func _on_take_all_revealed() -> void:
 	for it: ItemInstance in container_inv.items.duplicate():
 		if not it.searched or it==TarkovGridView.drag_state.get("inst"): continue
 		var count := it.count
-		var transferred := container_inv.transfer_to(it,GameState.backpack)
+		var transferred := 0
+		if ItemDB.is_keychain_item(it.def_id):
+			transferred += container_inv.transfer_to(it, GameState.keychain)
+		if container_inv.get_by_uid(it.uid) != null:
+			transferred += container_inv.transfer_to(it, GameState.backpack)
 		moved += transferred
 		if transferred<count: blocked = true
 	if moved>0: AudioManager.play_sfx("sfx_coin",-6.0,0.1)
@@ -265,10 +269,49 @@ func _on_take_all_revealed() -> void:
 	_refresh_status()
 
 
+func try_collect_selected_chest_item() -> bool:
+	if container_inv == null:
+		return false
+	var target: ItemInstance = null
+	if not TarkovGridView.drag_state.is_empty() and TarkovGridView.drag_state.get("source_inv") == container_inv:
+		target = TarkovGridView.drag_state.get("inst")
+		TarkovGridView.cancel_drag_restore()
+	elif _box_view != null and _box_view.is_mouse_over():
+		target = _box_view.pointed_item()
+	if target == null:
+		return false
+	if not target.searched:
+		_searching_inst = target
+		_search_elapsed = 0.0
+		_box_view.searching_uid = target.uid
+		_box_view.search_progress = 0.0
+		_search_dur = float(ItemDB.get_rarity_info(ItemDB.get_item_rarity(target.def_id)).get("search_sec", 0.6))
+		_box_view.queue_redraw()
+		_announce("正在优先鉴定该物品...", InventorySkin.GOLD)
+		return true
+	var orig_cnt := target.count
+	var moved := 0
+	if ItemDB.is_keychain_item(target.def_id):
+		moved += container_inv.transfer_to(target, GameState.keychain)
+	if container_inv.get_by_uid(target.uid) != null:
+		moved += container_inv.transfer_to(target, GameState.backpack)
+	if container_inv.get_by_uid(target.uid) != null:
+		moved += container_inv.transfer_to(target, GameState.rig_inv)
+	if moved > 0:
+		AudioManager.play_sfx("sfx_coin", -6.0, 0.1)
+	if moved < orig_cnt:
+		_announce("背包空间不足", InventorySkin.GOLD)
+	_refresh_status()
+	return true
+
+
 func _input(event: InputEvent) -> void:
 	if not visible or not (event is InputEventKey and event.pressed and not event.echo): return
 	match event.keycode:
-		KEY_ESCAPE,KEY_E,KEY_TAB: close_modal()
+		KEY_ESCAPE,KEY_TAB: close_modal()
+		KEY_E:
+			if not try_collect_selected_chest_item():
+				close_modal()
 		KEY_R:
 			if not TarkovGridView.rotate_active_drag():
 				for view: TarkovGridView in [_bp_view,_sb_view,_box_view]:

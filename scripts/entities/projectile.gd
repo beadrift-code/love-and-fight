@@ -2,6 +2,19 @@ class_name Projectile
 extends Node2D
 ## 通用横版弹道 v2：支持暗区穿甲等级(pen_level)、甲伤(armor_dmg)、暴击率、绯月剑气穿透与洞穴岩壁反弹
 
+enum Flight { ROUND, ARROW, BOLT, PELLET, SPELL, CRESCENT, WEB, SPORE, BOMB, CINDER, DART, BONE, KNIFE, RIVET }
+const FLIGHT_ART := preload("res://assets/vfx/projectile_flight.png")
+const FLIGHT_SIZE := Vector2(48, 26)
+var flight: Flight = Flight.ROUND:
+	set(value):
+		flight = value
+		if _flight_light != null: _flight_light.frame_coords = Vector2i(_flight_frame, value)
+		queue_redraw()
+var _flight_light: Sprite2D
+var _viewer: PlayerSide
+static var _light_material: ShaderMaterial
+var _flight_frame := 0
+
 var vel: Vector2 = Vector2.RIGHT * 320.0
 var damage: int = 18
 var armor_dmg: float = 10.0
@@ -59,37 +72,67 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 	pr.crit_mult = minf(2.25, p_crit_mult)
 	pr.bounce_dmg_bonus = p_bounce_dmg_bonus
 	pr.rotation = p_vel.angle()
+	pr.flight = Flight.CRESCENT if p_beam else (Flight.SPELL if p_bounces > 0 else Flight.ROUND)
 	parent.add_child(pr)
 	return pr
 
 
 func _ready() -> void:
 	z_index = 10
+	if from_player or DisplayServer.get_name() == "headless": return
+	_viewer = get_tree().get_first_node_in_group("player") as PlayerSide
+	_flight_light = Sprite2D.new()
+	_flight_light.texture = FLIGHT_ART
+	_flight_light.hframes = 4
+	_flight_light.vframes = Flight.size()
+	_flight_light.centered = false
+	_flight_light.offset = Vector2(-34, -12)
+	_flight_light.z_as_relative = false
+	_flight_light.z_index = 19
+	if _light_material == null:
+		_light_material = ShaderMaterial.new()
+		_light_material.shader = EnemyAttackCue.GLINT
+		_light_material.set_shader_parameter("strength", 0.82)
+	_flight_light.material = _light_material
+	add_child(_flight_light)
+	_refresh_flight_light()
+
+
+func _refresh_flight_light() -> void:
+	_flight_light.frame_coords = Vector2i(_flight_frame, flight)
+	_flight_light.visible = is_instance_valid(_viewer) and EnemyAttackPattern.clear_segment(
+		tile_world, _viewer.global_position + Vector2(0, -16), global_position)
+
+
+static func weapon_flight(subtype: String) -> Flight:
+	match subtype:
+		"shortbow", "longbow": return Flight.ARROW
+		"crossbow": return Flight.BOLT
+		"handcannon": return Flight.PELLET
+		"staff", "magic": return Flight.SPELL
+		_: return Flight.ROUND
 
 
 func _draw() -> void:
-	if is_crescent_beam:
-		draw_arc(Vector2.ZERO, 9.0, -1.05, 1.05, 10, Color("#100c16"), 4.0)
-		draw_arc(Vector2.ZERO, 9.0, -0.95, 0.95, 10, proj_color, 2.5)
-		draw_arc(Vector2(-1.5, 0), 8.5, -0.65, 0.65, 8, Color("#f7f2f5"), 1.2)
-	elif bounces_left > 0:
-		draw_circle(Vector2.ZERO, 5.0, Color("#100c16"))
-		draw_circle(Vector2.ZERO, 3.8, proj_color)
-		draw_circle(Vector2(-1.0, -1.0), 1.6, Color("#f7f2f5"))
-	else:
-		draw_rect(Rect2(-6, -2, 12, 4), Color("#100c16"))
-		draw_rect(Rect2(-5, -1, 10, 2), proj_color)
-		draw_rect(Rect2(2, -1, 3, 2), Color("#f7f2f5"))
+	var source := Rect2(Vector2(_flight_frame, flight) * FLIGHT_SIZE, FLIGHT_SIZE)
+	# The point of an arrow is registered at the simulated collision point.
+	var chroma := 0.65 if flight in [Flight.SPELL, Flight.CRESCENT] else 0.30
+	draw_texture_rect_region(FLIGHT_ART, Rect2(Vector2(-34, -12), FLIGHT_SIZE), source, Color.WHITE.lerp(proj_color, chroma))
 
 
 func _physics_process(delta: float) -> void:
 	life -= delta
+	var next_frame := posmod(floori((2.4 - life) * 15.0), 4)
+	if next_frame != _flight_frame:
+		_flight_frame = next_frame
+		if _flight_light != null: _refresh_flight_light()
+		queue_redraw()
 	if life <= 0.0:
 		queue_free()
 		return
 
 	if gravity_scale > 0.0:
-		vel.y += 520.0 * gravity_scale * delta
+		vel.y += EnemyAttackPattern.GRAVITY * gravity_scale * delta
 		rotation = vel.angle()
 	if is_homing and not from_player:
 		var pns: Array[Node] = get_tree().get_nodes_in_group("player")

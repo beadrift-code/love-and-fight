@@ -87,42 +87,40 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 		armor_broken: bool, poise_broken: bool, is_kill: bool, shake_base: float = 2.8) -> void:
 	if parent == null:
 		return
-	var rot: float = hit_dir.angle()
+	var impact := WeaponVfx.Contact.FLESH
+	var damage_position := hit_pos + Vector2(8, -4)
 
 	# 1. Execution Strike (最高优先级演出)
 	if is_execution:
 		AudioManager.play_sfx("sfx_heavy_swing", -2.0, 0.05)
 		AudioManager.play_sfx("sfx_hit", -2.0, 0.06)
-		Fx.play_vfx(parent, "crit-hit", hit_pos, 0.62, rot)
-		Fx.play_vfx(parent, "bleeding", hit_pos, 0.54, rot)
-		Fx.float_text(parent, hit_pos + Vector2(0, -10), "★ 处决 -%d" % final_dmg, Color("#ff5c6c"), 1.38)
+		impact = WeaponVfx.Contact.EXECUTE
+		Fx.float_text(parent, damage_position, "处决 -%d" % final_dmg, Color("#ff5c6c"), 1.38)
 		Fx.directional_shake(tree, hit_dir, maxf(5.4, shake_base * 1.45), 0.17)
 		Fx.camera_punch_zoom(tree, 1.055, 0.11)
 	# 2. Blocked by High-Tier Armor (清脆弹刀火花)
 	elif outcome == "block":
 		AudioManager.play_sfx("sfx_ricochet", -4.0, 0.10)
 		AudioManager.play_sfx("sfx_parry", -7.0, 0.12)
-		Fx.play_vfx(parent, "hit-spark", hit_pos, 0.42, rot)
-		Fx.play_vfx(parent, "shield-block", hit_pos, 0.36, 0.0)
-		Fx.float_text(parent, hit_pos, "格挡 -%d" % final_dmg, Color("#8fa6b8"), 0.88)
+		impact = WeaponVfx.Contact.BLOCK
+		Fx.float_text(parent, damage_position, "格挡 -%d" % final_dmg, Color("#8fa6b8"), 0.88)
 		Fx.directional_shake(tree, -hit_dir, 1.6, 0.08)
 	# 3. Partial Penetration (金属闷响 + 碎火花带血)
 	elif outcome == "partial":
 		AudioManager.play_sfx("sfx_hit", -5.0, 0.10)
 		AudioManager.play_sfx("sfx_ricochet", -10.0, 0.14)
-		Fx.play_vfx(parent, "blunt-hit", hit_pos, 0.44, rot)
+		impact = WeaponVfx.Contact.PARTIAL
 		var p_txt: String = ("暴击 -%d" % final_dmg) if is_crit else ("-%d" % final_dmg)
-		Fx.float_text(parent, hit_pos, p_txt, Color("#ff8a65") if is_crit else Color("#e6c86e"), 1.15 if is_crit else 0.96)
+		Fx.float_text(parent, damage_position, p_txt, Color("#ff8a65") if is_crit else Color("#e6c86e"), 1.15 if is_crit else 0.96)
 		Fx.directional_shake(tree, hit_dir, shake_base * (1.15 if is_crit else 0.85), 0.11)
 	# 4. Full Penetration or Unarmored Flesh (沉重肉响 + 血雾飞溅)
 	else:
 		AudioManager.play_sfx("sfx_hit", -3.5 if is_crit else -5.5, 0.12)
 		if is_crit:
 			AudioManager.play_sfx("sfx_slash", -6.0, 0.08)
-			Fx.play_vfx(parent, "crit-hit", hit_pos, 0.52, rot)
-		Fx.play_vfx(parent, "bleeding", hit_pos, 0.46 if is_crit else 0.36, rot)
+			impact = WeaponVfx.Contact.CRITICAL
 		var f_tag: String = "暴击!" if is_crit else ("击穿" if outcome == "pen" else "")
-		Fx.float_text(parent, hit_pos, "-%d %s" % [final_dmg, f_tag],
+		Fx.float_text(parent, damage_position, "-%d %s" % [final_dmg, f_tag],
 			Color("#ff5c6c") if is_crit else Color("#fae078"), 1.24 if is_crit else 1.0)
 		Fx.directional_shake(tree, hit_dir, shake_base * (1.30 if is_crit else 1.0), 0.12)
 		if is_crit:
@@ -131,12 +129,17 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 	# 5. Secondary Milestone Events: Armor Shatter / Poise Break / Kill Punch
 	if armor_broken:
 		AudioManager.play_sfx("sfx_crate_smash", -3.0, 0.08)
-		Fx.play_vfx(parent, "ground-slam", hit_pos + Vector2(0, 8), 0.45)
-		Fx.float_text(parent, hit_pos + Vector2(0, -18), "★ 破甲!", Color("#68f2e8"), 1.22)
+		if not is_execution:
+			impact = WeaponVfx.Contact.SHATTER
 		Fx.camera_punch_zoom(tree, 1.04, 0.09)
 	if poise_broken and not is_kill:
 		AudioManager.play_sfx("sfx_bell", -4.0, 0.06)
-		Fx.play_vfx(parent, "hex-sigil", hit_pos + Vector2(0, 6), 0.44)
-		Fx.float_text(parent, hit_pos + Vector2(0, -26), "◆ 破绽!", Color("#fae078"), 1.25)
+	if armor_broken or (poise_broken and not is_kill):
+		var event_text := "破甲" if armor_broken else "破绽"
+		if armor_broken and poise_broken and not is_kill:
+			event_text = "破甲 · 破绽"
+		Fx.float_text(parent, damage_position + Vector2(0, -27), event_text,
+			Color("#8ed6db") if armor_broken else Color("#efc778"), 1.05)
 	if is_kill:
 		Fx.directional_shake(tree, hit_dir, maxf(3.6, shake_base * 1.2), 0.13)
+	WeaponVfx.spawn_contact(parent, hit_pos, hit_dir, impact)

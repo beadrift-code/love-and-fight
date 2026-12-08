@@ -168,11 +168,11 @@ func reset_new_game() -> void:
 	rig_inv.add_item_auto("ammo_lead", 30)
 	rig_inv.add_item_auto("item_lockpick", 3, true)
 	# Pack the kit against the left edge so a long weapon can use the full height.
-	backpack.place_instance(ItemInstance.create("item_platform", 8), 0, 0, false)
-	backpack.place_instance(ItemInstance.create("item_rope", 6), 2, 0, false)
-	backpack.place_instance(ItemInstance.create("item_torch", 8), 0, 1, false)
-	backpack.place_instance(ItemInstance.create("pot_heal"), 1, 1, false)
-	backpack.place_instance(ItemInstance.create("med_bandage", 2), 2, 1, false)
+	backpack.place_instance(ItemInstance.create("item_platform", 15), 0, 0, false)
+	backpack.place_instance(ItemInstance.create("item_rope", 12), 2, 0, false)
+	backpack.place_instance(ItemInstance.create("item_torch", 12), 0, 1, false)
+	backpack.place_instance(ItemInstance.create("pot_heal", 2), 1, 1, false)
+	backpack.place_instance(ItemInstance.create("med_bandage", 3), 2, 1, false)
 
 	stash.add_item_auto("pot_feather", 1)
 	stash.add_item_auto("ammo_silver_ap", 12)
@@ -639,12 +639,12 @@ func discover_mob(kind: String) -> void:
 
 func quick_restock_preset() -> Dictionary:
 	var targets: Array[Dictionary] = [
-		{"id": "ammo_lead", "want": 30, "dest": "rig"},
-		{"id": "item_lockpick", "want": 3, "dest": "rig"},
-		{"id": "pot_heal", "want": 1, "dest": "bp"},
-		{"id": "med_bandage", "want": 2, "dest": "bp"},
-		{"id": "item_torch", "want": 8, "dest": "bp"},
-		{"id": "item_platform", "want": 8, "dest": "bp"},
+		{"id": "ammo_lead", "want": 60, "dest": "rig"},
+		{"id": "item_lockpick", "want": 4, "dest": "rig"},
+		{"id": "pot_heal", "want": 2, "dest": "bp"},
+		{"id": "med_bandage", "want": 4, "dest": "bp"},
+		{"id": "item_torch", "want": 15, "dest": "bp"},
+		{"id": "item_platform", "want": 15, "dest": "bp"},
 	]
 	var total_spent: int = 0
 	var bought_items: int = 0

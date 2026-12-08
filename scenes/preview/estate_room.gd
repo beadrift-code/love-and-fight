@@ -63,6 +63,7 @@ func _stand_by_resident() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_Z:
+			Fx.finish_camera_punch(cam)
 			cam.zoom = TileWorld.WORLD_ZOOM if cam.zoom == DETAIL_ZOOM else DETAIL_ZOOM
 			_frame_conversation(romance_modal.visible)
 			get_viewport().set_input_as_handled()

@@ -20,8 +20,10 @@ var _durability := -1.0
 var _insured := false
 var _rotated := false
 var _wait := 0.0
-var _drag_icon: Texture2D
+var _drag_id := ""
+var _drag_box := Rect2()
 var _drag_rot := false
+var _drag_tint := Color.WHITE
 
 
 func _ready() -> void:
@@ -54,7 +56,7 @@ func _ready() -> void:
 func dismiss() -> void:
 	_tip_source = null
 	_tip_item = null
-	_drag_icon = null
+	_drag_id = ""
 	if _card != null: _card.hide()
 	queue_redraw()
 
@@ -134,12 +136,41 @@ func _process(delta: float) -> void:
 		_tip_source = null
 		_card.hide()
 		var carried: ItemInstance = TarkovGridView.drag_state.inst
-		_drag_icon = null if (in_window and grid != null and grid._hover_cell.x>=0) else InventorySkin.item_icon(carried.def_id)
-		_drag_rot = TarkovGridView.drag_state.cur_rot
+		var rot: bool = bool(TarkovGridView.drag_state.cur_rot)
+		var grip: Vector2i = TarkovGridView.drag_state.get("grab_cell", Vector2i.ZERO)
+		var src_view: TarkovGridView = TarkovGridView.drag_state.get("source_view")
+		var active_grid: TarkovGridView = TarkovGridView._find_grid_view_at(get_parent(), get_global_mouse_position())
+		var c_px: int = active_grid.cell_px if active_grid != null else (src_view.cell_px if is_instance_valid(src_view) else 18)
+		var dims: Vector2i = carried.get_size_for_rot(rot)
+		var fits := true
+		if active_grid != null:
+			var hcell: Vector2i = active_grid._cell_at(active_grid.get_local_mouse_position())
+			if hcell.x >= 0:
+				var origin: Vector2i = hcell - grip
+				var footprint := active_grid._rect_at(origin, dims)
+				fits = active_grid.inventory.can_place(carried, origin.x, origin.y, rot)
+				var target_it: ItemInstance = active_grid.inventory.get_at(hcell.x, hcell.y)
+				if active_grid._merge_space(carried, target_it) > 0:
+					footprint = active_grid._rect_at(Vector2i(target_it.gx, target_it.gy), target_it.get_size())
+					rot = target_it.rotated
+					fits = true
+				var grid_offset: Vector2 = active_grid.global_position - global_position
+				_drag_box = Rect2((grid_offset + footprint.position).round(), footprint.size).grow(-2)
+			else:
+				var box_sz := Vector2(dims * c_px) - Vector2.ONE
+				var anchor := get_local_mouse_position() - (Vector2(grip) + Vector2(0.5, 0.5)) * float(c_px)
+				_drag_box = Rect2(anchor.round(), box_sz).grow(-2)
+		else:
+			var box_sz2 := Vector2(dims * c_px) - Vector2.ONE
+			var anchor2 := get_local_mouse_position() - (Vector2(grip) + Vector2(0.5, 0.5)) * float(c_px)
+			_drag_box = Rect2(anchor2.round(), box_sz2).grow(-2)
+		_drag_id = carried.def_id
+		_drag_rot = rot
+		_drag_tint = Color(1.0, 1.0, 1.0, 0.92) if fits else Color(1.0, 0.78, 0.78, 0.80)
 		queue_redraw()
 		return
-	if _drag_icon != null:
-		_drag_icon = null
+	if not _drag_id.is_empty():
+		_drag_id = ""
 		queue_redraw()
 	var item: ItemInstance
 	if in_window:
@@ -188,5 +219,5 @@ func _position_card(mouse: Vector2, owner_panel: Control) -> void:
 
 
 func _draw() -> void:
-	if _drag_icon == null: return
-	InventorySkin.draw_icon(self,_drag_icon,Rect2(get_local_mouse_position().round()+Vector2(5,5),Vector2(27,27)),_drag_rot)
+	if _drag_id.is_empty(): return
+	InventorySkin.draw_item(self, _drag_id, _drag_box, _drag_rot, _drag_tint)

@@ -16,6 +16,8 @@ const JUMP_VEL: float = -278.0
 const DOUBLE_JUMP_VEL: float = -252.0
 const MAX_FALL: float = 380.0
 const MINE_REACH_PX: float = 92.0
+const HARDWARE := preload("res://assets/vfx/combat_hardware.png")
+const HARDWARE_SIZE := Vector2(48, 48)
 
 var tile_world: TileWorld = null
 var controls_locked: bool = false
@@ -289,6 +291,7 @@ func _perform_swap_attack(new_def: Dictionary) -> void:
 		var pr := Projectile.spawn(get_parent(), tile_world, center, aim_dir * float(new_def.get("proj_speed", 540.0)),
 			dmg_s, 180.0, Color("#fae078"), true, 0, int(new_def.get("pierce", 0)), false,
 			pen_s, float(new_def.get("armor_dmg", 14.0)) * 1.25, 0.45)
+		pr.flight = Projectile.weapon_flight(subtype)
 		pr.applies_mark = (subtype == "shortbow")
 		pr.applies_powder = (subtype in ["matchlock", "handcannon"])
 		pr.applies_wall_pin = (subtype == "crossbow")
@@ -298,7 +301,7 @@ func _perform_swap_attack(new_def: Dictionary) -> void:
 		Fx.float_text(get_parent(), global_position + Vector2(0, -26), "★ 瞬切追射!", Color("#fae078"), 1.16)
 	else:
 		# 远程 -> 近战：瞬步突袭 + 零前摇终结重斩（瞬间引爆火药/钉墙背刺/猎标）！
-		WeaponVfx.spawn_afterimage(get_parent(), global_position, facing, Color(1.0, 0.56, 0.40, 0.60))
+		WeaponVfx.spawn_afterimage(rig, Color(1.0, 0.56, 0.40, 0.60))
 		velocity.x = signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(facing)) * 215.0
 		_combo_step = maxi(0, WeaponBehaviors.combo_max_steps(subtype) - 1)
 		_attack_with_weapon(mpos)
@@ -634,9 +637,34 @@ func _physics_process(delta: float) -> void:
 			var c_sub_r: String = str(ItemDB.get_item(GameState.equipped_weapon).get("subtype", ""))
 			var req_r: float = WeaponBehaviors.charge_threshold(c_sub_r)
 			stance_ratio = clampf(_charge_hold_t / maxf(0.18, req_r), 0.0, 1.2) if req_r > 0.0 else 0.0
-		rig.set_combat_stance(stance_ratio, _shield_guard_timer > 0.0 or _iron_brace_timer > 0.0, _flail_spin_angle)
-		rig.update_rig(delta, st, facing, aim_ang, reload_timer > 0.0, _invuln_timer > 0.25)
+		rig.set_combat_stance(stance_ratio, _shield_guard_timer > 0.0 or _iron_brace_timer > 0.0, _flail_spin_angle, _flail_fx_timer > 0.0 or _charge_hold_t >= 0.18)
+		var pose_side := facing
+		if rig.sync_melee_pose(_melee_phase, _melee_phase_t, _melee_data):
+			var strike_dir: Vector2 = _melee_data.aim_dir
+			aim_ang = strike_dir.angle()
+			pose_side = _melee_data.pose_side
+		rig.update_rig(delta, st, pose_side, aim_ang, reload_timer > 0.0, _invuln_timer > 0.25)
 	queue_redraw()
+
+
+func _draw_gear_piece(frame: int, at: Vector2, angle := 0.0, side := 1) -> void:
+	draw_set_transform(at.round(), angle, Vector2(side, 1))
+	draw_texture_rect_region(HARDWARE, Rect2(-HARDWARE_SIZE * 0.5, HARDWARE_SIZE),
+		Rect2(Vector2(frame * HARDWARE_SIZE.x, 0), HARDWARE_SIZE))
+
+
+func _draw_chain(ball: Vector2, bow: float) -> void:
+	var start := to_local(rig.hand_socket.global_position) if rig != null else Vector2(0, -18)
+	var normal := (ball - start).normalized().orthogonal()
+	var links := maxi(1, ceili(start.distance_to(ball) / 8.0))
+	var previous := start
+	for link in range(1, links + 1):
+		var u := float(link) / links
+		var point := start.lerp(ball, u) + normal * (sin(u * PI) * bow)
+		_draw_gear_piece(link % 2, (previous + point) * 0.5, (point - previous).angle())
+		previous = point
+	_draw_gear_piece(2, ball)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw() -> void:
@@ -647,29 +675,18 @@ func _draw() -> void:
 		draw_line(start_local, end_local, Color("#9c9ab5"), 1.4)
 		draw_circle(end_local, 3.0, Color("#dba948"))
 
-	if _flail_fx_timer > 0.0:
-		var f_orig := Vector2(0, -18)
-		var f_end: Vector2 = to_local(_flail_fx_target)
-		var links: int = 7
-		var prev_p: Vector2 = f_orig
-		var perp_f: Vector2 = (f_end - f_orig).normalized().orthogonal()
-		var whip_bow: float = sin((_flail_fx_timer / 0.24) * PI) * 10.0 * float(facing)
-		for li in range(1, links + 1):
-			var u: float = float(li) / float(links)
-			var cur_p: Vector2 = f_orig.lerp(f_end, u) + perp_f * sin(u * PI) * whip_bow
-			draw_line(prev_p, cur_p, Color("#100c16"), 3.4)
-			draw_line(prev_p, cur_p, Color("#c4c2d6") if li % 2 == 0 else Color("#85829e"), 1.6)
-			prev_p = cur_p
-		draw_circle(f_end, 6.8, Color("#100c16"))
-		draw_circle(f_end, 5.0, Color("#ff6b4a"))
-		for sp_i in range(4):
-			var sa: float = float(sp_i) * PI * 0.5 + _flail_fx_timer * 14.0
-			draw_line(f_end, f_end + Vector2(cos(sa), sin(sa)) * 8.2, Color("#fff0d6"), 1.6)
+	var charging := active_slot == 0 and _charge_hold_t > 0.12
+	var charge_kind := str(ItemDB.get_item(GameState.equipped_weapon).get("subtype", "")) if charging else ""
+	var spinning := charge_kind == "flail" and _charge_hold_t >= 0.18
+	if _flail_fx_timer > 0.0 and not spinning:
+		var t := 1.0 - clampf(_flail_fx_timer / 0.24, 0.0, 1.0)
+		var hand := to_local(rig.hand_socket.global_position) if rig != null else Vector2(0, -18)
+		var end := to_local(_flail_fx_target).lerp(hand, smoothstep(0.48, 1.0, t))
+		_draw_chain(end, sin(t * PI) * 6.0 * facing)
 
-	if _parry_window > 0.0:
-		draw_arc(Vector2(facing * 12, -18), 16.0, -1.25 if facing > 0 else PI - 1.25, 1.25 if facing > 0 else PI + 1.25, 12, Color("#fae078"), 3.2)
-	elif _shield_guard_timer > 0.0:
-		draw_arc(Vector2(facing * 10, -18), 14.0, -1.1 if facing > 0 else PI - 1.1, 1.1 if facing > 0 else PI + 1.1, 10, Color("#8ce6eb"), 2.5)
+	if _parry_window > 0.0 or _shield_guard_timer > 0.0:
+		_draw_gear_piece(3 if _parry_window > 0.0 else 4, Vector2(facing * 14, -18), 0.0, facing)
+		draw_set_transform(Vector2.ZERO)
 
 	# Reload (with Gears-of-War golden Active Reload sweet-spot [42%~70%]) or Channeled Med bar
 	if reload_timer > 0.0 and reload_total > 0.0:
@@ -679,20 +696,13 @@ func _draw() -> void:
 			draw_rect(Rect2(-15 + 30.0 * 0.42, -44, 30.0 * 0.28, 4), Color(0.98, 0.88, 0.47, 0.35))
 		draw_rect(Rect2(-15, -44, 30.0 * ratio, 4), Color("#ff5c6c") if _reload_jammed else Color("#8ce6eb"))
 		draw_rect(Rect2(-15 + 30.0 * ratio - 1.0, -45, 2.0, 6.0), Color("#ffffff"))
-	elif _charge_hold_t > 0.12 and active_slot == 0:
-		var c_sub: String = str(ItemDB.get_item(GameState.equipped_weapon).get("subtype", ""))
-		if c_sub == "flail":
-			var spin_r: float = minf(66.0, 44.0 + _charge_hold_t * 14.0)
-			var ball_pos := Vector2(cos(_flail_spin_angle), sin(_flail_spin_angle)) * spin_r + Vector2(0, -18)
-			draw_arc(Vector2(0, -18), spin_r, _flail_spin_angle - 1.8, _flail_spin_angle, 16, Color(1.0, 0.54, 0.34, 0.62), 4.5)
-			draw_arc(Vector2(0, -18), spin_r, 0.0, TAU, 24, Color(0.98, 0.88, 0.47, 0.26), 1.5)
-			for li2 in range(6):
-				var lp: Vector2 = Vector2(0, -18).lerp(ball_pos, float(li2) / 5.0)
-				draw_circle(lp, 1.8, Color("#c4c2d6"))
-			draw_circle(ball_pos, 6.8, Color("#100c16"))
-			draw_circle(ball_pos, 5.2, Color("#ff6b4a"))
+	elif charging:
+		if spinning:
+			var spin_r := minf(66.0, 44.0 + _charge_hold_t * 14.0)
+			var ball := Vector2.from_angle(_flail_spin_angle) * spin_r + Vector2(0, -18)
+			_draw_chain(ball, 4.0 * facing)
 		else:
-			var req_c: float = WeaponBehaviors.charge_threshold(c_sub)
+			var req_c: float = WeaponBehaviors.charge_threshold(charge_kind)
 			if req_c > 0.20:
 				var cr: float = clampf(_charge_hold_t / req_c, 0.0, 1.0)
 				draw_rect(Rect2(-15, -44, 30, 4), Color("#100c16"))
@@ -812,7 +822,7 @@ func on_parry_success(attacker: Node = null) -> void:
 	_parry_crit_timer = 2.0
 	GameState.stamina = minf(GameState.get_max_stamina(), GameState.stamina + 22.0)
 	AudioManager.play_sfx("sfx_parry", -1.0, 0.05)
-	Fx.play_vfx(get_parent(), "hunter-parry", global_position + Vector2(facing * 10, -18), 0.55)
+	Fx.play_vfx(get_parent(), "hunter-parry", global_position + Vector2(facing * 10, -18), 0.55, 0.0, facing < 0)
 	CombatFeedback.apply_local_hitstop(self, [attacker] if attacker != null else [], 0.085)
 	Fx.directional_shake(get_tree(), Vector2(facing, -0.2), 4.8, 0.14)
 	Fx.camera_punch_zoom(get_tree(), 1.038, 0.09)
@@ -912,13 +922,14 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			"dmg": dmg, "armor_dmg": armor_dmg, "pen": pen,
 			"crit": crit, "crit_mult": crit_mult, "kb": kb, "poise_dmg": poise_dmg,
 			"reach": reach, "min_dot": min_dot, "aim_dir": aim_dir, "origin": origin,
+			"pose_side": int(signf(aim_dir.x)) if absf(aim_dir.x) > 0.05 else facing,
 			"is_finisher": is_finisher, "is_pogo": is_down_pogo,
 			"beam": bool(wdef.get("beam", false)),
 			"proj_color": str(wdef.get("proj_color", "#e85d68")),
 			"proj_speed": float(wdef.get("proj_speed", 330.0)),
 			"hitstop": float(feel["hitstop"]) * (1.45 if is_finisher else 1.0),
 			"shake": float(feel["shake"]) * (1.35 if is_finisher else 1.0),
-			"swing_vfx": str(feel["swing_vfx"]), "swing_sfx": str(feel["swing_sfx"]),
+			"swing_sfx": str(feel["swing_sfx"]),
 			"noise_mult": noise_mult,
 		}
 		if subtype == "shield":
@@ -957,7 +968,6 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		AudioManager.play_sfx("sfx_shotgun" if is_cannon else ("sfx_gunshot" if is_gun else "sfx_crossbow"), -4.0, 0.08)
 		if is_cannon or is_gun:
 			WeaponVfx.spawn_muzzle_cone(get_parent(), origin, aim_dir, 46.0 if is_cannon else 34.0, 0.38 if is_cannon else 0.14, subtype)
-			Fx.play_vfx(get_parent(), "muzzle-shotgun" if is_cannon else "muzzle-pistol", origin, 0.36, aim_dir.angle())
 			# Snappy firearm recoil pushback!
 			velocity.x -= aim_dir.x * (115.0 if is_cannon else 68.0)
 			Fx.camera_punch_zoom(get_tree(), 1.036 if is_cannon else 1.024, 0.08)
@@ -978,6 +988,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			var pdir: Vector2 = aim_dir.rotated(spread)
 			var pr := Projectile.spawn(get_parent(), tile_world, origin, pdir * pspd, dmg, kb / float(pellets), pcol, true,
 				p_bounce, p_pierce, false, pen, armor_dmg, crit, p_grav, p_blast, crit_mult, p_bdmg)
+			pr.flight = Projectile.weapon_flight(subtype)
 			pr.poise_dmg = float(r_feel["poise_dmg"]) / float(maxi(1, pellets))
 			pr.hitstop_dur = float(r_feel["hitstop"])
 			pr.shake_base = float(r_feel["shake"])
@@ -998,6 +1009,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		var mpr := Projectile.spawn(get_parent(), tile_world, origin, aim_dir * float(wdef.get("proj_speed", 300.0)),
 			dmg, kb, mcol, true, int(wdef.get("bounces", 4)) + int(am["bounce_bonus"]),
 			int(wdef.get("pierce", 0)) + int(am["pierce_bonus"]), false, pen, armor_dmg, crit, 0.0, 0.0, crit_mult)
+		mpr.flight = Projectile.Flight.SPELL
 		mpr.poise_dmg = 18.0
 		mpr.shooter = self
 
@@ -1039,44 +1051,37 @@ func _enter_melee_active() -> void:
 	var tier_v: int = int(_melee_data.get("rarity", 1))
 	var style_v: String = str(_melee_data.get("style", ""))
 	if rig != null:
-		rig.trigger_swing(step_idx, is_finisher, style_v)
+		rig.trigger_swing(step_idx, is_finisher, style_v, true)
 	var lunge: float = float(_melee_data.get("lunge", 80.0))
 	# 出刀带身突进：地面明显前踏，空中轻微推进，赋予挥砍真实重量
 	if not grapple_active and roll_timer <= 0.0:
 		var lunge_mult: float = 1.0 if is_on_floor() else 0.42
 		if is_finisher and lunge >= 90.0:
-			WeaponVfx.spawn_afterimage(get_parent(), global_position, facing)
+			WeaponVfx.spawn_afterimage(rig)
 		velocity.x += signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(facing)) * lunge * lunge_mult
 	var pivot: Vector2 = global_position + Vector2(0, -19)
 	if subtype == "flail":
 		_flail_fx_timer = 0.24
 		_flail_fx_target = pivot + aim_dir * reach
-	# 程序化高辨识度武器轨迹（正劈/反撩/双层终结弧/突刺枪芒/刺客回旋环/重砸裂地震波）
+	# One trail describes the damaging stroke. Ground chips stay where the hammer landed.
+	var trail: WeaponVfx
 	if style_v == "pogo":
-		WeaponVfx.spawn_slash(get_parent(), global_position + Vector2(0, -10), Vector2(0, 1), reach, subtype, 0, true, tier_v)
-	elif subtype == "spear":
-		WeaponVfx.spawn_thrust(get_parent(), pivot, aim_dir, reach, "spear", step_idx, is_finisher, tier_v)
-	elif subtype == "dagger":
-		if is_finisher:
-			WeaponVfx.spawn_spin_ring(get_parent(), pivot, reach * 1.15, "dagger")
-		elif step_idx % 2 == 1:
-			WeaponVfx.spawn_slash(get_parent(), pivot, aim_dir, reach * 1.10, "dagger", step_idx, false, tier_v)
-		else:
-			WeaponVfx.spawn_thrust(get_parent(), pivot, aim_dir, reach * 1.18, "dagger", step_idx, false, tier_v)
-	elif subtype in ["axe", "mace"]:
-		WeaponVfx.spawn_slash(get_parent(), pivot, aim_dir, reach, subtype, step_idx, is_finisher, tier_v)
-		if is_finisher and is_on_floor():
-			WeaponVfx.spawn_slam_shock(get_parent(), global_position + Vector2(facing * minf(36.0, reach * 0.65), 0), reach * 0.92, subtype)
+		trail = WeaponVfx.spawn_thrust(get_parent(), pivot, Vector2.DOWN, reach, subtype)
+	elif subtype == "spear" or (subtype == "dagger" and not is_finisher and step_idx % 2 == 0):
+		trail = WeaponVfx.spawn_thrust(get_parent(), pivot, aim_dir, reach, subtype, step_idx, is_finisher, tier_v)
+	elif subtype == "dagger" and is_finisher:
+		trail = WeaponVfx.spawn_spin_ring(get_parent(), pivot, reach, subtype)
 	elif subtype == "shield":
-		WeaponVfx.spawn_slam_shock(get_parent(), pivot + aim_dir * 16.0, 34.0, "shield")
+		trail = WeaponVfx.spawn_slam_shock(get_parent(), pivot + aim_dir * 10.0, reach, subtype, aim_dir)
 	else:
-		WeaponVfx.spawn_slash(get_parent(), pivot, aim_dir, reach, subtype, step_idx, is_finisher, tier_v)
+		trail = WeaponVfx.spawn_slash(get_parent(), pivot, aim_dir, reach, subtype, step_idx, is_finisher, tier_v)
+	if trail != null:
+		trail.bind_swing(self)
+	if subtype in ["axe", "mace"] and is_finisher and is_on_floor():
+		var ground_contact := global_position + Vector2(int(_melee_data.pose_side) * minf(36.0, reach * 0.65), 0)
+		WeaponVfx.spawn_slam_shock(get_parent(), ground_contact, reach * 0.75, subtype)
 	var sfx_nm: String = str(_melee_data.get("swing_sfx", "sfx_slash"))
 	AudioManager.play_sfx(sfx_nm, -4.5 if is_finisher else -5.5, 0.10)
-	var vfx_nm: String = "heavy-cleave" if (is_finisher and subtype in ["sword", "blade"]) else str(_melee_data.get("swing_vfx", "sword-slash"))
-	var vfx_sc: float = (0.56 if is_finisher else 0.44)
-	var flip_fx: bool = (step_idx % 2 == 1) and not is_finisher
-	Fx.play_vfx(get_parent(), vfx_nm, pivot + aim_dir * (reach * 0.56), vfx_sc, aim_dir.angle(), flip_fx)
 	if bool(_melee_data.get("beam", false)):
 		var bcol := Color(str(_melee_data.get("proj_color", "#e85d68")))
 		var b_orig: Vector2 = rig.get_muzzle_global_pos() if rig != null else (global_position + Vector2(0, -19))
@@ -1159,7 +1164,7 @@ func _poll_melee_hits() -> void:
 					best_stop = maxf(best_stop, 0.115)
 					GameState.stamina = minf(GameState.get_max_stamina(), GameState.stamina + 18.0)
 					# 处决微突进贴身切入感 + 残影与一闪刀痕
-					WeaponVfx.spawn_afterimage(get_parent(), global_position, facing, Color(0.98, 0.88, 0.47, 0.65))
+					WeaponVfx.spawn_afterimage(rig, Color(0.98, 0.88, 0.47, 0.65))
 					WeaponVfx.spawn_iaido_line(get_parent(), center, e2d.global_position + Vector2(0, -16), sub_m)
 					global_position.x = lerpf(global_position.x, e2d.global_position.x - signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(facing)) * 18.0, 0.45)
 				if bool(hres.get("killed", false)):

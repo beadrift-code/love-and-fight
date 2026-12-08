@@ -21,16 +21,16 @@ KINDS = ("shortbow","longbow","crossbow","matchlock","handcannon","sword","blade
 ART = json.loads((Path(__file__).resolve().parents[2] / "scripts/data/equipment_art.json").read_text())
 
 
-def weapon(kind,tier,identity="",released=False):
+def weapon(kind,tier,identity="",released=False,draw_ratio=1.0):
     item = identity or held_illustrations.FRAMES[kind][tier-1]
     if item:
         tip = next((pose["tip"] for pose in ART["held"].get(kind, []) if pose["id"] == item), None)
-        return held_illustrations.frame(item, kind, tip, released)
+        return held_illustrations.frame(item, kind, tip, released, draw_ratio=draw_ratio)
     c=Canvas(30,23)
     colors=TIERS[tier-1]
     shade,metal,light=colors
     if kind in ("shortbow","longbow"):
-        armoury.bow(c,kind,tier,identity,colors,released)
+        armoury.bow(c,kind,tier,identity,colors,released,draw_ratio)
     elif kind in ("crossbow","matchlock","handcannon"):
         armoury.crosspiece(c,kind,tier,identity,colors)
     elif kind=="shield":
@@ -112,11 +112,20 @@ def build():
             frames.append(pic)
         sheet=strip(frames)
         if kind in ("shortbow","longbow"):
-            released=[weapon(kind,t,released=True) for t in range(1,7)]
-            for spec in ART["held"].get(kind,[]):
-                released.append(weapon(kind,spec["tier"],spec["id"],released=True))
-            bow_sheet=Image.new("RGBA",(sheet.width,sheet.height*2))
-            bow_sheet.paste(sheet,(0,0)); bow_sheet.paste(strip(released),(0,sheet.height))
-            sheet=bow_sheet
+            # Keep row 1 for the release frame. The other rows follow actual draw progress.
+            slots = [(t, "") for t in range(1, 7)]
+            slots += [(spec["tier"], spec["id"]) for spec in ART["held"].get(kind, [])]
+            bow_sheet = Image.new("RGBA", (sheet.width, sheet.height * 4))
+            for row, (released, ratio) in enumerate(((False, 0.0), (True, 0.0), (False, 0.5), (False, 1.0))):
+                poses = [weapon(kind, tier, item, released, ratio) for tier, item in slots]
+                bow_sheet.paste(strip(poses), (0, row * sheet.height))
+            sheet = bow_sheet
+        elif kind == "flail":
+            flail_sheet = Image.new("RGBA", (sheet.width, sheet.height * 2))
+            flail_sheet.paste(sheet)
+            for index, pic in enumerate(frames):
+                handle = pic.crop((0, 0, 12, pic.height))
+                flail_sheet.paste(handle, (index * pic.width, sheet.height))
+            sheet = flail_sheet
         save(sheet,f"characters/held_{kind}.png")
     build_wardrobe()
