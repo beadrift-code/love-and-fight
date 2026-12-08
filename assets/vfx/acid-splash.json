@@ -1,0 +1,1909 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "acid-splash 0",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 1",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 2",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 3",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 4",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 5",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 6",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 7",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 8",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 116
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 9",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 116
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 10",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 116
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 11",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 116
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 12",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 116
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 13",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 116
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 14",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 116
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 15",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 116
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 16",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 17",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 18",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 19",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 20",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 21",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 22",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 23",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 24",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 348
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 25",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 348
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 26",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 348
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 27",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 348
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 28",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 348
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 29",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 348
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 30",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 348
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 31",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 348
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 32",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 464
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 33",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 464
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 34",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 464
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 35",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 464
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 36",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 464
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 37",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 464
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 38",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 464
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 39",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 464
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 40",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 580
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 41",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 580
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 42",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 580
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 43",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 580
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 44",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 580
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 45",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 580
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 46",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 580
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 47",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 580
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 48",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 696
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 49",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 696
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 50",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 696
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 51",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 696
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 52",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 696
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 53",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 696
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 54",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 696
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 55",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 696
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 56",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 812
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 57",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 812
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 58",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 812
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 59",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 812
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 60",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 812
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 61",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 812
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 62",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 812
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 63",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 812
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 64",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 928
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 65",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 928
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 66",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 928
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 67",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 928
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 68",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 928
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 69",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 928
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 70",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 928
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 71",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 928
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 72",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 1044
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 73",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 1044
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 74",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 1044
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 75",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 1044
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 76",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 1044
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 77",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 920,
+    "y": 1044
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 78",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1104,
+    "y": 1044
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 79",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 1288,
+    "y": 1044
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 80",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 1160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 81",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 184,
+    "y": 1160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 82",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 368,
+    "y": 1160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 83",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 552,
+    "y": 1160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "acid-splash 84",
+   "frame": {
+    "h": 116,
+    "w": 184,
+    "x": 736,
+    "y": 1160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 116,
+    "w": 184
+   },
+   "spriteSourceSize": {
+    "h": 116,
+    "w": 184,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "acid-splash",
+    "to": 84
+   }
+  ],
+  "image": "acid-splash.png",
+  "pixelfx": {
+   "columns": 8,
+   "fps": 30.0,
+   "frameSize": [
+    184,
+    116
+   ],
+   "frames": 85,
+   "id": "nature/acid-splash",
+   "loop": false,
+   "name": "Acid splash",
+   "pivot": [
+    92,
+    100
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 1276,
+   "w": 1472
+  },
+  "version": "1"
+ }
+}

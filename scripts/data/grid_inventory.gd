@@ -1,0 +1,240 @@
+class_name GridInventory
+extends RefCounted
+## 塔科夫式多尺寸空间网格容器：支持多格占位的碰撞检测、R 键 90° 旋转、自动寻位与同种耗材堆叠。
+
+signal changed
+
+var cols: int = 6
+var rows: int = 5
+var items: Array[ItemInstance] = []
+
+
+func _init(p_cols: int = 6, p_rows: int = 5) -> void:
+	cols = maxi(1, p_cols)
+	rows = maxi(1, p_rows)
+
+
+func resize_grid(new_cols: int, new_rows: int) -> void:
+	cols = maxi(cols, new_cols)
+	rows = maxi(rows, new_rows)
+	changed.emit()
+
+
+func clear() -> void:
+	items.clear()
+	changed.emit()
+
+
+func _get_max_stack(def_id: String) -> int:
+	if Engine.get_main_loop() != null:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null and tree.root.has_node("ItemDB"):
+			var db: Node = tree.root.get_node("ItemDB")
+			var d: Dictionary = db.call("get_item", def_id)
+			return maxi(1, int(d.get("max_stack", 1)))
+	return 1
+
+
+func _get_unit_price(def_id: String) -> int:
+	if Engine.get_main_loop() != null:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null and tree.root.has_node("ItemDB"):
+			var db: Node = tree.root.get_node("ItemDB")
+			var d: Dictionary = db.call("get_item", def_id)
+			return int(d.get("sell_value", int(d.get("price", 10))))
+	return 10
+
+
+func get_at(x: int, y: int) -> ItemInstance:
+	if x < 0 or y < 0 or x >= cols or y >= rows:
+		return null
+	for it in items:
+		var sz: Vector2i = it.get_size()
+		if x >= it.gx and x < it.gx + sz.x and y >= it.gy and y < it.gy + sz.y:
+			return it
+	return null
+
+
+func get_by_uid(uid: int) -> ItemInstance:
+	for it in items:
+		if it.uid == uid:
+			return it
+	return null
+
+
+func can_place(inst: ItemInstance, x: int, y: int, rot: bool, ignore_uid: int = -1) -> bool:
+	var sz: Vector2i = inst.get_size_for_rot(rot)
+	if x < 0 or y < 0 or x + sz.x > cols or y + sz.y > rows:
+		return false
+	for other in items:
+		if other.uid == ignore_uid or other.uid == inst.uid:
+			continue
+		var osz: Vector2i = other.get_size()
+		var overlap_x: bool = (x < other.gx + osz.x) and (x + sz.x > other.gx)
+		var overlap_y: bool = (y < other.gy + osz.y) and (y + sz.y > other.gy)
+		if overlap_x and overlap_y:
+			return false
+	return true
+
+
+func place_instance(inst: ItemInstance, x: int, y: int, rot: bool) -> bool:
+	if not can_place(inst, x, y, rot, inst.uid):
+		return false
+	inst.gx = x
+	inst.gy = y
+	inst.rotated = rot and inst.can_rotate()
+	if get_by_uid(inst.uid) == null:
+		items.append(inst)
+	changed.emit()
+	return true
+
+
+func find_spot_for(inst: ItemInstance) -> Dictionary:
+	# Try current orientation first, then rotated orientation
+	var rots: Array[bool] = [inst.rotated]
+	if inst.can_rotate():
+		rots.append(not inst.rotated)
+	for r in rots:
+		for yy in range(rows):
+			for xx in range(cols):
+				if can_place(inst, xx, yy, r, inst.uid):
+					return {"ok": true, "x": xx, "y": yy, "rot": r}
+	return {"ok": false}
+
+
+func try_place_instance_auto(inst: ItemInstance) -> bool:
+	# First check if stackable into existing stacks
+	var max_st: int = _get_max_stack(inst.def_id)
+	if max_st > 1:
+		for existing in items:
+			if existing.def_id == inst.def_id and existing.count < max_st:
+				var space: int = max_st - existing.count
+				var add_n: int = mini(space, inst.count)
+				existing.count += add_n
+				inst.count -= add_n
+				if inst.count <= 0:
+					changed.emit()
+					return true
+	var spot: Dictionary = find_spot_for(inst)
+	if not bool(spot.get("ok", false)):
+		return false
+	return place_instance(inst, int(spot["x"]), int(spot["y"]), bool(spot["rot"]))
+
+
+## 自动添加物品（优先叠入已有未满堆叠，剩余自动寻找空位，必要时自动旋转 90° 塞入），返回未能塞入的剩余数量（0=全部成功）
+func add_item_auto(def_id: String, count: int = 1, insured: bool = false) -> int:
+	var rem: int = maxi(0, count)
+	if rem == 0:
+		return 0
+	var max_st: int = _get_max_stack(def_id)
+	var modified: bool = false
+	if max_st > 1:
+		for existing in items:
+			if existing.def_id == def_id and existing.count < max_st:
+				var take: int = mini(max_st - existing.count, rem)
+				existing.count += take
+				rem -= take
+				modified = true
+				if rem <= 0:
+					changed.emit()
+					return 0
+	while rem > 0:
+		var chunk: int = mini(max_st, rem)
+		var inst: ItemInstance = ItemInstance.create(def_id, chunk, insured)
+		var spot: Dictionary = find_spot_for(inst)
+		if not bool(spot.get("ok", false)):
+			break
+		inst.gx = int(spot["x"])
+		inst.gy = int(spot["y"])
+		inst.rotated = bool(spot["rot"])
+		items.append(inst)
+		rem -= chunk
+		modified = true
+	if modified:
+		changed.emit()
+	return rem
+
+
+func has_space_for(def_id: String, count: int = 1) -> bool:
+	var max_st: int = _get_max_stack(def_id)
+	var rem: int = count
+	if max_st > 1:
+		for existing in items:
+			if existing.def_id == def_id and existing.count < max_st:
+				rem -= (max_st - existing.count)
+				if rem <= 0:
+					return true
+	# Simulate placement on a cloned grid
+	var sim := GridInventory.new(cols, rows)
+	for it in items:
+		sim.items.append(ItemInstance.from_dict(it.to_dict()))
+	var leftover: int = sim.add_item_auto(def_id, rem)
+	return leftover == 0
+
+
+func remove_by_uid(uid: int) -> ItemInstance:
+	for i in range(items.size()):
+		if items[i].uid == uid:
+			var removed: ItemInstance = items[i]
+			items.remove_at(i)
+			changed.emit()
+			return removed
+	return null
+
+
+func count_def(def_id: String) -> int:
+	var total: int = 0
+	for it in items:
+		if it.def_id == def_id:
+			total += it.count
+	return total
+
+
+func consume_def(def_id: String, amount: int = 1) -> int:
+	var need: int = maxi(0, amount)
+	var taken: int = 0
+	for i in range(items.size() - 1, -1, -1):
+		if need <= 0:
+			break
+		var it: ItemInstance = items[i]
+		if it.def_id == def_id:
+			var take: int = mini(it.count, need)
+			it.count -= take
+			need -= take
+			taken += take
+			if it.count <= 0:
+				items.remove_at(i)
+	if taken > 0:
+		changed.emit()
+	return taken
+
+
+func total_sell_value() -> int:
+	var total: int = 0
+	for it in items:
+		total += _get_unit_price(it.def_id) * it.count
+	return total
+
+
+func to_array() -> Array:
+	var out: Array = []
+	for it in items:
+		out.append(it.to_dict())
+	return out
+
+
+func load_array(arr: Array) -> void:
+	items.clear()
+	for entry in arr:
+		if entry is Dictionary:
+			var inst: ItemInstance = ItemInstance.from_dict(entry)
+			if can_place(inst, inst.gx, inst.gy, inst.rotated, inst.uid):
+				items.append(inst)
+			else:
+				var spot: Dictionary = find_spot_for(inst)
+				if bool(spot.get("ok", false)):
+					inst.gx = int(spot["x"])
+					inst.gy = int(spot["y"])
+					inst.rotated = bool(spot["rot"])
+					items.append(inst)
+	changed.emit()

@@ -1,0 +1,3493 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 0",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 1",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 2",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 3",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 4",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 5",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 6",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 7",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 8",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 9",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 10",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 11",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 12",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 13",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 14",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 15",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 16",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 17",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 18",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 19",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 20",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 21",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 22",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 23",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 24",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 25",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 26",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 27",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 28",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 29",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 30",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 31",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 32",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 33",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 34",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 35",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 480
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 36",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 37",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 38",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 39",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 40",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 41",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 42",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 43",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 44",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 45",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 46",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 47",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 720
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 48",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 49",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 50",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 51",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 52",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 53",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 54",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 55",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 56",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 57",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 58",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 59",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 960
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 60",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 61",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 62",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 63",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 64",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 65",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 66",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 67",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 68",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 69",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 70",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 71",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 1200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 72",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 73",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 74",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 75",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 76",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 77",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 78",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 79",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 80",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 81",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 82",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 83",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 1440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 84",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 85",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 86",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 87",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 88",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 89",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 90",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 91",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 92",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 93",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 94",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 95",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 1680
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 96",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 97",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 98",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 99",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 100",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 101",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 102",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 103",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 104",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 105",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 106",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 107",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 1920
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 108",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 109",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 110",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 111",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 112",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 113",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 114",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 115",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 116",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 117",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 118",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 119",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 2160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 120",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 121",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 122",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 123",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 124",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 125",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 126",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 127",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 128",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 129",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 130",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 131",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 2400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 132",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 133",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 134",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 135",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 136",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 137",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 138",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 139",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 140",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 141",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 142",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 143",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 2640
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 144",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 145",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 300,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 146",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 600,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 147",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 900,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 148",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1200,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 149",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1500,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 150",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 1800,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 151",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2100,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 152",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2400,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 153",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 2700,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 154",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3000,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 155",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 3300,
+    "y": 2880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "barrel-explosion 156",
+   "frame": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 3120
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 240,
+    "w": 300
+   },
+   "spriteSourceSize": {
+    "h": 240,
+    "w": 300,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "barrel-explosion",
+    "to": 156
+   }
+  ],
+  "image": "barrel-explosion.png",
+  "pixelfx": {
+   "columns": 12,
+   "fps": 30.0,
+   "frameSize": [
+    300,
+    240
+   ],
+   "frames": 157,
+   "id": "explosions/barrel-explosion",
+   "loop": false,
+   "name": "Barrel explosion",
+   "pivot": [
+    150,
+    204
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 3360,
+   "w": 3600
+  },
+  "version": "1"
+ }
+}

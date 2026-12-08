@@ -1,0 +1,985 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "bullet-impact 0",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 1",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 152,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 2",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 304,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 3",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 456,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 4",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 608,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 5",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 760,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 6",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 100
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 7",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 152,
+    "y": 100
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 8",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 304,
+    "y": 100
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 9",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 456,
+    "y": 100
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 10",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 608,
+    "y": 100
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 11",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 760,
+    "y": 100
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 12",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 13",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 152,
+    "y": 200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 14",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 304,
+    "y": 200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 15",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 456,
+    "y": 200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 16",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 608,
+    "y": 200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 17",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 760,
+    "y": 200
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 18",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 19",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 152,
+    "y": 300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 20",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 304,
+    "y": 300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 21",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 456,
+    "y": 300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 22",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 608,
+    "y": 300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 23",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 760,
+    "y": 300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 24",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 25",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 152,
+    "y": 400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 26",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 304,
+    "y": 400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 27",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 456,
+    "y": 400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 28",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 608,
+    "y": 400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 29",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 760,
+    "y": 400
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 30",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 500
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 31",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 152,
+    "y": 500
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 32",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 304,
+    "y": 500
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 33",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 456,
+    "y": 500
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 34",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 608,
+    "y": 500
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 35",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 760,
+    "y": 500
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 36",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 600
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 37",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 152,
+    "y": 600
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 38",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 304,
+    "y": 600
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 39",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 456,
+    "y": 600
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 40",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 608,
+    "y": 600
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 41",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 760,
+    "y": 600
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "bullet-impact 42",
+   "frame": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 700
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 100,
+    "w": 152
+   },
+   "spriteSourceSize": {
+    "h": 100,
+    "w": 152,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "bullet-impact",
+    "to": 42
+   }
+  ],
+  "image": "bullet-impact.png",
+  "pixelfx": {
+   "columns": 6,
+   "fps": 30.0,
+   "frameSize": [
+    152,
+    100
+   ],
+   "frames": 43,
+   "id": "impacts/bullet-impact",
+   "loop": false,
+   "name": "Bullet impact",
+   "pivot": [
+    116,
+    84
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 800,
+   "w": 912
+  },
+  "version": "1"
+ }
+}

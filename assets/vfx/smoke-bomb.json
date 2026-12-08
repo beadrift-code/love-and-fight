@@ -1,0 +1,3361 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 0",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 1",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 2",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 3",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 4",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 5",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 6",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 7",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 8",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 9",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 10",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 11",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 12",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 13",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 14",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 15",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 16",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 17",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 18",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 19",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 20",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 21",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 22",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 23",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 24",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 25",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 26",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 27",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 28",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 29",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 30",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 31",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 32",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 33",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 34",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 35",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 36",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 37",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 38",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 39",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 40",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 41",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 42",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 43",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 44",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 45",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 46",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 47",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 48",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 49",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 50",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 51",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 52",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 53",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 54",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 55",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 56",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 57",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 58",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 59",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 60",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 61",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 62",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 63",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 64",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 65",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 66",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 67",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 68",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 69",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 70",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 71",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 72",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 73",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 74",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 75",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 76",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 77",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 78",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 79",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 80",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 81",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 82",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 83",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 84",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 85",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 86",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 87",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 1232
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 88",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 89",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 90",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 91",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 92",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 93",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 94",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 95",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 96",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 97",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 98",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 1408
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 99",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 100",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 101",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 102",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 103",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 104",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 105",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 106",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 107",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 108",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 109",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 1584
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 110",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 111",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 112",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 113",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 114",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 115",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 116",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 117",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 118",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 119",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 120",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 1760
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 121",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 122",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 123",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 124",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 125",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 126",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 127",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 128",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 129",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 130",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 131",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 1936
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 132",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 133",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 134",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 135",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 136",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 137",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 138",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 139",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 140",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2080,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 141",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2340,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 142",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 2600,
+    "y": 2112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 143",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 2288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 144",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 260,
+    "y": 2288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 145",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 520,
+    "y": 2288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 146",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 780,
+    "y": 2288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 147",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1040,
+    "y": 2288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 148",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1300,
+    "y": 2288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 149",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1560,
+    "y": 2288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "smoke-bomb 150",
+   "frame": {
+    "h": 176,
+    "w": 260,
+    "x": 1820,
+    "y": 2288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 176,
+    "w": 260
+   },
+   "spriteSourceSize": {
+    "h": 176,
+    "w": 260,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "smoke-bomb",
+    "to": 150
+   }
+  ],
+  "image": "smoke-bomb.png",
+  "pixelfx": {
+   "columns": 11,
+   "fps": 30.0,
+   "frameSize": [
+    260,
+    176
+   ],
+   "frames": 151,
+   "id": "explosions/smoke-bomb",
+   "loop": false,
+   "name": "Smoke bomb",
+   "pivot": [
+    130,
+    156
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 2464,
+   "w": 2860
+  },
+  "version": "1"
+ }
+}

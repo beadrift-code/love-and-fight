@@ -1,0 +1,2173 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 0",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 1",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 2",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 3",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 4",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 5",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 6",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 7",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 8",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 130
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 9",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 130
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 10",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 130
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 11",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 130
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 12",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 130
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 13",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 130
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 14",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 130
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 15",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 130
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 16",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 260
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 17",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 260
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 18",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 260
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 19",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 260
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 20",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 260
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 21",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 260
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 22",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 260
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 23",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 260
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 24",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 390
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 25",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 390
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 26",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 390
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 27",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 390
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 28",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 390
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 29",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 390
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 30",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 390
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 31",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 390
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 32",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 520
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 33",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 520
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 34",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 520
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 35",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 520
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 36",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 520
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 37",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 520
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 38",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 520
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 39",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 520
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 40",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 650
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 41",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 650
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 42",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 650
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 43",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 650
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 44",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 650
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 45",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 650
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 46",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 650
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 47",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 650
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 48",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 780
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 49",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 780
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 50",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 780
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 51",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 780
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 52",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 780
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 53",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 780
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 54",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 780
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 55",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 780
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 56",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 910
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 57",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 910
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 58",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 910
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 59",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 910
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 60",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 910
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 61",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 910
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 62",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 910
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 63",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 910
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 64",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 1040
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 65",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 1040
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 66",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 1040
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 67",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 1040
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 68",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 1040
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 69",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 1040
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 70",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 1040
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 71",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 1040
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 72",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 1170
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 73",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 1170
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 74",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 1170
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 75",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 1170
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 76",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 1170
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 77",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 1170
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 78",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 1170
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 79",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 1170
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 80",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 1300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 81",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 1300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 82",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 1300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 83",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 1300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 84",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 1300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 85",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 1300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 86",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 1300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 87",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 1300
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 88",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 1430
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 89",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 208,
+    "y": 1430
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 90",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 416,
+    "y": 1430
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 91",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 624,
+    "y": 1430
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 92",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 832,
+    "y": 1430
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 93",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1040,
+    "y": 1430
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 94",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1248,
+    "y": 1430
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 95",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 1456,
+    "y": 1430
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "shadow-tendrils 96",
+   "frame": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 1560
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 130,
+    "w": 208
+   },
+   "spriteSourceSize": {
+    "h": 130,
+    "w": 208,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "shadow-tendrils",
+    "to": 96
+   }
+  ],
+  "image": "shadow-tendrils.png",
+  "pixelfx": {
+   "columns": 8,
+   "fps": 30.0,
+   "frameSize": [
+    208,
+    130
+   ],
+   "frames": 97,
+   "id": "shadow/shadow-tendrils",
+   "loop": false,
+   "name": "Shadow tendrils",
+   "pivot": [
+    104,
+    106
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 1690,
+   "w": 1664
+  },
+  "version": "1"
+ }
+}

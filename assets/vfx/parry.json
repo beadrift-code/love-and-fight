@@ -1,0 +1,721 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "parry 0",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 1",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 200,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 2",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 400,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 3",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 600,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 4",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 800,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 5",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 6",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 200,
+    "y": 112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 7",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 400,
+    "y": 112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 8",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 600,
+    "y": 112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 9",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 800,
+    "y": 112
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 10",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 224
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 11",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 200,
+    "y": 224
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 12",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 400,
+    "y": 224
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 13",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 600,
+    "y": 224
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 14",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 800,
+    "y": 224
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 15",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 16",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 200,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 17",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 400,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 18",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 600,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 19",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 800,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 20",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 448
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 21",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 200,
+    "y": 448
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 22",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 400,
+    "y": 448
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 23",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 600,
+    "y": 448
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 24",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 800,
+    "y": 448
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 25",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 560
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 26",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 200,
+    "y": 560
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 27",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 400,
+    "y": 560
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 28",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 600,
+    "y": 560
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 29",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 800,
+    "y": 560
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "parry 30",
+   "frame": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 672
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 112,
+    "w": 200
+   },
+   "spriteSourceSize": {
+    "h": 112,
+    "w": 200,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "parry",
+    "to": 30
+   }
+  ],
+  "image": "parry.png",
+  "pixelfx": {
+   "columns": 5,
+   "fps": 30.0,
+   "frameSize": [
+    200,
+    112
+   ],
+   "frames": 31,
+   "id": "impacts/parry",
+   "loop": false,
+   "name": "Parry",
+   "pivot": [
+    100,
+    96
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 784,
+   "w": 1000
+  },
+  "version": "1"
+ }
+}

@@ -1,0 +1,2173 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 0",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 1",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 2",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 3",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 4",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 5",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 6",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 7",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 8",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 88
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 9",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 88
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 10",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 88
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 11",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 88
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 12",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 88
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 13",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 88
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 14",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 88
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 15",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 88
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 16",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 17",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 18",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 19",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 20",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 21",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 22",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 23",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 176
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 24",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 264
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 25",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 264
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 26",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 264
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 27",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 264
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 28",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 264
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 29",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 264
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 30",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 264
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 31",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 264
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 32",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 33",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 34",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 35",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 36",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 37",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 38",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 39",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 352
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 40",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 41",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 42",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 43",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 44",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 45",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 46",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 47",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 440
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 48",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 49",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 50",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 51",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 52",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 53",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 54",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 55",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 528
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 56",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 616
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 57",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 616
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 58",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 616
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 59",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 616
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 60",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 616
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 61",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 616
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 62",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 616
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 63",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 616
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 64",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 65",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 66",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 67",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 68",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 69",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 70",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 71",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 704
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 72",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 792
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 73",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 792
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 74",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 792
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 75",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 792
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 76",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 792
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 77",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 792
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 78",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 792
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 79",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 792
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 80",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 81",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 82",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 83",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 84",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 85",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 86",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 87",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 880
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 88",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 968
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 89",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 160,
+    "y": 968
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 90",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 320,
+    "y": 968
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 91",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 480,
+    "y": 968
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 92",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 640,
+    "y": 968
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 93",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 800,
+    "y": 968
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 94",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 960,
+    "y": 968
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 95",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 1120,
+    "y": 968
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-shotgun 96",
+   "frame": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 1056
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 88,
+    "w": 160
+   },
+   "spriteSourceSize": {
+    "h": 88,
+    "w": 160,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "muzzle-shotgun",
+    "to": 96
+   }
+  ],
+  "image": "muzzle-shotgun.png",
+  "pixelfx": {
+   "columns": 8,
+   "fps": 30.0,
+   "frameSize": [
+    160,
+    88
+   ],
+   "frames": 97,
+   "id": "projectiles/muzzle-shotgun",
+   "loop": false,
+   "name": "Shotgun blast",
+   "pivot": [
+    44,
+    82
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 1144,
+   "w": 1280
+  },
+  "version": "1"
+ }
+}

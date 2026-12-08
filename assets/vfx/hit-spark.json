@@ -1,0 +1,391 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "hit-spark 0",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 1",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 136,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 2",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 272,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 3",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 408,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 4",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 80
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 5",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 136,
+    "y": 80
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 6",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 272,
+    "y": 80
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 7",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 408,
+    "y": 80
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 8",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 9",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 136,
+    "y": 160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 10",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 272,
+    "y": 160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 11",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 408,
+    "y": 160
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 12",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 13",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 136,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 14",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 272,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "hit-spark 15",
+   "frame": {
+    "h": 80,
+    "w": 136,
+    "x": 408,
+    "y": 240
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 80,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 80,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "hit-spark",
+    "to": 15
+   }
+  ],
+  "image": "hit-spark.png",
+  "pixelfx": {
+   "columns": 4,
+   "fps": 30.0,
+   "frameSize": [
+    136,
+    80
+   ],
+   "frames": 16,
+   "id": "impacts/hit-spark",
+   "loop": false,
+   "name": "Hit spark",
+   "pivot": [
+    44,
+    64
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 320,
+   "w": 544
+  },
+  "version": "1"
+ }
+}

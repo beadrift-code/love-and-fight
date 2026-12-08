@@ -1,0 +1,79 @@
+class_name ItemInstance
+extends RefCounted
+## 塔科夫式多尺寸网格物品实例（支持 90° 旋转、限量堆叠、投保标记）
+
+static var _next_uid: int = 1000
+
+var uid: int = 0
+var def_id: String = ""
+var count: int = 1
+var rotated: bool = false
+var gx: int = 0
+var gy: int = 0
+var insured: bool = false
+
+
+static func create(p_def_id: String, p_count: int = 1, p_insured: bool = false) -> ItemInstance:
+	var inst := ItemInstance.new()
+	_next_uid += 1
+	inst.uid = _next_uid
+	inst.def_id = p_def_id
+	inst.count = maxi(1, p_count)
+	inst.insured = p_insured
+	return inst
+
+
+func get_base_size() -> Vector2i:
+	if Engine.get_main_loop() != null:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null and tree.root.has_node("ItemDB"):
+			var db: Node = tree.root.get_node("ItemDB")
+			var d: Dictionary = db.call("get_item", def_id)
+			if not d.is_empty():
+				return Vector2i(int(d.get("w", 1)), int(d.get("h", 1)))
+	return Vector2i(1, 1)
+
+
+func get_size_for_rot(p_rot: bool) -> Vector2i:
+	var bs: Vector2i = get_base_size()
+	if p_rot and bs.x != bs.y:
+		return Vector2i(bs.y, bs.x)
+	return bs
+
+
+func get_size() -> Vector2i:
+	return get_size_for_rot(rotated)
+
+
+func can_rotate() -> bool:
+	var bs: Vector2i = get_base_size()
+	return bs.x != bs.y
+
+
+func to_dict() -> Dictionary:
+	return {
+		"uid": uid,
+		"def_id": def_id,
+		"count": count,
+		"rotated": rotated,
+		"gx": gx,
+		"gy": gy,
+		"insured": insured,
+	}
+
+
+static func from_dict(d: Dictionary) -> ItemInstance:
+	var inst := ItemInstance.new()
+	inst.uid = int(d.get("uid", 0))
+	if inst.uid <= 0:
+		_next_uid += 1
+		inst.uid = _next_uid
+	elif inst.uid >= _next_uid:
+		_next_uid = inst.uid + 1
+	inst.def_id = str(d.get("def_id", ""))
+	inst.count = maxi(1, int(d.get("count", 1)))
+	inst.rotated = bool(d.get("rotated", false))
+	inst.gx = int(d.get("gx", 0))
+	inst.gy = int(d.get("gy", 0))
+	inst.insured = bool(d.get("insured", false))
+	return inst

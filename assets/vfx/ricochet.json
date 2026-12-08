@@ -1,0 +1,787 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "ricochet 0",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 1",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 2",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 464,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 3",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 696,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 4",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 84
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 5",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 84
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 6",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 464,
+    "y": 84
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 7",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 696,
+    "y": 84
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 8",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 168
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 9",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 168
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 10",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 464,
+    "y": 168
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 11",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 696,
+    "y": 168
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 12",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 252
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 13",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 252
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 14",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 464,
+    "y": 252
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 15",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 696,
+    "y": 252
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 16",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 17",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 18",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 464,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 19",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 696,
+    "y": 336
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 20",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 420
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 21",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 420
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 22",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 464,
+    "y": 420
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 23",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 696,
+    "y": 420
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 24",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 504
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 25",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 504
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 26",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 464,
+    "y": 504
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 27",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 696,
+    "y": 504
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 28",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 588
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 29",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 588
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 30",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 464,
+    "y": 588
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 31",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 696,
+    "y": 588
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 32",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 672
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "ricochet 33",
+   "frame": {
+    "h": 84,
+    "w": 232,
+    "x": 232,
+    "y": 672
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 84,
+    "w": 232
+   },
+   "spriteSourceSize": {
+    "h": 84,
+    "w": 232,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "ricochet",
+    "to": 33
+   }
+  ],
+  "image": "ricochet.png",
+  "pixelfx": {
+   "columns": 4,
+   "fps": 30.0,
+   "frameSize": [
+    232,
+    84
+   ],
+   "frames": 34,
+   "id": "impacts/ricochet",
+   "loop": false,
+   "name": "Ricochet",
+   "pivot": [
+    64,
+    60
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 756,
+   "w": 928
+  },
+  "version": "1"
+ }
+}

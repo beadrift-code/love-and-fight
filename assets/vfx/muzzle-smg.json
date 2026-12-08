@@ -1,0 +1,699 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 0",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 1",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 112,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 2",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 224,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 3",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 336,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 4",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 448,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 5",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 72
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 6",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 112,
+    "y": 72
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 7",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 224,
+    "y": 72
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 8",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 336,
+    "y": 72
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 9",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 448,
+    "y": 72
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 10",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 144
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 11",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 112,
+    "y": 144
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 12",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 224,
+    "y": 144
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 13",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 336,
+    "y": 144
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 14",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 448,
+    "y": 144
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 15",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 216
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 16",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 112,
+    "y": 216
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 17",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 224,
+    "y": 216
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 18",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 336,
+    "y": 216
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 19",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 448,
+    "y": 216
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 20",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 21",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 112,
+    "y": 288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 22",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 224,
+    "y": 288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 23",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 336,
+    "y": 288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 24",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 448,
+    "y": 288
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 25",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 360
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 26",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 112,
+    "y": 360
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 27",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 224,
+    "y": 360
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 28",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 336,
+    "y": 360
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "muzzle-smg 29",
+   "frame": {
+    "h": 72,
+    "w": 112,
+    "x": 448,
+    "y": 360
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 72,
+    "w": 112
+   },
+   "spriteSourceSize": {
+    "h": 72,
+    "w": 112,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "muzzle-smg",
+    "to": 29
+   }
+  ],
+  "image": "muzzle-smg.png",
+  "pixelfx": {
+   "columns": 5,
+   "fps": 30.0,
+   "frameSize": [
+    112,
+    72
+   ],
+   "frames": 30,
+   "id": "projectiles/muzzle-smg",
+   "loop": true,
+   "name": "SMG burst",
+   "pivot": [
+    56,
+    66
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 432,
+   "w": 560
+  },
+  "version": "1"
+ }
+}

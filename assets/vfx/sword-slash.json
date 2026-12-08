@@ -1,0 +1,726 @@
+{
+ "frames": [
+  {
+   "duration": 33,
+   "filename": "sword-slash 0",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 1",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 136,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 2",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 272,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 3",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 408,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 4",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 544,
+    "y": 0
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 5",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 104
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 6",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 136,
+    "y": 104
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 7",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 272,
+    "y": 104
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 8",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 408,
+    "y": 104
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 9",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 544,
+    "y": 104
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 10",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 208
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 11",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 136,
+    "y": 208
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 12",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 272,
+    "y": 208
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 13",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 408,
+    "y": 208
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 14",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 544,
+    "y": 208
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 15",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 312
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 16",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 136,
+    "y": 312
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 17",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 272,
+    "y": 312
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 18",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 408,
+    "y": 312
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 19",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 544,
+    "y": 312
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 20",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 416
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 21",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 136,
+    "y": 416
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 22",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 272,
+    "y": 416
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  },
+  {
+   "duration": 33,
+   "filename": "sword-slash 23",
+   "frame": {
+    "h": 104,
+    "w": 136,
+    "x": 408,
+    "y": 416
+   },
+   "rotated": false,
+   "sourceSize": {
+    "h": 104,
+    "w": 136
+   },
+   "spriteSourceSize": {
+    "h": 104,
+    "w": 136,
+    "x": 0,
+    "y": 0
+   },
+   "trimmed": false
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/winkidney/pixelfx-godot",
+  "format": "RGBA8888",
+  "frameTags": [
+   {
+    "direction": "forward",
+    "from": 0,
+    "name": "sword-slash",
+    "to": 23
+   }
+  ],
+  "image": "sword-slash.png",
+  "pixelfx": {
+   "act": {
+    "hits": [
+     {
+      "amp": 2,
+      "at": null,
+      "freeze": 0.14,
+      "push": 2.8,
+      "shake": 0.18,
+      "skin": null,
+      "t": 0.06
+     }
+    ],
+    "onBody": false,
+    "poses": [
+     {
+      "how": "smooth",
+      "pose": {
+       "bx": 9,
+       "by": -21,
+       "crouch": 3,
+       "fbx": -7,
+       "ffx": 7,
+       "fx": 12,
+       "fy": -21,
+       "sa": -0.85,
+       "weapon": "sword",
+       "x": -8
+      },
+      "t": -0.55
+     },
+     {
+      "how": "smooth",
+      "pose": {
+       "armsFront": true,
+       "bx": 9,
+       "by": -25,
+       "crouch": 4,
+       "fbx": -8,
+       "ffx": 9,
+       "fx": -7,
+       "fy": -35,
+       "lean": -4,
+       "sa": -2.65,
+       "weapon": "sword",
+       "x": -8
+      },
+      "t": -0.3
+     },
+     {
+      "how": "smooth",
+      "pose": {
+       "armsFront": true,
+       "bx": 9,
+       "by": -25,
+       "crouch": 5,
+       "fbx": -8,
+       "ffx": 9,
+       "fx": -7,
+       "fy": -35,
+       "lean": -5,
+       "sa": -2.65,
+       "weapon": "sword",
+       "x": -8
+      },
+      "t": -0.08
+     },
+     {
+      "how": "snap",
+      "pose": {
+       "bx": -7,
+       "by": -24,
+       "crouch": 2,
+       "fbx": -10,
+       "ffx": 11,
+       "fx": 16,
+       "fy": -37,
+       "ghost": 1,
+       "lean": 3,
+       "sa": -1.45,
+       "weapon": "sword",
+       "x": 0
+      },
+      "t": 0
+     },
+     {
+      "how": "snap",
+      "pose": {
+       "bx": -9,
+       "by": -24,
+       "crouch": 5,
+       "fbx": -10,
+       "ffx": 13,
+       "fx": 20,
+       "fy": -21,
+       "lean": 5,
+       "sa": 0.62,
+       "toeB": true,
+       "weapon": "sword",
+       "x": 2
+      },
+      "t": 0.06
+     },
+     {
+      "how": "smooth",
+      "pose": {
+       "bx": -9,
+       "by": -24,
+       "crouch": 6,
+       "fbx": -10,
+       "ffx": 13,
+       "fx": 20,
+       "fy": -21,
+       "lean": 5,
+       "sa": 0.62,
+       "toeB": true,
+       "weapon": "sword",
+       "x": 3
+      },
+      "t": 0.3
+     },
+     {
+      "how": "smooth",
+      "pose": {
+       "bx": -5,
+       "by": -21,
+       "crouch": 3,
+       "fbx": -7,
+       "ffx": 9,
+       "fx": 15,
+       "fy": -21,
+       "sa": 0.1,
+       "weapon": "sword",
+       "x": 1
+      },
+      "t": 0.58
+     },
+     {
+      "how": "smooth",
+      "pose": {
+       "bx": 9,
+       "by": -21,
+       "crouch": 3,
+       "fbx": -7,
+       "ffx": 7,
+       "fx": 12,
+       "fy": -21,
+       "sa": -0.85,
+       "weapon": "sword",
+       "x": -8
+      },
+      "t": 0.86
+     }
+    ],
+    "recovery": 0.11,
+    "targets": [
+     58
+    ],
+    "windup": 0.55
+   },
+   "columns": 5,
+   "fps": 30.0,
+   "frameSize": [
+    136,
+    104
+   ],
+   "frames": 24,
+   "id": "melee/sword-slash",
+   "loop": false,
+   "name": "Sword slash",
+   "pivot": [
+    44,
+    92
+   ]
+  },
+  "scale": "1",
+  "size": {
+   "h": 520,
+   "w": 680
+  },
+  "version": "1"
+ }
+}
