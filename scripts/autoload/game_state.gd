@@ -1244,6 +1244,8 @@ func _roll_raid_modifiers(seed_val: int) -> void:
 		{"id": "blood_moon", "name": "血月狂潮", "desc": "怪物血量+20%，但宝箱出金/大红概率大幅飙升！", "enemy_hp_mult": 1.20, "loot_luck": 1.45},
 		{"id": "extra_vaults", "name": "古堡密室涌现", "desc": "第二层额外生成 2 座封锁青砖宝库！", "extra_vaults": 2},
 		{"id": "quiet_abyss", "name": "幽光静谧", "desc": "挖矿与开枪噪音传播范围减半", "noise_mult": 0.55},
+		{"id": "abyss_rifts", "name": "地下裂谷", "desc": "纵贯三层的天然垂直大竖井数量翻倍，下探极快！", "extra_rifts": 2},
+		{"id": "geode_surge", "name": "晶洞爆发", "desc": "地底额外生成 3 座隐藏富矿晶洞，挖矿收益暴涨！", "extra_geodes": 3},
 	]
 	current_raid_modifiers.clear()
 	var idx1: int = rng.randi_range(0, pool.size() - 1)

@@ -44,6 +44,10 @@ var red_card_doors: Array[Dictionary] = []
 var blessing_altars: Array[Dictionary] = []
 # 固定撤离点（含每 35m 的 4 处开锁应急撤离闸 + 中层轨道梯 + 底层深渊圣坛）
 var extractions: Array[Dictionary] = []
+# 五大生态群系左右分区 + 地底黑市营地 + 本局生成的地标计数
+var biome_layout: Dictionary = {}
+var underground_camp: Dictionary = {}
+var generated_pois: Array[String] = []
 
 # 当前正在撬锁交互的目标（上锁容器或上锁铁门）
 var _active_lock_target: Dictionary = {}
@@ -146,6 +150,15 @@ func _depth_tier_for_ty(ty: int) -> int:
 	return 1
 
 
+func get_biome_at(tx: int, ty: int) -> String:
+	if ty >= 120:
+		return "crimson_abyss"
+	var side: String = "left" if tx < 80 else "right"
+	if ty < 60:
+		return str(biome_layout.get("l1_" + side, "mine"))
+	return str(biome_layout.get("l2_" + side, "fungal"))
+
+
 func generate_underground(seed_val: int) -> void:
 	tile_world.setup_world(MAP_W, MAP_H, true, true)
 	chests.clear()
@@ -156,11 +169,24 @@ func generate_underground(seed_val: int) -> void:
 	dart_traps.clear()
 	blessing_altars.clear()
 	extractions.clear()
+	generated_pois.clear()
+	underground_camp.clear()
 	_active_lock_target.clear()
 	boss_defeated = false
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
+
+	# 每局随机决定浅层/中层左右两翼生态群系分布！
+	var swap_l1: bool = (rng.randi() % 2 == 0)
+	var swap_l2: bool = (rng.randi() % 2 == 0)
+	biome_layout = {
+		"l1_left": "spider_den" if swap_l1 else "mine",
+		"l1_right": "mine" if swap_l1 else "spider_den",
+		"l2_left": "catacombs" if swap_l2 else "fungal",
+		"l2_right": "fungal" if swap_l2 else "catacombs",
+		"l3": "crimson_abyss",
+	}
 
 	var fnl := FastNoiseLite.new()
 	fnl.seed = seed_val
@@ -174,40 +200,55 @@ func generate_underground(seed_val: int) -> void:
 
 	var ore_mult: float = 1.55 if GameState.has_raid_modifier("rich_veins") else 1.0
 
-	# 1. Base strata & caves
+	# 1. Five-Biome Base Strata & Caves
 	for y in range(SURFACE_Y, MAP_H):
 		for x in range(MAP_W):
 			if x <= 2 or x >= MAP_W - 3 or y >= MAP_H - 3:
 				tile_world.set_tile(x, y, TileWorld.T_BEDROCK)
 				continue
-			var bg_t: int = TileWorld.BG_CAVE_EARTH if y < 32 else (TileWorld.BG_CAVE_ROCK if y < 120 else TileWorld.BG_DUNGEON_WALL)
+			var bio: String = get_biome_at(x, y)
+			var bg_t: int = TileWorld.BG_CAVE_EARTH
+			match bio:
+				"mine": bg_t = TileWorld.BG_CAVE_EARTH if y < 34 else TileWorld.BG_CAVE_ROCK
+				"spider_den": bg_t = TileWorld.BG_ASTRAL_WALL if (x + y) % 5 == 0 else TileWorld.BG_CAVE_ROCK
+				"fungal": bg_t = TileWorld.BG_ALCH_WALL
+				"catacombs": bg_t = TileWorld.BG_DUNGEON_WALL
+				"crimson_abyss": bg_t = TileWorld.BG_CRIMSON_VELVET if y > 136 else TileWorld.BG_DUNGEON_WALL
 			tile_world.set_bg(x, y, bg_t)
 
 			var n: float = fnl.get_noise_2d(float(x), float(y) * 1.25)
 			var threshold: float = 0.16 if y < 118 else 0.19
 			if y > SURFACE_Y + 3 and n > threshold:
+				if bio == "spider_den" and rng.randf() < 0.055:
+					tile_world.set_tile(x, y, TileWorld.T_WEB)
 				continue
 
 			var tid: int = TileWorld.T_STONE
-			if y < 24: tid = TileWorld.T_DIRT if (n < -0.05 or y < 13) else TileWorld.T_STONE
-			elif y < 60: tid = TileWorld.T_DIRT if n < -0.35 else TileWorld.T_STONE
-			elif y < 120: tid = TileWorld.T_FUNGAL_ROCK if n > -0.18 else TileWorld.T_STONE
-			else: tid = TileWorld.T_ABYSS_OBSIDIAN if n < 0.05 else TileWorld.T_FUNGAL_ROCK
+			if bio == "mine":
+				tid = TileWorld.T_DIRT if (n < -0.10 or y < 22) else TileWorld.T_STONE
+			elif bio == "spider_den":
+				tid = TileWorld.T_MOSS_COBBLE if n > -0.12 else TileWorld.T_STONE
+			elif bio == "fungal":
+				tid = TileWorld.T_FUNGAL_ROCK if n > -0.22 else TileWorld.T_STONE
+			elif bio == "catacombs":
+				tid = TileWorld.T_DUNGEON_BRICK if n > -0.15 else TileWorld.T_MOSS_COBBLE
+			else:
+				tid = TileWorld.T_ABYSS_OBSIDIAN if n < 0.08 else TileWorld.T_FUNGAL_ROCK
 
 			var on: float = ore_fnl.get_noise_2d(float(x), float(y))
 			if on > -0.26:
 				var r_ore: float = rng.randf() / ore_mult
 				if y < 62:
-					if r_ore < 0.14: tid = TileWorld.T_ORE_COPPER
-					elif y > 26 and r_ore < 0.22: tid = TileWorld.T_ORE_IRON
+					if r_ore < 0.15: tid = TileWorld.T_ORE_COPPER
+					elif y > 24 and r_ore < 0.24: tid = TileWorld.T_ORE_IRON
 				elif y < 120:
 					if r_ore < 0.10: tid = TileWorld.T_ORE_IRON
-					elif r_ore < 0.18: tid = TileWorld.T_ORE_MITHRIL
-					elif r_ore < 0.23: tid = TileWorld.T_ORE_GOLD
+					elif r_ore < 0.19: tid = TileWorld.T_ORE_MITHRIL
+					elif r_ore < 0.24: tid = TileWorld.T_ORE_GOLD
 				else:
-					if r_ore < 0.13: tid = TileWorld.T_ORE_BLOODSTONE
-					elif r_ore < 0.21: tid = TileWorld.T_ORE_GOLD
-					elif r_ore < 0.26: tid = TileWorld.T_ORE_MITHRIL
+					if r_ore < 0.14: tid = TileWorld.T_ORE_BLOODSTONE
+					elif r_ore < 0.22: tid = TileWorld.T_ORE_GOLD
+					elif r_ore < 0.27: tid = TileWorld.T_ORE_MITHRIL
 			tile_world.set_tile(x, y, tid)
 
 	# 2. Central Entry Shaft (Safe Zone Landing + Quick Descent)
@@ -233,6 +274,27 @@ func generate_underground(seed_val: int) -> void:
 	_carve_winding_tunnel(rng, 106, 78, 104, 148, 3)
 	_carve_winding_tunnel(rng, 56, 148, 80, 160, 4)
 	_carve_winding_tunnel(rng, 104, 148, 80, 160, 4)
+
+	# 2b. 天然垂直大竖井（Spelunky 式纵向动脉，支持【地下裂谷】词条翻倍！）
+	var rift_xs: Array[int] = [44 + rng.randi_range(-4, 4), 114 + rng.randi_range(-4, 4)]
+	if GameState.has_raid_modifier("abyss_rifts"):
+		rift_xs.append(28 + rng.randi_range(-2, 3))
+		rift_xs.append(132 + rng.randi_range(-3, 2))
+	for rx in rift_xs:
+		_carve_vertical_rift(rng, rx, 28, 146)
+
+	# 2c. 6 类随机地标大房间模板 (POI Set-Pieces) + 隐藏富矿晶洞 + 中层黑市快递营地！
+	_build_poi_miner_camp(rng, 22 + rng.randi_range(0, 14), 24 + rng.randi_range(0, 6))
+	_build_poi_bridge_chasm(rng, 92 + rng.randi_range(-6, 12), 46 + rng.randi_range(0, 8))
+	_build_poi_catacomb_hall(rng, 22 + rng.randi_range(0, 14), 86 + rng.randi_range(-4, 6))
+	_build_poi_fungal_hall(rng, 96 + rng.randi_range(0, 18), 96 + rng.randi_range(-4, 6))
+	_build_underground_camp(rng, 62 + rng.randi_range(-8, 18), 72 + rng.randi_range(-4, 6))
+
+	var geode_cnt: int = 5 if GameState.has_raid_modifier("geode_surge") else 2
+	for gi in range(geode_cnt):
+		var gx: int = rng.randi_range(18, MAP_W - 22)
+		var gy: int = rng.randi_range(34 + gi * 18, mini(142, 62 + gi * 22))
+		_build_poi_crystal_geode(rng, gx, gy)
 
 	# 3. 每隔固定深度 35m (35m / 70m / 105m / 140m) 固定生成「应急小锁撤离闸」（用自带开锁器具打开即可直接撤退！）
 	var hatch_specs: Array[Dictionary] = [
@@ -339,6 +401,145 @@ func _carve_rect(rx: int, ry: int, rw: int, rh: int, bg_id: int) -> void:
 			if tile_world.in_bounds(xx, yy) and tile_world.get_tile(xx, yy) != TileWorld.T_BEDROCK:
 				tile_world.set_tile(xx, yy, TileWorld.T_EMPTY)
 				if bg_id != TileWorld.BG_NONE: tile_world.set_bg(xx, yy, bg_id)
+
+
+func _carve_vertical_rift(rng: RandomNumberGenerator, center_x: int, y_start: int, y_end: int) -> void:
+	var cx: int = center_x
+	for y in range(y_start, y_end):
+		if y % 12 == 0:
+			cx = clampi(cx + rng.randi_range(-2, 2), 14, MAP_W - 15)
+		for dx in range(-2, 3):
+			if tile_world.in_bounds(cx + dx, y) and tile_world.get_tile(cx + dx, y) != TileWorld.T_BEDROCK:
+				tile_world.set_tile(cx + dx, y, TileWorld.T_EMPTY)
+		if y % 7 == 0:
+			var side: int = -1 if ((y / 7) % 2 == 0) else 1
+			tile_world.set_tile(cx + side, y, TileWorld.T_PLATFORM)
+			tile_world.set_tile(cx + side * 2, y, TileWorld.T_PLATFORM)
+		if y % 14 == 4:
+			tile_world.set_tile(cx - 2, y, TileWorld.T_TORCH)
+	generated_pois.append("vertical_rift")
+
+
+func _build_poi_miner_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
+	_carve_chamber_with_floor(vx, vy, 12, 6, TileWorld.T_MOSS_COBBLE, TileWorld.BG_DARK_TIMBER)
+	for px in [vx + 2, vx + 9]:
+		for py in range(vy + 1, vy + 5):
+			tile_world.set_tile(px, py, TileWorld.T_WOOD_BEAM)
+	tile_world.set_tile(vx + 5, vy + 2, TileWorld.T_TORCH)
+	_spawn_typed_container(rng, Vector2(float((vx + 4) * 16), float((vy + 5) * 16)), "normal", 1, false)
+	_spawn_typed_container(rng, Vector2(float((vx + 7) * 16), float((vy + 5) * 16)), "special", 1, false)
+	_spawn_explosive_barrel(Vector2(float((vx + 9) * 16), float((vy + 5) * 16)))
+	generated_pois.append("miner_camp")
+
+
+func _build_poi_bridge_chasm(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
+	_carve_rect(vx, vy, 14, 11, TileWorld.BG_CAVE_ROCK)
+	for x in range(vx, vx + 14):
+		tile_world.set_tile(x, vy + 10, TileWorld.T_MOSS_COBBLE)
+		if x >= vx + 2 and x <= vx + 11:
+			# Bridge with 3 Cracked Floor trap tiles in the center!
+			tile_world.set_tile(x, vy + 4, TileWorld.T_CRACKED_FLOOR if (x >= vx + 5 and x <= vx + 7) else TileWorld.T_PLATFORM)
+	tile_world.set_tile(vx + 3, vy + 9, TileWorld.T_SPIKE)
+	tile_world.set_tile(vx + 4, vy + 9, TileWorld.T_SPIKE)
+	tile_world.set_tile(vx + 7, vy + 2, TileWorld.T_LANTERN)
+	_spawn_typed_container(rng, Vector2(float((vx + 10) * 16), float((vy + 10) * 16)), "high", _depth_tier_for_ty(vy), false)
+	generated_pois.append("bridge_chasm")
+
+
+func _build_poi_crystal_geode(rng: RandomNumberGenerator, cx: int, cy: int) -> void:
+	var ore_t: int = TileWorld.T_ORE_BLOODSTONE if cy >= 115 else (TileWorld.T_ORE_GOLD if cy >= 70 else TileWorld.T_ORE_MITHRIL)
+	for dy in range(-3, 4):
+		for dx in range(-4, 5):
+			var tx: int = cx + dx
+			var ty: int = cy + dy
+			if not tile_world.in_bounds(tx, ty) or tile_world.get_tile(tx, ty) == TileWorld.T_BEDROCK:
+				continue
+			var d2: float = float(dx * dx) / 14.0 + float(dy * dy) / 7.5
+			if d2 <= 0.62:
+				tile_world.set_tile(tx, ty, TileWorld.T_EMPTY)
+				tile_world.set_bg(tx, ty, TileWorld.BG_ASTRAL_WALL)
+			elif d2 <= 1.05:
+				tile_world.set_tile(tx, ty, ore_t if rng.randf() < 0.72 else TileWorld.T_STONE)
+	tile_world.set_tile(cx, cy - 1, TileWorld.T_LANTERN)
+	_spawn_typed_container(rng, Vector2(float(cx * 16), float((cy + 2) * 16)), "special", _depth_tier_for_ty(cy), false)
+	generated_pois.append("crystal_geode")
+
+
+func _build_poi_catacomb_hall(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
+	_carve_chamber_with_floor(vx, vy, 15, 6, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_DUNGEON_WALL)
+	_carve_chamber_with_floor(vx + 3, vy + 6, 9, 5, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_CRIMSON_VELVET)
+	# Cracked floor trap dropping straight into hidden basement chest!
+	for cx in range(vx + 6, vx + 9):
+		tile_world.set_tile(cx, vy + 5, TileWorld.T_CRACKED_FLOOR)
+	tile_world.set_tile(vx + 7, vy + 2, TileWorld.T_LANTERN)
+	tile_world.set_tile(vx + 7, vy + 8, TileWorld.T_LANTERN)
+	_spawn_typed_container(rng, Vector2(float((vx + 7) * 16), float((vy + 10) * 16)), "locked_safe", 2, true)
+	generated_pois.append("catacomb_hall")
+
+
+func _build_poi_fungal_hall(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
+	_carve_chamber_with_floor(vx, vy, 14, 8, TileWorld.T_FUNGAL_ROCK, TileWorld.BG_ALCH_WALL)
+	for step_i in range(3):
+		var sx: int = vx + 2 + step_i * 4
+		var sy: int = vy + 5 - step_i
+		tile_world.set_tile(sx, sy, TileWorld.T_PLATFORM)
+		tile_world.set_tile(sx + 1, sy, TileWorld.T_PLATFORM)
+	tile_world.set_tile(vx + 7, vy + 2, TileWorld.T_LANTERN)
+	_spawn_typed_container(rng, Vector2(float((vx + 11) * 16), float((vy + 7) * 16)), "high", 2, false)
+	generated_pois.append("fungal_hall")
+
+
+func _build_underground_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
+	_carve_chamber_with_floor(vx, vy, 11, 6, TileWorld.T_MOSS_COBBLE, TileWorld.BG_DARK_TIMBER)
+	tile_world.set_tile(vx + 5, vy + 4, TileWorld.T_TORCH)
+	tile_world.set_tile(vx + 2, vy + 2, TileWorld.T_LANTERN)
+	var cpos := Vector2(float((vx + 5) * 16 + 8), float((vy + 5) * 16))
+	var spr := Sprite2D.new()
+	spr.texture = load("res://assets/sprites/furniture/prop_workbench.png") as Texture2D
+	spr.modulate = Color("#6ee08a")
+	spr.position = cpos + Vector2(0, -14)
+	prop_layer.add_child(spr)
+	var lbl := Label.new()
+	lbl.text = "★ 地底黑市营地 (快递/补给)"
+	lbl.position = cpos + Vector2(-72, -46)
+	lbl.add_theme_color_override("font_color", Color("#6ee08a"))
+	prop_layer.add_child(lbl)
+	underground_camp = {"pos": cpos, "courier_used": false, "spr": spr, "lbl": lbl}
+	generated_pois.append("underground_camp")
+
+
+func use_underground_camp() -> Dictionary:
+	if underground_camp.is_empty():
+		return {"ok": false, "msg": "未发现地底营地"}
+	# Priority 1: Express Stash Courier (180G -> ships highest-value backpack item straight to Manor Stash!)
+	if not bool(underground_camp.get("courier_used", false)) and GameState.gold >= 180 and not GameState.backpack.items.is_empty():
+		var best_it: ItemInstance = null
+		var best_v: int = -1
+		for it in GameState.backpack.items:
+			var v: int = int(ItemDB.get_item(it.def_id).get("sell_value", 0)) * it.count
+			if v > best_v:
+				best_v = v
+				best_it = it
+		if best_it != null and best_v >= 80:
+			var copy_it: ItemInstance = ItemInstance.from_dict(best_it.to_dict())
+			if GameState.stash.try_place_instance_auto(copy_it):
+				GameState.backpack.remove_by_uid(best_it.uid)
+				GameState.add_gold(-180)
+				underground_camp["courier_used"] = true
+				AudioManager.play_sfx("sfx_bell", -3.0, 0.08)
+				var nm: String = str(ItemDB.get_item(best_it.def_id).get("name", ""))
+				Fx.float_text(self, underground_camp["pos"], "★ 索道快递成功！【%s】已直达主宅仓库！" % nm, Color("#6ee08a"))
+				return {"ok": true, "mode": "courier", "item": best_it.def_id}
+	# Priority 2: Emergency Field Supply Kit (65G -> 2 Bandages + 1 Lockpick)
+	if GameState.gold >= 65:
+		GameState.add_gold(-65)
+		GameState.rig_inv.add_item_auto("med_bandage", 2)
+		GameState.rig_inv.add_item_auto("item_lockpick", 1, true)
+		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
+		Fx.float_text(self, underground_camp["pos"], "购入地底应急包(绷带×2+开锁器×1) -65G", Color("#fae078"))
+		return {"ok": true, "mode": "supply"}
+	Fx.float_text(self, underground_camp["pos"], "金币不足（应急补给需65G / 索道快递需180G）", Color("#e85d68"))
+	return {"ok": false, "msg": "金币不足"}
 
 
 func _carve_chamber_with_floor(rx: int, ry: int, rw: int, rh: int, wall_tile: int, bg_id: int) -> void:
@@ -1110,7 +1311,11 @@ func _update_extractions_and_prompts(delta: float) -> void:
 					prompt = "按 [E] 摸索搜索 — %s (%d件)" % [str(ch["title"]), cinv.items.size()]
 				break
 
-	# 4. Check Blessing Altars
+	# 4. Check Underground Black-Market Camp & Blessing Altars
+	if prompt == "" and not underground_camp.is_empty():
+		if ppos.distance_to(underground_camp["pos"]) < 40.0:
+			var c_used: bool = bool(underground_camp.get("courier_used", false))
+			prompt = "按 [E] 地底黑市营地：%s" % ("购买应急包(65G:绷带×2+开锁器)" if c_used else "矿井索道快递最高价物品回仓(180G) / 买应急包(65G)")
 	if prompt == "":
 		for alt in blessing_altars:
 			if not bool(alt["used"]) and ppos.distance_to(alt["pos"]) < 36.0:
@@ -1266,7 +1471,12 @@ func pull_puzzle_pillar(pv: Dictionary, pillar_idx: int) -> bool:
 
 func _try_interact_in_raid() -> void:
 	var ppos: Vector2 = player.global_position + Vector2(0, -14)
-	# 0. Red-Card Secret Vault Door
+	# 0. Underground Black-Market Camp (Express Stash Courier / Emergency Supply)
+	if not underground_camp.is_empty() and ppos.distance_to(underground_camp["pos"]) < 42.0:
+		use_underground_camp()
+		return
+
+	# 0b. Red-Card Secret Vault Door
 	for rd in red_card_doors:
 		if not bool(rd["unlocked"]) and ppos.distance_to(rd["pos"]) < 42.0:
 			if GameState.consume_carried_item("key_crimson_red", 1) <= 0:

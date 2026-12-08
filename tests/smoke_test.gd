@@ -29,6 +29,7 @@ func _ready() -> void:
 	_test_9_full_equipment_expansion()
 	_test_10_master_numerical_balance()
 	await _test_11_combat_feel_12_mobs_and_4_bosses()
+	await _test_12_procedural_biomes_pois_and_camp()
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
@@ -531,6 +532,59 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	warden.hp = int(warden.max_hp * 0.25)
 	warden._physics_process(0.016)
 	_assert(warden.boss_phase == 3, "Final Boss Warden transitions to Phase 3 Enrage (<30% HP)")
+
+	raid.queue_free()
+	await get_tree().process_frame
+
+
+func _test_12_procedural_biomes_pois_and_camp() -> void:
+	GameState.reset_new_game()
+	GameState.current_raid_modifiers = [
+		{"id": "abyss_rifts", "name": "地下裂谷", "desc": "垂直大竖井翻倍"},
+		{"id": "geode_surge", "name": "晶洞爆发", "desc": "额外生成 3 座晶洞"},
+	]
+	var raid := AbyssRaidScene.new()
+	add_child(raid)
+	await get_tree().process_frame
+
+	# 1. Verify 5-Biome lateral zoning covers all 5 biomes
+	var seen_biomes: Dictionary = {}
+	for bx in [30, 120]:
+		for by in [35, 85, 140]:
+			seen_biomes[raid.get_biome_at(bx, by)] = true
+	for req_b in ["mine", "spider_den", "fungal", "catacombs", "crimson_abyss"]:
+		_assert(seen_biomes.has(req_b), "5-Biome underground contains '%s'" % req_b)
+
+	# 2. Verify all POI templates, rifts & crystal geodes generated (with modifiers)
+	var rift_n: int = 0
+	var geode_n: int = 0
+	for pn in raid.generated_pois:
+		if pn == "vertical_rift": rift_n += 1
+		elif pn == "crystal_geode": geode_n += 1
+	_assert(rift_n >= 4, "Abyss Rifts modifier generates >=4 vertical shafts (%d)" % rift_n)
+	_assert(geode_n >= 5, "Geode Surge modifier generates >=5 crystal geodes (%d)" % geode_n)
+	for req_p in ["miner_camp", "bridge_chasm", "catacomb_hall", "fungal_hall", "underground_camp"]:
+		_assert(raid.generated_pois.has(req_p), "POI template '%s' generated in raid" % req_p)
+
+	# 3. Verify Cracked Floor collapses after 0.55s
+	raid.tile_world.set_tile(80, 20, TileWorld.T_CRACKED_FLOOR)
+	raid.tile_world.trigger_cracked_floor(80, 20)
+	raid.tile_world._process(0.60)
+	_assert(raid.tile_world.get_tile(80, 20) == TileWorld.T_EMPTY, "Cracked Floor trap collapses cleanly into T_EMPTY after 0.55s")
+
+	# 4. Verify Underground Black-Market Camp Express Stash Courier + Emergency Supply Kit
+	GameState.gold = 500
+	GameState.backpack.clear()
+	GameState.stash.clear()
+	GameState.backpack.add_item_auto("relic_heart_of_moon", 1)
+	var c_res: Dictionary = raid.use_underground_camp()
+	_assert(bool(c_res.get("ok", false)) and str(c_res.get("mode", "")) == "courier",
+		"Underground camp express courier ships highest-value item to Manor Stash")
+	_assert(GameState.stash.count_def("relic_heart_of_moon") == 1 and GameState.backpack.count_def("relic_heart_of_moon") == 0,
+		"T6 Heart of Moon safely transferred from Backpack to permanent Stash")
+	var s_res: Dictionary = raid.use_underground_camp()
+	_assert(bool(s_res.get("ok", false)) and str(s_res.get("mode", "")) == "supply",
+		"Second camp interaction sells Emergency Field Supply Kit (65G)")
 
 	raid.queue_free()
 	await get_tree().process_frame

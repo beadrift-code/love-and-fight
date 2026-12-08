@@ -427,12 +427,20 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	if tile_world != null and _spike_cd <= 0.0:
-		var foot_tc: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, -4))
-		if tile_world.get_tile(foot_tc.x, foot_tc.y) == TileWorld.T_SPIKE:
-			_spike_cd = 0.75
-			if GameState.active_partner_id != "ignis" and not bool(am["immune_spike"]):
-				take_ballistic_damage(15, 6.0, 2, Vector2(-facing * 80.0, -170.0), "地牢尖刺机关")
+	if tile_world != null:
+		var body_tc: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, -10))
+		if tile_world.get_tile(body_tc.x, body_tc.y) == TileWorld.T_WEB:
+			slow_timer = maxf(slow_timer, 0.25)
+		if is_on_floor():
+			var below_tc: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, 4))
+			if tile_world.get_tile(below_tc.x, below_tc.y) == TileWorld.T_CRACKED_FLOOR:
+				tile_world.trigger_cracked_floor(below_tc.x, below_tc.y)
+		if _spike_cd <= 0.0:
+			var foot_tc: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, -4))
+			if tile_world.get_tile(foot_tc.x, foot_tc.y) == TileWorld.T_SPIKE:
+				_spike_cd = 0.75
+				if GameState.active_partner_id != "ignis" and not bool(am["immune_spike"]):
+					take_ballistic_damage(15, 6.0, 2, Vector2(-facing * 80.0, -170.0), "地牢尖刺机关")
 
 	var mpos: Vector2 = get_global_mouse_position()
 	if not controls_locked and not build_mode_override and roll_timer <= 0.0:

@@ -29,6 +29,8 @@ enum {
 	T_TORCH = 18,
 	T_LANTERN = 19,
 	T_ROPE = 20,
+	T_CRACKED_FLOOR = 21,
+	T_WEB = 22,
 }
 
 enum {
@@ -64,6 +66,8 @@ const TILE_META: Dictionary = {
 	T_TORCH: {"atlas": Vector2i(5, 1), "solid": false, "hp": 8.0, "power": 1, "drop": "item_torch", "light": true, "glow": Color(1.0, 0.82, 0.45, 1.0), "glow_r": 128.0},
 	T_LANTERN: {"atlas": Vector2i(6, 1), "solid": false, "hp": 9999.0, "power": 9, "drop": "", "light": true, "glow": Color(1.0, 0.86, 0.52, 1.0), "glow_r": 150.0},
 	T_ROPE: {"atlas": Vector2i(7, 1), "solid": false, "rope": true, "hp": 10.0, "power": 1, "drop": "item_rope"},
+	T_CRACKED_FLOOR: {"atlas": Vector2i(3, 0), "solid": true, "cracked": true, "hp": 14.0, "power": 1, "drop": ""},
+	T_WEB: {"atlas": Vector2i(11, 0), "solid": false, "web": true, "hp": 8.0, "power": 1, "drop": ""},
 }
 
 const BG_ATLAS: Dictionary = {
@@ -86,6 +90,7 @@ var _fg_grid: PackedInt32Array = PackedInt32Array()
 var _bg_grid: PackedInt32Array = PackedInt32Array()
 var _damage_map: Dictionary = {}  # key: int(ty * width + tx) -> current damage float
 var _light_nodes: Dictionary = {} # key: int(ty * width + tx) -> PointLight2D
+var _cracking_tiles: Dictionary = {}  # key: Vector2i -> remaining seconds before collapse
 
 var bg_layer: TileMapLayer = null
 var fg_layer: TileMapLayer = null
@@ -112,6 +117,35 @@ static func make_radial_light_texture(sz: int = 128) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
+func trigger_cracked_floor(tx: int, ty: int) -> void:
+	if get_tile(tx, ty) != T_CRACKED_FLOOR:
+		return
+	var k := Vector2i(tx, ty)
+	if not _cracking_tiles.has(k):
+		_cracking_tiles[k] = 0.55
+		AudioManager.play_sfx("sfx_hit", -8.0, 0.2)
+		if crack_layer != null:
+			crack_layer.set_cell(k, 0, Vector2i(2, 3))
+
+
+func _process(delta: float) -> void:
+	if _cracking_tiles.is_empty():
+		return
+	var to_break: Array[Vector2i] = []
+	for k in _cracking_tiles.keys():
+		var rem: float = float(_cracking_tiles[k]) - delta
+		if rem <= 0.0:
+			to_break.append(k)
+		else:
+			_cracking_tiles[k] = rem
+	for bk in to_break:
+		_cracking_tiles.erase(bk)
+		if get_tile(bk.x, bk.y) == T_CRACKED_FLOOR:
+			set_tile(bk.x, bk.y, T_EMPTY)
+			AudioManager.play_sfx("sfx_crate_smash", -6.0, 0.15)
+			Fx.play_vfx(self, "poof", tile_to_world_center(bk.x, bk.y), 0.34)
+
+
 func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool) -> void:
 	width = w
 	height = h
@@ -122,6 +156,7 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool) -> voi
 	_bg_grid.resize(width * height)
 	_bg_grid.fill(BG_NONE)
 	_damage_map.clear()
+	_cracking_tiles.clear()
 	blocks_mined_count = 0
 
 	if _light_tex == null:
