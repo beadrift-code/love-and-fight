@@ -4,6 +4,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from .canvas import *
+from .museum_treasures import MASTERS, draw_master
 
 # A cell occupies eight master pixels; the doubled exports occupy sixteen world pixels.
 SIZES = {
@@ -123,15 +124,83 @@ def finish_room_sprite(item, world):
                     d.point((x,y+1), fill="#b36c7d" if item=="furn_wine_cabinet" else color)
 
 
+def exhibit_swatch(stem):
+    """Mount each surviving object as a side-view exhibit on its own joinery."""
+    c = Canvas(48, 48)
+    velvet, enamel, gilt, slate = "#613849", "#304451", "#d8aa62", "#697787"
+    # Largest pieces stand free. Small pieces need a backing to read against the manor stone.
+    if stem == "founder_watch":
+        c.poly(INK, (8,42),(9,12),(15,5),(32,5),(39,12),(39,42))
+        c.poly(velvet,(11,39),(12,13),(17,8),(30,8),(36,13),(36,39),edge=BRASS)
+        c.line(gilt,(19,10),(24,8),(29,10))
+    elif stem == "last_chime":
+        for x in (6,39):
+            c.box(WALNUT,(x,9,x+3,40),INK)
+            c.line(BRASS,(x+1,12),(x+1,36))
+        c.poly(OAK,(4,8),(9,4),(37,4),(43,8),(42,11),(5,11),edge=INK)
+        c.line(gilt,(10,6),(37,6))
+    elif stem == "oldmoon_astrolabe":
+        c.oval(enamel,(6,4,41,39),BRASS)
+        c.oval("#232d3b",(9,7,38,36),slate)
+        for point in [(11,15),(30,8),(36,29),(17,32)]: c.dot(SILVER,point)
+    elif stem == "fossil_heart":
+        c.poly(slate,(5,37),(12,24),(17,29),(31,29),(37,22),(43,36),(38,40),(9,40),edge=INK)
+        c.line(SILVER,(8,35),(12,29),(16,32))
+    elif stem == "rift_goblet":
+        c.poly(velvet,(9,37),(12,32),(30,29),(38,33),(41,39),(12,41),edge=INK)
+        c.line(gilt,(12,37),(26,35),(36,37))
+    elif stem == "homeward_musicbox":
+        c.box(WALNUT,(7,31,40,40),INK)
+        c.line(BRASS,(8,31),(39,31))
+    left, top, right, bottom = {
+        "royal_orrery":(5,2,43,39), "founder_watch":(13,11,35,36),
+        "rift_goblet":(9,2,39,36), "fossil_heart":(9,3,38,35),
+        "oldmoon_astrolabe":(11,6,37,34), "last_chime":(12,9,36,36),
+        "homeward_musicbox":(5,5,42,36),
+    }[stem]
+    body = draw_master(stem)
+    body.thumbnail((right-left,bottom-top), Image.Resampling.NEAREST)
+    c.paste(body,(left+(right-left-body.width)//2, bottom-body.height))
+    c.poly(WALNUT,(4,40),(9,37),(38,37),(44,40),(42,45),(6,45),edge=INK)
+    c.line(BRASS,(7,40),(41,40))
+    c.box(gilt,(20,40,28,43),INK)
+    c.line("#f0d5a0",(22,41),(26,41))
+    return c.im
+
+
 def build_furniture():
     manifest = json.loads((Path(__file__).resolve().parents[2] / "scripts/data/furniture_art.json").read_text())
+    rail = Canvas(39, 7)
+    rail.poly(WALNUT,(0,0),(38,0),(36,3),(2,3),edge=INK)
+    rail.line(BRASS,(2,1),(36,1))
+    for x in (5,30):
+        rail.poly(OAK,(x,3),(x+3,3),(x,6),edge=INK)
+        rail.dot(GOLD,(x+1,3))
+    rail.im.save(SPRITES / "furniture/gallery_rail.png")
     master = Image.open(Path(__file__).parent / "masters/furniture.png").convert("RGBA")
-    save(master, "furniture/market_catalogue.png")
     sizes = {"furn_" + name: (w * 8, h * 8) for (w, h), names in SIZES.items() for name in names.split()}
     sizes.update(furn_stash_chest=(24, 16), prop_workbench=(24, 16))
     cell = manifest["cell"]
     columns = manifest["columns"]
+    rows = (len(manifest["items"]) + columns - 1) // columns
+    catalogue = Image.new("RGBA", (columns * cell, rows * cell))
+    catalogue.paste(master, (0, 0))
     for i, item in enumerate(manifest["items"]):
+        stem = item.removeprefix("furn_")
+        if stem in MASTERS:
+            swatch = exhibit_swatch(stem)
+            catalogue.paste(swatch, ((i % columns) * cell, (i // columns) * cell))
+            # Draw the mounted object on the world's native pixel grid.
+            size = (32, 48 if stem == "royal_orrery" else 32)
+            art = swatch.crop(swatch.getbbox())
+            art.thumbnail(size, Image.Resampling.NEAREST)
+            placed = Image.new("RGBA", size)
+            placed.paste(art, ((size[0]-art.width)//2, size[1]-art.height))
+            placed.save(SPRITES / "furniture" / (item + ".png"))
+    save(catalogue, "furniture/market_catalogue.png")
+    for i, item in enumerate(manifest["items"]):
+        if item.removeprefix("furn_") in MASTERS:
+            continue
         x, y = i % columns * cell, i // columns * cell
         swatch = master.crop((x, y, x + cell, y + cell))
         swatch = swatch.crop(swatch.getbbox())

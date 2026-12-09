@@ -170,6 +170,12 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		strip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		strip.custom_minimum_size.x = max_w
 	if cat == "mod": InventorySkin.label(self,"装配部位　" + GearCraft.SLOT_NAMES[d.slot],InventorySkin.SILVER)
+	if cat == "loot":
+		var use_text := GameState.collectible_uses(def_id)
+		if not use_text.is_empty():
+			var uses := InventorySkin.label(self, use_text, InventorySkin.SAFE)
+			uses.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			uses.custom_minimum_size.x = max_w
 
 	# 3. 独立分隔的故事/风味短句（自动滤掉已在上方图形化展示的冗余前缀行）
 	var flavor: String = _extract_flavor(d)

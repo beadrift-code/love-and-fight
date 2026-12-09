@@ -18,7 +18,7 @@ static func _f(id: String, name: String, tw: int, th: int, price: int, req_rep: 
 	return d
 
 
-static func build_extra() -> Dictionary:
+static func build_extra(items: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	var list: Array[Dictionary] = [
 		# ==================== 13 件 5 大主题扩充常规家具 ====================
@@ -73,4 +73,14 @@ static func build_extra() -> Dictionary:
 	]
 	for d in list:
 		out[str(d["id"])] = d
+	var mounts := {"royal_orrery":"astral_mystic", "founder_watch":"gothic_crimson",
+		"rift_goblet":"gothic_crimson", "fossil_heart":"lava_hearth", "oldmoon_astrolabe":"astral_mystic",
+		"last_chime":"glow_alchemy", "homeward_musicbox":"spider_silk"}
+	for stem: String in mounts:
+		var id := "furn_" + stem
+		var relic_id := "find_" + stem
+		var relic: Dictionary = items[relic_id]
+		var height := 3 if stem == "royal_orrery" else 2
+		out[id] = _f(id, relic.name, 2, height, relic.sell_value, 99, 65, mounts[stem], "decor",
+			"res://assets/sprites/furniture/%s.png" % id, relic.desc, {"from_relic_id":relic_id, "luxury":true})
 	return out

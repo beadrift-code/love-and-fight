@@ -12,6 +12,8 @@
     "furn_lava_drape", "furn_star_altar", "furn_moon_chandelier",
     "furn_blood_organ", "furn_silk_chandelier", "furn_slime_fountain", "furn_dragon_throne",
     "furn_astral_orrery", "furn_relic_painting", "furn_relic_heart", "furn_relic_idol",
-    "furn_relic_chalice", "furn_stash_chest", "prop_workbench"
+    "furn_relic_chalice", "furn_stash_chest", "prop_workbench",
+    "furn_royal_orrery", "furn_founder_watch", "furn_rift_goblet", "furn_fossil_heart",
+    "furn_oldmoon_astrolabe", "furn_last_chime", "furn_homeward_musicbox"
   ]
 }

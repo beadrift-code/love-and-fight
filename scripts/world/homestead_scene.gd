@@ -450,15 +450,7 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	_furn_layer.add_child(wb_spr)
 	_hotspots.append({"pos": wb_pos, "kind": "workbench", "param": "", "name": "主宅工坊", "label": "E  打开主宅工坊"})
 
-	for ti in range(GameState.displayed_trophies.size()):
-		var tid: String = GameState.displayed_trophies[ti]
-		var furnishing := ItemDB.get_furniture(ItemDB.furnishing_for_relic(tid))
-		var art: Texture2D = load(furnishing.sprite) if not furnishing.is_empty() else InventorySkin.item_icon(tid)
-		if art != null:
-			var tspr := Sprite2D.new()
-			tspr.texture = art
-			tspr.position = Vector2(roundf((85.5 + float(ti) * 2.2) * 16), (GROUND_Y - 3) * 16 - art.get_height() / 2.0)
-			_furn_layer.add_child(tspr)
+	_build_trophy_gallery()
 
 	# 3. Placed Furniture & Room Plaques
 	for pf in GameState.placed_furniture:
@@ -868,12 +860,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _build_trophy_gallery() -> void:
+	var gallery := Node2D.new()
+	gallery.name = "TrophyGallery"
+	gallery.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_furn_layer.add_child(gallery)
+	var exhibits := EstateCollection.exhibit_ids()
+	for i in exhibits.size():
+		var id: String = exhibits[i]
+		var mounted := GameState.displayed_trophies.has(id)
+		if not mounted and not EstateCollection.AURAS.has(id): continue
+		var rail := Sprite2D.new()
+		rail.texture = preload("res://assets/sprites/furniture/gallery_rail.png")
+		rail.centered = false
+		rail.position = Vector2(84 * 16 - 12 + (i % 6) * 41, (GROUND_Y - 4) * 16 + floori(i / 6.0) * 37)
+		rail.self_modulate = Color.WHITE if mounted else Color("#93858c")
+		gallery.add_child(rail)
+		if not mounted: continue
+		var furnishing := ItemDB.get_furniture(ItemDB.furnishing_for_relic(id))
+		var art: Texture2D = load(furnishing.sprite) if not furnishing.is_empty() else InventorySkin.item_icon(id)
+		var specimen := Sprite2D.new()
+		specimen.name = id
+		specimen.texture = art
+		specimen.centered = false
+		specimen.position = Vector2(rail.position.x + floorf((39 - art.get_width()) / 2.0), rail.position.y - art.get_height())
+		gallery.add_child(specimen)
+	_hotspots.append({"pos":Vector2(87 * 16, GROUND_Y * 16 - 16), "kind":"gallery", "param":"",
+		"name":"主宅陈列架", "label":"E  查看陈列架"})
+
+
 func _activate_hotspot(hs: Dictionary) -> void:
 	var kind: String = str(hs.get("kind", ""))
 	var param: String = str(hs.get("param", ""))
 	if kind == "shop": shop_modal.open_shop(param)
 	elif kind == "stash": inv_modal.open_modal(true)
 	elif kind == "workbench": workbench_modal.open_tab(0)
+	elif kind == "gallery": workbench_modal.open_gallery()
 	elif kind == "girl": romance_modal.open_for_girl(param)
 	elif kind == "raid_elevator":
 		_confirm_and_launch_raid()

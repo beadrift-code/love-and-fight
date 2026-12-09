@@ -78,6 +78,11 @@ func close_modal() -> void:
 	closed.emit()
 
 
+func open_gallery() -> void:
+	_show_pedestals = true
+	open_tab(2)
+
+
 func refresh_ui() -> void:
 	for n in _list_box.get_children():
 		_list_box.remove_child(n)
@@ -146,7 +151,8 @@ func _forge() -> void:
 		var title := InventorySkin.label(row, "%s ×%d" % [ItemDB.get_item(recipe.out).name,recipe.qty])
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for ore: String in recipe.ores: _ingredient(row, ore, recipe.ores[ore])
-		InventorySkin.action(row, "锻造", func(): _result(GameState.craft_supply_from_ores(id),"sfx_coin"))
+		var craft := InventorySkin.action(row, "制作", func(): _result(GameState.craft_supply_from_ores(id),"sfx_coin"))
+		craft.disabled = not GameState.missing_material(recipe.ores).is_empty()
 
 
 func _forge_gear(item: ItemInstance) -> void:
@@ -233,13 +239,18 @@ func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
 func _bounties() -> void:
 	for i in GameState.active_quests.size():
 		var q: Dictionary = GameState.active_quests[i]
-		var done: bool = q.progress >= q.target
+		var amount := GameState.quest_progress(q)
+		var done: bool = amount >= q.target
+		var delivery: bool = q.qtype == "delivery"
 		var row := InventorySkin.row(_card(_list_box), 8)
 		var portrait := AtlasTexture.new()
 		portrait.atlas = preload("res://assets/sprites/portraits/market_merchants.png")
 		var side := portrait.atlas.get_height()
 		portrait.region = Rect2(int(ShopModal.STORES[q.merchant][2])*side,0,side,side)
 		InventorySkin.picture(row, portrait, Vector2(38,38), ShopModal.STORES[q.merchant][0])
+		if delivery:
+			var requested := ItemDB.get_item(q.item)
+			InventorySkin.picture(row, InventorySkin.item_icon(q.item), Vector2(27,27), "%s · %s" % [requested.name, requested.source])
 		var progress := InventorySkin.column(row, 2)
 		progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		InventorySkin.label(progress, q.title)
@@ -249,14 +260,15 @@ func _bounties() -> void:
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.show_percentage = false
 		bar.max_value = q.target
-		bar.value = q.progress
+		bar.value = amount
 		bar.add_theme_stylebox_override("background", InventorySkin.flat(InventorySkin.INK,InventorySkin.LINE,0,0))
 		bar.add_theme_stylebox_override("fill", InventorySkin.flat(InventorySkin.SAFE,InventorySkin.SAFE,0,0))
 		lower.add_child(bar)
-		InventorySkin.label(lower,"%d/%d" % [q.progress,q.target],InventorySkin.SILVER)
+		InventorySkin.label(lower,"%d/%d" % [amount,q.target],InventorySkin.SILVER)
 		InventorySkin.picture(row, InventorySkin.item_icon(q.reward_item), Vector2(28,28), ItemDB.get_item(q.reward_item).name)
 		InventorySkin.heading(row, "coin", str(q.reward_gold))
-		var button := InventorySkin.action(row, "已领取" if q.claimed else ("领取" if done else "进行中"),func(): _result(GameState.claim_quest_reward(i),"sfx_bell"))
+		var caption := "交付" if delivery else "领取"
+		var button := InventorySkin.action(row, "已领取" if q.claimed else (caption if done else ("待交货" if delivery else "进行中")),func(): _result(GameState.claim_quest_reward(i),"sfx_bell"))
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		button.disabled = q.claimed or not done
 
@@ -264,7 +276,11 @@ func _bounties() -> void:
 func _trophies() -> void:
 	var header := InventorySkin.row(_list_box, 6)
 	var ids := ItemDB.get_items_by_cat("loot")
-	var museum_title := InventorySkin.heading(header, "stash", "古堡藏品图鉴　%d / %d" % [GameState.museum_collection.size(), ids.size()])
+	var heading := "古堡藏品图鉴　%d / %d" % [GameState.museum_collection.size(), ids.size()]
+	if _show_pedestals:
+		var active := GameState.displayed_trophies.filter(func(id: String): return EstateCollection.AURAS.has(id)).size()
+		heading = "镇馆珍宝　%d / %d" % [active, EstateCollection.AURAS.size()]
+	var museum_title := InventorySkin.heading(header, "stash", heading)
 	museum_title.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	InventorySkin.action(header, "图鉴" if _show_pedestals else "陈列架", func():
 		_show_pedestals = not _show_pedestals
@@ -273,7 +289,12 @@ func _trophies() -> void:
 		if _museum_selected.is_empty(): _museum_cards(ids)
 		else: _inspect_collectible(_museum_selected)
 		return
-	for id: String in ["relic_heart_of_moon","relic_painting","relic_idol","relic_chalice","relic_abyss_core"]:
+	var ready := []
+	var others := []
+	for id: String in EstateCollection.exhibit_ids():
+		if GameState.count_all_owned(id) > 0 and id not in GameState.displayed_trophies: ready.append(id)
+		else: others.append(id)
+	for id: String in ready + others:
 		var d := ItemDB.get_item(id)
 		var owned := GameState.count_all_owned(id)
 		var mounted := GameState.displayed_trophies.has(id)
@@ -281,11 +302,14 @@ func _trophies() -> void:
 		var display := ItemDB.furnishing_for_relic(id)
 		var art := InventorySkin.item_preview(id) if display.is_empty() else InventorySkin.furniture_preview(display)
 		InventorySkin.picture(row, art, Vector2(42,32), d.desc)
-		var title := InventorySkin.label(row, d.name, ItemDB.get_item_color(id))
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		InventorySkin.heading(row, "coin", str(d.sell_value))
+		var caption := InventorySkin.column(row, 1)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		InventorySkin.label(caption, d.name, ItemDB.get_item_color(id))
+		if EstateCollection.AURAS.has(id):
+			InventorySkin.label(caption, EstateCollection.AURAS[id].label, InventorySkin.SAFE if mounted else InventorySkin.SILVER)
 		InventorySkin.label(row, "×%d" % owned, InventorySkin.SILVER)
 		var button := InventorySkin.action(row, "已陈列" if mounted else "上架",func(): _result(GameState.mount_trophy_to_pedestal(id),"sfx_reveal_high"))
+		button.tooltip_text = "将一件实物永久陈列于主宅" if not mounted else "已永久陈列"
 		button.disabled = mounted or owned <= 0
 	var counts := InventorySkin.row(_list_box)
 	InventorySkin.heading(counts,"search","已鉴定 %d/%d" % [GameState.discovered_items.size(),ItemDB.ITEMS.size()])
@@ -407,6 +431,10 @@ func _inspect_collectible(id: String) -> void:
 	InventorySkin.label(details, "%s　·　%d×%d 格　·　%d 克" % [
 		GameState.format_money(item.sell_value), item.w, item.h, roundi(item.weight * 1000)], InventorySkin.GOLD)
 	InventorySkin.label(details, item.source, InventorySkin.SILVER)
+	var uses := GameState.collectible_uses(id)
+	if not uses.is_empty():
+		var use_label := InventorySkin.label(details, uses, InventorySkin.SAFE)
+		use_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if item.has("other_source"):
 		InventorySkin.label(details, item.other_source, InventorySkin.SILVER)
 	InventorySkin.rule(details)

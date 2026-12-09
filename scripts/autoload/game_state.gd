@@ -578,6 +578,25 @@ func missing_material(needs: Dictionary) -> String:
 	return ""
 
 
+func collectible_uses(id: String) -> String:
+	var uses := PackedStringArray()
+	if EstateCollection.AURAS.has(id): uses.append("主宅陈列 · " + str(EstateCollection.AURAS[id].label))
+	for recipe: Dictionary in ORE_RECIPES.values():
+		if recipe.ores.has(id): uses.append("制作" + str(ItemDB.get_item(recipe.out).name))
+	for trade: Dictionary in EstateCollection.BARTERS.values():
+		if trade.needs.has(id): uses.append("换取" + str(ItemDB.get_item(trade.out).name))
+	for kit: Dictionary in EstateCollection.ROOM_MATERIALS.values():
+		if kit.needs.has(id):
+			uses.append("木作行扩建抵料")
+			break
+	for q in active_quests:
+		if q.get("item") == id and not q.claimed: uses.append("待交付 · " + str(q.title))
+	var favorite: String = ItemDB.get_item(id).get("fav_girl", "")
+	if not favorite.is_empty() and favorite != "any":
+		uses.append(str(ItemDB.get_girl(favorite).name) + "喜爱")
+	return "　/　".join(uses)
+
+
 func _take_materials(needs: Dictionary) -> void:
 	for id: String in needs:
 		consume_any_owned(id, int(needs[id]))

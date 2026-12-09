@@ -45,6 +45,8 @@ var _root: Control
 var _stage: Control
 var _cg_prev: TextureRect
 var _cg_curr: TextureRect
+var _glow_layer: Control
+var _glow_tex: Texture2D
 var _vfx_layer: Control
 var _title_overlay: Control
 var _caption_lbl: Label
@@ -153,6 +155,16 @@ func _build_ui() -> void:
 	_stage.add_child(_cg_prev)
 	_cg_curr = _make_cg_rect()
 	_stage.add_child(_cg_curr)
+	_glow_tex = _make_soft_glow_tex(128)
+	_glow_layer = Control.new()
+	_glow_layer.size = Vector2(VIEW_W, VIEW_H)
+	_glow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glow_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var add_mat := CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow_layer.material = add_mat
+	_glow_layer.draw.connect(_draw_glows)
+	_stage.add_child(_glow_layer)
 	_vfx_layer = Control.new()
 	_vfx_layer.size = Vector2(VIEW_W, VIEW_H)
 	_vfx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -555,6 +567,7 @@ func _process(delta: float) -> void:
 	_stage.position = off.round()
 
 	_step_particles(delta, mode)
+	_glow_layer.queue_redraw()
 	_vfx_layer.queue_redraw()
 
 	# 室外/室内雨声动态混音 + 史诗配乐保真输出
@@ -649,9 +662,66 @@ func _step_particles(delta: float, mode: String) -> void:
 				m.x = randf_range(0.0, VIEW_W)
 
 
+static func _make_soft_glow_tex(sz: int = 128) -> Texture2D:
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var c := float(sz) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var d := Vector2(float(x) + 0.5 - c, float(y) + 0.5 - c).length() / c
+			var a := pow(clampf(1.0 - d, 0.0, 1.0), 2.8)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	return ImageTexture.create_from_image(img)
+
+
 func _glow(pos: Vector2, r: float, col: Color, a: float) -> void:
-	_vfx_layer.draw_circle(pos, r, Color(col.r, col.g, col.b, a * 0.45))
-	_vfx_layer.draw_circle(pos, r * 0.46, Color(col.r, col.g, col.b, a * 0.7))
+	if _glow_tex == null or a <= 0.002:
+		return
+	var rect := Rect2(pos - Vector2(r, r), Vector2(r * 2.0, r * 2.0))
+	_glow_layer.draw_texture_rect(_glow_tex, rect, false, Color(col.r, col.g, col.b, clampf(a, 0.0, 1.0)))
+
+
+func _draw_glows() -> void:
+	if _beats.is_empty():
+		return
+	var mode := str(_beats[_idx].get("vfx", ""))
+	var t := _beat_time
+	match mode:
+		"pale_moon":
+			_glow(Vector2(320, 212), 145.0, Color(0.42, 0.85, 1.0), 0.22 + 0.08 * sin(t * 2.1))
+		"abyss_warden":
+			var beat_pulse := pow(maxf(0.0, sin(t * 2.6)), 6.0)
+			_glow(Vector2(324, 138), 165.0, Color(0.75, 0.90, 1.0), 0.14 + 0.14 * beat_pulse)
+			_glow(Vector2(324, 138), 90.0, Color(1.0, 0.28, 0.36), 0.08 + 0.20 * beat_pulse)
+			for i in range(WARDEN_EYES.size()):
+				var open := smoothstep(0.6 + i * 0.11, 0.9 + i * 0.11, t)
+				if open <= 0.0:
+					continue
+				var blink := 0.75 + 0.25 * sin(t * 3.0 + i)
+				_glow(WARDEN_EYES[i] + Vector2(2, 1), 11.0, Color(1.0, 0.15, 0.18), 0.28 * open * blink)
+		"father_shaft":
+			var dying := 0.14 + 0.07 * sin(t * 7.0) * sin(t * 2.3)
+			_glow(Vector2(205, 152), 62.0, Color(1.0, 0.70, 0.34), maxf(0.0, dying))
+			_glow(Vector2(429, 200), 140.0, Color(0.45, 0.62, 0.92), 0.10 + 0.04 * sin(t * 0.9))
+		"church":
+			var f1 := 0.22 + 0.06 * sin(t * 9.1) + 0.03 * sin(t * 17.3)
+			_glow(Vector2(210, 126), 74.0, Color(1.0, 0.56, 0.18), f1)
+			_glow(Vector2(388, 174), 64.0, Color(1.0, 0.56, 0.18), f1 * 0.9)
+		"edict_lantern":
+			var fl := 0.20 + 0.045 * sin(t * 5.6) + 0.022 * sin(t * 13.1)
+			_glow(Vector2(196, 178), 145.0, Color(1.0, 0.68, 0.28), fl)
+		"ignite_torch":
+			if _torch_ignited:
+				var flare := maxf(0.0, 1.0 - (t - 0.42) / 0.6)
+				var fk := 0.24 + 0.05 * sin(t * 8.2) + 0.03 * sin(t * 17.5)
+				_glow(Vector2(438, 118), 195.0, Color(1.0, 0.58, 0.18), fk + flare * 0.38)
+		"exiles":
+			var beacon := 0.28 + 0.08 * sin(t * 2.2)
+			_glow(Vector2(198, 102), 54.0 + 6.0 * sin(t * 2.2), Color(1.0, 0.76, 0.32), beacon)
+			_glow(Vector2(410, 214), 48.0, Color(0.42, 0.92, 1.0), 0.16 + 0.06 * sin(t * 3.1))
+			_glow(Vector2(512, 221), 30.0, Color(0.58, 0.78, 1.0), 0.18 + 0.05 * sin(t * 4.0))
+		"vivian_door":
+			var fv := 0.20 + 0.04 * sin(t * 6.4) + 0.02 * sin(t * 14.2)
+			_glow(Vector2(52, 108), 170.0, Color(1.0, 0.62, 0.24), fv)
 
 
 func _draw_rain(x_min: float, x_max: float, y_min: float, y_max: float, alpha_mul: float) -> void:
@@ -669,65 +739,43 @@ func _draw_vfx() -> void:
 	var t := _beat_time
 	match mode:
 		"pale_moon":
-			_glow(Vector2(320, 212), 120.0, Color(0.5, 0.88, 1.0), 0.16 + 0.06 * sin(t * 2.1))
 			for a in _ash:
 				var tw := 0.35 + 0.45 * sin(t * 2.4 + float(a.phase))
 				_vfx_layer.draw_rect(Rect2(Vector2(a.x, a.y), Vector2(a.sz, a.sz)), Color(0.84, 0.93, 1.0, tw * 0.55))
 		"abyss_warden":
-			var beat_pulse := pow(maxf(0.0, sin(t * 2.6)), 6.0)
-			_glow(Vector2(324, 138), 150.0, Color(0.85, 0.95, 1.0), 0.12 + 0.12 * beat_pulse)
-			_glow(Vector2(324, 138), 70.0, Color(1.0, 0.35, 0.42), 0.06 + 0.16 * beat_pulse)
 			for i in range(WARDEN_EYES.size()):
 				var open := smoothstep(0.6 + i * 0.11, 0.9 + i * 0.11, t)
 				if open <= 0.0:
 					continue
 				var p: Vector2 = WARDEN_EYES[i]
 				var blink := 0.75 + 0.25 * sin(t * 3.0 + i)
-				_vfx_layer.draw_circle(p + Vector2(2, 1), 7.0, Color(1.0, 0.15, 0.18, 0.18 * open * blink))
 				_vfx_layer.draw_rect(Rect2(p, Vector2(2, 1)), Color(1.0, 0.35, 0.32, open * blink))
 				_vfx_layer.draw_rect(Rect2(p + Vector2(4, 0), Vector2(2, 1)), Color(1.0, 0.35, 0.32, open * blink))
 			for a in _ash:
 				var gl := 0.4 + 0.5 * sin(t * 4.0 + float(a.phase))
 				_vfx_layer.draw_rect(Rect2(Vector2(a.x, a.y), Vector2(a.sz, a.sz)), Color(1.0, 0.42, 0.30, gl * 0.6))
 		"father_shaft":
-			var dying := 0.10 + 0.06 * sin(t * 7.0) * sin(t * 2.3)
-			_glow(Vector2(205, 152), 46.0, Color(1.0, 0.72, 0.36), maxf(0.0, dying))
-			_glow(Vector2(429, 200), 120.0, Color(0.55, 0.68, 0.92), 0.07 + 0.03 * sin(t * 0.9))
 			for i in range(5):
 				var sy := fmod(t * 9.0 + i * 11.0, 55.0)
-				_vfx_layer.draw_circle(Vector2(214 + sin(t * 1.2 + i) * 3.0, 138 - sy), 2.0 + sy * 0.06, Color(0.8, 0.82, 0.88, 0.22 * (1.0 - sy / 55.0)))
+				_vfx_layer.draw_circle(Vector2(214 + sin(t * 1.2 + i) * 3.0, 138 - sy), 2.0 + sy * 0.06, Color(0.8, 0.82, 0.88, 0.16 * (1.0 - sy / 55.0)))
 			for m in _motes:
 				var tw := 0.3 + 0.4 * sin(t * 2.0 + float(m.phase))
 				_vfx_layer.draw_rect(Rect2(Vector2(m.x, m.y), Vector2(m.sz, m.sz)), Color(0.75, 0.82, 0.95, tw * 0.35))
 		"church":
-			var f1 := 0.16 + 0.05 * sin(t * 9.1) + 0.03 * sin(t * 17.3)
-			_glow(Vector2(210, 126), 60.0, Color(1.0, 0.6, 0.22), f1)
-			_glow(Vector2(388, 174), 52.0, Color(1.0, 0.6, 0.22), f1 * 0.9)
 			_draw_rain(0, VIEW_W + 120, 0, VIEW_H, 0.85)
 		"edict_lantern":
-			var fl := 0.13 + 0.032 * sin(t * 5.6) + 0.018 * sin(t * 13.1)
-			_glow(Vector2(196, 178), 124.0, Color(1.0, 0.72, 0.32), fl)
 			_draw_rain(268, 372, 26, 162, 0.6)
 			for m in _motes:
 				var tw := 0.3 + 0.4 * sin(t * 2.0 + float(m.phase))
 				_vfx_layer.draw_rect(Rect2(Vector2(m.x, m.y), Vector2(m.sz, m.sz)), Color(1.0, 0.86, 0.55, tw * 0.45))
 		"ignite_torch":
 			if _torch_ignited:
-				var flare := maxf(0.0, 1.0 - (t - 0.42) / 0.6)
-				var fk := 0.15 + 0.04 * sin(t * 8.2) + 0.025 * sin(t * 17.5)
-				_glow(Vector2(438, 118), 170.0, Color(1.0, 0.62, 0.22), fk + flare * 0.3)
 				for e in _embers:
 					var g := 0.55 + 0.45 * sin(t * 6.0 + float(e.phase))
 					_vfx_layer.draw_rect(Rect2(Vector2(e.x, e.y), Vector2(e.sz, e.sz)), Color(1.0, 0.76, 0.28, g * 0.88))
 		"exiles":
-			var beacon := 0.2 + 0.06 * sin(t * 2.2)
-			_glow(Vector2(198, 102), 40.0 + 6.0 * sin(t * 2.2), Color(1.0, 0.78, 0.36), beacon)
-			_glow(Vector2(410, 214), 36.0, Color(0.45, 0.95, 1.0), 0.12 + 0.05 * sin(t * 3.1))
-			_glow(Vector2(512, 221), 22.0, Color(0.6, 0.78, 1.0), 0.14 + 0.04 * sin(t * 4.0))
 			_draw_rain(0, VIEW_W + 120, 0, VIEW_H, 0.8)
 		"vivian_door":
-			var fv := 0.13 + 0.03 * sin(t * 6.4) + 0.015 * sin(t * 14.2)
-			_glow(Vector2(52, 108), 152.0, Color(1.0, 0.66, 0.28), fv)
 			_draw_rain(286, 568, 0, VIEW_H, 0.82)
 
 	if _lightning_alpha > 0.005:

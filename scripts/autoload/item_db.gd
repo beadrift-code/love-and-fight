@@ -668,7 +668,7 @@ func _init() -> void:
 	for id in ["wpn_shortsword", "wpn_crossbow", "helm_leather", "arm_hunter_coat"]:
 		ITEMS[id]["icon"] = BASE_ITEMS[id]["icon"]
 	FURNITURE_DEFS = BASE_FURNITURE_DEFS.duplicate(true)
-	var extra_f: Dictionary = FurnitureCatalog.build_extra()
+	var extra_f: Dictionary = FurnitureCatalog.build_extra(ITEMS)
 	for fk in extra_f.keys():
 		FURNITURE_DEFS[str(fk)] = extra_f[fk]
 

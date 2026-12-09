@@ -4,11 +4,11 @@ extends CanvasLayer
 signal closed
 
 const STORES := {
-	"smith": ["巴林", "军械维修铺", 0, ["stock", "service", "sell"]],
-	"alchemy": ["鸦羽", "炼金黑市", 1, ["stock", "black", "sell"]],
-	"furniture": ["薇尔莉特", "木作行", 2, ["stock", "rooms", "sell"]],
+	"smith": ["巴林", "军械维修铺", 0, ["stock", "service", "barter", "sell"]],
+	"alchemy": ["鸦羽", "炼金黑市", 1, ["stock", "black", "barter", "sell"]],
+	"furniture": ["薇尔莉特", "木作行", 2, ["stock", "rooms", "barter", "sell"]],
 }
-const PAGES := {"stock":"货架", "sell":"收购", "service":"整备", "black":"今日特价", "rooms":"扩建"}
+const PAGES := {"stock":"货架", "sell":"收购", "service":"整备", "black":"今日特价", "rooms":"扩建", "barter":"换物"}
 const FILTERS := {"ranged":"远程", "melee":"近战", "armor":"护甲", "bag_rig":"携行", "ammo_pick":"弹药与镐"}
 const SUPPLIES := {"item_lockpick":3, "item_torch":15, "item_platform":15, "item_rope":15, "item_bomb":2,
 	"pot_heal":1, "pot_crimson_elixir":1, "pot_feather":1}
@@ -37,6 +37,8 @@ var _inspect: Control
 var _item_name: Label
 var _stats: ItemCardStats
 var _facts: Label
+var _cost_items: VBoxContainer
+var _own_materials: CheckBox
 var _action: Button
 var _sell_all: Button
 var _status: Label
@@ -143,6 +145,11 @@ func _ready() -> void:
 	_facts = InventorySkin.label(stats_col, "", InventorySkin.SILVER)
 	_facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_facts.mouse_filter = Control.MOUSE_FILTER_PASS
+	_cost_items = InventorySkin.column(stats_col, 1)
+	_own_materials = CheckBox.new()
+	_own_materials.add_theme_font_size_override("font_size", 12)
+	detail.add_child(_own_materials)
+	_own_materials.toggled.connect(func(_on: bool): refresh_shop())
 	_action = InventorySkin.action(detail, "", _transact, true)
 	InventorySkin.rule(body)
 	_status = InventorySkin.label(body, "", InventorySkin.SAFE)
@@ -155,6 +162,7 @@ func open_shop(kind: String) -> void:
 	shop_kind = kind
 	_section = "stock"
 	_selection = ""
+	_own_materials.set_pressed_no_signal(false)
 	_scroll.scroll_vertical = 0
 	_status.text = ""
 	_bark = NarrativeDB.get_merchant_line(kind, "open_lv3" if GameState.get_merchant_level(kind) == 3 else "open")
@@ -176,6 +184,7 @@ func close_modal() -> void:
 func _set_section(key: String) -> void:
 	_section = key
 	_selection = ""
+	_own_materials.set_pressed_no_signal(false)
 	_scroll.scroll_vertical = 0
 	_status.text = ""
 	refresh_shop()
@@ -258,12 +267,22 @@ func _catalogue() -> void:
 			for i in GameState.daily_black_market.size():
 				var entry: Dictionary = GameState.daily_black_market[i]
 				_stock(entry.def_id, entry.qty, i)
+		"barter":
+			for key: String in EstateCollection.BARTERS:
+				var trade: Dictionary = EstateCollection.BARTERS[key]
+				if trade.merchant != shop_kind: continue
+				var goods := ItemDB.get_item(trade.out)
+				_add({"key":key, "item":trade.out, "type":"barter", "name":goods.name, "qty":trade.qty,
+					"needs":trade.needs, "price":0, "color":ItemDB.get_item_color(trade.out), "desc":goods.desc})
 		"rooms":
 			for i in range(1, GameState.lair_rooms.size()):
 				var room: Dictionary = GameState.lair_rooms[i]
 				if room.get("unlocked", false): continue
 				var path := "res://assets/sprites/furniture/room_%s.png" % room.get("wallpaper", "manor_stone")
-				_add({"key":"room%d"%i,"type":"room","index":i,"name":room.name,"price":room.unlock_cost,
+				var kit: Dictionary = EstateCollection.ROOM_MATERIALS.get(i, {})
+				_add({"key":"room%d"%i,"type":"room","index":i,"name":room.name,
+					"price":GameState.room_expansion_cost(i, _own_materials.button_pressed),
+					"needs":kit.get("needs", {}) if _own_materials.button_pressed else {}, "credit":kit.get("credit", 0),
 					"art":load(path) if ResourceLoader.exists(path) else preload("res://assets/sprites/furniture/room_manor_stone.png"),
 					"desc":"扩建后可布置家具，邀请居民入住。"})
 		"service":
@@ -306,7 +325,7 @@ func refresh_shop() -> void:
 	if _empty_box.visible:
 		_empty_icon.texture = preload("res://assets/sprites/furniture/room_manor_stone.png") if _section == "rooms" else InventorySkin.item_preview("bag_delver")
 	_shelf_label.visible = not _filters.visible
-	_shelf_label.text = {"stock":"在售商品", "black":"今日到货 · 每份限购一次", "service":"工匠服务", "rooms":"可扩建房间",
+	_shelf_label.text = {"stock":"在售商品", "black":"今日到货 · 每份限购一次", "service":"工匠服务", "rooms":"可扩建房间", "barter":"以物易物",
 		"sell":"随身背包 · 古董加价 20%" if shop_kind == "furniture" else ("随身背包 · 矿石加价 20%" if shop_kind == "alchemy" else "随身背包 · 装备回卖加价 10%")}.get(_section,"")
 	_sell_all.visible = _section == "sell" and total_loot > 0
 	_sell_all.text = "一键售出战利品　+%s" % GameState.format_money(total_loot)
@@ -319,6 +338,18 @@ func _select(key: String) -> void:
 	if _tiles.has(key): _tiles[key].selected = true
 	var offer: Dictionary = _offers.get(key, {})
 	_inspect.queue_redraw()
+	_own_materials.visible = offer.get("type") == "room" and int(offer.get("credit", 0)) > 0
+	if _own_materials.visible: _own_materials.text = "自备材料 · 抵 %s" % GameState.format_money(int(offer.credit))
+	for child in _cost_items.get_children():
+		_cost_items.remove_child(child)
+		child.queue_free()
+	var needs: Dictionary = offer.get("needs", {})
+	for id: String in needs:
+		var cost := InventorySkin.row(_cost_items, 4)
+		var item := ItemDB.get_item(id)
+		InventorySkin.picture(cost, InventorySkin.item_icon(id), Vector2(18,18), item.source)
+		var have := GameState.count_all_owned(id)
+		InventorySkin.label(cost, "%s %d/%d" % [item.name, have, needs[id]], InventorySkin.SAFE if have >= int(needs[id]) else InventorySkin.DANGER)
 	if offer.is_empty():
 		_item_name.text = ""
 		_stats.hide()
@@ -369,9 +400,11 @@ func _select(key: String) -> void:
 	elif offer.type == "relief": unavailable = GameState.relief_status()
 	elif _section == "service" and offer.price == 0: unavailable = "装备已修复" if key == "repair" else "装备已投保"
 	elif _section != "sell" and GameState.gold < offer.price: unavailable = "钱币不足 · %s" % GameState.format_money(int(offer.price))
+	elif not GameState.missing_material(needs).is_empty(): unavailable = "材料不足"
 	_action.disabled = not unavailable.is_empty()
 	_action.text = unavailable if _action.disabled else "%s　%s%s" % [verb,"+" if _section=="sell" else "", GameState.format_money(int(offer.price))]
 	if offer.type == "relief" and not _action.disabled: _action.text = "免费领取"
+	if offer.type == "barter" and not _action.disabled: _action.text = "交换 ×%d" % offer.qty
 	_action.tooltip_text = _action.text
 
 
@@ -480,8 +513,9 @@ func _transact() -> void:
 				GameState.add_merchant_spent(shop_kind, offer.price)
 				res = {"ok":true,"msg":"已购入　%s ×%d" % [offer.name,offer.qty]}
 		"furniture": res = GameState.buy_furniture(key)
+		"barter": res = GameState.trade_collectibles(shop_kind, key)
 		"room":
-			res = GameState.unlock_room(offer.index)
+			res = GameState.unlock_room(offer.index, _own_materials.button_pressed)
 			bark = "expand"
 		"relief": res = GameState.claim_miner_relief()
 		"repair":
