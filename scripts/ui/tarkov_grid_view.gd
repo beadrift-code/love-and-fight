@@ -2,6 +2,7 @@ class_name TarkovGridView
 extends Control
 ## Click to pick up/place. While held, the source cells stay reserved until a move commits.
 
+signal case_open_requested(item: ItemInstance)
 signal equipment_changed
 signal carry_changed
 signal operation_denied(message: String)
@@ -13,9 +14,11 @@ static var drag_state: Dictionary = {}
 var inventory: GridInventory
 var stash_category := 0
 var quick_target_inv: GridInventory
+var storage_mode := false
 var allow_equip_right_click := true
 var searching_uid := -1
 var search_progress := 0.0
+var search_elapsed := 0.0
 var _reveal_uid := -1
 var _reveal_time := 0.0
 var _hover_cell := Vector2i(-1,-1)
@@ -149,7 +152,7 @@ func _emit_item_tooltip(item: ItemInstance) -> void:
 	var wear := " | 耐久 %.0f/%.0f" % [item.durability,item.get_max_durability()] if item.get_max_durability()>0 else ""
 	item_hovered.emit("%s ×%d (%d×%d | %.1fkg | %s%s)\n%s" % [
 		data.get("name",item.def_id),item.count,dims.x,dims.y,
-		item.get_weight_kg(),GameState.format_money(int(data.get("sell_value",0))*item.count),wear,data.get("desc","")])
+		item.get_weight_kg(),GameState.format_money(item.unit_value()*item.count),wear,data.get("desc","")])
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -164,13 +167,23 @@ func _gui_input(event: InputEvent) -> void:
 	if not matches_category(inventory.get_at(cell.x, cell.y)): return
 	_hover_cell = cell
 	if event.button_index == MOUSE_BUTTON_LEFT:
-		if (event.shift_pressed or event.ctrl_pressed) and drag_state.is_empty():
+		var hit := inventory.get_at(cell.x,cell.y)
+		if event.double_click and hit != null and inventory == GameState.stash and StashCases.TYPES.has(hit.def_id):
+			cancel_drag_restore()
+			case_open_requested.emit(hit)
+		elif (event.shift_pressed or event.ctrl_pressed) and drag_state.is_empty():
 			_quick_transfer_at(cell.x,cell.y)
 		else:
 			_handle_left_click(cell.x,cell.y)
 		accept_event()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
 		if not drag_state.is_empty(): rotate_active_drag()
+		elif event.shift_pressed:
+			var gear := inventory.get_at(cell.x,cell.y)
+			if gear != null and gear.searched and not gear.sockets.is_empty():
+				var result := GameState.strip_parts(gear,inventory)
+				item_hovered.emit(result.msg)
+				AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
 		elif event.alt_pressed:
 			var item := inventory.get_at(cell.x,cell.y)
 			if item != null and item.searched and inventory.split_stack(item.uid):
@@ -290,7 +303,7 @@ func _handle_left_click(cx: int, cy: int) -> void:
 			inventory.changed.emit()
 			AudioManager.play_sfx("sfx_coin",-8.0,0.1)
 		elif not inventory.accepts_def(item.def_id):
-			operation_denied.emit("钥匙串仅限收纳钥匙、门禁卡与开锁器具")
+			operation_denied.emit(_rejection(item.def_id))
 			AudioManager.play_sfx("sfx_parry",-9.0,0.1)
 		elif inventory.can_place(item,origin.x,origin.y,rot):
 			if source != inventory: source.remove_by_uid(item.uid)
@@ -328,8 +341,21 @@ func equip_instance(hit: ItemInstance, slot: String) -> void:
 func _handle_right_click(cx: int, cy: int) -> void:
 	var hit := inventory.get_at(cx,cy)
 	if hit == null or not hit.searched: return
+	if inventory == GameState.stash and StashCases.TYPES.has(hit.def_id):
+		case_open_requested.emit(hit)
+		return
+	if storage_mode:
+		_quick_transfer_at(cx,cy)
+		return
 	var cat := str(ItemDB.get_item(hit.def_id).get("cat",""))
 	var slot := GameState.slot_for_item_cat(cat)
+	if not hit.sockets.is_empty() and inventory in [GameState.backpack,GameState.stash,GameState.rig_inv,GameState.safe_box]:
+		var equip := allow_equip_right_click and not slot.is_empty()
+		InventorySkin.weapon_menu(self,hit,inventory,"装备至主手" if equip else "快速转移",func():
+			if inventory.get_by_uid(hit.uid) != hit: return
+			if equip: equip_instance(hit,slot)
+			else: _quick_transfer_at(hit.gx,hit.gy))
+		return
 	if allow_equip_right_click and not slot.is_empty():
 		equip_instance(hit,slot)
 		return
@@ -341,16 +367,26 @@ func _handle_right_click(cx: int, cy: int) -> void:
 	_quick_transfer_at(cx,cy)
 
 
+func _rejection(id: String) -> String:
+	if StashCases.TYPES.has(id): return "收纳箱只能摆在庄园仓库中"
+	if inventory == GameState.keychain: return "钥匙串仅限收纳钥匙、门禁卡与开锁器具"
+	return "此箱不能收纳这种物品"
+
+
 func _quick_transfer_at(cx: int, cy: int) -> void:
 	var hit := inventory.get_at(cx,cy)
 	if hit == null or not hit.searched:
 		return
-	if inventory != GameState.keychain and ItemDB.is_keychain_item(hit.def_id):
+	if not storage_mode and inventory != GameState.keychain and ItemDB.is_keychain_item(hit.def_id):
 		if inventory.transfer_to(hit, GameState.keychain) > 0:
 			AudioManager.play_sfx("sfx_rummage",-7.0,0.15)
 			return
 	if inventory.transfer_to(hit,quick_target_inv)>0:
 		AudioManager.play_sfx("sfx_rummage",-7.0,0.15)
+	elif storage_mode:
+		if quick_target_inv == null: operation_denied.emit("请先打开收纳箱")
+		elif not quick_target_inv.accepts_def(hit.def_id): operation_denied.emit(_rejection(hit.def_id))
+		else: operation_denied.emit("目标格子已满")
 
 
 func _rect_at(cell: Vector2i, cells := Vector2i.ONE) -> Rect2:
@@ -393,13 +429,36 @@ func _draw() -> void:
 				InventorySkin.corners(self, box.grow(-1.0), accent)
 		else:
 			var active := it.uid==searching_uid
-			InventorySkin.slot(self,box,Color("#403641") if active else InventorySkin.TILE)
-			var side := minf(12,minf(box.size.x,box.size.y)-2)
-			var at := Rect2((box.get_center()-Vector2.ONE*side/2).round(),Vector2.ONE*side)
-			draw_texture_rect(_unknown,at,false,InventorySkin.GOLD if active else InventorySkin.MUTED)
+			var tile_bg := InventorySkin.TILE
 			if active:
-				var fill := Rect2(box.position.x+2,box.end.y-3,roundf((box.size.x-4)*clampf(search_progress,0,1)),2)
-				draw_rect(fill,InventorySkin.GOLD)
+				# 久搜悬念脉动：仅使用中性暖金微光，不提前剧透品质颜色
+				var heat := clampf((search_elapsed - 1.0) / 1.4, 0.0, 1.0)
+				var pulse := 0.5 + 0.5 * sin(search_elapsed * (7.5 if search_elapsed >= 2.0 else 4.5))
+				tile_bg = Color("#403641").lerp(Color("#55443a"), heat * (0.35 + 0.45 * pulse))
+			InventorySkin.slot(self,box,tile_bg)
+			var side := minf(12,minf(box.size.x,box.size.y)-2)
+			var center := box.get_center()
+			if active:
+				# 搜打撤经典“无终点转圈放大镜”：图标绕心轻旋 + 旋转开放弧环
+				var orbit_r := minf(2.4, minf(box.size.x, box.size.y) * 0.12)
+				var orbit_ang := search_elapsed * 4.8
+				var icon_center := center + Vector2(cos(orbit_ang), sin(orbit_ang)) * orbit_r
+				var at := Rect2((icon_center - Vector2.ONE * side * 0.5).round(), Vector2.ONE * side)
+				draw_texture_rect(_unknown, at, false, InventorySkin.GOLD)
+				var arc_r := clampf(minf(box.size.x, box.size.y) * 0.34, 5.5, 13.0)
+				var spin := search_elapsed * 5.2
+				var arc_col := InventorySkin.GOLD
+				if search_elapsed >= 1.2:
+					var p2 := 0.5 + 0.5 * sin(search_elapsed * (8.5 if search_elapsed >= 2.0 else 5.0))
+					arc_col = InventorySkin.GOLD.lerp(Color("#fff0c2"), 0.25 + 0.45 * p2)
+					InventorySkin.corners(self, box.grow(-1.0), Color(arc_col.r, arc_col.g, arc_col.b, 0.45 + 0.45 * p2))
+				draw_arc(center, arc_r, spin, spin + PI * 1.15, 16, arc_col, 1.35, false)
+				if search_elapsed >= 2.0:
+					var inner_r := maxf(3.5, arc_r - 2.6)
+					draw_arc(center, inner_r, -spin * 1.35, -spin * 1.35 + PI * 0.85, 12, Color("#fff2cc", 0.78), 1.1, false)
+			else:
+				var at := Rect2((center - Vector2.ONE * side * 0.5).round(), Vector2.ONE * side)
+				draw_texture_rect(_unknown, at, false, InventorySkin.MUTED)
 	if _hover_cell.x<0: return
 	if picked == null:
 		var it := inventory.get_at(_hover_cell.x,_hover_cell.y)

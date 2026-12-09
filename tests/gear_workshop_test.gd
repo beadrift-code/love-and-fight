@@ -1,0 +1,151 @@
+extends RefCounted
+
+
+static func run(host: Node, check: Callable) -> void:
+	GameState.reset_new_game()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 329117
+	var counts := [0,1,2,2,3,3]
+	var valid := true
+	for id in ["wpn_shortsword","wpn_mlock_t5_dragoon","helm_leather","arm_inquisitor_plate","legs_t1_cloth"]:
+		var gear := ItemInstance.create(id)
+		for grade in range(1,7):
+			gear.roll_gear(grade,rng)
+			valid = valid and gear.affixes.size() == counts[grade-1] and gear.display_grade() == grade
+			var seen := {}
+			for a in gear.affixes:
+				valid = valid and not seen.has(a.id) and not GearCraft.affix_text(a,grade).is_empty()
+				if grade == 6: valid = valid and a.value == GearCraft.AFFIX[a.id][2]
+				if grade >= 5 and a == gear.affixes.back(): valid = valid and (GearCraft.SEAL_EFFECT.has(a.id) if grade == 6 else GearCraft.FORBIDDEN.has(a.id))
+				seen[a.id] = true
+	check.call(valid,"All six grades roll the correct number of compatible, distinct traits and max red stats")
+	var gun := ItemInstance.create("wpn_mlock_t5_dragoon")
+	var twin := ItemInstance.create(gun.def_id)
+	var base := ItemDB.get_item(gun.def_id)
+	gun.quality = 3
+	gun.affixes = [{"id":"polish","value":10},{"id":"breaker","value":35}]
+	GameState.equip_item_instance("primary",gun)
+	GameState.equip_item_instance("secondary",twin)
+	check.call(twin.display_grade() == 1 and twin.combat_definition().damage == base.damage and gun.combat_definition().damage == roundi(base.damage*1.1),"Identical gun models have independent quality and combat damage")
+	check.call(GearCraft.sockets_for(base).size()==3 and GearCraft.sockets_for(ItemDB.get_item("wpn_spear_t4_silver")).size()==2 and GearCraft.sockets_for(ItemDB.get_item("wpn_shortsword")).size()==1,"Base material opens one, two or three family-specific sockets")
+	var mag := ItemInstance.create("mod_rotary_mag",1,true)
+	var shroud := ItemInstance.create("mod_brass_shroud")
+	var wrong := ItemInstance.create("mod_amethyst_lens")
+	for part: ItemInstance in [mag,shroud,wrong]: GameState.stash.try_place_instance_auto(part)
+	check.call(not GameState.fit_part(gun,wrong,GameState.stash).ok and GameState.stash.get_by_uid(wrong.uid)==wrong,"Incompatible parts stay in their original cell")
+	check.call(GameState.fit_part(gun,mag,GameState.stash).ok and GameState.fit_part(gun,shroud,GameState.stash).ok and GameState.stash.get_by_uid(mag.uid)==null,"Fitting consumes each real part and fills its corresponding socket")
+	check.call(not GameState.fit_part(twin,mag,GameState.stash).ok and twin.sockets.is_empty(),"One physical attachment cannot be installed on two guns")
+	check.call(gun.magazine_capacity()==roundi(base.mag_size*1.5) and is_equal_approx(gun.noise_factor(),0.45) and gun.unit_value()>twin.unit_value()+158,"Mounted parts affect capacity, sound and buyback value")
+	check.call(is_equal_approx(gun.get_weight_kg(),twin.get_weight_kg()+0.58),"Installed parts remain in carried weight")
+	GameState.rig_inv.add_item_auto("ammo_silver_ap",24)
+	GameState.primary_mag = {"count":0,"ammo_id":"ammo_silver_ap"}
+	GameState.reload_primary_weapon()
+	check.call(GameState.primary_mag.count==gun.magazine_capacity(),"The normal reload path fills the expanded magazine")
+	var rounds: int = GameState.primary_mag.count
+	GameState.safe_box = GridInventory.new(1,1)
+	GameState.safe_box.add_item_auto("ore_copper")
+	check.call(not GameState.strip_parts(gun,GameState.safe_box).ok and gun.sockets.size()==2 and GameState.primary_mag.count==rounds,"A full destination cancels the whole strip including ammunition")
+	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(GameState.to_save_dict()))
+	GameState.load_save_dict(snapshot)
+	gun = GameState.equip_slots.primary
+	twin = GameState.equip_slots.secondary
+	check.call(gun.uid!=twin.uid and gun.affixes.size()==2 and int(gun.sockets.breech.uid)==mag.uid and gun.sockets.breech.insured and twin.quality==1,"JSON save and reload preserve per-copy rolls, part IDs and insurance")
+	var ammo: String = GameState.primary_mag.ammo_id
+	var stored := GameState.stash.count_def(ammo)
+	check.call(GameState.strip_parts(gun,GameState.stash,"breech").ok and GameState.stash.get_by_uid(mag.uid).insured and GameState.primary_mag.count==base.mag_size and GameState.stash.count_def(ammo)==stored+rounds-base.mag_size,"Removing a loaded magazine returns the same part and excess rounds")
+	check.call(GameState.fit_part(twin,GameState.stash.get_by_uid(mag.uid),GameState.stash).ok and gun.bonus("mag")==0 and twin.bonus("mag")==50,"A recovered part works on another copy")
+	var torso: ItemInstance = GameState.equip_slots.armor
+	torso.durability = torso.get_max_durability()*0.5
+	var before := torso.to_dict()
+	GameState.gold=0
+	check.call(not GameState.reforge_gear(torso,true).ok and torso.to_dict()==before,"Unaffordable reforges leave condition and traits untouched")
+	GameState.gold=1000
+	GameState.stash.add_item_auto("ore_bloodstone",2)
+	var fee := GameState.reforge_cost(torso,true)
+	check.call(GameState.reforge_gear(torso,true).ok and torso.quality in [3,4,5] and torso.uid==int(before.uid) and GameState.gold==1000-fee and is_equal_approx(torso.durability/torso.get_max_durability(),0.5),"The smith rolls the selected armor and preserves its condition ratio")
+	var saved := GameState.to_save_dict()
+	saved.weapon_mods = {"wpn_shortsword":["ext_mag","ap_barrel"]}
+	GameState.load_save_dict(saved)
+	var migrated := GameState.stash.count_def("mod_silver_bore")
+	var again := GameState.to_save_dict()
+	GameState.load_save_dict(again)
+	check.call(migrated>=1 and not again.has("weapon_mods") and GameState.stash.count_def("mod_silver_bore")==migrated,"Legacy unlocks produce recoverable physical parts exactly once")
+	GameState.reset_new_game()
+	var market_gear := ItemInstance.create("wpn_crossbow")
+	market_gear.roll_gear(3,rng)
+	GameState.daily_black_market = [{"def_id":market_gear.def_id,"qty":1,"price":120,"sold":false,"gear":market_gear.to_dict()}]
+	var shop := ShopModal.new()
+	host.add_child(shop)
+	shop.open_shop("alchemy")
+	shop._set_section("black")
+	var offer: Dictionary = shop._offers.values()[0]
+	check.call(offer.instance.uid == market_gear.uid and offer.color == ItemDB.get_rarity_info(3).color,"The black market previews the actual rolled copy by UID and quality")
+	shop._transact()
+	var bought := GameState.backpack.get_by_uid(market_gear.uid)
+	check.call(bought != null and bought.affixes==market_gear.affixes and GameState.daily_black_market[0].sold,"The black market delivers exactly the gear shown on its card")
+	GameState.load_save_dict(JSON.parse_string(JSON.stringify(GameState.to_save_dict())))
+	bought = GameState.backpack.get_by_uid(market_gear.uid)
+	check.call(GameState.daily_black_market[0].sold and bought != null,"A reload keeps sold market stock exhausted")
+	var quote := GameState.merchant_buyback_price(bought.def_id,"smith",bought)
+	shop.open_shop("smith")
+	shop._set_section("sell")
+	shop._select("sell%d"%bought.uid)
+	var cash := GameState.gold
+	check.call(shop._offers[shop._selection].price==quote and quote>GameState.merchant_buyback_price(bought.def_id,"smith"),"Smith inspection quotes the exact physical roll")
+	shop._transact()
+	check.call(GameState.gold==cash+quote and GameState.backpack.get_by_uid(bought.uid)==null,"Selling pays the displayed gear quote exactly once")
+	shop.free()
+	GameState.reset_new_game()
+	GameState.prepare_night_raid(11731)
+	var raid := AbyssRaidScene.new()
+	host.add_child(raid)
+	var armory := GridInventory.new(6,4)
+	var seen_parts := {}
+	for i in 256:
+		armory.clear()
+		raid._stock_container(armory,rng,rng,"special","旧军械弹药箱",3,3)
+		for it in armory.items:
+			if ItemDB.get_item(it.def_id).cat=="mod" and not it.searched: seen_parts[it.def_id] = true
+	check.call(seen_parts.size()==GearCraft.PARTS.size(),"The actual mine armory stocks all twelve physical parts including gold attachments")
+	raid._on_enemy_killed("boss_warden",raid.player.position)
+	var corpse: GridInventory = raid.chests.back().container
+	var boss_gear: ItemInstance
+	for it in corpse.items:
+		if ItemDB.get_item(it.def_id).cat in GearCraft.ROLLABLE: boss_gear = it
+	check.call(boss_gear!=null and boss_gear.quality>=4 and not boss_gear.searched,"Defeating the guardian creates an appraisable rolled item in its corpse")
+	raid.loot_modal.open_container(corpse,"守坛骑士")
+	for i in 12: raid.loot_modal._process(2)
+	var moved := corpse.transfer_to(boss_gear,GameState.stash)
+	check.call(moved==1 and GameState.stash.get_by_uid(boss_gear.uid).affixes==boss_gear.affixes and not raid.loot_modal.treasure_card.visible,"Appraisal and looting keep the original roll and reserve the treasure card for collectibles")
+	raid.loot_modal.close_modal()
+	var ward: ItemInstance = GameState.equip_slots.armor
+	ward.affixes = [{"id":"ward","value":1}]
+	GameState.hp=2
+	raid.player.take_ballistic_damage(500,1,6,Vector2.ZERO)
+	check.call(GameState.hp==1 and GameState.ward_used,"The ward physically prevents a lethal blow")
+	GameState.prepare_night_raid(11732)
+	check.call(not GameState.ward_used,"The defensive seal refreshes for the next expedition")
+	var blade := ItemInstance.create("wpn_spear_t4_silver")
+	GameState.equip_item_instance("primary",blade)
+	var oil := ItemInstance.create("mod_venom_oil")
+	GameState.stash.try_place_instance_auto(oil)
+	GameState.fit_part(blade,oil,GameState.stash)
+	var enemy := CaveEnemy.spawn(raid.entity_layer,raid.tile_world,raid.player.position+Vector2(42,0),"skeleton",2)
+	enemy.take_combat_hit(3,1,2,Vector2.ZERO,false,true,3,true)
+	check.call(enemy.toxin_t==4,"A fitted venom edge applies poison through a real melee hit")
+	var ignition_target := CaveEnemy.spawn(raid.entity_layer,raid.tile_world,enemy.position+Vector2(82,0),"skeleton",2)
+	enemy.apply_powder_coat(5.5,75)
+	enemy.take_combat_hit(2,1,1,Vector2.ZERO,false,true,1,true)
+	check.call(ignition_target.burn_t==5 and ignition_target.powder_t>0,"A forbidden powder mark survives the weapon switch and ignites a target outside the normal blast radius")
+	var from := ItemInstance.create("wpn_mlock_t5_dragoon")
+	from.affixes = [{"id":"moon","value":35}]
+	GameState.equip_item_instance("primary",from)
+	GameState.primary_mag = {"count":0,"ammo_id":"ammo_lead"}
+	GameState.swap_primary_secondary_weapons()
+	var ticket := {"ammo":"ammo_lead","spent":true}
+	raid.player.release_moon_echo(from,ticket,enemy.position,Vector2.RIGHT,20)
+	raid.player.release_moon_echo(from,ticket,enemy.position,Vector2.RIGHT,20)
+	check.call(GameState.secondary_mag.count==1 and not ticket.spent,"One cartridge can return to its firing weapon after switching hands, once per shot")
+	raid.free()
+	GameState.reset_new_game()
+

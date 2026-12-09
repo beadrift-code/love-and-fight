@@ -3,13 +3,13 @@ extends Node
 
 # 暗区突围·无限风格 6 阶品质色板与名称 + 0阶泰拉式无阶唯一奇物饰品
 const RARITY_META: Dictionary = {
-	0: {"name": "奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.96), "search_sec": 1.85},
-	1: {"name": "寻常", "color": Color("#ded5d8"), "bg": Color(0.22, 0.21, 0.27, 0.90), "search_sec": 0.45},
-	2: {"name": "精工", "color": Color("#6ee08a"), "bg": Color(0.14, 0.30, 0.22, 0.90), "search_sec": 0.55},
-	3: {"name": "稀罕", "color": Color("#79b9ff"), "bg": Color(0.13, 0.26, 0.38, 0.90), "search_sec": 0.68},
-	4: {"name": "秘铸", "color": Color("#b980f0"), "bg": Color(0.27, 0.16, 0.38, 0.92), "search_sec": 0.85},
-	5: {"name": "传世", "color": Color("#fae078"), "bg": Color(0.40, 0.30, 0.12, 0.94), "search_sec": 1.05},
-	6: {"name": "赤红秘宝", "color": Color("#ff5c6c"), "bg": Color(0.48, 0.11, 0.17, 0.96), "search_sec": 1.35},
+	0: {"name": "奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.96), "search_sec": 2.95},
+	1: {"name": "寻常", "color": Color("#ded5d8"), "bg": Color(0.22, 0.21, 0.27, 0.90), "search_sec": 0.28},
+	2: {"name": "精工", "color": Color("#6ee08a"), "bg": Color(0.14, 0.30, 0.22, 0.90), "search_sec": 0.42},
+	3: {"name": "稀罕", "color": Color("#79b9ff"), "bg": Color(0.13, 0.26, 0.38, 0.90), "search_sec": 0.72},
+	4: {"name": "秘铸", "color": Color("#b980f0"), "bg": Color(0.27, 0.16, 0.38, 0.92), "search_sec": 1.15},
+	5: {"name": "传世", "color": Color("#fae078"), "bg": Color(0.40, 0.30, 0.12, 0.94), "search_sec": 1.85},
+	6: {"name": "赤红秘宝", "color": Color("#ff5c6c"), "bg": Color(0.48, 0.11, 0.17, 0.96), "search_sec": 2.70},
 }
 
 const MineCollectibles = preload("res://scripts/data/mine_collectibles.gd")
@@ -17,6 +17,12 @@ var ITEMS: Dictionary = {}
 
 const BASE_ITEMS: Dictionary = {
 	# ==================== PICKAXES (2x3) ====================
+	"pick_relief_iron": {
+		"id":"pick_relief_iron", "name":"锈铁矿镐", "cat":"pickaxe", "rarity":1, "req_rep":1,
+		"w":2, "h":3, "max_stack":1, "weight":2.1, "price":0, "sell_value":0,
+		"pick_power":1, "mine_speed":1.0, "noise":56.0, "icon":"res://assets/sprites/items/pick_relief_iron.png",
+		"desc":"巴林打在旧铁上的鸦印，是庄园矿工救济库的记号。"
+	},
 	"pick_copper": {
 		"id": "pick_copper", "name": "锈蚀铜镐", "cat": "pickaxe", "rarity": 1, "req_rep": 1,
 		"w": 2, "h": 3, "max_stack": 1, "weight": 2.2, "price": 60, "sell_value": 25,
@@ -435,29 +441,6 @@ const BASE_ITEMS: Dictionary = {
 	},
 }
 
-const WEAPON_MODS: Dictionary = {
-	"silencer": {
-		"id": "silencer", "name": "哑铜消声罩", "noise_mult": 0.45,
-		"cost_ores": {"ore_iron": 2, "ore_mithril": 1}, "cost_gold": 120,
-		"desc": "噪音 -55% · 内衬吸音秘银网，让你在黑暗矿道里开火或挥刃时不至于惊动整窝猎手。"
-	},
-	"ext_mag": {
-		"id": "ext_mag", "name": "快装弹仓 / 平衡握柄", "mag_mult": 1.5, "cd_mult": 0.88,
-		"cost_ores": {"ore_iron": 2, "ore_gold": 1}, "cost_gold": 150,
-		"desc": "弹匣 +50%，近战/法杖攻速 +12% · 巴林亲手打磨的机械改件，换弹与挥砍都利落了一截。"
-	},
-	"ap_barrel": {
-		"id": "ap_barrel", "name": "淬银刻槽膛管", "pen_bonus": 1, "dmg_mult": 1.18,
-		"cost_ores": {"ore_mithril": 2, "ore_bloodstone": 1}, "cost_gold": 220,
-		"desc": "穿甲 +1，伤害 +18% · 以碎血晶炙烤过的内膛，专用来掀翻深层重甲骑士的铁壳。"
-	},
-	"vamp_rune": {
-		"id": "vamp_rune", "name": "猩红铭刻符印", "crit_bonus": 0.12, "lifesteal_bonus": 0.05,
-		"cost_ores": {"ore_gold": 1, "ore_bloodstone": 2}, "cost_gold": 260,
-		"desc": "暴击 +12%，吸血 +5% · 仿照猩红王庭旧仪刻下的血槽，每次见血都会反哺持械者一线生机。"
-	},
-}
-
 # 40 种 5 大主题暗黑奇幻家具（18基础 + 22扩充/深渊限定/大红奢华转化）
 var FURNITURE_DEFS: Dictionary = {}
 
@@ -673,7 +656,7 @@ static func compute_ballistic_damage(raw_dmg: float, armor_dmg: float, pen_level
 
 func _init() -> void:
 	ITEMS = BASE_ITEMS.duplicate(true)
-	for d in [WeaponsCatalog.build_all(), ArmorBagsCatalog.build_all(), AccessoriesCatalog.build_all(), MineCollectibles.build_all()]:
+	for d in [WeaponsCatalog.build_all(), ArmorBagsCatalog.build_all(), AccessoriesCatalog.build_all(), GearCraft.build_parts(), StashCases.definitions(), MineCollectibles.build_all()]:
 		for k in (d as Dictionary).keys():
 			ITEMS[str(k)] = (d as Dictionary)[k]
 	MineCollectibles.index_chests(ITEMS)
@@ -700,6 +683,28 @@ func get_rarity_info(rarity: int) -> Dictionary:
 	if rarity == 0:
 		return RARITY_META[0]
 	return RARITY_META.get(clampi(rarity, 1, 6), RARITY_META[1])
+
+
+## 搜打撤分档鉴定耗时：品质拉开清晰梯度 + 大格件体积微增 + 轻微随机抖动（制造"久转不出"悬念）
+func calc_search_duration(inst: ItemInstance, museum_bonus := false, jitter := true) -> float:
+	if inst == null:
+		return 0.45
+	var grade: int = inst.display_grade()
+	var base: float = float(get_rarity_info(grade).get("search_sec", 0.5))
+	var sz: Vector2i = inst.get_base_size()
+	var cells: int = maxi(1, sz.x * sz.y)
+	var size_bonus: float = clampf(float(maxi(0, cells - 2)) * 0.06, 0.0, 0.35) if cells >= 4 else 0.0
+	var dur: float = base + size_bonus
+	if jitter:
+		dur *= randf_range(0.92, 1.08)
+	if museum_bonus:
+		# 日常白~紫享受全额 15% 提速；传世/大红/奇物仅小幅缩短，保留足量心跳悬念
+		dur /= (1.06 if (grade == 0 or grade >= 5) else 1.15)
+	return maxf(0.22, dur)
+
+
+func grade_name(grade: int, category: String) -> String:
+	return "赤红" if grade == 6 and category in GearCraft.ROLLABLE else str(get_rarity_info(grade).name)
 
 
 func get_item_rarity(def_id: String) -> int:

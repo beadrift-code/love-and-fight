@@ -26,7 +26,7 @@ func refresh() -> void:
 	accessibility_description = "空槽"
 	if item != null:
 		accessibility_name += "，" + str(ItemDB.get_item(item.def_id).get("name", item.def_id))
-		accessibility_description = str(ItemDB.get_rarity_info(ItemDB.get_item_rarity(item.def_id)).name)
+		accessibility_description = ItemDB.grade_name(item.display_grade(),ItemDB.get_item(item.def_id).cat)
 	queue_redraw()
 
 
@@ -71,5 +71,13 @@ func _gui_input(event: InputEvent) -> void:
 		queue_redraw()
 		accept_event()
 	elif event.button_index == MOUSE_BUTTON_RIGHT and item != null:
-		unequip_requested.emit(key)
+		if event.shift_pressed and not item.sockets.is_empty():
+			var result := GameState.strip_parts(item,GameState.backpack)
+			tooltip_text = result.msg
+			AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
+		elif not item.sockets.is_empty():
+			var selected := item
+			InventorySkin.weapon_menu(self,item,GameState.backpack,"卸下装备",func():
+				if GameState.equip_slots.get(key) == selected: unequip_requested.emit(key))
+		else: unequip_requested.emit(key)
 		accept_event()

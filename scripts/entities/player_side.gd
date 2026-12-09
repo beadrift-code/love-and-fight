@@ -76,6 +76,7 @@ var _flail_spin_angle: float = 0.0
 var _flail_sweep_radius := 0.0
 var _active_reload_buff: bool = false
 var _reload_jammed: bool = false
+var _swap_damage_mult := 1.0
 var _swap_combo_t: float = 0.0
 var _last_hit_kind: String = ""
 
@@ -287,7 +288,7 @@ func try_dodge_roll() -> bool:
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): input_x += 1.0
 	roll_dir = signf(input_x) if absf(input_x) > 0.1 else float(facing)
 	facing = int(roll_dir)
-	AudioManager.play_sfx("sfx_slash", -8.0, 0.25)
+	AudioManager.play_sfx("sfx_dodge", -5.5, 0.12)
 	Fx.play_vfx(get_parent(), "poof", global_position + Vector2(0, -8), 0.36)
 	return true
 
@@ -303,7 +304,7 @@ func start_reload() -> bool:
 			_active_reload_buff = true
 			var rres_p: Dictionary = GameState.reload_primary_weapon()
 			if bool(rres_p.get("ok", false)):
-				AudioManager.play_sfx("sfx_bell", -3.0, 0.06)
+				AudioManager.play_sfx("sfx_reload_perfect", -2.5, 0.04)
 				Fx.play_vfx(get_parent(), "collect-burst", global_position + Vector2(0, -24), 0.35)
 				Fx.float_text(get_parent(), global_position + Vector2(0, -24), "★ 完美装填! 首弹+30%", Color("#fae078"), 1.18)
 			return true
@@ -311,11 +312,11 @@ func start_reload() -> bool:
 			_reload_jammed = true
 			reload_timer += 0.42
 			reload_total += 0.42
-			AudioManager.play_sfx("sfx_parry", -6.0, 0.15)
+			AudioManager.play_sfx("sfx_reload_jam", -4.5, 0.10)
 			Fx.float_text(get_parent(), global_position + Vector2(0, -24), "卡壳! +0.4s", Color("#ff5c6c"), 1.0)
 			return false
 		return false
-	var wd: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
+	var wd := GameState.active_weapon_data()
 	var mag_sz: int = int(wd.get("mag_size", 0))
 	if mag_sz <= 0 or int(GameState.primary_mag.get("count", 0)) >= mag_sz:
 		return false
@@ -335,21 +336,28 @@ func notify_landed_hit(source_kind: String) -> void:
 
 
 func trigger_weapon_swap() -> void:
-	var prev_id: String = GameState.equipped_weapon
+	var previous: ItemInstance = GameState.equip_slots.primary
 	GameState.swap_primary_secondary_weapons()
 	var new_id: String = GameState.equipped_weapon
-	if new_id == prev_id:
+	if GameState.equip_slots.primary == previous:
 		return
 	reload_timer = 0.0
 	_charge_hold_t = 0.0
 	_cancel_melee_swing()
 	_refresh_held_sprite()
-	AudioManager.play_sfx("sfx_reload", -6.0, 0.14)
-	var new_def: Dictionary = ItemDB.get_item(new_id)
+	AudioManager.play_sfx("sfx_weapon_swap", -5.5, 0.10)
+	var new_def := GameState.active_weapon_data()
 	# 命中后 0.58 秒内切换主副武器 -> 触发【瞬切连携攻击】！
 	if _swap_combo_t > 0.0 and active_slot == 0 and not new_def.is_empty():
 		_swap_combo_t = 0.0
+		var incoming: ItemInstance = GameState.equip_slots.primary
+		var bonus := incoming.bonus("switch")
+		_swap_damage_mult = 1.0 + bonus * 0.01
 		_perform_swap_attack(new_def)
+		if bonus > 0:
+			_action_cd *= 0.5
+			if _melee_phase != MeleePhase.NONE: _melee_data.recovery *= 0.5
+		_swap_damage_mult = 1.0
 	else:
 		Fx.float_text(get_parent(), global_position, "切换: %s" % str(new_def.get("name", "")), Color("#8ce6eb"))
 
@@ -370,7 +378,7 @@ func _perform_swap_attack(new_def: Dictionary) -> void:
 		if subtype in ["matchlock", "handcannon"]:
 			PhysicsFx.spawn_shell_casing(get_parent(), tile_world, center, -float(facing), subtype == "handcannon")
 		AudioManager.play_sfx("sfx_gunshot" if subtype in ["matchlock", "handcannon"] else "sfx_crossbow", -3.0, 0.08)
-		var dmg_s: int = int(round(float(new_def.get("damage", 22)) * 1.25))
+		var dmg_s: int = int(round(float(new_def.get("damage", 22)) * 1.25 * _swap_damage_mult))
 		var pen_s: int = int(new_def.get("pen_level", 2)) + 1 + GameState.get_extra_pen_bonus()
 		var s_bal: Dictionary = Projectile.default_ballistics(subtype, int(new_def.get("pellets", 1)), float(new_def.get("blast_radius", 0.0)) > 0.0)
 		var s_lift: float = -float(new_def.get("aim_lift", s_bal["aim_lift"])) * absf(aim_dir.x) * signf(aim_dir.x)
@@ -448,7 +456,7 @@ func _complete_med_channel() -> void:
 	var f_dur: float = float(d.get("buff_feather", 0.0))
 	if f_dur > 0.0:
 		GameState.feather_buff_time = maxf(GameState.feather_buff_time, f_dur)
-	AudioManager.play_sfx("sfx_reveal", -5.0, 0.08)
+	AudioManager.play_sfx("sfx_heal", -4.5, 0.08)
 	GameState.state_changed.emit()
 
 
@@ -640,13 +648,14 @@ func _physics_process(delta: float) -> void:
 				_coyote_timer = 0.0
 				_jump_buf_timer = 0.0
 				_peak_fall_speed = 0.0
+				AudioManager.play_sfx("sfx_jump", -7.5, 0.10)
 				PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 4)
 			elif _air_jumps_left > 0:
 				_air_jumps_left -= 1
 				_jump_buf_timer = 0.0
 				velocity.y = DOUBLE_JUMP_VEL * (1.0 + float(am["jump_bonus"]) * 0.6)
 				cushion_fall()
-				AudioManager.play_sfx("sfx_slash", -9.0, 0.25)
+				AudioManager.play_sfx("sfx_jump", -6.0, 0.15)
 				Fx.play_vfx(get_parent(), "poof", global_position + Vector2(0, -8), 0.36, 0.0, false, false, 8, Color("#e85d68"))
 
 		if not jump_held and velocity.y < -95.0:
@@ -682,7 +691,7 @@ func _physics_process(delta: float) -> void:
 
 		var lmb_now: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		var rmb_now: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-		var eq_def: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
+		var eq_def := GameState.active_weapon_data()
 		var eq_sub: String = str(eq_def.get("subtype", ""))
 
 		if active_slot == 0 and eq_sub == "longbow":
@@ -879,7 +888,7 @@ func _draw_ballistic_preview_arc() -> void:
 		sim_grav = 480.0
 		arc_col = Color(1.0, 0.52, 0.38, 0.62)
 	elif active_slot == 0:
-		var wdef: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
+		var wdef := GameState.active_weapon_data()
 		if str(wdef.get("wtype", "")) != "ranged":
 			return
 		var sub: String = str(wdef.get("subtype", ""))
@@ -964,7 +973,7 @@ func toggle_grapple(target_world_pos: Vector2) -> void:
 	if rig != null:
 		rig.grip_hook(true, origin + dir * 12.0)
 	grapple_vel = dir * 520.0
-	AudioManager.play_sfx("sfx_crossbow", -8.0, 0.15)
+	AudioManager.play_sfx("sfx_grapple_fire", -5.0, 0.10)
 
 
 func _update_grapple(delta: float, jump_just: bool, move_x: float) -> void:
@@ -995,7 +1004,7 @@ func _update_grapple(delta: float, jump_just: bool, move_x: float) -> void:
 				_air_slowfall_budget = 0.55
 				if e.has_method("apply_stun"):
 					e.call("apply_stun", 0.45)
-				AudioManager.play_sfx("sfx_parry", -6.0, 0.12)
+				AudioManager.play_sfx("sfx_grapple_latch", -4.5, 0.08)
 				Fx.float_text(get_parent(), epos + Vector2(0, -14), "★ 钩中拉扯!" if _grapple_pull_enemy else "★ 飞索突进!", Color("#8ce6eb"), 0.96)
 				return
 		# 2. 判定钩中实心岩壁
@@ -1011,7 +1020,7 @@ func _update_grapple(delta: float, jump_just: bool, move_x: float) -> void:
 				cushion_fall()
 				_air_jumps_left = GameState.get_total_extra_jumps()
 				_air_slowfall_budget = 0.55
-				AudioManager.play_sfx("sfx_parry", -7.0, 0.15)
+				AudioManager.play_sfx("sfx_grapple_latch", -5.5, 0.12)
 	elif grapple_active:
 		if jump_just:
 			release_grapple(true)
@@ -1125,7 +1134,7 @@ func _update_plunge_dive(delta: float) -> void:
 			if tile_world != null:
 				var tc_b: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, 4))
 				PhysicsFx.spawn_tile_debris(get_parent(), tile_world, global_position, tile_world.get_tile(tc_b.x, tc_b.y), 10)
-			AudioManager.play_sfx("sfx_explosion", -4.5, 0.12)
+			AudioManager.play_sfx("sfx_meteor_slam", -2.5, 0.08)
 			Fx.directional_shake(get_tree(), Vector2.DOWN, lerpf(4.2, 7.5, drop_ratio), 0.18)
 			Fx.camera_punch_zoom(get_tree(), 1.045, 0.10)
 			var hit_nodes: Array[Node] = []
@@ -1195,7 +1204,7 @@ func on_parry_success(attacker: Node = null) -> void:
 	_invuln_timer = maxf(_invuln_timer, 0.35)
 	_parry_crit_timer = 2.0
 	GameState.stamina = minf(GameState.get_max_stamina(), GameState.stamina + 22.0)
-	AudioManager.play_sfx("sfx_parry", -1.0, 0.05)
+	AudioManager.play_sfx("sfx_parry_perfect", -1.0, 0.04)
 	AtmosphereEngine.flash(get_parent(), global_position + Vector2(facing * 10, -18), Color(1.0, 0.88, 0.45, 0.55), 76.0, 0.16)
 	Fx.play_vfx(get_parent(), "hunter-parry", global_position + Vector2(facing * 10, -18), 0.55, 0.0, facing < 0)
 	CombatFeedback.apply_local_hitstop(self, [attacker] if attacker != null else [], 0.085)
@@ -1211,7 +1220,7 @@ func on_parry_success(attacker: Node = null) -> void:
 
 func perform_secondary_action(target_pos: Vector2) -> void:
 	if active_slot == 0:
-		var wdef_alt: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
+		var wdef_alt := GameState.active_weapon_data()
 		if not wdef_alt.is_empty():
 			WeaponBehaviors.perform_alt_skill(self, wdef_alt, target_pos)
 		else:
@@ -1236,10 +1245,10 @@ func _unobstructed_muzzle(tip: Vector2) -> Vector2:
 func _attack_with_weapon(target_pos: Vector2) -> void:
 	if med_timer > 0.0:
 		return
-	var wdef: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
+	var wdef := GameState.active_weapon_data()
 	if wdef.is_empty():
 		return
-	var wmods: Dictionary = GameState.get_weapon_mod_stats(GameState.equipped_weapon)
+	var gear: ItemInstance = GameState.equip_slots.primary
 	var am: Dictionary = GameState.get_accessory_modifiers()
 	var wtype: String = str(wdef.get("wtype", "melee"))
 	var subtype: String = str(wdef.get("subtype", ""))
@@ -1254,23 +1263,25 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 
 	var low_hp_active: bool = float(GameState.hp) < float(GameState.get_max_hp()) * 0.5
 	var low_hp_b: float = float(am["low_hp_dmg_bonus"]) if low_hp_active else 0.0
-	var dmg_mult: float = (1.25 if (grapple_active and GameState.active_partner_id == "arachne") else 1.0) * float(wmods["dmg_mult"]) * (1.0 + float(am["all_dmg_bonus"]) + low_hp_b)
+	var dmg_mult: float = (1.25 if (grapple_active and GameState.active_partner_id == "arachne") else 1.0) * _swap_damage_mult * (1.0 + float(am["all_dmg_bonus"]) + low_hp_b)
 	if subtype in ["shortbow", "longbow", "crossbow"]:
 		dmg_mult *= (1.0 + float(am["bow_dmg_bonus"]))
 	elif subtype in ["matchlock", "handcannon"]:
 		dmg_mult *= (1.0 + float(am["gun_dmg_bonus"]))
 	var dmg: int = int(round(float(wdef.get("damage", 18)) * dmg_mult))
 	var armor_dmg: float = float(wdef.get("armor_dmg", 10.0)) * (1.0 + float(am["armor_dmg_bonus"]))
-	var pen: int = int(wdef.get("pen_level", 1)) + GameState.get_extra_pen_bonus() + int(wmods["pen_bonus"])
-	var guaranteed_crit: bool = (_roll_crit_timer > 0.0) or (_parry_crit_timer > 0.0)
+	var pen: int = int(wdef.get("pen_level", 1)) + GameState.get_extra_pen_bonus()
+	var tether_crit := gear != null and gear.bonus("tether") > 0 and ((grapple_active and wtype == "melee") or _slingshot_t > 0.0)
+	var counter_crit := _roll_crit_timer > 0.0 or _parry_crit_timer > 0.0
+	var guaranteed_crit: bool = counter_crit or tether_crit
 	if guaranteed_crit:
 		_roll_crit_timer = 0.0
 		_parry_crit_timer = 0.0
-	var crit: float = 1.0 if guaranteed_crit else minf(0.85, float(wdef.get("crit_chance", 0.12)) + float(wmods["crit_bonus"]) + float(am["all_crit_bonus"]))
+	var crit: float = 1.0 if guaranteed_crit else minf(0.85, float(wdef.get("crit_chance", 0.12)) + float(am["all_crit_bonus"]))
 	var crit_mult: float = minf(2.25, 1.5 + float(am["crit_mult_bonus"]))
 	var kb: float = float(wdef.get("knockback", 140.0))
-	var noise_mult: float = (0.55 if GameState.has_raid_modifier("quiet_abyss") else 1.0) * float(wmods["noise_mult"]) * float(am["noise_mult"])
-	var cd_mult: float = float(wmods["cd_mult"])
+	var noise_mult: float = (0.55 if GameState.has_raid_modifier("quiet_abyss") else 1.0) * float(am["noise_mult"])
+	var tempo := 1 + (gear.bonus("speed") * 0.01 if gear != null else 0.0)
 
 	if wtype == "melee":
 		# A. 钩爪飞行/钩怪期间按左键 -> 直接触发【飞索突袭】！
@@ -1279,6 +1290,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			return
 		var is_down_pogo: bool = (not is_on_floor() and not grapple_active and (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
 		# B. 空中按住 S + 左键：斧/锤/长枪/连枷进入专属高速俯冲派生（陨石坠击/龙骑贯刺/旋链钻坠）！
+		if is_down_pogo and gear != null: dmg = roundi(dmg * (1 + gear.bonus("falcon") * 0.01))
 		if is_down_pogo and subtype in ["axe", "mace", "spear", "flail"]:
 			if WeaponBehaviors.start_plunge_dive(self, subtype, aim_dir, dmg, pen, armor_dmg, crit, crit_mult, kb, noise_mult):
 				return
@@ -1292,10 +1304,10 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		_combo_reset_t = 0.95
 		if is_down_pogo:
 			aim_dir = Vector2(0.0, 1.0)
-		var spd_div: float = maxf(0.55, m_spd / maxf(0.4, cd_mult))
+		var spd_div: float = maxf(0.55, m_spd * tempo)
 		var windup_t: float = float(feel["windup"]) * (1.18 if is_finisher else 1.0) / spd_div
 		var active_t: float = float(feel["active"]) * (1.12 if is_finisher else 1.0)
-		var recov_t: float = maxf(0.05, float(wdef.get("cooldown", 0.32)) * cd_mult / maxf(0.5, m_spd) * (1.12 if is_finisher else 1.0) - windup_t - active_t * 0.5)
+		var recov_t: float = maxf(0.05, float(wdef.get("cooldown", 0.32)) / maxf(0.5, m_spd) * (1.12 if is_finisher else 1.0) - windup_t - active_t * 0.5)
 		_action_cd = windup_t + active_t + recov_t
 		var reach: float = float(wdef.get("reach", 42.0)) * (1.0 + float(am["melee_reach_bonus"])) * (1.22 if is_finisher else 1.0)
 		kb *= (1.0 + float(am["melee_kb_bonus"])) * (1.35 if is_finisher else 1.0)
@@ -1338,7 +1350,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			"hitstop": float(feel["hitstop"]) * (1.45 if is_finisher else 1.0),
 			"shake": float(feel["shake"]) * (1.35 if is_finisher else 1.0),
 			"swing_sfx": str(feel["swing_sfx"]),
-			"noise_mult": noise_mult,
+			"noise_mult": noise_mult * (gear.noise_factor() if gear != null else 1.0),
 		}
 		# E. 跳跃上升期近战派生（升龙斩 / 凌空刺 / 斜上飞刺 / 重武蓄势）
 		if not is_on_floor() and not is_down_pogo and velocity.y < -45.0:
@@ -1359,12 +1371,13 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		if not save_ammo:
 			GameState.primary_mag["count"] = mag_cnt - 1
 		var aid: String = str(GameState.primary_mag.get("ammo_id", "ammo_lead"))
+		var shot := {} if save_ammo else {"ammo":aid,"spent":true}
 		var adef: Dictionary = ItemDB.get_item(aid)
-		pen = maxi(int(wdef.get("pen_level", 1)), int(adef.get("pen_level", 1))) + GameState.get_extra_pen_bonus() + int(wmods["pen_bonus"])
+		pen = maxi(int(ItemDB.get_item(GameState.equipped_weapon).get("pen_level",1)), int(adef.get("pen_level", 1))) + (gear.bonus("pen") if gear != null else 0) + GameState.get_extra_pen_bonus()
 		dmg = int(round(float(dmg) * float(adef.get("dmg_mult", 1.0))))
 		if subtype == "longbow" and _charge_hold_t < WeaponBehaviors.charge_threshold("longbow"):
 			dmg = maxi(5, int(round(float(dmg) * 0.72)))
-		var parry_homing: bool = guaranteed_crit
+		var parry_homing := counter_crit
 		if _active_reload_buff:
 			_active_reload_buff = false
 			dmg = int(round(float(dmg) * 1.30))
@@ -1372,7 +1385,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		armor_dmg *= float(adef.get("armor_dmg_mult", 1.0))
 		crit = 1.0 if guaranteed_crit else minf(0.85, crit + float(am["ranged_crit_bonus"]))
 
-		_action_cd = float(wdef.get("cooldown", 0.35)) * cd_mult
+		_action_cd = float(wdef.get("cooldown", 0.35))
 		if rig != null: rig.trigger_recoil()
 		var pellets: int = maxi(1, int(wdef.get("pellets", 1)))
 		var is_cannon: bool = (subtype == "handcannon" or pellets > 2)
@@ -1394,7 +1407,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			AtmosphereEngine.flash(get_parent(), origin + aim_dir * 10.0, Color(1.0, 0.68, 0.28, 0.58), 96.0 if is_cannon else 74.0, 0.12)
 			PhysicsFx.spawn_shell_casing(get_parent(), tile_world, global_position + Vector2(facing * 4.0, -21.0), -float(facing), is_cannon)
 			# Snappy firearm recoil pushback!
-			velocity.x -= aim_dir.x * (115.0 if is_cannon else 68.0)
+			velocity.x -= aim_dir.x * (115.0 if is_cannon else 68.0) * (1 - (gear.bonus("recoil") * 0.01 if gear != null else 0.0))
 			Fx.camera_punch_zoom(get_tree(), 1.036 if is_cannon else 1.024, 0.08)
 		var r_feel: Dictionary = CombatFeedback.get_feel(subtype)
 		Fx.directional_shake(get_tree(), -aim_dir, 3.8 if (is_cannon or is_gun) else 1.5, 0.10)
@@ -1423,6 +1436,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			var pdir: Vector2 = aim_dir.rotated(zero_lift + spread)
 			var pr := Projectile.spawn(get_parent(), tile_world, origin, pdir * pspd + syn_vel_add, dmg, kb / float(pellets), pcol, true,
 				p_bounce, p_pierce, false, pen, armor_dmg, crit, p_grav, p_blast, crit_mult, p_bdmg)
+			pr.spent_round = shot
 			pr.air_drag = p_drag
 			pr.flight = Projectile.weapon_flight(subtype)
 			pr.poise_dmg = float(r_feel["poise_dmg"]) / float(maxi(1, pellets))
@@ -1438,7 +1452,8 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			tile_world.noise_emitted.emit(global_position, float(wdef.get("noise", 75.0)) * noise_mult)
 		GameState.state_changed.emit()
 	elif wtype == "magic":
-		_action_cd = float(wdef.get("cooldown", 0.36)) * cd_mult
+		if tether_crit: _slingshot_t = 0
+		_action_cd = float(wdef.get("cooldown", 0.36))
 		if rig != null: rig.trigger_swing()
 		AudioManager.play_sfx("sfx_arcane", -5.0, 0.1)
 		var mcol := Color(str(wdef.get("proj_color", "#cfa8f5")))
@@ -1707,7 +1722,7 @@ func _swing_pickaxe(target_pos: Vector2) -> void:
 		PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, tile_world.tile_to_world_center(tc.x, tc.y), -aim_dir, 6)
 		Fx.float_text(get_parent(), tile_world.tile_to_world_center(tc.x, tc.y), "需镐力 %d 或炸药!" % int(res.get("req_power", 2)), Color("#e85d68"))
 	elif bool(res.get("hit", false)):
-		AudioManager.play_sfx("sfx_crate_smash" if bool(res.get("broken", false)) else "sfx_hit", -8.0, 0.15)
+		AudioManager.play_sfx("sfx_mine_break" if bool(res.get("broken", false)) else "sfx_mine_rock", -5.5, 0.12)
 
 
 func try_place_tile_item(item_def_id: String, tile_id: int, target_pos: Vector2) -> bool:
@@ -1724,7 +1739,7 @@ func try_place_tile_item(item_def_id: String, tile_id: int, target_pos: Vector2)
 		return false
 	GameState.consume_carried_item(item_def_id, 1)
 	tile_world.set_tile(tc.x, tc.y, tile_id)
-	AudioManager.play_sfx("sfx_step", -5.0, 0.15)
+	AudioManager.play_sfx("sfx_place_torch" if tile_id == TileWorld.T_TORCH else "sfx_place_wood", -5.0, 0.12)
 	return true
 
 
@@ -1763,7 +1778,7 @@ func try_drink_potion(pot_id: String) -> bool:
 	if f_dur > 0.0:
 		GameState.feather_buff_time = maxf(GameState.feather_buff_time, f_dur)
 		Fx.float_text(get_parent(), global_position, "羽落疾行 45s!", Color("#8ce6eb"))
-	AudioManager.play_sfx("sfx_reveal", -6.0, 0.1)
+	AudioManager.play_sfx("sfx_heal", -5.0, 0.08)
 	return true
 
 
@@ -1774,6 +1789,26 @@ func heal(amount: int, quiet: bool = false) -> void:
 	if gained > 0 and not quiet:
 		Fx.play_vfx(get_parent(), "heal", global_position + Vector2(0, -16), 0.35)
 		Fx.float_text(get_parent(), global_position, "+%d HP" % gained, Color("#8ce6eb"))
+
+
+func release_moon_echo(gear: ItemInstance, shot: Dictionary, origin: Vector2, direction: Vector2, damage: int) -> void:
+	if gear.magazine_capacity() > 0:
+		if not shot.get("spent",false): return
+		shot.spent = false
+		for slot in ["primary","secondary"]:
+			if GameState.equip_slots[slot] != gear: continue
+			var mag := GameState.primary_mag if slot == "primary" else GameState.secondary_mag
+			if mag.ammo_id == shot.ammo and mag.count < gear.magazine_capacity():
+				mag.count += 1
+				GameState.state_changed.emit()
+				return
+		# A changed or full magazine returns the cartridge to carried storage when possible.
+		if GameState.rig_inv.add_item_auto(shot.ammo,1) > 0 and GameState.backpack.add_item_auto(shot.ammo,1) > 0:
+			WorldDrop.spawn(get_parent(),tile_world,global_position,shot.ammo,1)
+		return
+	var wave := Projectile.spawn(get_parent(),tile_world,origin + Vector2(0,-14),direction * 310,
+		maxi(3,roundi(damage * 0.45)),85,Color("#caddfb"),true,0,1,true,2,5,0)
+	wave.life = 0.45
 
 
 func on_dealt_damage_to_enemy(dmg: int) -> void:
@@ -1796,6 +1831,7 @@ func _resolve_landing(modifiers: Dictionary) -> void:
 	_peak_fall_speed = 0.0
 	_cushioned_fall = false
 	if speed >= 195.0:
+		AudioManager.play_sfx("sfx_land_heavy" if speed > 320.0 else "sfx_land_light", -4.5 if speed > 320.0 else -7.5, 0.10)
 		PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 8 if speed > 320.0 else 5)
 	if speed <= SAFE_FALL_SPEED or tile_world == null or not tile_world.destructible: return
 	if buffered or GameState.feather_buff_time > 0.0 or modifiers.no_fall_dmg:
@@ -1835,7 +1871,7 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 	)
 	var final_dmg: int = int(res["flesh_dmg"])
 	# Equipped Shield active/passive damage reduction (subject to 82% global total DR cap!)
-	var wdef: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
+	var wdef := GameState.active_weapon_data()
 	var shd_block: float = float(wdef.get("block_pct", 0.0))
 	if shd_block > 0.0:
 		var eff_b: float = minf(0.82, shd_block + (0.15 if _shield_guard_timer > 0.0 else 0.0))
@@ -1843,7 +1879,10 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 	elif _iron_brace_timer > 0.0:
 		final_dmg = int(round(float(final_dmg) * 0.35))
 	# Global 82% combined damage reduction cap -> minimum 18% of raw_dmg (or 1)
+	final_dmg = roundi(final_dmg * (1 - GameState.armor_bonus("padding") * 0.01))
 	final_dmg = maxi(1, maxi(final_dmg, int(floor(float(raw_dmg) * 0.18))))
+	var ward := not GameState.ward_used and GameState.armor_bonus("ward") > 0
+	var ward_time := 1.5 if ward and GameState.armor_bonus("oath") > 0 else 0.8
 	GameState.apply_armor_wear(float(res["armor_wear"]))
 	GameState.hp = maxi(0, GameState.hp - final_dmg)
 	if impact == Impact.CRUSH and not am.immune_fracture and GameState.hp > 0:
@@ -1863,7 +1902,7 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 					e.call("take_ballistic_hit", refl, 4.0, 3, Vector2.ZERO, false, false)
 	var out_str: String = str(res["outcome"])
 	if impact == Impact.FALL:
-		AudioManager.play_sfx("sfx_hit", -6.0, 0.08)
+		AudioManager.play_sfx("sfx_player_hurt", -4.5, 0.08)
 		Fx.camera_shake(get_tree(), 2.2, 0.12)
 		Fx.float_text(get_parent(), global_position + Vector2(0, -12), "跌伤 -%d" % final_dmg, Color("#da9c82"))
 	elif out_str == "block" or shd_block > 0.0:
@@ -1871,11 +1910,23 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 		Fx.play_vfx(get_parent(), "hunter-parry", global_position + Vector2(0, -16), 0.40)
 		Fx.float_text(get_parent(), global_position, "%s -%d" % ["盾牌格挡" if shd_block > 0.0 else "护甲格挡", final_dmg], Color("#8ce6eb"))
 	else:
-		AudioManager.play_sfx("sfx_hit", -3.0, 0.1)
+		AudioManager.play_sfx("sfx_player_hurt", -2.5, 0.1)
 		Fx.play_vfx(get_parent(), "bleeding", global_position + Vector2(0, -16), 0.40)
 		Fx.camera_shake(get_tree(), 4.2, 0.14)
 		Fx.float_text(get_parent(), global_position, "-%d%s" % [final_dmg, " (破甲)" if out_str == "pen" else ""], Color("#e85d68"))
 	if GameState.hp <= 0:
+		if ward:
+			GameState.ward_used = true
+			GameState.hp = 1
+			_invuln_timer = ward_time
+			WeaponVfx.play_motion(get_parent(),global_position + Vector2(0,-15),Vector2.UP,WeaponVfx.Art.GUARD,72,0.30)
+			for enemy in get_tree().get_nodes_in_group("enemy"):
+				if enemy is CaveEnemy and global_position.distance_to(enemy.global_position) <= 88:
+					enemy.apply_stun(0.45)
+					enemy.velocity = Vector2(signf(enemy.global_position.x - global_position.x) * 210,-140)
+			Fx.float_text(get_parent(),global_position,"殉誓壁垒" if ward_time > 1 else "不屈壁垒",InventorySkin.GOLD)
+			GameState.state_changed.emit()
+			return
 		if bool(am["revive_totem"]) and not GameState.phoenix_revive_used:
 			GameState.phoenix_revive_used = true
 			GameState.hp = maxi(25, int(round(float(GameState.get_max_hp()) * 0.50)))

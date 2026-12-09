@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Pack at the left, equipped hunter at the right. At home the stash opens beside the pack.
 
 signal closed
+signal loadout_requested
 signal restock_requested
 signal item_dropped_to_world(inst: ItemInstance)
 
@@ -19,6 +20,7 @@ var _kc_view: TarkovGridView
 var _stash_view: TarkovGridView
 var _slot_widgets: Dictionary = {}
 var _doll: CharacterRig
+var _cases: StashCasesPanel
 var _pointer: InventoryPointer
 var _bp_dims: Label
 var _stash_scroll: ScrollContainer
@@ -57,6 +59,9 @@ func _ready() -> void:
 	_equipment = InventorySkin.panel()
 	_root.add_child(_equipment)
 	_build_equipment()
+	_cases = StashCasesPanel.new()
+	_root.add_child(_cases)
+	_cases.closed.connect(_return_from_cases)
 	_pointer = InventoryPointer.new()
 	_pointer.pack_panel = _pack
 	_pointer.equipment_panel = _equipment
@@ -130,20 +135,38 @@ func _build_stash() -> void:
 	category.item_selected.connect(_select_stash_category)
 	toolbar.add_child(category)
 	InventorySkin.action(toolbar, "整理", _organize_stash)
+	InventorySkin.action(toolbar, "收纳箱", _open_cases)
 	_stash_scroll = ScrollContainer.new()
 	_stash_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_stash_scroll.custom_minimum_size = Vector2(198, 146)
 	content.add_child(_stash_scroll)
 	_stash_view = _grid(_stash_scroll)
+	_stash_view.case_open_requested.connect(_open_cases)
 	var management := InventorySkin.row(content, 3)
 	_expand_button = InventorySkin.action(management, "", _expand_stash)
 	InventorySkin.action(management, "补给", func(): close_modal(); restock_requested.emit())
+	InventorySkin.action(management, "配装", func(): close_modal(); loadout_requested.emit())
 	var actions := InventorySkin.row(content,4)
 	_insure_btn = InventorySkin.action(actions,"投保",_on_insure_all)
 	_insure_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sell_btn = InventorySkin.action(actions,"售矿",_on_sell_loot)
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_parcels_btn = InventorySkin.action(content, "", _collect_parcels)
+
+
+func _open_cases(item: ItemInstance = null) -> void:
+	if not show_stash: return
+	_pack.hide()
+	_equipment.hide()
+	_stash_box.hide()
+	_pointer.dismiss()
+	_cases.open_panel(item)
+
+
+func _return_from_cases() -> void:
+	_pack.show()
+	_equipment.show()
+	refresh_ui()
 
 
 func _select_stash_category(index: int) -> void:
@@ -247,6 +270,7 @@ func open_modal(include_stash: bool) -> void:
 
 
 func close_modal() -> void:
+	if _cases.visible: _cases.close_panel()
 	TarkovGridView.cancel_drag_restore()
 	_pointer.dismiss()
 	for inv in _watched: inv.changed.disconnect(_refresh_totals)
@@ -377,6 +401,12 @@ func _on_sell_loot() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible or not (event is InputEventKey and event.pressed and not event.echo): return
+	if _cases.visible:
+		if event.keycode in [KEY_TAB,KEY_I,KEY_ESCAPE]: _cases.close_panel()
+		elif event.keycode == KEY_R: TarkovGridView.rotate_active_drag()
+		else: return
+		get_viewport().set_input_as_handled()
+		return
 	match event.keycode:
 		KEY_TAB,KEY_I,KEY_ESCAPE: close_modal()
 		KEY_R:

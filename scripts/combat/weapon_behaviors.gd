@@ -217,6 +217,7 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			bpr.poise_dmg = 34.0
 			bpr.hitstop_dur = 0.045
 			bpr.shooter = p
+			bpr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
 			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "钉墙重矢!", Color("#8ce6eb"), 0.96)
 			return true
 
@@ -244,7 +245,7 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			if p.rig != null:
 				p.rig.trigger_recoil()
 				p.rig.trigger_strike(aim_dir, 0, false, "rocket")
-			AudioManager.play_sfx("sfx_shotgun", -2.5, 0.06)
+			AudioManager.play_sfx("sfx_rocket_jump", -2.0, 0.06)
 			PhysicsFx.spawn_shell_casing(p.get_parent(), p.tile_world, center, -float(p.facing), true)
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, center + aim_dir * 14.0, aim_dir, 8, Color("#ff944d"))
 			PhysicsFx.apply_blast_impulse(p.get_parent(), center + aim_dir * 16.0, 56.0, 220.0)
@@ -436,6 +437,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 				spr.flight = Projectile.Flight.ARROW
 				spr.applies_mark = true
 				spr.shooter = p
+				spr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
 			p._action_cd = 0.26
 			return true
 
@@ -465,6 +467,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			lpr.hitstop_dur = 0.052
 			lpr.shake_base = 3.6
 			lpr.shooter = p
+			lpr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
 			var shot_label := str(lb_syn["tag"]) if lb_syn["tag"] != "" else "★ 满弦贯杀!"
 			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), shot_label, Color("#fae078"), 1.08)
 			p._action_cd = 0.34
@@ -499,6 +502,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			mpr.hitstop_dur = 0.060
 			mpr.shake_base = 4.5
 			mpr.shooter = p
+			mpr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
 			p._action_cd = 0.46
 			return true
 		_:
@@ -612,6 +616,8 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 
 	# B. 脱钩惯性窗口（Slingshot Momentum）：继承飞行初速度 + 20% 增伤 + 1 穿甲
 	if p._slingshot_t > 0.0:
+		var gear: ItemInstance = GameState.equip_slots.primary
+		if gear != null and gear.bonus("tether") > 0: res.crit_bonus = 1.0
 		p._slingshot_t = 0.0
 		res["dmg_mult"] = 1.20
 		res["pen_bonus"] = 1
@@ -693,7 +699,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			tag = "★ 飞索背刺!"; tag_col = Color("#ff5c6c")
 			strike_style = "hook_thrust"
 			WeaponVfx.spawn_thrust(p.get_parent(), center, aim_dir, reach, "dagger", 3, true, 3)
-			AudioManager.play_sfx("sfx_slash", -3.0, 0.16)
+			AudioManager.play_sfx("sfx_grapple_strike", -2.5, 0.10)
 		"axe", "mace":
 			# 飞索重劈/重砸：把牵引速度转成满蓄力震地重击！
 			dmg_m = 1.48; poise_v = 68.0; reach += 16.0; kb_v = kb * 1.75
@@ -729,13 +735,13 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			tag = "★ 飞索贯刺!"; tag_col = Color("#8ce6eb")
 			strike_style = "hook_thrust"
 			WeaponVfx.spawn_thrust(p.get_parent(), center, aim_dir, reach, "spear", 2, true, 3)
-			AudioManager.play_sfx("sfx_slash", -3.0, 0.10)
+			AudioManager.play_sfx("sfx_grapple_strike", -2.5, 0.08)
 		_:
 			# 剑 / 刀：高速飞索居合穿刺斩
 			dmg_m = 1.38; poise_v = 40.0; reach += 12.0
 			p.velocity = aim_dir * 285.0 + Vector2(0.0, -75.0)
 			WeaponVfx.spawn_slash(p.get_parent(), center, aim_dir, reach, subtype, 2, true, 3)
-			AudioManager.play_sfx("sfx_slash", -2.5, 0.09)
+			AudioManager.play_sfx("sfx_grapple_strike", -2.0, 0.08)
 
 	if p.rig != null:
 		p.rig.trigger_strike(aim_dir, 2, true, strike_style)

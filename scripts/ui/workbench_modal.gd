@@ -4,6 +4,9 @@ extends CanvasLayer
 
 signal closed
 var current_tab := 0
+var _loadout_id := "patrol"
+var _with_insurance := false
+var _gear_uid := -1
 var _tab_btns: Array[Button] = []
 var _list_box: VBoxContainer
 var _scroll: ScrollContainer
@@ -39,7 +42,7 @@ func _ready() -> void:
 	panel.offset_bottom = 153
 	var body := InventorySkin.column(panel, 5)
 	var header := InventorySkin.row(body, 5)
-	for title: String in ["锻造", "悬赏", "陈列", "补给"]:
+	for title: String in ["锻造", "悬赏", "陈列", "补给", "配装"]:
 		_tab_btns.append(InventorySkin.action(header, title, open_tab.bind(_tab_btns.size())))
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -62,7 +65,7 @@ func _ready() -> void:
 
 
 func open_tab(idx := 0) -> void:
-	current_tab = clampi(idx, 0, 3)
+	current_tab = clampi(idx, 0, 4)
 	_scroll.scroll_vertical = 0
 	_status_lbl.text = ""
 	show()
@@ -88,6 +91,7 @@ func refresh_ui() -> void:
 		1: _bounties()
 		2: _trophies()
 		3: _restock()
+		4: _loadouts()
 
 
 func _card(parent: Control) -> PanelContainer:
@@ -111,28 +115,25 @@ func _ingredient(row: Control, id: String, qty: int) -> void:
 
 
 func _forge() -> void:
-	var weapon := GameState.equipped_weapon
-	var equipped := InventorySkin.row(_list_box)
-	InventorySkin.picture(equipped, InventorySkin.item_icon(weapon), Vector2(26,21))
-	InventorySkin.label(equipped, ItemDB.get_item(weapon).get("name","主手"), InventorySkin.GOLD)
-	for id: String in ItemDB.WEAPON_MODS:
-		var mod: Dictionary = ItemDB.WEAPON_MODS[id]
-		var installed := GameState.has_weapon_mod(weapon, id)
-		var card_col := InventorySkin.column(_card(_list_box), 2)
-		var top_row := InventorySkin.row(card_col, 6)
-		var name_lbl := InventorySkin.label(top_row, mod.name, InventorySkin.GOLD if not installed else InventorySkin.SAFE)
-		var eff_lbl := InventorySkin.label(top_row, str(mod.desc), InventorySkin.MUTED)
-		eff_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		eff_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var bot_row := InventorySkin.row(card_col, 6)
-		for ore: String in mod.cost_ores: _ingredient(bot_row, ore, mod.cost_ores[ore])
-		var sp_m := Control.new()
-		sp_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bot_row.add_child(sp_m)
-		InventorySkin.money_box(bot_row, int(mod.cost_gold))
-		var button := InventorySkin.action(bot_row, "已安装" if installed else "安装", func(): _result(GameState.install_weapon_mod(weapon,id),"sfx_parry"))
-		button.tooltip_text = mod.desc
-		button.disabled = installed
+	var gear_list := GameState.owned_gear()
+	if not gear_list.is_empty():
+		var head := InventorySkin.row(_list_box,6)
+		var select := OptionButton.new()
+		select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		select.accessibility_name = "选择要加工的装备"
+		head.add_child(select)
+		var selected := 0
+		for i in gear_list.size():
+			var gear := gear_list[i]
+			var place: String = {"primary":"主手","secondary":"副手","helmet":"头部","armor":"胸部","legs":"腿部"}.get(GameState.equip_slots.find_key(gear),"")
+			if place.is_empty():
+				var where := "仓库" if GameState.stash.items.has(gear) else ("安全箱" if GameState.safe_box.items.has(gear) else ("胸挂" if GameState.rig_inv.items.has(gear) else "背包"))
+				place = "%s %d,%d" % [where,gear.gx+1,gear.gy+1]
+			select.add_item("%s · %s · %s" % [place, ItemDB.get_item(gear.def_id).name,ItemDB.grade_name(gear.quality, ItemDB.get_item(gear.def_id).cat)])
+			if gear.uid == _gear_uid: selected = i
+		select.select(selected)
+		select.item_selected.connect(func(index: int): _gear_uid = gear_list[index].uid; refresh_ui())
+		_forge_gear(gear_list[selected])
 	InventorySkin.heading(_list_box, "pickaxe", "配方")
 	for id: String in GameState.ORE_RECIPES:
 		var recipe: Dictionary = GameState.ORE_RECIPES[id]
@@ -142,6 +143,87 @@ func _forge() -> void:
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for ore: String in recipe.ores: _ingredient(row, ore, recipe.ores[ore])
 		InventorySkin.action(row, "锻造", func(): _result(GameState.craft_supply_from_ores(id),"sfx_coin"))
+
+
+func _forge_gear(item: ItemInstance) -> void:
+	var body := InventorySkin.column(_card(_list_box),3)
+	var top := InventorySkin.row(body,7)
+	var art := InventorySkin.picture(top,InventorySkin.item_preview(item.def_id),Vector2(68,52))
+	var detail := InventorySkin.column(top,1)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var color: Color = ItemDB.get_rarity_info(item.quality).color
+	InventorySkin.label(detail,ItemDB.get_item(item.def_id).name,color)
+	if item.affixes.is_empty(): InventorySkin.label(detail,"素坯 · 尚无词条",InventorySkin.MUTED)
+	for a in item.affixes: InventorySkin.label(detail,GearCraft.affix_text(a,item.quality),color)
+	if not item.sockets.is_empty():
+		art.mouse_filter = Control.MOUSE_FILTER_STOP
+		art.tooltip_text = "右键拆下全部配件，送入仓库"
+		art.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
+				_result(GameState.strip_parts(item,GameState.stash),"sfx_reload"))
+		var strip := InventorySkin.action(top,"拆下全部",func(): _result(GameState.strip_parts(item,GameState.stash),"sfx_reload"))
+		strip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var slots := GearCraft.sockets_for(ItemDB.get_item(item.def_id))
+	if not slots.is_empty():
+		var mounts := InventorySkin.row(body,4)
+		for slot: String in slots: _forge_socket(mounts,item,slot)
+	for master: bool in [false,true]:
+		var row := InventorySkin.row(body,7)
+		var ore := "ore_bloodstone" if master else "ore_iron"
+		var cost := GameState.reforge_cost(item,master)
+		var btn := InventorySkin.action(row,"精炼重铸" if master else "普通重铸",func(): _result(GameState.reforge_gear(item,master),"sfx_parry"))
+		btn.tooltip_text = "替换本件全部词条，保留配件与耐久比例"
+		_ingredient(row,ore,1)
+		InventorySkin.money_box(row,cost)
+		for grade: int in ([3,4,5] if master else [2,3,4]):
+			var mark := InventorySkin.label(row,"◆",ItemDB.get_rarity_info(grade).color)
+			mark.mouse_filter = Control.MOUSE_FILTER_PASS
+			mark.tooltip_text = "蓝 26% · 紫 60% · 金 14%" if master else "绿 55% · 蓝 37% · 紫 8%"
+		btn.disabled = GameState.gold < cost or GameState.count_all_owned(ore) < 1
+
+
+func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
+	var mount := _card(body)
+	mount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var col := InventorySkin.column(mount,2)
+	var head := InventorySkin.row(col,4)
+	var title := InventorySkin.label(head,GearCraft.SLOT_NAMES[slot],InventorySkin.MUTED)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var contents := InventorySkin.row(col,3)
+	if gear.sockets.has(slot):
+		var id: String = gear.sockets[slot].def_id
+		var def := ItemDB.get_item(id)
+		InventorySkin.picture(contents,InventorySkin.item_icon(id),Vector2(26,26),def.desc)
+		var name_label := InventorySkin.label(contents,def.name,ItemDB.get_item_color(id))
+		name_label.tooltip_text = def.desc
+		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
+		InventorySkin.action(head,"拆下",func(): _result(GameState.strip_parts(gear,GameState.stash,slot),"sfx_reload"))
+		return
+	var choices := []
+	for grid: GridInventory in GameState.owned_grids():
+		for part in grid.items:
+			if part.searched and ItemDB.get_item(part.def_id).get("slot","") == slot:
+				choices.append([grid,part])
+	if choices.is_empty():
+		InventorySkin.picture(contents,InventorySkin.symbol("sealed"),Vector2(26,26))
+		var hint := InventorySkin.label(contents,"空槽",InventorySkin.MUTED)
+		hint.mouse_filter = Control.MOUSE_FILTER_PASS
+		hint.tooltip_text = "对应配件可在矿井军械箱中找到"
+		return
+	var picker := OptionButton.new()
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.accessibility_name = GearCraft.SLOT_NAMES[slot]
+	picker.add_theme_constant_override("icon_max_width",19)
+	contents.add_child(picker)
+	for pair: Array in choices:
+		var part: ItemInstance = pair[1]
+		var def := ItemDB.get_item(part.def_id)
+		picker.add_icon_item(InventorySkin.item_icon(part.def_id),def.name)
+		picker.get_popup().set_item_tooltip(picker.item_count-1,def.desc)
+	InventorySkin.action(head,"装入",func():
+		var choice: Array = choices[picker.selected]
+		_result(GameState.fit_part(gear,choice[1],choice[0]),"sfx_reload"))
+
 
 
 func _bounties() -> void:
@@ -328,6 +410,56 @@ func _inspect_collectible(id: String) -> void:
 	lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var owned := int(GameState.museum_collection.get(id, 0))
 	InventorySkin.label(details, "带回 ×%d" % owned if owned else "待带回", InventorySkin.SAFE if owned else InventorySkin.MUTED)
+
+
+func _loadouts() -> void:
+	var selector := InventorySkin.row(_list_box,5)
+	for id: String in RaidLoadout.PRESETS:
+		var name_button := InventorySkin.action(selector,RaidLoadout.PRESETS[id].name,_select_loadout.bind(id),id == _loadout_id)
+		name_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var preset: Dictionary = RaidLoadout.PRESETS[_loadout_id]
+	var kit := InventorySkin.column(_card(_list_box),5)
+	var row := InventorySkin.row(kit,4)
+	for i in RaidLoadout.SLOTS.size():
+		var id: String = preset.gear[i]
+		var well := _card(row)
+		well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var slot: String = RaidLoadout.SLOTS[i]
+		if id.is_empty():
+			InventorySkin.picture(well,InventorySkin.symbol(slot),Vector2(32,38),"空装备位").modulate = InventorySkin.MUTED
+		else:
+			var data := ItemDB.get_item(id)
+			InventorySkin.picture(well,InventorySkin.item_preview(id),Vector2(32,38),data.name)
+	var provisions := InventorySkin.row(kit,4)
+	for id: String in preset.supplies:
+		InventorySkin.picture(provisions,InventorySkin.item_icon(id),Vector2(21,21),ItemDB.get_item(id).name)
+		InventorySkin.label(provisions,"×%d" % int(preset.supplies[id]),InventorySkin.SILVER)
+	InventorySkin.rule(kit)
+	var footer := InventorySkin.row(kit,5)
+	var insurance := CheckBox.new()
+	insurance.text = "同时投保"
+	insurance.add_theme_font_size_override("font_size",12)
+	insurance.button_pressed = _with_insurance
+	footer.add_child(insurance)
+	insurance.toggled.connect(func(on: bool): _with_insurance = on; refresh_ui())
+	var quote := RaidLoadout.prepare(_loadout_id,_with_insurance)
+	InventorySkin.label(footer,"已匹配 %d 件" % int(quote.owned),InventorySkin.MUTED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var action := InventorySkin.action(footer,"整备 · %s" % GameState.format_money(quote.cost),_apply_loadout,true)
+	action.disabled = not quote.ok
+	if not quote.ok:
+		InventorySkin.label(kit,quote.msg,InventorySkin.DANGER)
+	elif _with_insurance:
+		InventorySkin.label(kit,"含保费 %s" % GameState.format_money(quote.premium),InventorySkin.MUTED)
+
+
+func _select_loadout(id: String) -> void:
+	_loadout_id = id
+	_status_lbl.text = ""
+	refresh_ui()
+
+
+func _apply_loadout() -> void:
+	_result(RaidLoadout.prepare(_loadout_id,_with_insurance,true),"sfx_reload")
 
 
 func _restock() -> void:

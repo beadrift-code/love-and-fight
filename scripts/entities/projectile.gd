@@ -35,7 +35,15 @@ var is_homing: bool = false
 var poise_dmg: float = 16.0
 var hitstop_dur: float = 0.024
 var shake_base: float = 2.0
-var shooter: Node = null
+var gear: ItemInstance
+var spent_round := {}  # Shared across pellets from the same cartridge.
+var shooter: Node = null:
+	set(value):
+		shooter = value
+		if value is PlayerSide:
+			gear = GameState.equip_slots.primary
+			if gear != null and not value.is_on_floor() and ItemDB.get_item(gear.def_id).get("wtype") == "ranged":
+				damage = maxi(1,roundi(damage * (1 + gear.bonus("falcon") * 0.01)))
 var applies_mark: bool = false
 var applies_powder: bool = false
 var applies_wall_pin: bool = false
@@ -253,10 +261,10 @@ func _physics_process(delta: float) -> void:
 				if applies_mark and e.has_method("apply_hunter_mark"):
 					e.call("apply_hunter_mark", 6.0)
 				if applies_powder and e.has_method("apply_powder_coat"):
-					e.call("apply_powder_coat", 5.5)
+					e.call("apply_powder_coat", 5.5, gear.bonus("powder") if gear != null else 0)
 				if e.has_method("take_combat_hit"):
 					var hres: Dictionary = e.call("take_combat_hit", final_d, armor_dmg, pen_level,
-						vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base)
+						vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base, gear, spent_round)
 					if applies_wall_pin and not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
 						e.call("try_apply_wall_pin", vel.x, 1.60)
 					if shooter != null and is_instance_valid(shooter) and shooter.has_method("notify_landed_hit"):
@@ -317,9 +325,9 @@ func _trigger_blast(skip_eid: int = -1) -> void:
 		var e2d := e as Node2D
 		if global_position.distance_to(e2d.global_position + Vector2(0, -14)) <= blast_radius:
 			if applies_powder and e.has_method("apply_powder_coat"):
-				e.call("apply_powder_coat", 5.5)
+				e.call("apply_powder_coat", 5.5, gear.bonus("powder") if gear != null else 0)
 			var kb_v: Vector2 = (e2d.global_position - global_position).normalized() * knockback * 1.1
-			if e.has_method("take_ballistic_hit"):
-				e.call("take_ballistic_hit", int(round(float(damage) * 0.75)), armor_dmg * 0.9, pen_level, kb_v, false, true)
+			if e.has_method("take_combat_hit"):
+				e.call("take_combat_hit", roundi(damage * 0.75), armor_dmg * 0.9, pen_level, kb_v, false, true, 18.0, false, 2.6, gear)
 			elif e.has_method("take_damage"):
 				e.call("take_damage", int(round(float(damage) * 0.75)), kb_v, true)

@@ -105,7 +105,7 @@ func _ready() -> void:
 
 	player = PlayerSide.new()
 	player.tile_world = tile_world
-	player.position = Vector2(SPAWN_TILE * TileWorld.TILE_SIZE) + Vector2(TileWorld.TILE_SIZE * 0.5, 0)
+	player.position = Vector2(landing_tile() * TileWorld.TILE_SIZE) + Vector2(TileWorld.TILE_SIZE * 0.5, 0)
 	player.died.connect(_on_player_died)
 	add_child(player)
 	player.enable_cave_lantern()
@@ -187,8 +187,12 @@ func _set_depth_light(depth: int) -> void:
 	_ambient.color = Color.WHITE
 
 
+func landing_tile() -> Vector2i:
+	return RaidRoutes.ROUTES[GameState.raid_route].tile
+
+
 func _is_in_safe_zone(tx: int, ty: int) -> bool:
-	return Vector2(float(tx - SPAWN_TILE.x), float(ty - SPAWN_TILE.y)).length() < float(SAFE_ZONE_TILES)
+	return Vector2i(tx,ty).distance_to(landing_tile()) < SAFE_ZONE_TILES or Vector2i(tx,ty).distance_to(SPAWN_TILE) < SAFE_ZONE_TILES
 
 
 func _depth_tier_for_ty(ty: int) -> int:
@@ -376,9 +380,10 @@ func generate_underground(seed_val: int) -> void:
 				fare = 60 + posmod(seed_val / 7, 7) * 10
 				title = "支线矿车 · %s" % GameState.format_money(fare)
 				duration = 2.0
-		_register_extraction("ext_hatch_%d" % dm, "%dm %s" % [dm, title],
-			Vector2(htx, hty) * TileWorld.TILE_SIZE, route, duration)
-		if fare > 0: extractions.back()["fare"] = fare
+		if route != "free_hatch" or GameState.raid_route != "abyss":
+			_register_extraction("ext_hatch_%d" % dm, "%dm %s" % [dm, title],
+				Vector2(htx, hty) * TileWorld.TILE_SIZE, route, duration)
+			if fare > 0: extractions.back()["fare"] = fare
 		if i == 1:
 			# Use the gallery opposite the powered gate even when both depths bend west.
 			var sx := 126 if hatch_columns[powered_index] < SPAWN_TILE.x else 34
@@ -407,6 +412,9 @@ func generate_underground(seed_val: int) -> void:
 	if GameState.has_raid_modifier("extra_vaults"):
 		vault_locs.append(Vector2i(52, 92))
 		vault_locs.append(Vector2i(94, 126))
+	if GameState.raid_route == "crypt":
+		vault_locs.append(Vector2i(88,86))
+		if rng.randf() < 0.65: _build_puzzle_vault(rng, 24, 98, 3)
 	for vloc in vault_locs:
 		_build_locked_vault(rng, vloc.x + rng.randi_range(-3, 3), vloc.y)
 	_build_red_card_vault(rng, 44, 118)
@@ -489,6 +497,13 @@ func generate_underground(seed_val: int) -> void:
 		tile_world.set_tile(SPAWN_TILE.x, y, TileWorld.T_ROPE)
 
 	# 8. 高密度填充普通/特殊/高级/上锁容器 + 安全区外深度分级重兵！
+	if GameState.raid_route != "shallow":
+		var landing := landing_tile()
+		_open_service_walkway(landing, 52 if GameState.raid_route == "crypt" else 100)
+		for x in range(landing.x - 2, landing.x + 3):
+			tile_world.set_tile(x, landing.y, TileWorld.T_MOSS_COBBLE)
+			for y in range(landing.y - 4, landing.y): tile_world.set_tile(x,y,TileWorld.T_EMPTY)
+		tile_world.set_tile(landing.x + 2, landing.y - 3, TileWorld.T_LANTERN)
 	_populate_rich_containers_and_enemies(rng)
 	_place_cave_details(seed_val)
 	tile_world.finish_generation()
@@ -667,7 +682,7 @@ func use_underground_camp() -> Dictionary:
 		var best_it: ItemInstance = null
 		var best_v: int = -1
 		for it in GameState.backpack.items:
-			var v: int = int(ItemDB.get_item(it.def_id).get("sell_value", 0)) * it.count
+			var v: int = it.unit_value() * it.count
 			if v > best_v:
 				best_v = v
 				best_it = it
@@ -678,7 +693,7 @@ func use_underground_camp() -> Dictionary:
 				underground_camp["courier_used"] = true
 				AudioManager.play_sfx("sfx_bell", -3.0, 0.08)
 				var nm: String = str(ItemDB.get_item(best_it.def_id).get("name", ""))
-				Fx.float_text(self, underground_camp["pos"], "★ 索道快递成功！【%s】已直达主宅仓库！" % nm, ItemDB.get_item_color(best_it.def_id))
+				Fx.float_text(self, underground_camp["pos"], "★ 索道快递成功！【%s】已直达主宅仓库！" % nm, ItemDB.get_rarity_info(best_it.display_grade()).color)
 				if story_banner != null:
 					story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["courier_ok"], "#6ee08a", 4.5, "", true)
 				return {"ok": true, "mode": "courier", "item": best_it.def_id}
@@ -1021,8 +1036,17 @@ func _stock_container(cinv: GridInventory, rng: RandomNumberGenerator, finds_rng
 	var source := ItemDB.MineCollectibles.chest_source(cat, title)
 	var luck := (1.45 if GameState.has_raid_modifier("blood_moon") else 1.0) * (1.0 + GameState.get_loot_luck_bonus())
 	var stock := _roll_container_loot(rng, cat, difficulty, luck)
+	var gear_rng := RandomNumberGenerator.new()
+	gear_rng.seed = finds_rng.state ^ 0x351f29
+	var blood := GameState.has_raid_modifier("blood_moon")
 	if cat == "boss_room" and source == "chapel": stock.push_front("relic_abyss_core")
 	if camp_locker: stock.push_front("find_shift_tally")
+	if GameState.raid_route == "abyss" and depth == 3 and cat in RaidRoutes.PREMIUM:
+		if finds_rng.randf() < 0.55:
+			var red := ItemDB.MineCollectibles.roll(finds_rng,source,depth,6,6)
+			if not red.is_empty() and ItemDB.get_item_rarity(red) == 6: stock.append(red)
+		if gear_rng.randf() < 0.65:
+			stock.append(_pick_random_from(gear_rng, ItemDB.get_weapons_by_tier(4,6)))
 	var finds := {}
 	for slot in stock:
 		var id := slot
@@ -1030,10 +1054,17 @@ func _stock_container(cinv: GridInventory, rng: RandomNumberGenerator, finds_rng
 			var grades: Array = FIND_SLOTS[slot]
 			id = ItemDB.MineCollectibles.roll(finds_rng, source, depth, grades[0], grades[1], luck)
 		if id.is_empty() or finds.has(id): continue
+		if GameState.raid_route == "shallow" and depth == 1 and ItemDB.get_item_rarity(id) > 3: continue
 		var kind: String = ItemDB.get_item(id).cat
 		if kind == "loot": finds[id] = true
 		var qty := 12 if kind == "ammo" else (4 if id in ["item_torch", "item_platform"] else 1)
-		cinv.stock_loot(id, qty)
+		if kind in GearCraft.ROLLABLE:
+			var item := ItemInstance.create(id)
+			item.roll_gear(RaidRoutes.gear_grade(gear_rng,GameState.raid_route,depth,cat,blood),gear_rng)
+			cinv.stock_equipment(item)
+		else: cinv.stock_loot(id, qty)
+	if source == "armory" or (source in ["tools","vault"] and gear_rng.randf() < 0.22):
+		cinv.stock_loot(GearCraft.roll_part(gear_rng,depth,3 if depth == 1 and GameState.raid_route == "shallow" else 5))
 	if finds.size() < 2 and finds_rng.randf() < (0.60 if cat == "normal" else 0.78):
 		var extra := ItemDB.MineCollectibles.roll(finds_rng, source, depth, 1, 6, luck)
 		if not extra.is_empty() and not finds.has(extra): cinv.stock_loot(extra)
@@ -1304,6 +1335,17 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 			cinv.stock_loot("relic_abyss_core", 1)
 			_drop_boss_treasure(pos, "relic_heart_of_moon")
 			if randf() < 0.18 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+		var depth := _depth_tier_for_ty(tile_world.world_to_tile(pos).y)
+		var boss := kind == "boss_warden"
+		var mini_boss := kind.begins_with("mini_") or kind == "mimic"
+		if boss or mini_boss or crng.randf() < 0.34:
+			var tier_lo := 4 if boss else maxi(1,depth-1)
+			var tier_hi := 6 if boss else mini(5,depth+2)
+			var pool := ItemDB.get_weapons_by_tier(tier_lo,tier_hi) if crng.randf() < 0.55 else ItemDB.get_armors_by_tier(tier_lo,tier_hi)
+			var reward := ItemInstance.create(_pick_random_from(crng,pool))
+			var source := "boss" if boss else ("mini" if mini_boss else ("normal" if kind == "skeleton" else "elite"))
+			reward.roll_gear(RaidRoutes.gear_grade(crng,GameState.raid_route,depth,source,GameState.has_raid_modifier("blood_moon")),crng)
+			cinv.stock_equipment(reward)
 		_spawn_loot_bag(pos, cinv, "遇难猎人遗囊")
 
 
@@ -1630,7 +1672,9 @@ func _update_extractions_and_prompts(delta: float) -> void:
 				"power_gate":
 					prompt = "E  从秘道撤离 · 供电剩余 %d 秒" % ceili(_power_left) if _power_left > 0 else "秘道断电 · 先拉下对侧总电闸"
 				"free_hatch": prompt = "E  免费开闸 · 守住 6 秒"
-				"abyss_altar": prompt = "E  启动深渊圣坛" if boss_defeated or GameState.count_carried_item("relic_abyss_core") > 0 else "需讨伐守坛骑士或献祭晶核"
+				"abyss_altar":
+					if GameState.raid_route == "abyss": prompt = "E  启动深渊圣坛" if boss_defeated else "击败本局守坛骑士后开启"
+					else: prompt = "E  启动深渊圣坛" if boss_defeated or GameState.count_carried_item("relic_abyss_core") > 0 else "需讨伐守坛骑士或献祭晶核"
 
 	if hud != null:
 		hud.context_prompt = "" if loot_modal.visible or inv_modal.visible else (prompt if prompt != "" else nearest_ext_txt)
@@ -1882,6 +1926,7 @@ func _try_interact_in_raid() -> void:
 			if kind == "free_hatch":
 				_on_noise_emitted(ext.pos, 360.0)
 			elif kind == "abyss_altar" and not boss_defeated:
+				if GameState.raid_route == "abyss": return
 				if GameState.consume_carried_item("relic_abyss_core", 1) == 0:
 					Fx.float_text(self, ext["pos"], "需讨伐守坛骑士或献祭深渊晶核！", Color("#e85d68"))
 					return
@@ -1904,7 +1949,7 @@ func _show_raid_intro_banner() -> void:
 	for m in GameState.current_raid_modifiers:
 		mod_names.append(str((m as Dictionary).get("name", "")))
 	var mod_txt: String = ("今夜矿渊异象：%s。" % " / ".join(mod_names)) if not mod_names.is_empty() else "今夜矿渊格外安静。"
-	story_banner.show_line("第 %d 夜 · 永夜矿渊" % GameState.day, "%s 破晓瘴气还有 12 分钟倒灌，多插火把、见好就收。" % mod_txt, "#edc586", 4.8)
+	story_banner.show_line("第 %d 夜 · %s" % [GameState.day,RaidRoutes.ROUTES[GameState.raid_route].name], "%s 破晓瘴气还有 12 分钟倒灌，多插火把、见好就收。" % mod_txt, "#edc586", 4.8)
 	var pid: String = GameState.active_partner_id
 	var gdef: Dictionary = ItemDB.get_girl(pid)
 	if not gdef.is_empty():

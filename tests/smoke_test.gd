@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _test_aerial_and_grapple_synergies()
 	_test_estate_supply_and_museum()
 	await _test_treasure_reveal_and_exits()
+	preload("res://tests/gear_workshop_test.gd").run(self,_assert)
 	await preload("res://tests/museum_catalog_test.gd").run(self, _assert)
 
 	SaveSystem.delete_save()
@@ -579,8 +580,10 @@ func _test_8_all_10_new_gameplay_pillars() -> void:
 	GameState.stash.add_item_auto("ore_iron", 4)
 	GameState.stash.add_item_auto("ore_mithril", 4)
 	GameState.stash.add_item_auto("ore_bloodstone", 4)
-	_assert(bool(GameState.install_weapon_mod("wpn_shortsword", "ap_barrel").get("ok", false)), "Install Bloodstone AP Enchantment on weapon")
-	_assert(int(GameState.get_weapon_mod_stats("wpn_shortsword")["pen_bonus"]) == 1, "Weapon mod grants +1 Pen")
+	var pommel := ItemInstance.create("mod_lead_pommel")
+	GameState.stash.try_place_instance_auto(pommel)
+	_assert(GameState.fit_part(GameState.equip_slots.primary,pommel,GameState.stash).ok, "A physical counterweight fits the equipped sword")
+	_assert(GameState.equip_slots.primary.bonus("poise") == 25, "The fitted part grants 25 percent poise damage")
 	_assert(bool(GameState.craft_supply_from_ores("craft_lockpick").get("ok", false)), "Craft 2x Lockpicks from Iron Ore")
 
 	# 3. 2 Accessory Slots
@@ -1289,7 +1292,7 @@ func _test_equipped_art_and_gifts() -> void:
 	pointer._card.reset_size()
 	pointer._position_card(equipped_slot.get_global_rect().get_center(), estate.inv_modal._equipment)
 	_assert(not pointer._card.get_rect().intersects(estate.inv_modal._equipment.get_rect()) and get_viewport().get_visible_rect().encloses(pointer._card.get_rect()), "Equipment details leave the full hunter and all worn slots visible with the stash open")
-	_assert(pointer._name.get_theme_color("font_color") == ItemDB.get_item_color(equipped_slot.item.def_id), "The inspection name uses the same quality color as the occupied slot")
+	_assert(pointer._name.get_theme_color("font_color") == ItemDB.get_rarity_info(equipped_slot.item.display_grade()).color, "The inspection name uses the same quality color as the occupied slot")
 	_assert(GameState.backpack.cols == 10 and estate.inv_modal.get_child(0).get_child(1).get_global_rect().end.x <= get_viewport().get_visible_rect().size.x, "Largest backpack and stash fit together at native UI size")
 	estate.inv_modal.close_modal()
 	var wearable := true
@@ -1428,8 +1431,13 @@ func _test_inventory_interface() -> void:
 	_assert(contents.items.size()==1 and not contents.items[0].searched, "Collecting the selected revealed item leaves unsearched items appraising")
 	loot.close_modal()
 	loot.open_container(contents,title)
-	loot._process(2.0)
+	loot._process(3.6)
 	_assert(loot._status_lbl.text=="搜索完毕" and not loot._take_all.disabled, "Returning to a partly emptied container can finish its final appraisal")
+	var d_t1 := ItemDB.calc_search_duration(ItemInstance.create("ore_copper"), false, false)
+	var d_t4 := ItemDB.calc_search_duration(ItemInstance.create("ore_gold"), false, false)
+	var d_t6 := ItemDB.calc_search_duration(ItemInstance.create("relic_heart_of_moon"), false, false)
+	var d_t0 := ItemDB.calc_search_duration(ItemInstance.create("acc_rose_brooch"), false, false)
+	_assert(d_t1 < 0.40 and d_t1 < d_t4 and d_t4 < d_t6 and d_t6 >= 2.50 and d_t0 >= 2.80, "Higher rarity loot takes progressively longer to appraise for extraction suspense")
 	loot.close_modal()
 	loot.free()
 

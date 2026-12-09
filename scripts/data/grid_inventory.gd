@@ -7,16 +7,19 @@ signal changed
 var cols: int = 6
 var rows: int = 5
 var items: Array[ItemInstance] = []
+var allows_storage_cases := false
 var accepts_filter: Callable = Callable()
 
 
 func accepts_def(def_id: String) -> bool:
+	if StashCases.TYPES.has(def_id) and not allows_storage_cases: return false
 	if not accepts_filter.is_valid():
 		return true
 	return bool(accepts_filter.call(def_id))
 
 
-func _init(p_cols: int = 6, p_rows: int = 5) -> void:
+func _init(p_cols: int = 6, p_rows: int = 5, warehouse := false) -> void:
+	allows_storage_cases = warehouse
 	cols = maxi(1, p_cols)
 	rows = maxi(1, p_rows)
 
@@ -63,16 +66,6 @@ func _get_max_stack(def_id: String) -> int:
 			var d: Dictionary = db.call("get_item", def_id)
 			return maxi(1, int(d.get("max_stack", 1)))
 	return 1
-
-
-func _get_unit_price(def_id: String) -> int:
-	if Engine.get_main_loop() != null:
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and tree.root.has_node("ItemDB"):
-			var db: Node = tree.root.get_node("ItemDB")
-			var d: Dictionary = db.call("get_item", def_id)
-			return int(d.get("sell_value", int(d.get("price", 10))))
-	return 10
 
 
 func get_at(x: int, y: int) -> ItemInstance:
@@ -290,6 +283,13 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 
 
 ## Generated loot may need another row. Carried and player-owned grids stay fixed.
+func stock_equipment(item: ItemInstance) -> void:
+	item.searched = false
+	var span := item.get_base_size()
+	cols = maxi(cols, mini(span.x, span.y))
+	while not try_place_instance_auto(item): rows += 1
+
+
 func stock_loot(def_id: String, count: int = 1) -> void:
 	assert(accepts_def(def_id), "A generated chest must accept its own loot")
 	if not accepts_def(def_id): return
@@ -322,7 +322,7 @@ func split_stack(uid: int) -> bool:
 
 
 func copy_layout() -> GridInventory:
-	var sim := GridInventory.new(cols, rows)
+	var sim := GridInventory.new(cols, rows, allows_storage_cases)
 	sim.accepts_filter = accepts_filter
 	for it in items:
 		sim.items.append(ItemInstance.from_dict(it.to_dict()))
@@ -382,7 +382,8 @@ func consume_def(def_id: String, amount: int = 1) -> int:
 func total_sell_value() -> int:
 	var total: int = 0
 	for it in items:
-		total += _get_unit_price(it.def_id) * it.count
+		total += it.unit_value() * it.count
+		if StashCases.TYPES.has(it.def_id): total += it.case_inventory().total_sell_value()
 	return total
 
 

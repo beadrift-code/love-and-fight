@@ -67,8 +67,7 @@ var bleeding_time: float = 0.0
 var fracture_time: float = 0.0
 var poison_time: float = 0.0
 
-# 武器矿石改装/附魔记录: def_id -> Array[String]
-var weapon_mods: Dictionary = {}
+var ward_used := false
 # 商人悬赏委托任务板
 var active_quests: Array[Dictionary] = []
 # 大红战利品陈列架 & 图鉴收集进度
@@ -95,7 +94,7 @@ const STASH_ROWS := [14, 20, 26, 32]
 const STASH_UPGRADE_COSTS := [350, 750, 1400]
 var stash_level := 0
 var restock_targets: Dictionary = {}
-var stash: GridInventory = GridInventory.new(10, STASH_ROWS[0])
+var stash: GridInventory = GridInventory.new(10, STASH_ROWS[0], true)
 var home_parcels: Array[ItemInstance] = []
 
 # 商人声望（累计交易额 -> Lv.1: 0, Lv.2: 600, Lv.3: 1800）与每日特价库存
@@ -115,6 +114,8 @@ var active_partner_id: String = "vivian"
 var secondary_partner_id: String = ""
 
 # 肉鸽夜晚战局参数：随机种子、夜象词条、局内临时肉鸽祝福
+var raid_route := "shallow"
+var relief_day := 0
 var current_raid_seed: int = 104729
 var current_raid_modifiers: Array[Dictionary] = []
 var raid_run_buffs: Dictionary = {}  # {"pen_bonus": 0, "mine_bonus": 0.0, "speed_bonus": 0.0, "blast_bonus": 0.0}
@@ -127,6 +128,8 @@ func _ready() -> void:
 
 func reset_new_game() -> void:
 	day = 1
+	raid_route = "shallow"
+	relief_day = 0
 	gold = 450
 	feather_buff_time = 0.0
 	stamina = 100.0
@@ -149,7 +152,7 @@ func reset_new_game() -> void:
 	bleeding_time = 0.0
 	fracture_time = 0.0
 	poison_time = 0.0
-	weapon_mods = {}
+	ward_used = false
 	displayed_trophies = []
 	discovered_items = {}
 	museum_collection = {}
@@ -170,7 +173,7 @@ func reset_new_game() -> void:
 	keychain.accepts_filter = Callable(ItemDB, "is_keychain_item")
 	stash_level = 0
 	restock_targets.clear()
-	stash = GridInventory.new(10, STASH_ROWS[stash_level])
+	stash = GridInventory.new(10, STASH_ROWS[stash_level], true)
 
 	# 钥匙串预置一把矿工工头室钥匙，阵亡永久保留！
 	keychain.add_item_auto("key_miner_foreman", 1, true)
@@ -242,12 +245,9 @@ func equip_item_instance(slot_name: String, inst: ItemInstance) -> ItemInstance:
 		return inst
 	var prev: ItemInstance = equip_slots.get(slot_name)
 	equip_slots[slot_name] = inst
-	if slot_name == "primary":
-		var d: Dictionary = ItemDB.get_item(inst.def_id)
-		primary_mag["count"] = mini(int(primary_mag.get("count", 0)), maxi(0, int(d.get("mag_size", 0))))
-	elif slot_name == "secondary":
-		var d2: Dictionary = ItemDB.get_item(inst.def_id)
-		secondary_mag["count"] = mini(int(secondary_mag.get("count", 0)), maxi(0, int(d2.get("mag_size", 0))))
+	if slot_name in ["primary","secondary"]:
+		var magazine := primary_mag if slot_name == "primary" else secondary_mag
+		magazine.count = mini(int(magazine.get("count",0)), inst.magazine_capacity())
 	_refresh_container_capacities()
 	hp = mini(hp, get_max_hp())
 	state_changed.emit()
@@ -333,6 +333,8 @@ func get_accessory_modifiers() -> Dictionary:
 				m[k] = int(cur) + int(v)
 			else:
 				m[k] = float(cur) + float(v)
+	m.speed_bonus += armor_bonus("stride") * 0.01
+	m.hp_bonus += armor_bonus("vigor")
 	# Also include legs speed_bonus for convenient unified queries
 	var legs_inst: ItemInstance = equip_slots.get("legs")
 	if legs_inst != null:
@@ -380,60 +382,175 @@ func get_med_speed_mult() -> float:
 	return mult
 
 
-func has_weapon_mod(wpn_id: String, mod_id: String) -> bool:
-	var arr: Array = weapon_mods.get(wpn_id, [])
-	return arr.has(mod_id)
+func active_weapon_data() -> Dictionary:
+	var weapon: ItemInstance = equip_slots.primary
+	return weapon.combat_definition() if weapon != null else ItemDB.get_item(equipped_weapon)
 
 
-func get_weapon_mod_stats(wpn_id: String) -> Dictionary:
-	var out: Dictionary = {"noise_mult": 1.0, "mag_mult": 1.0, "cd_mult": 1.0, "pen_bonus": 0, "dmg_mult": 1.0, "crit_bonus": 0.0, "lifesteal_bonus": 0.0}
-	var arr: Array = weapon_mods.get(wpn_id, [])
-	for mid in arr:
-		var md: Dictionary = ItemDB.WEAPON_MODS.get(str(mid), {})
-		if md.is_empty(): continue
-		out["noise_mult"] = float(out["noise_mult"]) * float(md.get("noise_mult", 1.0))
-		out["mag_mult"] = float(out["mag_mult"]) * float(md.get("mag_mult", 1.0))
-		out["cd_mult"] = float(out["cd_mult"]) * float(md.get("cd_mult", 1.0))
-		out["pen_bonus"] = int(out["pen_bonus"]) + int(md.get("pen_bonus", 0))
-		out["dmg_mult"] = float(out["dmg_mult"]) * float(md.get("dmg_mult", 1.0))
-		out["crit_bonus"] = float(out["crit_bonus"]) + float(md.get("crit_bonus", 0.0))
-		out["lifesteal_bonus"] = float(out["lifesteal_bonus"]) + float(md.get("lifesteal_bonus", 0.0))
+func armor_bonus(key: String) -> int:
+	var total := 0
+	for slot in ["helmet","armor","legs"]:
+		var item: ItemInstance = equip_slots[slot]
+		if item != null and item.durability > 0: total += item.bonus(key)
+	return total
+
+
+func owned_gear() -> Array[ItemInstance]:
+	var out: Array[ItemInstance] = []
+	for item: ItemInstance in equip_slots.values():
+		if item != null and ItemDB.get_item(item.def_id).get("cat") in GearCraft.ROLLABLE: out.append(item)
+	for grid: GridInventory in [backpack,rig_inv,safe_box,stash]:
+		for item in grid.items:
+			if item.searched and ItemDB.get_item(item.def_id).get("cat") in GearCraft.ROLLABLE: out.append(item)
 	return out
 
 
+func fit_part(gear: ItemInstance, part: ItemInstance, origin: GridInventory) -> Dictionary:
+	if not owned_gear().has(gear) or part == null or origin not in owned_grids() or origin.get_by_uid(part.uid) != part or not part.searched:
+		return {"ok":false,"msg":"请先收取这件配件"}
+	var def := ItemDB.get_item(part.def_id)
+	var slot: String = def.get("slot","")
+	if def.get("cat") != "mod" or slot not in GearCraft.sockets_for(ItemDB.get_item(gear.def_id)):
+		return {"ok":false,"msg":"武器没有对应插槽"}
+	if gear.sockets.has(slot): return {"ok":false,"msg":"请先拆下原配件"}
+	gear.sockets[slot] = part.to_dict()
+	origin.remove_by_uid(part.uid)
+	state_changed.emit()
+	return {"ok":true,"msg":"已装入" + str(def.name)}
+
+
+func strip_parts(gear: ItemInstance, dest: GridInventory, only_slot := "") -> Dictionary:
+	if not owned_gear().has(gear) or dest not in [stash,backpack,rig_inv,safe_box]:
+		return {"ok":false,"msg":"请先收取武器"}
+	var slots: Array = gear.sockets.keys() if only_slot.is_empty() else [only_slot]
+	if slots.is_empty() or not gear.sockets.has(slots[0]): return {"ok":false,"msg":"插槽已空"}
+	var parts: Array[ItemInstance] = []
+	var remaining_mag_bonus := gear.bonus("mag")
+	for slot in slots:
+		var part := ItemInstance.from_dict(gear.sockets[slot])
+		parts.append(part)
+		remaining_mag_bonus -= int(GearCraft.PARTS[part.def_id][6].get("mag",0))
+	var loaded := {}
+	if gear == equip_slots.primary: loaded = primary_mag
+	elif gear == equip_slots.secondary: loaded = secondary_mag
+	var cap := roundi(float(ItemDB.get_item(gear.def_id).get("mag_size",0)) * (1 + remaining_mag_bonus * 0.01))
+	var surplus := maxi(0, int(loaded.get("count",0)) - cap)
+	var test := dest.copy_layout()
+	for part in parts:
+		if not test.try_place_instance_auto(ItemInstance.from_dict(part.to_dict())): return {"ok":false,"msg":"空间不足，配件仍在武器上"}
+	if surplus > 0 and test.add_item_auto(loaded.ammo_id,surplus) > 0: return {"ok":false,"msg":"需要留出退弹空间"}
+	for slot in slots: gear.sockets.erase(slot)
+	if surplus > 0:
+		loaded.count = cap
+		dest.add_item_auto(loaded.ammo_id,surplus)
+	for part in parts: dest.try_place_instance_auto(part)
+	state_changed.emit()
+	return {"ok":true,"msg":"已拆下 %d 件配件" % parts.size()}
+
+
+func reforge_cost(item: ItemInstance, master: bool) -> int:
+	return (150 if master else 55) + ItemDB.get_item_rarity(item.def_id) * (35 if master else 15)
+
+
+func reforge_gear(item: ItemInstance, master: bool) -> Dictionary:
+	if not owned_gear().has(item): return {"ok":false,"msg":"请先收取装备"}
+	var cost := reforge_cost(item, master)
+	var ore := "ore_bloodstone" if master else "ore_iron"
+	if gold < cost or count_all_owned(ore) < 1: return {"ok":false,"msg":"钱币或矿石不足"}
+	var rng := RandomNumberGenerator.new()
+	var roll := rng.randf()
+	var grade := (5 if roll < 0.14 else (4 if roll < 0.74 else 3)) if master else (4 if roll < 0.08 else (3 if roll < 0.45 else 2))
+	item.roll_gear(grade, rng)
+	consume_any_owned(ore,1)
+	add_gold(-cost)
+	hp = mini(hp,get_max_hp())
+	state_changed.emit()
+	return {"ok":true,"msg":"重铸完成 · " + ItemDB.grade_name(grade,ItemDB.get_item(item.def_id).cat)}
+
+
+func _restore_legacy_parts(records: Dictionary) -> void:
+	var owned := owned_gear()
+	owned.append_array(home_parcels)
+	for weapon_id: String in records:
+		var gear: ItemInstance
+		for item in owned:
+			if item.def_id == weapon_id:
+				gear = item
+				break
+		var def := ItemDB.get_item(weapon_id)
+		if not records[weapon_id] is Array: continue
+		for old: String in records[weapon_id]:
+			var id := GearCraft.legacy_part(old,def)
+			if id.is_empty(): continue
+			var part := ItemInstance.create(id)
+			var slot: String = GearCraft.PARTS[id][1]
+			if gear != null and slot in GearCraft.sockets_for(def) and not gear.sockets.has(slot):
+				gear.sockets[slot] = part.to_dict()
+			else: store_at_home(part)
+
+
+func owned_grids() -> Array[GridInventory]:
+	var grids: Array[GridInventory] = [backpack, rig_inv, safe_box]
+	grids.append_array(StashCases.storage_grids(stash))
+	return grids
+
+
+func relief_status() -> String:
+	if relief_day == day: return "今日已领取"
+	if gold >= 80: return "持币低于 8 银可领"
+	for item: ItemInstance in stash.items + home_parcels:
+		if ItemDB.get_item(item.def_id).get("cat") == "weapon" and item.durability != 0: return "仓库仍有可用武器"
+	return ""
+
+
+func claim_miner_relief() -> Dictionary:
+	var reason := relief_status()
+	if not reason.is_empty(): return {"ok":false,"msg":reason}
+	relief_day = day
+	for slot: String in ["primary","pickaxe"]:
+		var id := "wpn_shortsword" if slot == "primary" else "pick_relief_iron"
+		var equipped: ItemInstance = equip_slots.get(slot)
+		if equipped != null and equipped.def_id == id: continue
+		var other: ItemInstance = equip_slots.get("secondary")
+		if slot == "primary" and other != null and other.def_id == id: continue
+		if count_all_owned(id) > 0: continue
+		if equipped == null: equip_item_by_id(slot,id,true)
+		else: deliver_home_supply(id,1,backpack,true)
+	for entry in [["item_torch",8],["med_bandage",2]]:
+		var need := maxi(0,int(entry[1])-count_carried_item(entry[0]))
+		if need > 0: deliver_home_supply(entry[0],need,backpack)
+	state_changed.emit()
+	return {"ok":true,"msg":"巴林已备好矿工救急装，随身放不下的物资寄回仓库。"}
+
+
+func buy_stash_case(id: String) -> Dictionary:
+	if not StashCases.TYPES.has(id): return {"ok":false,"msg":"请选择收纳箱"}
+	var price: int = StashCases.TYPES[id].price
+	if gold < price: return {"ok":false,"msg":"钱币不足"}
+	var item := ItemInstance.create(id)
+	if not stash.try_place_instance_auto(item): return {"ok":false,"msg":"仓库没有可摆放箱体的连续空位"}
+	add_gold(-price)
+	return {"ok":true,"msg":"收纳箱已放入仓库","item":item}
+
+
 func count_all_owned(def_id: String) -> int:
-	return count_carried_item(def_id) + stash.count_def(def_id)
+	var amount := count_carried_item(def_id)
+	for grid in StashCases.storage_grids(stash): amount += grid.count_def(def_id)
+	return amount
 
 
 func consume_any_owned(def_id: String, amount: int) -> int:
 	var got: int = consume_carried_item(def_id, amount)
-	if got < amount:
-		got += stash.consume_def(def_id, amount - got)
+	for grid in StashCases.storage_grids(stash):
+		if got >= amount: break
+		got += grid.consume_def(def_id, amount - got)
 	return got
 
 
-func install_weapon_mod(wpn_id: String, mod_id: String) -> Dictionary:
-	var md: Dictionary = ItemDB.WEAPON_MODS.get(mod_id, {})
-	if md.is_empty(): return {"ok": false, "msg": "未知改装件"}
-	if has_weapon_mod(wpn_id, mod_id): return {"ok": false, "msg": "该武器已安装此改装件"}
-	var gcost: int = int(md.get("cost_gold", 100))
-	if gold < gcost: return {"ok": false, "msg": "钱币不足（需 %s）" % format_money(gcost)}
-	var ores: Dictionary = md.get("cost_ores", {})
-	for oid in ores.keys():
-		var need: int = int(ores[oid])
-		if count_all_owned(str(oid)) < need:
-			return {"ok": false, "msg": "矿石不足：需要 %s ×%d" % [str(ItemDB.get_item(str(oid)).get("name", oid)), need]}
-	add_gold(-gcost)
-	for oid2 in ores.keys():
-		consume_any_owned(str(oid2), int(ores[oid2]))
-	if not weapon_mods.has(wpn_id):
-		weapon_mods[wpn_id] = []
-	(weapon_mods[wpn_id] as Array).append(mod_id)
-	state_changed.emit()
-	return {"ok": true, "msg": "成功为【%s】加装【%s】！" % [str(ItemDB.get_item(wpn_id).get("name", "")), str(md["name"])]}
-
-
 const ORE_RECIPES := {
+	"forge_pommel":{"out":"mod_lead_pommel","qty":1,"ores":{"ore_iron":2}},
+	"forge_string":{"out":"mod_shadow_string","qty":1,"ores":{"ore_iron":1,"ore_mithril":1}},
+	"forge_shroud":{"out":"mod_brass_shroud","qty":1,"ores":{"ore_copper":3,"ore_mithril":1}},
 	"craft_lockpick": {"out": "item_lockpick", "qty": 2, "ores": {"ore_iron": 1}},
 	"craft_bomb": {"out": "item_bomb", "qty": 2, "ores": {"ore_copper": 2}},
 	"craft_ap_ammo": {"out": "ammo_silver_ap", "qty": 15, "ores": {"ore_iron": 1, "ore_mithril": 1}},
@@ -687,6 +804,7 @@ func restock_amount(entry: Dictionary) -> int:
 
 
 func _restock(storage: GridInventory, rig: GridInventory, pack: GridInventory) -> Dictionary:
+	var stock_grids := StashCases.storage_grids(storage)
 	var budget := gold
 	var discount := float(get_accessory_modifiers().shop_discount)
 	var stocked := 0
@@ -713,12 +831,14 @@ func _restock(storage: GridInventory, rig: GridInventory, pack: GridInventory) -
 				purchased += bought
 				missing += need - bought
 			else:
-				for stock: ItemInstance in storage.items.duplicate():
-					if stock.def_id != id or not stock.searched: continue
-					for bag in bags:
-						var taken := storage.transfer_to(stock, bag, need)
-						need -= taken
-						stocked += taken
+				for store in stock_grids:
+					for stock: ItemInstance in store.items.duplicate():
+						if stock.def_id != id or not stock.searched: continue
+						for bag in bags:
+							var taken := store.transfer_to(stock, bag, need)
+							need -= taken
+							stocked += taken
+							if need == 0: break
 						if need == 0: break
 					if need == 0: break
 	return {"ok": stocked + purchased > 0, "stored": stocked, "bought": purchased, "cost": gold - budget, "missing": missing}
@@ -829,7 +949,7 @@ func get_total_weight_kg() -> float:
 func _magazine_weight(slot: String, magazine: Dictionary) -> float:
 	var gun: ItemInstance = equip_slots.get(slot)
 	if gun == null: return 0.0
-	var size := int(ItemDB.get_item(gun.def_id).get("mag_size", 0))
+	var size := gun.magazine_capacity()
 	var rounds := clampi(int(magazine.get("count", 0)), 0, size)
 	return rounds * float(ItemDB.get_item(str(magazine.get("ammo_id", ""))).get("weight", 0.0))
 
@@ -856,6 +976,8 @@ func get_encumbrance_tier() -> int:
 
 func get_reload_speed_mult() -> float:
 	var mult: float = 1.0 + float(get_accessory_modifiers()["reload_bonus"])
+	var gun: ItemInstance = equip_slots.primary
+	if gun != null: mult *= 1 + gun.bonus("quick") * 0.01
 	var rig_inst: ItemInstance = equip_slots.get("rig")
 	if rig_inst != null:
 		mult += float(ItemDB.get_item(rig_inst.def_id).get("reload_bonus", 0.0))
@@ -882,17 +1004,17 @@ func get_armor_protection() -> Dictionary:
 		var ad: Dictionary = ItemDB.get_item(arm.def_id)
 		ac = maxi(ac, int(ad.get("armor_class", 0)))
 		cur_d += arm.durability
-		max_d += float(ad.get("max_durability", 50.0))
+		max_d += arm.get_max_durability()
 	if helm != null and helm.durability > 0.0:
 		var hd: Dictionary = ItemDB.get_item(helm.def_id)
 		ac = maxi(ac, int(hd.get("armor_class", 0)))
 		cur_d += helm.durability * 0.45
-		max_d += float(hd.get("max_durability", 35.0)) * 0.45
+		max_d += helm.get_max_durability() * 0.45
 	if legs != null and legs.durability > 0.0:
 		var ld: Dictionary = ItemDB.get_item(legs.def_id)
 		ac = maxi(ac, int(ld.get("armor_class", 0)))
 		cur_d += legs.durability * 0.45
-		max_d += float(ld.get("max_durability", 35.0)) * 0.45
+		max_d += legs.get_max_durability() * 0.45
 	if ac > 0:
 		ac = mini(7, ac + int(get_accessory_modifiers()["armor_class_bonus"]))
 	return {"armor_class": ac, "cur_dur": cur_d, "max_dur": max_d}
@@ -903,13 +1025,13 @@ func apply_armor_wear(wear: float) -> void:
 		return
 	var arm: ItemInstance = equip_slots.get("armor")
 	if arm != null and arm.durability > 0.0:
-		arm.durability = maxf(0.0, arm.durability - wear * 0.65)
+		arm.durability = maxf(0.0, arm.durability - wear * 0.65 * (1 - arm.bonus("tempered") * 0.01))
 	var helm: ItemInstance = equip_slots.get("helmet")
 	if helm != null and helm.durability > 0.0:
-		helm.durability = maxf(0.0, helm.durability - wear * 0.25)
+		helm.durability = maxf(0.0, helm.durability - wear * 0.25 * (1 - helm.bonus("tempered") * 0.01))
 	var legs: ItemInstance = equip_slots.get("legs")
 	if legs != null and legs.durability > 0.0:
-		legs.durability = maxf(0.0, legs.durability - wear * 0.30)
+		legs.durability = maxf(0.0, legs.durability - wear * 0.30 * (1 - legs.bonus("tempered") * 0.01))
 	state_changed.emit()
 
 
@@ -952,8 +1074,7 @@ func reload_primary_weapon() -> Dictionary:
 	var w_inst: ItemInstance = equip_slots.get("primary")
 	if w_inst == null:
 		return {"ok": false, "msg": "未装备武器"}
-	var wd: Dictionary = ItemDB.get_item(w_inst.def_id)
-	var mag_sz: int = int(wd.get("mag_size", 0))
+	var mag_sz := w_inst.magazine_capacity()
 	if mag_sz <= 0:
 		return {"ok": false, "msg": "该武器无需弹药"}
 	var cur_cnt: int = int(primary_mag.get("count", 0))
@@ -1031,11 +1152,16 @@ func repair_all_equipped() -> Dictionary:
 
 ## 战前一键投保当前所有未投保装备（按估值 12% 收费）
 func get_insure_all_cost() -> int:
+	return insurance_for(equip_slots)
+
+
+func insurance_for(slots: Dictionary) -> int:
 	var cost: int = 0
-	for k in equip_slots.keys():
-		var inst: ItemInstance = equip_slots[k]
+	for inst: ItemInstance in slots.values():
 		if inst != null and not inst.insured:
-			var p: int = int(ItemDB.get_item(inst.def_id).get("price", 80))
+			var def := ItemDB.get_item(inst.def_id)
+			var p := int(def.get("price",80))
+			if not inst.affixes.is_empty() or not inst.sockets.is_empty(): p += maxi(0,inst.unit_value()-int(def.get("sell_value",0)))
 			cost += maxi(10, int(round(float(p) * 0.12)))
 	var disc: float = float(get_accessory_modifiers()["insure_discount"])
 	return maxi(0, int(round(float(cost) * (1.0 - clampf(disc, 0.0, 0.75)))))
@@ -1079,7 +1205,7 @@ func _roll_daily_black_market() -> void:
 	rng.seed = day * 9973 + 42
 	var pool: Array[String] = [
 		"ammo_abyss_tungsten", "pot_crimson_elixir", "item_bomb",
-		"gift_silk_amber", "gift_blood_wine", "helm_iron_sallet", "rig_hunter"
+		"gift_silk_amber", "gift_blood_wine", "helm_iron_sallet", "rig_hunter", "wpn_crossbow"
 	]
 	daily_black_market.clear()
 	for i in range(3):
@@ -1087,7 +1213,13 @@ func _roll_daily_black_market() -> void:
 		var d: Dictionary = ItemDB.get_item(pick)
 		var qty: int = 10 if str(d.get("cat", "")) == "ammo" else (2 if pick == "item_bomb" else 1)
 		var disc_price: int = maxi(15, int(round(float(int(d.get("price", 100)) * qty) * 0.78)))
-		daily_black_market.append({"def_id": pick, "qty": qty, "price": disc_price, "sold": false})
+		var entry := {"def_id":pick, "qty":qty, "price":disc_price, "sold":false}
+		if d.cat in GearCraft.ROLLABLE:
+			var item := ItemInstance.create(pick)
+			item.roll_gear(3,rng)
+			entry["gear"] = item.to_dict()
+			entry.price = maxi(disc_price, roundi(item.unit_value() * 1.2))
+		daily_black_market.append(entry)
 
 
 # ==============================================================================
@@ -1149,8 +1281,6 @@ func get_total_extra_jumps() -> int:
 
 func get_lifesteal_amount(damage_dealt: int) -> int:
 	var ratio: float = float(get_accessory_modifiers()["lifesteal_bonus"])
-	var wmods: Dictionary = get_weapon_mod_stats(equipped_weapon)
-	ratio += float(wmods.get("lifesteal_bonus", 0.0))
 	var wdef: Dictionary = ItemDB.get_item(equipped_weapon)
 	ratio += float(wdef.get("lifesteal", 0.0))
 	if has_partner_active("vivian"):
@@ -1521,7 +1651,21 @@ func _settle_raid_finds(extracted: bool) -> Array[String]:
 	return first_reds
 
 
-func prepare_night_raid(custom_seed: int = -1) -> int:
+func departure_quote(route: String) -> Dictionary:
+	return RaidRoutes.quote(route, RaidRoutes.readiness(equip_slots), gold)
+
+
+func begin_deployment(route: String, custom_seed := -1) -> Dictionary:
+	var fare := departure_quote(route)
+	if not fare.ok: return fare
+	if fare.fee > 0: add_gold(-int(fare.fee))
+	prepare_night_raid(custom_seed, route)
+	return fare
+
+
+func prepare_night_raid(custom_seed: int = -1, route := "shallow") -> int:
+	raid_route = route if RaidRoutes.ROUTES.has(route) else "shallow"
+	ward_used = false
 	_settle_raid_finds(false)
 	if custom_seed > 0:
 		current_raid_seed = custom_seed
@@ -1639,7 +1783,7 @@ func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: 
 
 
 ## 支持商人差异化溢价收购（furniture 商高价收古董 1.2x，alchemy 商高价收矿石 1.2x）
-const GEAR_BUYBACK_CATS := ["weapon", "pickaxe", "helmet", "armor", "legs", "bag", "rig", "accessory"]
+const GEAR_BUYBACK_CATS := ["weapon", "pickaxe", "helmet", "armor", "legs", "bag", "rig", "accessory", "mod"]
 
 func loot_buyback_price(def_id: String, merchant_kind: String, individual := false) -> int:
 	var d := ItemDB.get_item(def_id)
@@ -1651,15 +1795,16 @@ func loot_buyback_price(def_id: String, merchant_kind: String, individual := fal
 	return roundi(unit * (1.0 + float(get_accessory_modifiers()["sell_bonus"])))
 
 
-func merchant_buyback_price(def_id: String, merchant_kind: String) -> int:
+func merchant_buyback_price(def_id: String, merchant_kind: String, instance: ItemInstance = null) -> int:
 	var d := ItemDB.get_item(def_id)
 	if d.is_empty(): return -1
 	var cat: String = str(d.get("cat", ""))
 	if cat == "loot":
 		return loot_buyback_price(def_id, merchant_kind, true)
-	if cat in ["gift", "keycard", "furniture"] or int(d.get("gift_affection", 0)) != 0:
+	if cat in ["gift", "keycard", "furniture", "storage"] or int(d.get("gift_affection", 0)) != 0:
 		return -1
 	var base_val: float = float(d.get("sell_value", 0))
+	if instance != null and (not instance.affixes.is_empty() or not instance.sockets.is_empty()): base_val = instance.unit_value()
 	if base_val <= 0.0:
 		base_val = floor(float(d.get("price", 0)) * 0.45)
 	if base_val <= 0.0:
@@ -1680,7 +1825,7 @@ func sell_backpack_loot(merchant_kind: String, only: ItemInstance = null) -> Dic
 	for i in range(backpack.items.size() - 1, -1, -1):
 		var it: ItemInstance = backpack.items[i]
 		if only != null and it != only: continue
-		var unit := merchant_buyback_price(it.def_id, merchant_kind) if only != null else loot_buyback_price(it.def_id, merchant_kind)
+		var unit := merchant_buyback_price(it.def_id, merchant_kind, it) if only != null else loot_buyback_price(it.def_id, merchant_kind)
 		if unit < 0: continue
 		sold_gold += unit * it.count
 		sold_cnt += it.count
@@ -1742,7 +1887,7 @@ func to_save_dict() -> Dictionary:
 	for item in home_parcels:
 		parcels_out.append(item.to_dict())
 	return {
-		"version": 3, "home_parcels": parcels_out, "day": day, "gold": gold,
+		"version": 5, "relief_day": relief_day, "raid_route": raid_route, "home_parcels": parcels_out, "day": day, "gold": gold,
 		"equip_slots": eq_out,
 		"primary_mag": primary_mag.duplicate(),
 		"secondary_mag": secondary_mag.duplicate(),
@@ -1764,7 +1909,7 @@ func to_save_dict() -> Dictionary:
 		"current_visitor_id": current_visitor_id,
 		"active_partner_id": active_partner_id,
 		"secondary_partner_id": secondary_partner_id,
-		"weapon_mods": weapon_mods.duplicate(true),
+		"black_market": daily_black_market.duplicate(true),
 		"active_quests": active_quests.duplicate(true),
 		"displayed_trophies": displayed_trophies.duplicate(),
 		"last_raid_report": last_raid_report.duplicate(true),
@@ -1781,11 +1926,22 @@ func load_save_dict(d: Dictionary) -> void:
 	last_raid_report = d.last_raid_report.duplicate(true) if d.get("last_raid_report") is Dictionary else {}
 	museum_collection = d.museum_collection.duplicate() if d.get("museum_collection") is Dictionary else {}
 	day = maxi(1, int(d.get("day", 1)))
+	relief_day = clampi(int(d.get("relief_day",0)),0,day)
+	raid_route = str(d.get("raid_route","shallow")) if RaidRoutes.ROUTES.has(d.get("raid_route","shallow")) else "shallow"
 	gold = maxi(0, int(d.get("gold", 450)))
 	active_partner_id = str(d.get("active_partner_id", "vivian"))
 	secondary_partner_id = str(d.get("secondary_partner_id", ""))
 	current_visitor_id = str(d.get("current_visitor_id", "vivian"))
 
+	# Old stacks may split during load. Reserve every physical UID before allocating one.
+	var saved_instances: Array = d.equip_slots.values() if d.get("equip_slots") is Dictionary else []
+	for key in ["backpack","rig_inv","safe_box","keychain","stash","home_parcels"]:
+		if d.get(key) is Array: saved_instances.append_array(d[key])
+	var saved_market: Array = d.black_market if d.get("black_market") is Array else []
+	for offer in saved_market:
+		if offer is Dictionary and offer.get("gear") is Dictionary: saved_instances.append(offer.gear)
+	for raw in saved_instances:
+		if raw is Dictionary: ItemInstance.reserve_saved_ids(raw)
 	if d.has("equip_slots") and d["equip_slots"] is Dictionary:
 		var eq_in: Dictionary = d["equip_slots"]
 		for k in equip_slots.keys():
@@ -1798,13 +1954,8 @@ func load_save_dict(d: Dictionary) -> void:
 
 	if d.has("merchant_spent") and d["merchant_spent"] is Dictionary:
 		merchant_spent = (d["merchant_spent"] as Dictionary).duplicate(true)
-	# Split oversized legacy stacks only after reserving every saved UID.
-	for key in ["backpack", "rig_inv", "safe_box", "keychain", "stash", "home_parcels"]:
-		for raw in d.get(key, []):
-			if raw is Dictionary:
-				ItemInstance._next_uid = maxi(ItemInstance._next_uid, int(raw.get("uid", 0)))
 	stash_level = clampi(int(d.get("stash_level", 0)), 0, STASH_ROWS.size() - 1)
-	stash = GridInventory.new(10, STASH_ROWS[stash_level])
+	stash = GridInventory.new(10, STASH_ROWS[stash_level], true)
 	restock_targets = {}
 	var saved_targets: Variant = d.get("restock_targets", {})
 	if saved_targets is Dictionary:
@@ -1841,7 +1992,7 @@ func load_save_dict(d: Dictionary) -> void:
 		for k in d["girls_state"].keys():
 			girls_state[k] = (d["girls_state"][k] as Dictionary).duplicate(true)
 	if d.has("weapon_mods") and d["weapon_mods"] is Dictionary:
-		weapon_mods = (d["weapon_mods"] as Dictionary).duplicate(true)
+		_restore_legacy_parts(d.weapon_mods)
 	if d.has("active_quests") and d["active_quests"] is Array and not (d["active_quests"] as Array).is_empty():
 		active_quests.clear()
 		for q in d["active_quests"]:
@@ -1859,6 +2010,11 @@ func load_save_dict(d: Dictionary) -> void:
 		discovered_lore = (d["discovered_lore"] as Dictionary).duplicate(true)
 	prologue_seen = bool(d.get("prologue_seen", true))
 	seen_ending = bool(d.get("seen_ending", false))
-	_roll_daily_black_market()
+	if d.get("black_market") is Array:
+		daily_black_market.clear()
+		for offer in d.black_market:
+			if offer is Dictionary and ItemDB.ITEMS.has(offer.get("def_id","")):
+				daily_black_market.append(offer.duplicate(true))
+	else: _roll_daily_black_market()
 	hp = get_max_hp()
 	state_changed.emit()

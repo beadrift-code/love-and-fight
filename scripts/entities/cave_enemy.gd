@@ -57,6 +57,10 @@ var bleed_stacks: int = 0
 var bleed_t: float = 0.0
 var _bleed_tick: float = 0.0
 var powder_t: float = 0.0
+var _powder_bonus := 0
+var toxin_t := 0.0
+var burn_t := 0.0
+var _dot_tick := 0.0
 var marked_t: float = 0.0
 
 var _bat_windup := 0.0
@@ -312,6 +316,20 @@ func _physics_process(delta: float) -> void:
 	if _knockback_t > 0.0: _knockback_t = maxf(0.0, _knockback_t - delta)
 	if _wall_slam_cd > 0.0: _wall_slam_cd = maxf(0.0, _wall_slam_cd - delta)
 	if powder_t > 0.0: powder_t = maxf(0.0, powder_t - delta)
+	if toxin_t > 0.0 or burn_t > 0.0:
+		var burning := burn_t > 0
+		_dot_tick += delta
+		toxin_t = maxf(0,toxin_t-delta)
+		burn_t = maxf(0,burn_t-delta)
+		if _dot_tick >= 1:
+			_dot_tick -= 1
+			var tick := 4 if burning else 3
+			hp -= tick
+			Fx.float_text(get_parent(),global_position,"灼烧 −4" if burning else "中毒 −3",Color("#ef996b") if burning else Color("#90ba75"))
+			if hp <= 0:
+				_die()
+				return
+	else: _dot_tick = 0
 	if marked_t > 0.0: marked_t = maxf(0.0, marked_t - delta)
 	if bleed_t > 0.0:
 		bleed_t -= delta
@@ -960,10 +978,11 @@ func add_bleed_stacks(amount: int) -> bool:
 	return false
 
 
-func apply_powder_coat(dur: float = 5.5) -> void:
+func apply_powder_coat(dur: float = 5.5, blast_bonus := 0) -> void:
 	if hp <= 0:
 		return
 	var was_dry: bool = (powder_t <= 0.0)
+	_powder_bonus = maxi(blast_bonus, 0 if was_dry else _powder_bonus)
 	powder_t = maxf(powder_t, dur)
 	if was_dry:
 		Fx.float_text(get_parent(), global_position + Vector2(0, -22), "火药附着", Color("#ff8a65"), 0.92)
@@ -998,7 +1017,7 @@ func take_ballistic_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_ve
 
 func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: Vector2,
 		is_crit: bool = false, trigger_lifesteal: bool = true, poise_dmg: float = 18.0,
-		from_melee: bool = false, shake_base: float = 2.6) -> Dictionary:
+		from_melee: bool = false, shake_base: float = 2.6, gear: ItemInstance = null, spent_round := {}) -> Dictionary:
 	if hp <= 0:
 		return {"outcome": "dead", "killed": false, "executed": false}
 	dormant_mimic = false
@@ -1009,7 +1028,9 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	var eff_pen: int = pen_level
 	var dmg_in: float = float(raw_dmg)
 	var crit_in: bool = is_crit
+	if gear == null and from_melee and trigger_lifesteal: gear = GameState.equip_slots.primary
 	var eff_poise: float = poise_dmg
+	if gear != null: eff_poise *= 1 + (gear.bonus("poise") + (20 if gear.bonus("breaker") > 0 else 0)) * 0.01
 
 	# 1. 【猎手标记】近战引爆：+30% 伤害、+40% 削韧
 	if from_melee and marked_t > 0.0:
@@ -1045,7 +1066,10 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 
 	# 5. 【火药附着】近战引爆：范围黑火药爆轰！
 	var detonate_powder: bool = (from_melee and powder_t > 0.0)
+	var blast_bonus := maxi(_powder_bonus,gear.bonus("powder") if gear != null else 0)
+	var blast_scale := 1.0 + blast_bonus * 0.01
 	if detonate_powder:
+		_powder_bonus = 0
 		powder_t = 0.0
 		dmg_in *= 1.45
 		eff_poise += 28.0
@@ -1112,6 +1136,8 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	else:
 		velocity = applied_kb
 
+	if hp > 0 and gear != null and trigger_lifesteal:
+		toxin_t = maxf(toxin_t,gear.bonus("poison"))
 	var will_die: bool = (hp <= 0)
 	var hit_dir: Vector2 = knock_vec.normalized() if knock_vec.length_squared() > 0.01 else Vector2.RIGHT
 	if out_str == "block" or front_shielded:
@@ -1126,12 +1152,15 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	if detonate_powder and get_parent() != null:
 		AudioManager.play_sfx("sfx_explosion", -3.5, 0.08)
 		Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -16), 0.52)
-		PhysicsFx.apply_blast_impulse(get_parent(), global_position + Vector2(0, -14), 68.0, 230.0)
+		PhysicsFx.apply_blast_impulse(get_parent(), global_position + Vector2(0, -14), 68.0 * blast_scale, 230.0)
 		PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position + Vector2(0, -16), Vector2.UP, 8, Color("#ff944d"))
 		Fx.float_text(get_parent(), global_position + Vector2(0, -32), "★ 火药引爆!", Color("#ff8a65"), 1.28)
 		var splash_d: int = maxi(12, int(round(float(final_dmg) * 0.65)))
 		for ne in get_tree().get_nodes_in_group("enemy"):
-			if ne != self and is_instance_valid(ne) and (ne as Node2D).global_position.distance_to(global_position) <= 52.0:
+			if ne != self and is_instance_valid(ne) and (ne as Node2D).global_position.distance_to(global_position) <= 52.0 * blast_scale:
+				if blast_bonus > 0 and ne is CaveEnemy:
+					ne.burn_t = maxf(ne.burn_t,5 if blast_bonus >= 75 else 3)
+					ne.apply_powder_coat(4.0)
 				if ne.has_method("take_combat_hit"):
 					ne.call("take_combat_hit", splash_d, 16.0, maxi(3, eff_pen),
 						((ne as Node2D).global_position - global_position).normalized() * 160.0, false, false, 24.0, false, 3.0)
@@ -1139,7 +1168,17 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	if trigger_lifesteal:
 		var pnodes: Array[Node] = get_tree().get_nodes_in_group("player")
 		if not pnodes.is_empty():
-			(pnodes[0] as PlayerSide).on_dealt_damage_to_enemy(final_dmg)
+			var player := pnodes[0] as PlayerSide
+			player.on_dealt_damage_to_enemy(final_dmg)
+			if gear != null:
+				if is_execution and gear.bonus("feast") > 0:
+					player.heal(ceili(GameState.get_max_hp() * gear.bonus("feast") * 0.01),true)
+					GameState.stamina = minf(GameState.get_max_stamina(), GameState.stamina + 30.0)
+				if crit_in and gear.bonus("moon") > 0 and randf() < gear.bonus("moon") * 0.01:
+					player.release_moon_echo(gear,spent_round,global_position,hit_dir,final_dmg)
+				if hp > 0 and gear.bonus("bleed") > 0:
+					add_bleed_stacks(1)
+					if hp <= 0: return {"outcome":out_str,"killed":true,"executed":is_execution}
 
 	if will_die:
 		if kind == "spore_bomber" and _fuse_t <= 0.0:

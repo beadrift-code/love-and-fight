@@ -7,6 +7,7 @@ extends VBoxContainer
 ## - 武器专属动作简短金标 + 独立分隔的故事短句
 
 const CAT_LABELS := {
+	"mod":"武器配件",
 	"weapon": "武器", "helmet": "头盔", "armor": "胸甲", "legs": "腿甲",
 	"bag": "背囊", "rig": "胸带", "pickaxe": "矿镐", "ammo": "弹药",
 	"tool": "工具", "consumable": "补给", "keycard": "秘钥",
@@ -44,14 +45,15 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		return
 
 	var cat: String = str(d.get("cat", ""))
-	var rarity: int = int(d.get("rarity", 1))
+	if inst != null and cat == "weapon": d = inst.combat_definition()
+	var rarity: int = inst.display_grade() if inst != null else (1 if cat in GearCraft.ROLLABLE else int(d.get("rarity",1)))
 	var rinfo: Dictionary = ItemDB.RARITY_META.get(rarity, {"name": "寻常", "color": InventorySkin.SILVER})
 	var rcol: Color = rinfo.get("color", InventorySkin.SILVER)
 
 	# 1. 胶囊标签行（品阶 + 类别/武器子类 + 投保标记）
 	var tags := InventorySkin.row(self, 3)
 	tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_add_pill(tags, str(rinfo.get("name", "寻常")), rcol, Color(rcol.r * 0.22, rcol.g * 0.22, rcol.b * 0.22, 0.95))
+	_add_pill(tags, ItemDB.grade_name(rarity,cat), rcol, Color(rcol.r * 0.22, rcol.g * 0.22, rcol.b * 0.22, 0.95))
 	var sub_lbl: String = ""
 	if cat == "weapon":
 		var sub: String = str(d.get("subtype", ""))
@@ -65,9 +67,8 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 	# 获取当前已装备同部位用于绿升红降对比
 	var eq_def: Dictionary = {}
 	if show_compare:
-		var eq_id: String = _equipped_id_for_cat(cat)
-		if eq_id != "" and eq_id != def_id:
-			eq_def = ItemDB.get_item(eq_id)
+		var eq: ItemInstance = GameState.equip_slots.get(GameState.slot_for_item_cat(cat))
+		if eq != null and eq != inst: eq_def = eq.combat_definition() if cat == "weapon" else ItemDB.get_item(eq.def_id)
 
 	# 2. 按类别渲染图形化数值仪表区
 	var bar_w: int = maxi(58, max_w - 118)
@@ -102,7 +103,7 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		var eq_ac: int = int(eq_def.get("armor_class", -1)) if not eq_def.is_empty() else -1
 		_add_tier_pips("防护", ac, 6, Color("#79b9ff"), ac - eq_ac if eq_ac >= 0 else 0)
 
-		var max_dur: float = float(d.get("max_durability", 50.0))
+		var max_dur: float = inst.get_max_durability() if inst != null else float(d.get("max_durability", 50.0))
 		var cur_dur: float = inst.durability if (inst != null and inst.get_max_durability() > 0.0) else max_dur
 		var dur_txt: String = ("%d/%d" % [roundi(cur_dur), roundi(max_dur)]) if inst != null else ("%d" % roundi(max_dur))
 		_add_stat_bar("耐久", clampf(cur_dur / maxf(1.0, max_dur), 0.0, 1.0), dur_txt, InventorySkin.SAFE, bar_w, 0)
@@ -152,6 +153,24 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		_add_tier_pips("硬度", int(d.get("mine_power", rarity)), 6, Color("#8ce6eb"), 0)
 		InventorySkin.label(self, "掘进冷却 %.2fs" % float(d.get("cooldown", 0.35)), InventorySkin.SILVER)
 
+	if inst != null and not inst.affixes.is_empty():
+		for affix in inst.affixes:
+			var line := InventorySkin.label(self, GearCraft.affix_text(affix,rarity), rcol)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.custom_minimum_size.x = max_w
+	if cat == "weapon":
+		var slots := GearCraft.sockets_for(d)
+		var parts := PackedStringArray()
+		if inst != null:
+			for slot in slots:
+				if inst.sockets.has(slot): parts.append(ItemDB.get_item(inst.sockets[slot].def_id).name)
+		var caption := "插槽 %d/%d" % [parts.size(),slots.size()]
+		if not parts.is_empty(): caption += "　" + " · ".join(parts)
+		var strip := InventorySkin.label(self,caption,InventorySkin.SILVER)
+		strip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		strip.custom_minimum_size.x = max_w
+	if cat == "mod": InventorySkin.label(self,"装配部位　" + GearCraft.SLOT_NAMES[d.slot],InventorySkin.SILVER)
+
 	# 3. 独立分隔的故事/风味短句（自动滤掉已在上方图形化展示的冗余前缀行）
 	var flavor: String = _extract_flavor(d)
 	if flavor != "":
@@ -160,16 +179,6 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		fl.custom_minimum_size.x = max_w
 		fl.add_theme_constant_override("line_spacing", 1)
-
-
-func _equipped_id_for_cat(cat: String) -> String:
-	var slot: String = GameState.slot_for_item_cat(cat)
-	if slot == "":
-		return ""
-	var eq_inst = GameState.equip_slots.get(slot, null)
-	if eq_inst != null and eq_inst is ItemInstance:
-		return str(eq_inst.def_id)
-	return ""
 
 
 func _extract_flavor(d: Dictionary) -> String:

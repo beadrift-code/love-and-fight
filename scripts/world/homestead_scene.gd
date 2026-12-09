@@ -21,6 +21,8 @@ var _map_timer := 0.0
 var inv_modal: InventoryModal = null
 var shop_modal: ShopModal = null
 var romance_modal: RomanceModal = null
+var departure_modal: DepartureModal
+var _departing := false
 var workbench_modal: WorkbenchModal = null
 var story_modal: StoryCutsceneModal = null
 var story_banner: StoryBanner = null
@@ -125,8 +127,13 @@ func _ready() -> void:
 
 	workbench_modal = WorkbenchModal.new()
 	workbench_modal.closed.connect(_sync_player_lock)
+	inv_modal.loadout_requested.connect(func(): workbench_modal.open_tab(4); _sync_player_lock())
 	inv_modal.restock_requested.connect(func(): workbench_modal.open_tab(3); _sync_player_lock())
 	add_child(workbench_modal)
+	departure_modal = DepartureModal.new()
+	departure_modal.closed.connect(_sync_player_lock)
+	departure_modal.chosen.connect(_depart_on_route)
+	add_child(departure_modal)
 
 	story_banner = StoryBanner.new()
 	add_child(story_banner)
@@ -725,7 +732,7 @@ func _on_hud_menu_requested() -> void:
 
 
 func _any_modal_open() -> bool:
-	return (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null or (story_modal != null and story_modal.visible) or (pause_modal != null and pause_modal.visible)
+	return _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null or (story_modal != null and story_modal.visible) or (pause_modal != null and pause_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -896,8 +903,15 @@ func _check_story_cutscenes() -> void:
 
 
 func _confirm_and_launch_raid() -> void:
+	departure_modal.open_modal()
+	_sync_player_lock()
+
+
+func _depart_on_route(route: String) -> void:
+	if _departing: return
+	_departing = true
 	if DisplayServer.get_name() == "headless" or story_modal == null:
-		launch_night_raid()
+		launch_night_raid(-1,route)
 		return
 	var pid: String = GameState.active_partner_id
 	var gdef: Dictionary = ItemDB.get_girl(pid)
@@ -909,13 +923,17 @@ func _confirm_and_launch_raid() -> void:
 			"text": "「%s」\n\n（灰鸦领主检查了一遍火把与弹匣，拉下通往永夜矿渊的竖井闸门。）" % NarrativeDB.get_girl_line(pid, "raid_deploy"),
 		}
 	]
-	story_modal.play_sequence("第 %d 夜 · 深入永夜矿渊" % GameState.day, deploy_steps, func(): launch_night_raid())
+	story_modal.play_sequence("第 %d 夜 · 深入永夜矿渊" % GameState.day, deploy_steps, func(): launch_night_raid(-1,route))
 	_sync_player_lock()
 
 
-func launch_night_raid(custom_seed: int = -1) -> void:
+func launch_night_raid(custom_seed: int = -1, route := "shallow") -> void:
+	var fare := GameState.begin_deployment(route,custom_seed)
+	if not fare.ok:
+		_departing = false
+		_confirm_and_launch_raid()
+		return
 	AudioManager.play_sfx("sfx_bell", -3.0, 0.05)
-	GameState.prepare_night_raid(custom_seed)
 	SaveSystem.save_game()
 	var tree: SceneTree = get_tree()
 	if tree != null:

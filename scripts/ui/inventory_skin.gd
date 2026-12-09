@@ -194,8 +194,25 @@ static func item_icon(id: String) -> Texture2D:
 	return _icons[id]
 
 
+static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable) -> void:
+	var menu := PopupMenu.new()
+	owner.add_child(menu)
+	menu.add_item(primary_label,0)
+	menu.add_item("拆下全部配件",1)
+	menu.id_pressed.connect(func(id: int):
+		if id == 0: primary.call()
+		else:
+			var result := GameState.strip_parts(item,dest)
+			owner.tooltip_text = result.msg
+			AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
+		owner.queue_redraw())
+	menu.popup_hide.connect(menu.queue_free)
+	menu.position = owner.get_screen_transform() * owner.get_local_mouse_position()
+	menu.popup()
+
+
 static func item_slot(canvas: Control, rect: Rect2, item: ItemInstance) -> void:
-	var color := ItemDB.get_item_color(item.def_id)
+	var color: Color = ItemDB.get_rarity_info(item.display_grade()).color
 	slot(canvas, rect, TILE.lerp(color, 0.15), LINE.lerp(color, 0.35))
 	canvas.draw_rect(Rect2(rect.position + Vector2.ONE, Vector2(rect.size.x - 2, 2)), color)
 

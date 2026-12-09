@@ -9,6 +9,11 @@ var def_id: String = ""
 var count: int = 1
 var raid_count := 0  # Units of this stack found on the current expedition.
 var treasure_revealed := false
+var quality := 1
+var affixes: Array[Dictionary] = []
+# A socket holds the serialized physical part, including its UID and insurance.
+var sockets: Dictionary = {}
+var _case_grid: GridInventory
 var rotated: bool = false
 var gx: int = 0
 var gy: int = 0
@@ -65,7 +70,69 @@ func can_rotate() -> bool:
 
 func get_weight_kg() -> float:
 	var d: Dictionary = _lookup_def(def_id)
-	return float(d.get("weight", 0.3)) * count + float(d.get("pack_weight", 0.0))
+	var weight := float(d.get("weight", 0.3)) * (1.0 - bonus("light") * 0.01) * count + float(d.get("pack_weight", 0.0))
+	for part: Dictionary in sockets.values():
+		weight += float(_lookup_def(part.def_id).get("weight", 0))
+	return weight
+
+
+func display_grade() -> int:
+	var d := _lookup_def(def_id)
+	return quality if d.get("cat") in GearCraft.ROLLABLE else int(d.get("rarity", 1))
+
+
+func bonus(key: String) -> int:
+	var value := 0
+	for a in affixes:
+		if a.id == key or GearCraft.SEAL_EFFECT.get(a.id,"") == key: value += int(a.value)
+	for part: Dictionary in sockets.values():
+		value += int(GearCraft.PARTS[part.def_id][6].get(key, 0))
+	return value
+
+
+func roll_gear(grade: int, rng: RandomNumberGenerator) -> void:
+	var d := _lookup_def(def_id)
+	if d.get("cat") not in GearCraft.ROLLABLE: return
+	var condition := durability / get_max_durability() if get_max_durability() > 0 else -1.0
+	quality = clampi(grade, 1, 6)
+	affixes = GearCraft.roll_affixes(d, quality, rng)
+	if condition >= 0: durability = get_max_durability() * clampf(condition, 0, 1)
+
+
+func unit_value() -> int:
+	var d := _lookup_def(def_id)
+	var base := float(d.get("sell_value", d.get("price", 10)))
+	var total := base
+	if not affixes.is_empty():
+		var sum := 0.0
+		for a in affixes: sum += float(a.value) / GearCraft.AFFIX[a.id][2]
+		total += base * (float(GearCraft.QUALITY_SCALE[quality]) - 1.0) * sum / affixes.size()
+	for part: Dictionary in sockets.values(): total += float(GearCraft.PARTS[part.def_id][4])
+	return roundi(total)
+
+
+func combat_definition() -> Dictionary:
+	var base := _lookup_def(def_id)
+	if base.get("cat") != "weapon" or (affixes.is_empty() and sockets.is_empty()): return base
+	var d := base.duplicate()
+	d.damage = maxi(1, roundi(float(base.damage) * (1 + bonus("polish") * 0.01)))
+	d.armor_dmg = float(base.get("armor_dmg",10)) * (1 + bonus("breaker") * 0.01)
+	d.pen_level = int(base.get("pen_level",1)) + bonus("pen")
+	d.crit_chance = float(base.get("crit_chance",0.12)) + bonus("crit") * 0.01
+	d.cooldown = float(base.get("cooldown",0.35)) / (1 + bonus("speed") * 0.01)
+	d.noise = float(base.get("noise",52)) * noise_factor()
+	d.mag_size = magazine_capacity()
+	if base.has("proj_speed"): d.proj_speed = base.proj_speed * (1 + bonus("velocity") * 0.01)
+	return d
+
+
+func noise_factor() -> float:
+	return (1 - bonus("hush") * 0.01) * (1 - bonus("quiet") * 0.01)
+
+
+func magazine_capacity() -> int:
+	return roundi(float(_lookup_def(def_id).get("mag_size",0)) * (1 + bonus("mag") * 0.01))
+
 
 
 func split_off(amount: int) -> ItemInstance:
@@ -91,12 +158,22 @@ func can_stack_with(other: ItemInstance) -> bool:
 
 func get_max_durability() -> float:
 	var d: Dictionary = _lookup_def(def_id)
-	return float(d.get("max_durability", 0.0))
+	return roundf(float(d.get("max_durability", 0.0)) * (1.0 + bonus("reinforce") * 0.01))
+
+
+func case_inventory() -> GridInventory:
+	if not StashCases.TYPES.has(def_id): return null
+	if _case_grid == null:
+		var span: Vector2i = StashCases.TYPES[def_id].inner
+		_case_grid = GridInventory.new(span.x, span.y)
+		_case_grid.accepts_filter = StashCases.accepts.bind(def_id)
+	return _case_grid
 
 
 func to_dict() -> Dictionary:
-	return {
+	var record := {
 		"uid": uid,
+		"quality": quality, "affixes": affixes.duplicate(true), "sockets": sockets.duplicate(true),
 		"def_id": def_id,
 		"count": count,
 		"rotated": rotated,
@@ -108,6 +185,18 @@ func to_dict() -> Dictionary:
 		"raid_count": raid_count,
 		"treasure_revealed": treasure_revealed,
 	}
+	if _case_grid != null: record["contents"] = _case_grid.to_array()
+	return record
+
+
+static func reserve_saved_ids(raw: Dictionary) -> void:
+	_next_uid = maxi(_next_uid, int(raw.get("uid",0)))
+	if StashCases.TYPES.has(raw.get("def_id")) and raw.get("contents") is Array:
+		for child in raw.contents:
+			if child is Dictionary and not StashCases.TYPES.has(child.get("def_id")): reserve_saved_ids(child)
+	if not raw.get("sockets") is Dictionary: return
+	for part in raw.sockets.values():
+		if part is Dictionary: _next_uid = maxi(_next_uid,int(part.get("uid",0)))
 
 
 static func from_dict(d: Dictionary) -> ItemInstance:
@@ -128,4 +217,20 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	inst.insured = bool(d.get("insured", false))
 	inst.durability = float(d.get("durability", -1.0))
 	inst.searched = bool(d.get("searched", true))
+	if StashCases.TYPES.has(inst.def_id) and d.get("contents") is Array:
+		inst.case_inventory().load_array(d.contents.filter(func(entry): return entry is Dictionary and not StashCases.TYPES.has(entry.get("def_id"))))
+	var data := _lookup_def(inst.def_id)
+	if data.get("cat") in GearCraft.ROLLABLE:
+		inst.quality = clampi(int(d.get("quality",1)), 1, 6)
+		var traits: Array = d.affixes if d.get("affixes") is Array else []
+		for entry in traits:
+			if entry is Dictionary and GearCraft.AFFIX.has(entry.get("id","")):
+				var id: String = entry.id
+				inst.affixes.append({"id":id, "value":clampi(int(entry.get("value",1)),1,GearCraft.AFFIX[id][2])})
+		var saved: Dictionary = d.sockets if d.get("sockets") is Dictionary else {}
+		for slot in GearCraft.sockets_for(data):
+			var part: Variant = saved.get(slot)
+			if part is Dictionary and GearCraft.PARTS.has(part.get("def_id","")) and GearCraft.PARTS[part.def_id][1] == slot:
+				inst.sockets[slot] = part.duplicate(true)
+				_next_uid = maxi(_next_uid, int(part.get("uid",0)))
 	return inst

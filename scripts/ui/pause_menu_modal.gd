@@ -9,6 +9,8 @@ var is_raid_mode: bool = false
 var _info_lbl: Label = null
 var _menu_btn: Button = null
 var _quit_btn: Button = null
+var _bgm_val_lbl: Label = null
+var _sfx_val_lbl: Label = null
 var _confirm_action: String = ""  # "" | "menu" | "quit"
 
 
@@ -32,8 +34,8 @@ func _ready() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	panel.offset_left = -132
 	panel.offset_right = 132
-	panel.offset_top = -78
-	panel.offset_bottom = 78
+	panel.offset_top = -104
+	panel.offset_bottom = 104
 
 	var body := InventorySkin.column(panel, 6)
 
@@ -49,6 +51,31 @@ func _ready() -> void:
 
 	_info_lbl = InventorySkin.label(body, "", InventorySkin.SILVER)
 	_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	# 音乐 / 音效独立音量条（原生像素步进按钮）
+	var bgm_row := InventorySkin.row(body, 4)
+	InventorySkin.label(bgm_row, "音乐", InventorySkin.SILVER)
+	var sp_bgm := Control.new()
+	sp_bgm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bgm_row.add_child(sp_bgm)
+	InventorySkin.action(bgm_row, "−", func(): _step_volume("bgm", -0.15))
+	_bgm_val_lbl = InventorySkin.label(bgm_row, "85%", InventorySkin.GOLD)
+	_bgm_val_lbl.custom_minimum_size = Vector2(36, 0)
+	_bgm_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	InventorySkin.action(bgm_row, "+", func(): _step_volume("bgm", 0.15))
+
+	var sfx_row := InventorySkin.row(body, 4)
+	InventorySkin.label(sfx_row, "音效", InventorySkin.SILVER)
+	var sp_sfx := Control.new()
+	sp_sfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sfx_row.add_child(sp_sfx)
+	InventorySkin.action(sfx_row, "−", func(): _step_volume("sfx", -0.15))
+	_sfx_val_lbl = InventorySkin.label(sfx_row, "90%", InventorySkin.GOLD)
+	_sfx_val_lbl.custom_minimum_size = Vector2(36, 0)
+	_sfx_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	InventorySkin.action(sfx_row, "+", func(): _step_volume("sfx", 0.15))
+
+	InventorySkin.rule(body)
 
 	var resume_btn := InventorySkin.action(body, "继续游戏  [Esc]", close_modal)
 	resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -90,6 +117,10 @@ func close_modal() -> void:
 
 
 func _refresh_labels() -> void:
+	if _bgm_val_lbl != null:
+		_bgm_val_lbl.text = "%d%%" % int(roundf(AudioManager.bgm_vol * 100.0))
+	if _sfx_val_lbl != null:
+		_sfx_val_lbl.text = "%d%%" % int(roundf(AudioManager.sfx_vol * 100.0))
 	if _info_lbl == null:
 		return
 	if is_raid_mode:
@@ -102,6 +133,15 @@ func _refresh_labels() -> void:
 		_info_lbl.add_theme_color_override("font_color", InventorySkin.SAFE)
 		_menu_btn.text = "保存并返回主菜单"
 		_quit_btn.text = "保存并退出游戏"
+
+
+func _step_volume(channel: String, delta: float) -> void:
+	if channel == "bgm":
+		AudioManager.set_volumes(AudioManager.master_vol, AudioManager.bgm_vol + delta, AudioManager.sfx_vol)
+	else:
+		AudioManager.set_volumes(AudioManager.master_vol, AudioManager.bgm_vol, AudioManager.sfx_vol + delta)
+		AudioManager.play_sfx("sfx_ui_click", -5.0, 0.04, 0)
+	_refresh_labels()
 
 
 func _on_backdrop_input(event: InputEvent) -> void:

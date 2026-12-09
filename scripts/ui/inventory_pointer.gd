@@ -21,6 +21,7 @@ var _count := 0
 var _durability := -1.0
 var _insured := false
 var _rotated := false
+var _parts_count := 0
 var _wait := 0.0
 var _drag_id := ""
 var _drag_box := Rect2()
@@ -92,7 +93,7 @@ func _present(item: ItemInstance,slot: EquipmentSlot) -> void:
 		return
 	var data := ItemDB.get_item(item.def_id)
 	_name.text = str(data.get("name",item.def_id))
-	_name.add_theme_color_override("font_color",ItemDB.get_item_color(item.def_id))
+	_name.add_theme_color_override("font_color",ItemDB.get_rarity_info(item.display_grade()).color)
 	var dims := item.get_size()
 	var capacity := int(data.get("max_stack", 1))
 	var packing := ""
@@ -100,13 +101,16 @@ func _present(item: ItemInstance,slot: EquipmentSlot) -> void:
 		packing = " · %d/%d发" % [item.count, capacity]
 	elif capacity > 1:
 		packing = " · %d/%d" % [item.count, capacity]
-	var base_value := int(data.get("sell_value", 0)) * item.count
+	var base_value := item.unit_value() * item.count
 	_values.text = "%d×%d%s · %.2fkg" % [dims.x, dims.y, packing, item.get_weight_kg()]
 	_price_box.visible = base_value > 0
 	if base_value > 0:
 		InventorySkin.set_money_box(_price_box, base_value)
 	_stats.populate(item.def_id, item, slot == null, width - 16)
-	if slot != null: _context.text = "%s  ·  右键卸下" % slot.caption
+	if not item.sockets.is_empty():
+		_context.visible = true
+		_context.text = "右键操作 · Shift＋右键直接全拆"
+	elif slot != null: _context.text = "%s  ·  右键卸下" % slot.caption
 
 
 func _draw_preview() -> void:
@@ -183,7 +187,7 @@ func _process(delta: float) -> void:
 		_card.hide()
 		return
 	var changed := _tip_source != hover or _tip_item != item
-	var details_changed := item != null and (_revealed != item.searched or _count != item.count or _durability != item.durability or _insured != item.insured or _rotated != item.rotated)
+	var details_changed := item != null and (_revealed != item.searched or _count != item.count or _durability != item.durability or _insured != item.insured or _rotated != item.rotated or _parts_count != item.sockets.size())
 	if changed or details_changed:
 		if changed and not _card.visible: _wait = 0.16
 		_tip_source = hover
@@ -196,6 +200,7 @@ func _process(delta: float) -> void:
 		_durability = item.durability if item != null else -1.0
 		_insured = item != null and item.insured
 		_rotated = item != null and item.rotated
+		_parts_count = item.sockets.size() if item != null else 0
 		_present(item,slot)
 		_card.reset_size()
 	_wait -= delta

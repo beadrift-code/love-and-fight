@@ -291,7 +291,8 @@ func _update_dynamic_labels() -> void:
 		var mag_txt: String = ""
 		var ammo_detail := ""
 		var wd: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
-		var msz: int = int(wd.get("mag_size", 0))
+		var gun: ItemInstance = GameState.equip_slots.primary
+		var msz := gun.magazine_capacity() if gun != null else 0
 		_ammo_mark.visible = is_raid_mode and msz > 0
 		if msz > 0:
 			var aid: String = str(GameState.primary_mag.get("ammo_id", "ammo_lead"))
@@ -357,7 +358,8 @@ func refresh_hud() -> void:
 		var ip: String = str(d.get("icon", ""))
 		_slot_icons[i].texture = InventorySkin.item_icon(did) if not ip.is_empty() else null
 		_slot_marks[i].visible = not d.is_empty()
-		_slot_marks[i].color = ItemDB.get_item_color(did)
+		var wielded: ItemInstance = GameState.equip_slots.primary
+		_slot_marks[i].color = ItemDB.get_rarity_info(wielded.display_grade()).color if i == 0 and wielded != null else ItemDB.get_item_color(did)
 		_slot_counts[i].text = str(GameState.count_carried_item(did)) if i >= 2 else ""
 		_slot_panels[i].tooltip_text = "%d · %s" % [i + 1, d.get("name", did)]
 		_slot_panels[i].add_theme_stylebox_override("panel", _slot_active if i == active_idx else _slot_idle)

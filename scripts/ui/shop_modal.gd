@@ -227,9 +227,13 @@ func _stock(id: String, qty: int, market_index := -1) -> void:
 	if d.is_empty(): return
 	var price := maxi(1, roundi(int(d.get("price", 20)) * qty * (1.0 - float(GameState.get_accessory_modifiers().shop_discount))))
 	var offer := {"key":id, "item":id, "type":"stock", "name":d.name, "qty":qty, "price":price,
-		"color":ItemDB.get_item_color(id), "req":d.get("req_rep", 1), "desc":d.get("desc", "")}
+		"color":ItemDB.get_rarity_info(1).color if d.cat in GearCraft.ROLLABLE else ItemDB.get_item_color(id), "req":d.get("req_rep", 1), "desc":d.get("desc", "")}
 	if market_index >= 0:
 		var entry: Dictionary = GameState.daily_black_market[market_index]
+		if entry.has("gear"):
+			var item := ItemInstance.from_dict(entry.gear)
+			offer["instance"] = item
+			offer.color = ItemDB.get_rarity_info(item.quality).color
 		offer.merge({"key":"market%d_%d"%[GameState.day,market_index], "type":"black", "index":market_index,
 			"price":int(entry.price), "sold":bool(entry.sold), "req":1}, true)
 	_add(offer)
@@ -263,17 +267,19 @@ func _catalogue() -> void:
 					"art":load(path) if ResourceLoader.exists(path) else preload("res://assets/sprites/furniture/room_manor_stone.png"),
 					"desc":"扩建后可布置家具，邀请居民入住。"})
 		"service":
+			_add({"key":"relief","type":"relief","name":"矿工救急装","price":0,
+				"art":InventorySkin.item_preview("pick_relief_iron"), "desc":"锈铁矿镐、巡夜剑、8 支火把与 2 条绷带。持币低于 8 银且库中无武器时，每日可领一次，已有物资补足至配给数。"})
 			_add({"key":"repair","type":"repair","name":"维修装备","price":GameState.get_repair_all_cost(),
 				"art":InventorySkin.item_icon("pick_iron"), "desc":"修复已穿戴护甲的耐久。"})
 			_add({"key":"insure","type":"insure","name":"装备投保","price":GameState.get_insure_all_cost(),
 				"art":InventorySkin.symbol("safe"), "desc":"为当前可投保的装备办理保险。"})
 		"sell":
 			for it in GameState.backpack.items:
-				var unit := GameState.merchant_buyback_price(it.def_id, shop_kind)
+				var unit := GameState.merchant_buyback_price(it.def_id, shop_kind, it)
 				if unit < 0: continue
 				var d := ItemDB.get_item(it.def_id)
 				_add({"key":"sell%d"%it.uid,"type":"sell","instance":it,"item":it.def_id,"name":d.name,
-					"qty":it.count,"price":unit*it.count,"is_loot":str(d.get("cat","")) == "loot","color":ItemDB.get_item_color(it.def_id),"desc":d.get("desc","")})
+					"qty":it.count,"price":unit*it.count,"is_loot":str(d.get("cat","")) == "loot","color":ItemDB.get_rarity_info(it.display_grade()).color,"desc":d.get("desc","")})
 
 
 func refresh_shop() -> void:
@@ -330,15 +336,16 @@ func _select(key: String) -> void:
 	_facts.tooltip_text = _item_name.tooltip_text
 	if offer.has("item"):
 		_stats.show()
-		_stats.populate(str(offer.item), null, offer.type != "sell", 156)
+		_stats.populate(str(offer.item), offer.get("instance"), offer.type != "sell", 156)
 		var d_s := ItemDB.get_item(str(offer.item))
 		var weight_s := float(d_s.get("weight", 0)) * int(offer.qty)
 		if d_s.has("pack_weight"): weight_s += ceili(float(offer.qty) / int(d_s.max_stack)) * float(d_s.pack_weight)
+		if offer.has("instance"): weight_s = offer.instance.get_weight_kg()
 		var meta_s := "%d×%d 格 · %.2f kg" % [int(d_s.get("w", 1)), int(d_s.get("h", 1)), weight_s]
 		if str(d_s.get("cat", "")) == "ammo":
 			meta_s = "每盒 %d 发 · " % int(d_s.get("max_stack", 60)) + meta_s
 		if offer.type == "sell":
-			meta_s = "收购 %s × %d · " % [GameState.format_money(GameState.merchant_buyback_price(str(offer.item), shop_kind)), int(offer.qty)] + meta_s
+			meta_s = "收购 %s × %d · " % [GameState.format_money(GameState.merchant_buyback_price(str(offer.item), shop_kind, offer.instance)), int(offer.qty)] + meta_s
 		elif int(offer.qty) > 1:
 			meta_s += " · 每份 ×%d" % int(offer.qty)
 		_facts.text = meta_s
@@ -353,15 +360,18 @@ func _select(key: String) -> void:
 			if GameState.slot_for_item_cat(ItemDB.get_item(offer.item).cat) != "" and offer.qty == 1: verb = "购买并装备"
 		"sell": verb = "售出此组"
 		"black": verb = "购入特价"
+		"relief": verb = "领取救济"
 		"insure","repair": verb = offer.name
 		"room": verb = "扩建"
 	var unavailable := ""
 	if offer.get("sold", false): unavailable = "今日已售罄"
 	elif offer.locked: unavailable = "需商人声望 %d" % offer.req
+	elif offer.type == "relief": unavailable = GameState.relief_status()
 	elif _section == "service" and offer.price == 0: unavailable = "装备已修复" if key == "repair" else "装备已投保"
 	elif _section != "sell" and GameState.gold < offer.price: unavailable = "钱币不足 · %s" % GameState.format_money(int(offer.price))
 	_action.disabled = not unavailable.is_empty()
 	_action.text = unavailable if _action.disabled else "%s　%s%s" % [verb,"+" if _section=="sell" else "", GameState.format_money(int(offer.price))]
+	if offer.type == "relief" and not _action.disabled: _action.text = "免费领取"
 	_action.tooltip_text = _action.text
 
 
@@ -370,7 +380,7 @@ func _details(offer: Dictionary) -> String:
 		var d := ItemDB.get_item(offer.item)
 		var lines := PackedStringArray()
 		if offer.type == "sell":
-			lines.append("每件 %s　×%d" % [GameState.format_money(GameState.merchant_buyback_price(offer.item, shop_kind)), offer.qty])
+			lines.append("每件 %s　×%d" % [GameState.format_money(GameState.merchant_buyback_price(offer.item, shop_kind, offer.instance)), offer.qty])
 		elif d.cat == "ammo":
 			lines.append("穿甲 %d　每盒 %d 发" % [d.get("pen_level",1), d.max_stack])
 		elif d.has("damage"):
@@ -463,7 +473,9 @@ func _transact() -> void:
 				res = {"ok":false,"msg":"背包与仓库已满"}
 			else:
 				GameState.daily_black_market[offer.index].sold = true
-				GameState.deliver_home_supply(offer.item, offer.qty, GameState.backpack)
+				if offer.has("instance"):
+					if not GameState.backpack.try_place_instance_auto(offer.instance): GameState.store_at_home(offer.instance)
+				else: GameState.deliver_home_supply(offer.item, offer.qty, GameState.backpack)
 				GameState.add_gold(-offer.price)
 				GameState.add_merchant_spent(shop_kind, offer.price)
 				res = {"ok":true,"msg":"已购入　%s ×%d" % [offer.name,offer.qty]}
@@ -471,6 +483,7 @@ func _transact() -> void:
 		"room":
 			res = GameState.unlock_room(offer.index)
 			bark = "expand"
+		"relief": res = GameState.claim_miner_relief()
 		"repair":
 			res = GameState.repair_all_equipped()
 			bark = "repair"

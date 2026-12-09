@@ -12,12 +12,12 @@ const WEAPON_FEEL: Dictionary = {
 	"dagger": {
 		"weight": "light", "windup": 0.032, "active": 0.060, "recovery": 0.085,
 		"lunge": 58.0, "poise_dmg": 11.0, "hitstop": 0.028, "shake": 2.1,
-		"swing_vfx": "dagger-flurry", "swing_sfx": "sfx_slash", "swing_pitch": 1.18,
+		"swing_vfx": "dagger-flurry", "swing_sfx": "sfx_slash_light", "swing_pitch": 1.18,
 	},
 	"blade": {
 		"weight": "medium", "windup": 0.058, "active": 0.075, "recovery": 0.125,
 		"lunge": 86.0, "poise_dmg": 20.0, "hitstop": 0.044, "shake": 2.9,
-		"swing_vfx": "claw-swipe", "swing_sfx": "sfx_slash", "swing_pitch": 1.04,
+		"swing_vfx": "claw-swipe", "swing_sfx": "sfx_slash_light", "swing_pitch": 1.04,
 	},
 	"sword": {
 		"weight": "medium", "windup": 0.065, "active": 0.080, "recovery": 0.135,
@@ -27,7 +27,7 @@ const WEAPON_FEEL: Dictionary = {
 	"spear": {
 		"weight": "medium", "windup": 0.068, "active": 0.078, "recovery": 0.145,
 		"lunge": 108.0, "poise_dmg": 25.0, "hitstop": 0.050, "shake": 3.1,
-		"swing_vfx": "sword-slash", "swing_sfx": "sfx_slash", "swing_pitch": 0.92,
+		"swing_vfx": "sword-slash", "swing_sfx": "sfx_spear_thrust", "swing_pitch": 0.92,
 	},
 	"shield": {
 		"weight": "medium", "windup": 0.075, "active": 0.085, "recovery": 0.155,
@@ -92,8 +92,7 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 
 	# 1. Execution Strike (最高优先级演出)
 	if is_execution:
-		AudioManager.play_sfx("sfx_heavy_swing", -2.0, 0.05)
-		AudioManager.play_sfx("sfx_hit", -2.0, 0.06)
+		AudioManager.play_sfx("sfx_execute", -1.5, 0.05)
 		impact = WeaponVfx.Contact.EXECUTE
 		Fx.float_text(parent, damage_position, "处决 -%d" % final_dmg, Color("#ff5c6c"), 1.38)
 		Fx.directional_shake(tree, hit_dir, maxf(5.4, shake_base * 1.45), 0.17)
@@ -115,10 +114,11 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 		Fx.directional_shake(tree, hit_dir, shake_base * (1.15 if is_crit else 0.85), 0.11)
 	# 4. Full Penetration or Unarmored Flesh (沉重肉响 + 血雾飞溅)
 	else:
-		AudioManager.play_sfx("sfx_hit", -3.5 if is_crit else -5.5, 0.12)
 		if is_crit:
-			AudioManager.play_sfx("sfx_slash", -6.0, 0.08)
+			AudioManager.play_sfx("sfx_hit_crit", -2.5, 0.07)
 			impact = WeaponVfx.Contact.CRITICAL
+		else:
+			AudioManager.play_sfx("sfx_hit", -5.0, 0.10)
 		var f_tag: String = "暴击!" if is_crit else ("击穿" if outcome == "pen" else "")
 		Fx.float_text(parent, damage_position, "-%d %s" % [final_dmg, f_tag],
 			Color("#ff5c6c") if is_crit else Color("#fae078"), 1.24 if is_crit else 1.0)
@@ -133,7 +133,7 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 			impact = WeaponVfx.Contact.SHATTER
 		Fx.camera_punch_zoom(tree, 1.04, 0.09)
 	if poise_broken and not is_kill:
-		AudioManager.play_sfx("sfx_bell", -4.0, 0.06)
+		AudioManager.play_sfx("sfx_stagger_break", -2.5, 0.06)
 	if armor_broken or (poise_broken and not is_kill):
 		var event_text := "破甲" if armor_broken else "破绽"
 		if armor_broken and poise_broken and not is_kill:

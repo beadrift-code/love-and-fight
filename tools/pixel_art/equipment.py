@@ -99,6 +99,9 @@ def build_wardrobe():
 
 
 def build():
+    from . import expedition, workshop_parts
+    workshop_parts.build()
+    expedition.build()
     illustrated_icons = {filename for filename, _ in inventory_art.illustrations().values()}
     for kind in KINDS:
         frames=[weapon(kind,t) for t in range(1,7)]

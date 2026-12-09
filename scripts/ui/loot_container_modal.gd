@@ -24,6 +24,7 @@ var _search_total := 0
 var _searching_inst: ItemInstance
 var _search_elapsed := 0.0
 var _search_dur := 0.6
+var _search_beat_stage := 0
 var treasure_card: TreasureRevealCard
 var _notice_left := 0.0
 
@@ -183,15 +184,16 @@ func _contents_changed() -> void:
 
 func _pick_next_unsearched() -> void:
 	_searching_inst = null
-	_search_elapsed = 0
+	_search_elapsed = 0.0
+	_search_beat_stage = 0
 	_box_view.searching_uid = -1
-	_box_view.search_progress = 0
+	_box_view.search_progress = 0.0
+	_box_view.search_elapsed = 0.0
 	for it in container_inv.items:
 		if not it.searched:
 			_searching_inst = it
 			_box_view.searching_uid = it.uid
-			_search_dur = float(ItemDB.get_rarity_info(ItemDB.get_item_rarity(it.def_id)).get("search_sec",0.6))
-			if GameState.museum_collection.size() >= GameState.MUSEUM_SEARCH: _search_dur /= 1.15
+			_search_dur = ItemDB.calc_search_duration(it, GameState.museum_collection.size() >= GameState.MUSEUM_SEARCH)
 			AudioManager.play_sfx("sfx_rummage",-7.0,0.12)
 			break
 	_box_view.queue_redraw()
@@ -229,12 +231,20 @@ func _process(delta: float) -> void:
 	if _searching_inst == null: return
 	_search_elapsed += delta
 	_box_view.search_progress = _search_elapsed/maxf(0.1,_search_dur)
+	_box_view.search_elapsed = _search_elapsed
+	# 长搜寻悬念音效递进（不剧透品质颜色，仅随耗时拉高紧张感）
+	if _search_beat_stage == 0 and _search_elapsed >= 1.2:
+		_search_beat_stage = 1
+		AudioManager.play_sfx("sfx_rummage", -5.5, 0.06)
+	elif _search_beat_stage == 1 and _search_elapsed >= 2.0:
+		_search_beat_stage = 2
+		AudioManager.play_sfx("sfx_arcane", -11.0, 0.04)
 	_box_view.queue_redraw()
 	if _search_elapsed < _search_dur: return
 	_searching_inst.searched = true
 	GameState.discover_item(_searching_inst.def_id)
 	var data := ItemDB.get_item(_searching_inst.def_id)
-	var tier := ItemDB.get_item_rarity(_searching_inst.def_id)
+	var tier := _searching_inst.display_grade()
 	if tier == 6 and data.get("cat") == "loot":
 		_notice_left = 0
 		_notice.text = ""
@@ -244,6 +254,7 @@ func _process(delta: float) -> void:
 	elif tier==0 or tier>=5:
 		if tier==0: AudioManager.play_sfx("sfx_bell",-1.0,0.04)
 		AudioManager.play_sfx("sfx_reveal_high",-2.0,0.05)
+		_box_view.flash_revealed_item(_searching_inst)
 		_announce(str(data.name),ItemDB.get_rarity_info(tier).color)
 	else:
 		AudioManager.play_sfx("sfx_reveal",-6.0,0.1)
@@ -294,9 +305,12 @@ func try_collect_selected_chest_item() -> bool:
 	if not target.searched:
 		_searching_inst = target
 		_search_elapsed = 0.0
+		_search_beat_stage = 0
 		_box_view.searching_uid = target.uid
 		_box_view.search_progress = 0.0
-		_search_dur = float(ItemDB.get_rarity_info(ItemDB.get_item_rarity(target.def_id)).get("search_sec", 0.6))
+		_box_view.search_elapsed = 0.0
+		_search_dur = ItemDB.calc_search_duration(target, GameState.museum_collection.size() >= GameState.MUSEUM_SEARCH)
+		AudioManager.play_sfx("sfx_rummage", -7.0, 0.12)
 		_box_view.queue_redraw()
 		_announce("正在优先鉴定该物品...", InventorySkin.GOLD)
 		return true
