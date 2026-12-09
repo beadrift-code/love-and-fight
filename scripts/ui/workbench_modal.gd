@@ -167,7 +167,9 @@ func _trophies() -> void:
 		var owned := GameState.count_all_owned(id)
 		var mounted := GameState.displayed_trophies.has(id)
 		var row := InventorySkin.row(_card(_list_box), 8)
-		InventorySkin.picture(row, InventorySkin.item_preview(id), Vector2(42,32), d.desc)
+		var display := ItemDB.furnishing_for_relic(id)
+		var art := InventorySkin.item_preview(id) if display.is_empty() else InventorySkin.furniture_preview(display)
+		InventorySkin.picture(row, art, Vector2(42,32), d.desc)
 		var title := InventorySkin.label(row, d.name, ItemDB.get_item_color(id))
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		InventorySkin.heading(row, "coin", str(d.sell_value))

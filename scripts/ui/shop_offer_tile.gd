@@ -12,7 +12,7 @@ var selected := false:
 func setup(data: Dictionary) -> void:
 	offer = data
 	flat = true
-	custom_minimum_size = Vector2(68, 57)
+	custom_minimum_size = Vector2(68, 62)
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = str(offer.name)
 	accessibility_name = "%s，%d 金币" % [offer.name, offer.price]
@@ -51,7 +51,7 @@ func _draw() -> void:
 	var edge := InventorySkin.GOLD if selected or is_hovered() or has_focus() else InventorySkin.LINE
 	InventorySkin.slot(self, rect, InventorySkin.WELL.lerp(accent, 0.12 if selected else 0.045), edge)
 	draw_rect(Rect2(2, 1, size.x - 4, 2), accent)
-	draw_goods(self, offer, Rect2(4, 5, size.x - 8, size.y - 21))
+	draw_goods(self, offer, Rect2(4, 4, size.x - 8, size.y - 19))
 	var y := size.y - 15
 	draw_rect(Rect2(1, y, size.x - 2, 14), Color("#201e2a"))
 	draw_texture_rect(InventorySkin.symbol("coin"), Rect2(4, y + 1, 12, 12), false, InventorySkin.GOLD)

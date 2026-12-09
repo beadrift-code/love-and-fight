@@ -538,11 +538,7 @@ func claim_girl_daily_assist(girl_id: String) -> Dictionary:
 
 ## 将深渊摸出的 T4~T6 珍宝/大红直接转化为奢华家具放入装修背包！
 func convert_relic_to_furniture(relic_item_id: String) -> Dictionary:
-	var target_fid: String = ""
-	for fk in ItemDB.FURNITURE_DEFS.keys():
-		if str((ItemDB.FURNITURE_DEFS[fk] as Dictionary).get("from_relic_id", "")) == relic_item_id:
-			target_fid = str(fk)
-			break
+	var target_fid := ItemDB.furnishing_for_relic(relic_item_id)
 	if target_fid == "":
 		return {"ok": false, "msg": "该物品无法转化为奢华家具"}
 	if count_all_owned(relic_item_id) <= 0:

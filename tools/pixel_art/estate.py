@@ -127,26 +127,28 @@ def shift_worker(frame, porter=False):
     for (knee, foot) in ((x - 2, x - 4 + step * 3), (x + 2, x + 3 - step * 3)):
         canvas.line(INK, (knee, 17 + bob), (knee + 1, 21), (foot, 24), width=3)
         canvas.line(OAK, (foot - 1, 25), (foot + 2, 25), width=2)
-    canvas.poly('#526365' if porter else '#6b5a4e', (x - 3, 10 + bob), (x + 2, 9 + bob), (x + 4, 14 + bob), (x + 2, 19 + bob), (x - 4, 18 + bob), edge=INK)
-    canvas.poly('#b28671',(x-2,5+bob),(x+2,4+bob),(x+3,7+bob),(x+5,8+bob),
-                (x+3,9+bob),(x+1,11+bob),(x-2,9+bob),edge='#644854')
-    canvas.line('#d9a680',(x+1,7+bob),(x+2,7+bob))
-    canvas.dot('#40353d',(x+3,7+bob));canvas.dot('#f1c9a0',(x+4,8+bob))
-    canvas.poly('#8a755b' if not porter else '#746674', (x - 3, 6 + bob), (x - 2, 3 + bob), (x + 1, 2 + bob), (x + 3, 4 + bob), (x + 5, 6 + bob), edge=INK)
-    canvas.line('#bba083',(x-2,5+bob),(x-1,4+bob),(x+1,3+bob))
-    canvas.line('#503e41',(x-2,6+bob),(x+3,6+bob));canvas.dot(GOLD,(x+3,5+bob))
-    canvas.line(BRASS, (x - 2, 16 + bob), (x + 2, 16 + bob))
-    canvas.line('#938272' if not porter else '#8ca5a2',(x-2,11+bob),(x,10+bob),(x+2,12+bob))
-    canvas.line('#473e48',(x,12+bob),(x-2,17+bob));canvas.dot('#d9b47f',(x,13+bob))
-    canvas.dot('#bd9369',(x+1,21),(x+2,22))
+    shirt = '#50888b' if porter else '#607286'
+    canvas.poly(shirt, (x-4,11+bob), (x,9+bob), (x+3,10+bob), (x+4,14+bob),
+                (x+2,19+bob), (x-4,18+bob), edge=INK)
+    canvas.poly('#edbe95',(x-2,5+bob),(x+3,5+bob),(x+3,7+bob),(x+5,8+bob),
+                (x+3,10+bob),(x,11+bob),(x-2,9+bob),edge='#674a4a')
+    canvas.line('#ffe0aa',(x,8+bob),(x+2,9+bob),width=2)
+    canvas.dot(INK,(x+3,7+bob))
+    cap = '#84718a' if porter else '#ae8351'
+    canvas.poly(cap,(x-4,6+bob),(x-3,3+bob),(x,2+bob),(x+3,3+bob),
+                (x+3,5+bob),(x+6,5+bob),(x+5,6+bob),edge=INK)
+    canvas.line('#ad98a6' if porter else '#dfb979',(x-2,4+bob),(x,3+bob),(x+2,4+bob))
+    canvas.line('#3e4350',(x-1,13+bob),(x-2,17+bob),width=2)
     if porter:
-        canvas.poly('#ab8965', (x - 7, 4 + bob), (x - 4, 1 + bob), (x + 1, 2 + bob), (x + 4, 6 + bob), (x + 2, 11 + bob), (x - 7, 10 + bob), edge=INK)
-        canvas.line('#d3ad80', (x - 6, 5 + bob), (x - 3, 3 + bob))
-        canvas.line(OAK, (x - 6, 9 + bob), (x + 1, 9 + bob))
-        canvas.line('#b58a70', (x + 2, 12 + bob), (x + 5, 10 + bob), (x + 2, 7 + bob), width=2)
-        canvas.line('#77624f',(x-4,4+bob),(x-3,8+bob));canvas.dot('#e1c59a',(x-4,5+bob),(x+3,8+bob))
+        # Rest the sack on the far shoulder so the cap, eye and raised hand still read at half zoom.
+        canvas.poly('#aa855f', (x - 12, 6 + bob), (x - 10, 2 + bob), (x - 6, 1 + bob), (x - 2, 5 + bob), (x - 3, 12 + bob), (x - 11, 13 + bob), edge=INK)
+        canvas.line('#d6b486', (x - 11, 6 + bob), (x - 9, 3 + bob), (x - 6, 3 + bob))
+        canvas.line('#745848',(x-8,3+bob),(x-7,11+bob),width=2)
+        canvas.line('#b5caba',(x+2,12+bob),(x,14+bob),width=3)
+        canvas.line('#f4c79c',(x,14+bob),(x-4,8+bob),width=2)
     else:
-        canvas.line('#bb9177', (x + 2, 12 + bob), (16, 15), (19, 14), width=2)
+        canvas.line('#d6baa2',(x-2,11+bob),(x,10+bob),(x+3,12+bob),width=2)
+        canvas.line('#e0ad84', (x + 2, 12 + bob), (16, 15), (19, 14), width=2)
     return canvas.im
 
 

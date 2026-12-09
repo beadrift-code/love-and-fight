@@ -37,6 +37,7 @@ func _ready() -> void:
 	await _test_equipped_art_and_gifts()
 	await _test_inventory_interface()
 	_test_item_packing()
+	await _test_aerial_and_grapple_synergies()
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
@@ -362,6 +363,15 @@ func _test_compact_raid(raid: AbyssRaidScene) -> void:
 		_assert(not chest_path.is_empty() and chest_path.size() <= 30, "First chest is within thirty open tiles of spawn")
 		_assert(sprite.get_rect().size == Vector2(32, 32), "Chest frame spans two by two world tiles")
 		var rig := raid.player.rig
+		rig.set_held_item("item_torch")
+		var flame_clear := true
+		for side: int in [-1, 1]:
+			for pitch: float in [-1.45, 0.0, 1.45]:
+				var aim := Vector2(side * cos(pitch), sin(pitch))
+				rig.update_rig(0.0, CharacterRig.AnimState.IDLE, side, aim.angle(), false, false)
+				var flame_x := rig.get_lamp_origin(true).x - rig.global_position.x
+				flame_clear = flame_clear and flame_x * side > 18.0
+		_assert(flame_clear, "The carried torch clears the face looking up, ahead and down on either side")
 		rig.set_held_item("wpn_crossbow")
 		var muzzle_right := rig.aim_muzzle_at(rig.global_position + Vector2(120, -24))
 		var muzzle_left := rig.aim_muzzle_at(rig.global_position + Vector2(-120, -24))
@@ -1501,3 +1511,86 @@ func _test_item_packing() -> void:
 	GameState.stash.clear()
 	var collected := GameState.collect_home_parcels()
 	_assert(collected > 0 and GameState.stash.count_def("pot_heal") == collected and GameState.home_parcels.size() * 5 + collected + packed == 175, "Manor parcels can be reclaimed as warehouse space becomes available")
+
+
+func _test_aerial_and_grapple_synergies() -> void:
+	GameState.reset_new_game()
+	var holder := Node2D.new()
+	add_child(holder)
+	var tw := TileWorld.new()
+	tw.setup_world(40, 24, true, false, false)
+	for x in range(40):
+		tw.set_tile(x, 18, TileWorld.T_STONE)
+	tw.finish_generation()
+	holder.add_child(tw)
+
+	var p := PlayerSide.new()
+	p.tile_world = tw
+	p.position = Vector2(200.0, 140.0)
+	holder.add_child(p)
+	await get_tree().process_frame
+
+	# 1. Rising melee synergies (sword upward lift + launch, dagger air hover, spear sky thrust)
+	p.velocity = Vector2(0.0, -90.0)
+	var md_sw := {"dmg": 20, "reach": 44.0, "windup": 0.10}
+	WeaponBehaviors.apply_rising_melee_bonus(p, "sword", Vector2(1, 0), md_sw)
+	_assert(bool(md_sw.get("up_launch", false)) and int(md_sw["dmg"]) > 20 and p.velocity.y <= -150.0, "Sword rising attack grants uppercut lift and launch")
+
+	p._air_hover_t = 0.0
+	var md_dg := {"dmg": 14, "reach": 34.0, "windup": 0.06}
+	WeaponBehaviors.apply_rising_melee_bonus(p, "dagger", Vector2(1, 0), md_dg)
+	_assert(p._air_hover_t >= 0.14, "Dagger rising attack grants brief aerial hover")
+
+	# 2. Heavy plunge dive (axe meteor slam & spear dragoon dive)
+	var plunge_ok: bool = WeaponBehaviors.start_plunge_dive(p, "axe", Vector2(0, 1), 32, 2, 16.0, 0.2, 1.5, 180.0, 1.0)
+	_assert(plunge_ok and p._plunge_active and p._plunge_subtype == "axe" and p.velocity.y >= 400.0, "Axe plunge enters accelerated Meteor Slam dive")
+	p._plunge_active = false
+
+	var spear_ok: bool = WeaponBehaviors.start_plunge_dive(p, "spear", Vector2(0.6, 0.8).normalized(), 28, 2, 14.0, 0.2, 1.5, 160.0, 1.0)
+	_assert(spear_ok and p._plunge_active and p._plunge_subtype == "spear", "Spear plunge enters diagonal Dragoon Dive")
+	p._plunge_active = false
+
+	# 3. Aerial ranged synergies: Handcannon Rocket Jump + Landing Cushion Blast + Shortbow hover + Longbow slowfall snipe
+	p.velocity = Vector2(0.0, -40.0)
+	var rj: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(0.1, 0.95).normalized(), true)
+	_assert(p.velocity.y <= -300.0 and str(rj["tag"]) == "★ 反冲跃升!", "Handcannon downward mid-air shot triggers Rocket Jump")
+
+	p.velocity = Vector2(0.0, 320.0)
+	p._peak_fall_speed = 380.0
+	var cb: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(0.0, 1.0), true)
+	_assert(p._peak_fall_speed == 0.0 and p.velocity.y < 0.0 and str(cb["tag"]) == "★ 缓冲炮!", "Handcannon falling downward shot cancels fall damage via Cushion Blast")
+
+	p._air_hover_t = 0.0
+	WeaponBehaviors.apply_aerial_ranged_synergy(p, "shortbow", Vector2(1, 0), false)
+	_assert(p._air_hover_t >= 0.12, "Shortbow mid-air shot triggers brief hover")
+
+	p._air_slowfall_t = 0.10
+	var sn: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "longbow", Vector2(1, 0), false)
+	_assert(float(sn["crit_bonus"]) >= 0.20 and str(sn["tag"]) == "★ 凌空狙击!", "Longbow aerial slow-fall grants snipe crit bonus")
+
+	# 4. Grapple wall-hang snipe vs mid-grapple backflip release + Slingshot momentum + Grapple Melee Strike
+	p.grapple_active = true
+	p._grapple_enemy = null
+	p.grapple_tip = p.global_position + Vector2(0, -24)
+	var wh: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "longbow", Vector2(1, 0), false)
+	_assert(p.grapple_active and int(wh["pen_bonus"]) == 1 and str(wh["tag"]) == "★ 悬吊狙击!", "Wall-hanging grapple shot stays anchored with snipe bonus")
+
+	p.grapple_tip = p.global_position + Vector2(120, -40)
+	var bf: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(1, 0), true)
+	_assert(not p.grapple_active and p.velocity.x < -120.0 and str(bf["tag"]) == "★ 飞索脱身射!", "Mid-grapple cannon shot releases grapple into backflip recoil")
+
+	p.grapple_active = true
+	p.velocity = Vector2(260.0, -80.0)
+	p.release_grapple(true)
+	_assert(p._slingshot_t > 0.50, "Jumping off fast grapple grants Slingshot Momentum window")
+	var sl: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "shortbow", Vector2(1, 0), false)
+	_assert(float(sl["dmg_mult"]) >= 1.18 and (sl["vel_add"] as Vector2).length() > 50.0, "Slingshot momentum boosts ranged shot damage and inherits velocity")
+
+	p.grapple_active = true
+	var w_axe: Dictionary = ItemDB.get_item("wpn_iron_axe")
+	if w_axe.is_empty():
+		w_axe = {"subtype": "axe", "reach": 46.0}
+	var gs_ok: bool = WeaponBehaviors.perform_grapple_melee_strike(p, w_axe, p.global_position + Vector2(80, 0), 30, 2, 14.0, 0.2, 1.5, 160.0)
+	_assert(gs_ok and not p.grapple_active and p._invuln_timer >= 0.20, "Grapple melee strike releases grapple with brief i-frames and momentum")
+
+	holder.queue_free()

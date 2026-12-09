@@ -2,6 +2,10 @@
 from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw
+if __package__:
+    from .pixel_art.people import base as person_base
+else:
+    from pixel_art.people import base as person_base
 
 SPRITES = Path(__file__).resolve().parents[1] / "assets/sprites"
 PAL = {
@@ -13,8 +17,11 @@ PAL = {
     "E": "#f5d8b4", "A": "#7c5145", "S": "#bf8b73", "H": "#413642",
     "R": "#ab6263", "C": "#556777", "B": "#91a49e", "L": "#e1bd85",
     "o": "#422937", "j": "#69414b", "c": "#a36d56", "q": "#e8cea9",
+    "D": "#354f60", "T": "#598d9d", "I": "#9ad6d3", "V": "#92505c",
+    "F": "#bc6c71", "N": "#342938", "U": "#edbe90",
 }
 INK = {key: ImageColor.getcolor(value, "RGBA") for key, value in PAL.items()}
+HUNTER = person_base("hunter")
 
 
 def bitmap(image, x, y, rows):
@@ -72,34 +79,31 @@ def upper(image, frame, layer):
 
     if layer == 1:  # Shirt and exposed head remain visible with both armour slots empty.
         stamp(6, 9, [
-            "...kmmmk", "..khSuSk", ".kCBbsuk", "kbbCnCbk", "knbCCnnk",
-            ".kCbbCnk", ".knnnbbk", ".kaagwmk", ".kkndnkk",
+            "...kDDDk", "..kTTIITk", ".kTTTIIIk", "kDbTTTTDk", "kDbDDDbbk",
+            ".kbbCCbk", ".kbCCbbk", ".kmmwmwk", ".kkddnkk",
         ])
-        # One continuous lit cheek, a dark pupil and a short nose read under the hat at 1:1.
+        # Hair behind the brim also supplies a complete silhouette with the hat unequipped.
         stamp(5, 1, [
-            ".....HHHH", "...HHaaawH", "..HwaattawH", ".HwwaawhhAAH",
-            ".HwhwwASuuuA", "HhwhhASuuEEm", "HhwhfSAAuHHA",
-            ".HwhSSuSukEq", ".HhfASuSuEES", "..HhASSuuEuuA",
-            "...HhffASuSA", "....HhmfAuuA", "......HmmmA",
+            "....NNNNNN", "..NNaaccwwN", ".NwaccwwwawN", "NwwaawwwaaaaN",
+            "NwwwwwNNaaN", "NwwwwN", ".NwwNN", ".NwwN", "..NN",
         ])
+        image.alpha_composite(HUNTER.crop((9, 4, 21, 11)), (7+dx, 4+dy))
     elif layer == 2:
         trail = 2 if frame in (2, 4, 6, 7) else 0
         d = ImageDraw.Draw(image)
         d.polygon([(7+dx,10+dy),(11+dx,12+dy),(9+dx,17+dy),(7+dx,20+dy),
                    (6+dx,18+dy),(2+dx-trail,20+dy),(4+dx-trail,15+dy)],fill=PAL["o"])
-        line(d, [(7+dx,12+dy),(5+dx-trail,16+dy),(3+dx-trail,18+dy)], "c",2)
-        line(d, [(7+dx,14+dy),(6+dx-trail,17+dy)], "r")
-        stamp(5, 10, [
-            "..ojR...o", ".jRpcR.ok", "ojRcqqRrk", "ocwjcmqjk",
-            ".jcaajRwk", ".ojwgtack", ".ojmgqtwk", ".jcmjjjck",
-            "ojcowojjk", ".jjo..ojk",
+        line(d, [(7+dx,12+dy),(5+dx-trail,16+dy),(3+dx-trail,18+dy)], "V",2)
+        stamp(5, 9, [
+            "....oDDDDo", "...oTTIIITk", "..oVVTTIITo", ".oFVVVTTDVo",
+            "oVVVVVVDVVo", "ojVVVVDoVVo", ".jVjjjoFVVo", ".jVVoojFFVo",
+            ".jVjjo.VVVo", "ojVjo..jVVo", "ojjo....jjo",
         ])
     elif layer == 3:
-        stamp(2, 0, [
-            "...i...o...oo", "..Bso.ocw.owjo", "...Bsoawccwwjo",
-            "...sBowcwwwwmo", "o...ovrrRRgjrjo", ".ocatccwwmjccccwo",
-            "..oojmoojjooo",
-        ])
+        # The brim and feather are an independent equipment part. Leave an entire row above the eyes.
+        image.alpha_composite(HUNTER.crop((2, 0, 22, 4)), (dx, dy))
+        image.alpha_composite(HUNTER.crop((3, 4, 10, 5)), (1+dx, 4+dy))
+        image.alpha_composite(HUNTER.crop((4, 5, 9, 6)), (2+dx, 5+dy))
     elif layer == 4:  # Metal helmet for non-leather headgear.
         stamp(5, 3, [
             "....kkk", "..knsslk", ".kbsbbssk", ".knbbnbbk", "kdbblslssk",
@@ -151,8 +155,8 @@ def build_held():
     for i, (item, kind) in enumerate([("pick_copper", "pick"), ("wpn_shortsword", "sword"), ("wpn_crossbow", "crossbow")]):
         held = frame(item, kind, tip=(18, 7), size=(20, 14), grip=(4, 8))
         atlas.paste(held, (20 * i, 0))
-    bitmap(atlas, 60, 6, [".kCCkk", "kBsCCnkk", "nCCnnbtwk", ".knnwwamk", "...kjmkk"])
-    bitmap(atlas, 80, 7, ["kSuk", "mEeuk", ".Afufk", "..mkk"])
+    bitmap(atlas, 60, 6, [".kDDNk", "kbbDDNk", "kbbDDNNmk", ".kDDNwwak", "...NNmmk"])
+    bitmap(atlas, 80, 7, [".muk", "mUeUk", ".fUUk", "..mk"])
     save(atlas, "characters/hunter_held.png")
 
 

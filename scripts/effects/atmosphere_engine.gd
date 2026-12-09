@@ -601,8 +601,7 @@ func _draw_active_lights() -> void:
 	if mode == "mine" and player != null and is_instance_valid(player):
 		var held := player.rig.held_spr
 		var holding_torch := player.active_slot == 2 and held.is_visible_in_tree() and GameState.count_carried_item("item_torch") > 0
-		# 火焰中心是手持贴图中的 (11, 7)，随手腕的翻转、抬高和行走摆动。
-		var hand_p := held.to_global(held.offset + Vector2(11, 7)) if holding_torch else player.rig.body_root.to_global(Vector2(7, -20))
+		var hand_p := player.rig.get_lamp_origin(holding_torch)
 		var h_bonus: float = GameState.get_helmet_light_bonus()
 		var flk_p: float = 1.0 + sin(_time * 7.8) * 0.055 + sin(_time * 16.3) * 0.035
 		if holding_torch:

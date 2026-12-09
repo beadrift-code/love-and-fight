@@ -165,7 +165,7 @@ static func furniture_preview(id: String) -> Texture2D:
 		var side: int = layout.cell * 2
 		var art := AtlasTexture.new()
 		art.atlas = FURNITURE_SHEET
-		art.region = Rect2(index % columns * side, index / columns * side, side, side)
+		art.region = Rect2(index % columns * side, index / columns * side, side, side).grow(-4)
 		art.filter_clip = true
 		_furniture[id] = art
 	return _furniture[id]

@@ -91,6 +91,22 @@ var grapple_active: bool = false
 var grapple_flying: bool = false
 var grapple_tip: Vector2 = Vector2.ZERO
 var grapple_vel: Vector2 = Vector2.ZERO
+var _grapple_enemy: Node2D = null
+var _grapple_pull_enemy: bool = false
+
+# 运动态 × 武器联动状态（跳斩滞空 / 凌空缓降 / 重武下坠 / 飞索脱钩惯性 / 下劈落刃居合）
+var _slingshot_t: float = 0.0
+var _slingshot_vel: Vector2 = Vector2.ZERO
+var _air_hover_t: float = 0.0
+var _air_slowfall_t: float = 0.0
+var _air_slowfall_budget: float = 0.55
+var _plunge_active: bool = false
+var _plunge_subtype: String = ""
+var _plunge_dir: Vector2 = Vector2.DOWN
+var _plunge_start_y: float = 0.0
+var _plunge_data: Dictionary = {}
+var _plunge_hit_ids: Dictionary = {}
+var _post_pogo_iaido_t: float = 0.0
 
 # Layered Skeletal Rig & Lantern
 var rig: CharacterRig = null
@@ -387,6 +403,10 @@ func _physics_process(delta: float) -> void:
 	if _shield_guard_timer > 0.0: _shield_guard_timer -= delta
 	if _flail_fx_timer > 0.0: _flail_fx_timer -= delta
 	if _roll_crit_timer > 0.0: _roll_crit_timer -= delta
+	if _slingshot_t > 0.0: _slingshot_t -= delta
+	if _air_hover_t > 0.0: _air_hover_t -= delta
+	if _air_slowfall_t > 0.0: _air_slowfall_t -= delta
+	if _post_pogo_iaido_t > 0.0: _post_pogo_iaido_t -= delta
 	if _combo_reset_t > 0.0:
 		_combo_reset_t -= delta
 		if _combo_reset_t <= 0.0:
@@ -496,7 +516,9 @@ func _physics_process(delta: float) -> void:
 		var ptc_r: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, -14))
 		on_rope = (tile_world.get_tile(ptc_r.x, ptc_r.y) == TileWorld.T_ROPE)
 
-	if roll_timer > 0.0:
+	if _plunge_active:
+		_update_plunge_dive(delta)
+	elif roll_timer > 0.0:
 		roll_timer -= delta
 		velocity.x = roll_dir * 245.0
 		velocity.y = minf(velocity.y + GRAVITY * 0.65 * delta, MAX_FALL)
@@ -530,10 +552,23 @@ func _physics_process(delta: float) -> void:
 			_peak_fall_speed = 0.0
 			_coyote_timer = 0.11
 			_air_jumps_left = GameState.get_total_extra_jumps()
+			_air_slowfall_budget = 0.55
+			_air_hover_t = 0.0
+			_air_slowfall_t = 0.0
 		else:
 			_coyote_timer = maxf(0.0, _coyote_timer - delta)
 			var g_mult: float = (0.55 if (GameState.feather_buff_time > 0.0 and velocity.y > 0.0) else 1.0) * (1.0 - clampf(float(am["low_gravity"]), 0.0, 0.55))
-			if bool(am["wall_slide"]) and is_on_wall() and velocity.y > 45.0:
+			# 长弓 / 火绳枪空中拉弓或精瞄：触发角色自身短暂缓降（不拖慢全局时间）
+			var aim_slowfall: bool = (active_slot == 0 and _charge_hold_t > 0.08 and cur_sub in ["longbow", "matchlock"] and velocity.y > 22.0 and _air_slowfall_budget > 0.0)
+			if _air_hover_t > 0.0:
+				velocity.y = clampf(velocity.y + GRAVITY * 0.12 * delta, -170.0, 22.0)
+				_peak_fall_speed = minf(_peak_fall_speed, 80.0)
+			elif aim_slowfall:
+				_air_slowfall_budget = maxf(0.0, _air_slowfall_budget - delta)
+				_air_slowfall_t = 0.14
+				velocity.y = minf(velocity.y + GRAVITY * 0.25 * delta, 68.0)
+				_peak_fall_speed = minf(_peak_fall_speed, 110.0)
+			elif bool(am["wall_slide"]) and is_on_wall() and velocity.y > 45.0:
 				velocity.y = 45.0
 				_peak_fall_speed = 0.0
 			else:
@@ -794,12 +829,21 @@ func _draw_ballistic_preview_arc() -> void:
 		draw_circle(to_local(p_sim), 1.4, Color(arc_col.r, arc_col.g, arc_col.b, fade))
 
 
+func release_grapple(grant_slingshot: bool = false) -> void:
+	if grant_slingshot and grapple_active and velocity.length() > 125.0:
+		_slingshot_t = 0.65
+		_slingshot_vel = velocity
+	grapple_active = false
+	grapple_flying = false
+	_grapple_enemy = null
+	_grapple_pull_enemy = false
+
+
 func toggle_grapple(target_world_pos: Vector2) -> void:
 	if tile_world == null:
 		return
 	if grapple_active or grapple_flying:
-		grapple_active = false
-		grapple_flying = false
+		release_grapple(true)
 		return
 	var origin: Vector2 = global_position + Vector2(0, -18)
 	var dir: Vector2 = (target_world_pos - origin).normalized()
@@ -807,8 +851,10 @@ func toggle_grapple(target_world_pos: Vector2) -> void:
 		dir = Vector2(facing, -0.5).normalized()
 	grapple_flying = true
 	grapple_active = false
+	_grapple_enemy = null
+	_grapple_pull_enemy = false
 	grapple_tip = origin
-	grapple_vel = dir * 480.0
+	grapple_vel = dir * 520.0
 	AudioManager.play_sfx("sfx_crossbow", -8.0, 0.15)
 
 
@@ -821,31 +867,159 @@ func _update_grapple(delta: float, jump_just: bool, move_x: float) -> void:
 		if grapple_tip.distance_to(origin) > max_range:
 			grapple_flying = false
 			return
+		# 1. 优先判定钩爪命中敌人（轻怪拉向自己，重怪/Boss把自己拉向目标！）
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if not is_instance_valid(e): continue
+			var e2d := e as Node2D
+			var epos: Vector2 = e2d.global_position + Vector2(0, -16)
+			var hit_r: float = (float(e.get("hit_radius")) if e.get("hit_radius") != null else 16.0) + 8.0
+			if grapple_tip.distance_to(epos) <= hit_r:
+				grapple_flying = false
+				grapple_active = true
+				_grapple_enemy = e2d
+				var w_cls: int = int(e.get("mob_weight")) if e.get("mob_weight") != null else 0
+				_grapple_pull_enemy = (w_cls == 0)
+				grapple_tip = epos
+				_peak_fall_speed = 0.0
+				_air_jumps_left = GameState.get_total_extra_jumps()
+				_air_slowfall_budget = 0.55
+				if e.has_method("apply_stun"):
+					e.call("apply_stun", 0.45)
+				AudioManager.play_sfx("sfx_parry", -6.0, 0.12)
+				Fx.float_text(get_parent(), epos + Vector2(0, -14), "★ 钩中拉扯!" if _grapple_pull_enemy else "★ 飞索突进!", Color("#8ce6eb"), 0.96)
+				return
+		# 2. 判定钩中实心岩壁
 		if tile_world != null:
 			var tc: Vector2i = tile_world.world_to_tile(grapple_tip)
 			if tile_world.is_solid(tc.x, tc.y):
 				grapple_flying = false
 				grapple_active = true
+				_grapple_enemy = null
+				_grapple_pull_enemy = false
 				grapple_tip = tile_world.tile_to_world_center(tc.x, tc.y)
 				_peak_fall_speed = 0.0
 				_air_jumps_left = GameState.get_total_extra_jumps()
+				_air_slowfall_budget = 0.55
 				AudioManager.play_sfx("sfx_parry", -7.0, 0.15)
 	elif grapple_active:
 		if jump_just:
-			grapple_active = false
-			velocity.y = JUMP_VEL * 0.92
-			velocity.x += move_x * 65.0
+			release_grapple(true)
+			velocity.y = JUMP_VEL * 0.94
+			velocity.x += move_x * 78.0
 			_jump_buf_timer = 0.0
 			return
+		# 敌人钩爪牵引逻辑
+		if _grapple_enemy != null:
+			if not is_instance_valid(_grapple_enemy):
+				release_grapple(false)
+				return
+			var epos: Vector2 = _grapple_enemy.global_position + Vector2(0, -16)
+			grapple_tip = epos
+			var to_hook: Vector2 = epos - origin
+			var dist: float = to_hook.length()
+			if dist <= 28.0:
+				release_grapple(true)
+				return
+			if _grapple_pull_enemy:
+				# 轻型怪直接拉向玩家身前，玩家顺势轻微前跨
+				var pull_dir: Vector2 = (origin - epos).normalized()
+				if _grapple_enemy is CharacterBody2D:
+					(_grapple_enemy as CharacterBody2D).velocity = pull_dir * 340.0 + Vector2(0.0, -45.0)
+				else:
+					_grapple_enemy.global_position += pull_dir * 320.0 * delta
+				velocity = to_hook.normalized() * 65.0
+			else:
+				# 重型/Boss 怪：玩家高速飞索突进过去！
+				velocity = to_hook.normalized() * 365.0
+			_peak_fall_speed = 0.0
+			return
+		# 岩壁钩爪逻辑
 		if tile_world != null:
 			var tc2: Vector2i = tile_world.world_to_tile(grapple_tip)
 			if not tile_world.is_solid(tc2.x, tc2.y):
-				grapple_active = false
+				release_grapple(false)
 				return
-		var to_hook: Vector2 = grapple_tip - origin
-		var dist: float = to_hook.length()
-		velocity = to_hook.normalized() * minf(310.0, dist * 9.0) if dist > 14.0 else Vector2.ZERO
+		var to_hook_w: Vector2 = grapple_tip - origin
+		var dist_w: float = to_hook_w.length()
+		velocity = to_hook_w.normalized() * minf(320.0, dist_w * 9.0) if dist_w > 14.0 else Vector2.ZERO
 		_peak_fall_speed = 0.0
+
+
+func _update_plunge_dive(delta: float) -> void:
+	if not _plunge_active:
+		return
+	if _plunge_subtype == "spear":
+		velocity = _plunge_dir * 465.0
+	elif _plunge_subtype == "flail":
+		_flail_spin_angle += delta * 24.0 * float(facing)
+		velocity.y = minf(velocity.y + GRAVITY * 1.15 * delta, 380.0)
+	else:
+		velocity.y = minf(velocity.y + GRAVITY * 1.65 * delta, 540.0)
+	_peak_fall_speed = 0.0  # 主动下坠攻击绝不触发高空摔伤
+
+	# 俯冲途中的穿刺/旋转刮伤判定（长枪龙骑贯刺 & 连枷旋链钻坠）
+	var center: Vector2 = global_position + Vector2(0, -14)
+	if _plunge_subtype in ["spear", "flail"]:
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if not is_instance_valid(e): continue
+			var eid: int = e.get_instance_id()
+			if _plunge_hit_ids.has(eid): continue
+			var e2d := e as Node2D
+			var dist_e: float = (e2d.global_position + Vector2(0, -14)).distance_to(center)
+			if dist_e <= (42.0 if _plunge_subtype == "flail" else 34.0):
+				_plunge_hit_ids[eid] = true
+				var pdmg: int = int(round(float(_plunge_data.get("dmg", 24)) * (1.32 if _plunge_subtype == "spear" else 0.92)))
+				var kvec: Vector2 = (_plunge_dir * 260.0) if _plunge_subtype == "spear" else Vector2(float(facing) * 140.0, -120.0)
+				if e.has_method("take_combat_hit"):
+					e.call("take_combat_hit", pdmg, float(_plunge_data.get("armor_dmg", 14.0)) * 1.3,
+						int(_plunge_data.get("pen", 2)) + 1, kvec, true, true, 46.0 if _plunge_subtype == "spear" else 28.0, true, 3.8)
+				notify_landed_hit("melee")
+				if _plunge_subtype == "flail":
+					# 连枷钻坠命中敌人向上弹起，可衔接空中追击！
+					_plunge_active = false
+					velocity.y = -245.0
+					_air_jumps_left = maxi(_air_jumps_left, 1)
+					WeaponVfx.spawn_spin_ring(get_parent(), center, 52.0, "flail")
+					AudioManager.play_sfx("sfx_heavy_swing", -3.0, 0.10)
+					return
+
+	# 着地结算（斧/锤陨石坠击范围震荡波；长枪落地刹车火星；连枷着地停稳）
+	if is_on_floor():
+		var drop_px: float = maxf(0.0, global_position.y - _plunge_start_y)
+		var drop_ratio: float = clampf(drop_px / 160.0, 0.0, 1.0)
+		_plunge_active = false
+		_peak_fall_speed = 0.0
+		if _plunge_subtype in ["axe", "mace"]:
+			var slam_r: float = lerpf(72.0, 118.0, drop_ratio)
+			var dmg_m: float = lerpf(1.28, 1.88, drop_ratio)
+			var poise_v: float = lerpf(56.0, 96.0, drop_ratio)
+			WeaponVfx.spawn_slam_shock(get_parent(), global_position, slam_r, _plunge_subtype)
+			AtmosphereEngine.flash(get_parent(), global_position + Vector2(0, -8), Color(1.0, 0.72, 0.30, 0.52), slam_r, 0.18)
+			PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 12)
+			if tile_world != null:
+				var tc_b: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, 4))
+				PhysicsFx.spawn_tile_debris(get_parent(), tile_world, global_position, tile_world.get_tile(tc_b.x, tc_b.y), 10)
+			AudioManager.play_sfx("sfx_explosion", -4.5, 0.12)
+			Fx.directional_shake(get_tree(), Vector2.DOWN, lerpf(4.2, 7.5, drop_ratio), 0.18)
+			Fx.camera_punch_zoom(get_tree(), 1.045, 0.10)
+			var hit_nodes: Array[Node] = []
+			for e in get_tree().get_nodes_in_group("enemy"):
+				if not is_instance_valid(e): continue
+				var e2d := e as Node2D
+				var dv: Vector2 = (e2d.global_position + Vector2(0, -14)) - global_position
+				if dv.length() <= slam_r:
+					var fd: int = int(round(float(_plunge_data.get("dmg", 28)) * dmg_m))
+					var kvec: Vector2 = Vector2(signf(dv.x if absf(dv.x) > 4.0 else float(facing)) * 220.0, -175.0)
+					if e.has_method("take_combat_hit"):
+						e.call("take_combat_hit", fd, float(_plunge_data.get("armor_dmg", 16.0)) * 1.5,
+							int(_plunge_data.get("pen", 2)) + 1, kvec, drop_ratio >= 0.45, true, poise_v, true, 5.2)
+					hit_nodes.append(e)
+			if not hit_nodes.is_empty():
+				notify_landed_hit("melee")
+				CombatFeedback.apply_local_hitstop(self, hit_nodes, 0.095, false)
+		else:
+			PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 8)
+			velocity.x *= 0.45
 
 
 func perform_primary_action(target_pos: Vector2) -> void:
@@ -963,6 +1137,15 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 	var cd_mult: float = float(wmods["cd_mult"])
 
 	if wtype == "melee":
+		# A. 钩爪飞行/钩怪期间按左键 -> 直接触发【飞索突袭】！
+		if grapple_active:
+			WeaponBehaviors.perform_grapple_melee_strike(self, wdef, target_pos, dmg, pen, armor_dmg, crit, crit_mult, kb)
+			return
+		var is_down_pogo: bool = (not is_on_floor() and not grapple_active and (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
+		# B. 空中按住 S + 左键：斧/锤/长枪/连枷进入专属高速俯冲派生（陨石坠击/龙骑贯刺/旋链钻坠）！
+		if is_down_pogo and subtype in ["axe", "mace", "spear", "flail"]:
+			if WeaponBehaviors.start_plunge_dive(self, subtype, aim_dir, dmg, pen, armor_dmg, crit, crit_mult, kb, noise_mult):
+				return
 		var feel: Dictionary = CombatFeedback.get_feel(subtype)
 		var m_spd: float = 1.0 + float(am["melee_spd_bonus"]) + (float(am["low_hp_spd_bonus"]) if low_hp_active else 0.0)
 		var max_steps: int = WeaponBehaviors.combo_max_steps(subtype)
@@ -971,7 +1154,6 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		var is_finisher: bool = (cur_step == max_steps - 1)
 		_combo_step = (cur_step + 1) % max_steps
 		_combo_reset_t = 0.95
-		var is_down_pogo: bool = (not is_on_floor() and not grapple_active and (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
 		if is_down_pogo:
 			aim_dir = Vector2(0.0, 1.0)
 		var spd_div: float = maxf(0.55, m_spd / maxf(0.4, cd_mult))
@@ -983,6 +1165,24 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		kb *= (1.0 + float(am["melee_kb_bonus"])) * (1.35 if is_finisher else 1.0)
 		dmg = int(round(float(dmg) * combo_mult))
 		var poise_dmg: float = float(feel["poise_dmg"]) * (1.42 if is_finisher else 1.0) * (1.0 + float(am["armor_dmg_bonus"]) * 0.5)
+		var lunge_v: float = float(feel["lunge"]) * (1.28 if is_finisher else 1.0)
+		# C. 脱钩惯性窗口（Slingshot Momentum）：第一击大幅强化！
+		if _slingshot_t > 0.0:
+			_slingshot_t = 0.0
+			dmg = int(round(float(dmg) * 1.25))
+			poise_dmg *= 1.30
+			lunge_v *= 1.32
+			WeaponVfx.spawn_afterimage(rig, Color(0.55, 0.90, 1.0, 0.55))
+			Fx.float_text(get_parent(), global_position + Vector2(0, -24), "★ 惯性斩!", Color("#8ce6eb"), 1.05)
+		# D. 太刀下劈落地后 0.65s 内瞬发【落刃居合】！
+		var instant_iaido: bool = (_post_pogo_iaido_t > 0.0 and subtype == "blade" and is_on_floor())
+		if instant_iaido:
+			_post_pogo_iaido_t = 0.0
+			dmg = int(round(float(dmg) * 1.35))
+			reach *= 1.35
+			windup_t = 0.01
+			WeaponVfx.spawn_iaido_line(get_parent(), origin, origin + aim_dir * reach, "blade")
+			Fx.float_text(get_parent(), global_position + Vector2(0, -24), "★ 落刃居合!", Color("#fae078"), 1.12)
 		var min_dot: float = -1.0 if subtype == "flail" else (0.72 if subtype == "spear" else 0.10)
 		var swing_style: String = "pogo" if is_down_pogo else ""
 		_melee_hit_ids.clear()
@@ -991,7 +1191,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			"subtype": subtype, "weight": str(feel["weight"]),
 			"combo_step": cur_step, "rarity": int(wdef.get("rarity", 1)), "style": swing_style,
 			"windup": windup_t, "active": active_t, "recovery": recov_t,
-			"lunge": float(feel["lunge"]) * (1.28 if is_finisher else 1.0),
+			"lunge": lunge_v,
 			"dmg": dmg, "armor_dmg": armor_dmg, "pen": pen,
 			"crit": crit, "crit_mult": crit_mult, "kb": kb, "poise_dmg": poise_dmg,
 			"reach": reach, "min_dot": min_dot, "aim_dir": aim_dir, "origin": origin,
@@ -1005,6 +1205,10 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			"swing_sfx": str(feel["swing_sfx"]),
 			"noise_mult": noise_mult,
 		}
+		# E. 跳跃上升期近战派生（升龙斩 / 凌空刺 / 斜上飞刺 / 重武蓄势）
+		if not is_on_floor() and not is_down_pogo and velocity.y < -45.0:
+			WeaponBehaviors.apply_rising_melee_bonus(self, subtype, aim_dir, _melee_data)
+			windup_t = float(_melee_data["windup"])
 		if subtype == "shield":
 			_shield_guard_timer = 0.55
 		_melee_phase = MeleePhase.WINDUP
@@ -1038,6 +1242,14 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		var pellets: int = maxi(1, int(wdef.get("pellets", 1)))
 		var is_cannon: bool = (subtype == "handcannon" or pellets > 2)
 		var is_gun: bool = (subtype == "matchlock")
+		# 空中 / 钩爪 / 脱钩惯性远程联动（悬停速射 / 缓降狙击 / 短筒炮反冲跳与缓冲炮 / 飞索脱身射 / 挂墙狙击）
+		var air_syn: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(self, subtype, aim_dir, is_cannon)
+		dmg = int(round(float(dmg) * float(air_syn["dmg_mult"])))
+		crit = minf(1.0, crit + float(air_syn["crit_bonus"]))
+		pen += int(air_syn["pen_bonus"])
+		var syn_vel_add: Vector2 = air_syn["vel_add"]
+		if str(air_syn["tag"]) != "":
+			Fx.float_text(get_parent(), global_position + Vector2(0, -24), str(air_syn["tag"]), Color("#fae078"), 1.08)
 		AudioManager.play_sfx("sfx_shotgun" if is_cannon else ("sfx_gunshot" if is_gun else "sfx_crossbow"), -4.0, 0.08)
 		if is_cannon or is_gun:
 			WeaponVfx.spawn_muzzle_cone(get_parent(), origin, aim_dir, 46.0 if is_cannon else 34.0, 0.38 if is_cannon else 0.14, subtype)
@@ -1071,7 +1283,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		for i in range(pellets):
 			var spread: float = randf_range(-0.14, 0.14) if pellets > 1 else randf_range(-0.018, 0.018)
 			var pdir: Vector2 = aim_dir.rotated(zero_lift + spread)
-			var pr := Projectile.spawn(get_parent(), tile_world, origin, pdir * pspd, dmg, kb / float(pellets), pcol, true,
+			var pr := Projectile.spawn(get_parent(), tile_world, origin, pdir * pspd + syn_vel_add, dmg, kb / float(pellets), pcol, true,
 				p_bounce, p_pierce, false, pen, armor_dmg, crit, p_grav, p_blast, crit_mult, p_bdmg)
 			pr.air_drag = p_drag
 			pr.flight = Projectile.weapon_flight(subtype)
@@ -1238,11 +1450,16 @@ func _poll_melee_hits() -> void:
 			if sub_m == "shield" and int(e.get("mob_weight")) == 0 and e.has_method("apply_stun"):
 				e.call("apply_stun", 0.55)
 			var fd: int = int(round(float(_melee_data.get("dmg", 18)) * mult_extra * (float(_melee_data.get("crit_mult", 1.5)) if is_c else 1.0)))
-			var kb_vec: Vector2 = (aim_dir + Vector2(0, -0.24)).normalized() * float(_melee_data.get("kb", 140.0))
+			if bool(_melee_data.get("is_pogo", false)) and sub_m == "dagger" and not is_c:
+				is_c = true
+				fd = int(round(float(fd) * float(_melee_data.get("crit_mult", 1.5))))
+			var kb_vec: Vector2 = (aim_dir + Vector2(0, -0.55 if bool(_melee_data.get("up_launch", false)) else -0.24)).normalized() * float(_melee_data.get("kb", 140.0))
 			if e.has_method("take_combat_hit"):
 				var hres: Dictionary = e.call("take_combat_hit", fd, float(_melee_data.get("armor_dmg", 10.0)),
 					int(_melee_data.get("pen", 1)), kb_vec, is_c, true,
 					float(_melee_data.get("poise_dmg", 22.0)) * poise_extra, true, float(_melee_data.get("shake", 3.0)))
+				if bool(_melee_data.get("up_launch", false)) and e.has_method("apply_launch_airborne"):
+					e.call("apply_launch_airborne", 0.52, -205.0)
 				newly_hit.append(e)
 				notify_landed_hit("melee")
 				if bool(hres.get("executed", false)):
@@ -1268,11 +1485,16 @@ func _poll_melee_hits() -> void:
 	if any_block and not any_exec:
 		velocity.x -= signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(facing)) * 58.0
 
-	# 空中下劈弹起（借鉴《空洞骑士》下劈矿井怪物/竖井飞跃）
+	# 空中下劈弹起（敏捷系武器差异化：匕首弹得更高+刷新侧闪，太刀落地衔接落刃居合）
 	if not newly_hit.is_empty() and bool(_melee_data.get("is_pogo", false)):
-		velocity.y = -248.0
+		var sub_p: String = str(_melee_data.get("subtype", "sword"))
+		velocity.y = -285.0 if sub_p == "dagger" else -248.0
 		_peak_fall_speed = 0.0
 		_air_jumps_left = maxi(_air_jumps_left, 1)
+		if sub_p == "dagger":
+			_alt_skill_cd = 0.0
+		elif sub_p == "blade":
+			_post_pogo_iaido_t = 0.65
 
 	# 单挥单顿帧铁律：一刀砍中多只怪只触发一次局部顿帧，绝不叠加发黏
 	if not newly_hit.is_empty() and not _melee_hitstop_fired:

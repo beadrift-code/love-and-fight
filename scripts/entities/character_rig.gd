@@ -339,6 +339,13 @@ func get_muzzle_global_pos() -> Vector2:
 	return muzzle_socket.global_position
 
 
+func get_lamp_origin(holding_torch: bool) -> Vector2:
+	if holding_torch:
+		# The flame is centred on texel (11, 7) of the 40 × 34 torch frame.
+		return held_spr.to_global(held_spr.offset + Vector2(11, 7))
+	return body_root.to_global(Vector2(7, -20))
+
+
 func aim_muzzle_at(target: Vector2) -> Vector2:
 	var delta_x := target.x - global_position.x
 	if absf(delta_x) > 3.0:
@@ -658,6 +665,11 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 			reach -= 3.5 * cr
 			angle += tremble * 0.5
 			body_lean = -0.06 * cr * float(facing)
+	elif _held_id == "item_torch":
+		# A lit torch stays in front of the brim while looking up or down.
+		angle = clampf(angle, -0.18, 0.42)
+		reach += 2.0
+		weapon_rot = 0.60 - angle
 
 	body_root.scale = Vector2(float(facing) * body_squash.x, body_squash.y)
 	body_root.rotation = body_lean

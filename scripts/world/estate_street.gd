@@ -51,7 +51,8 @@ func build(map_width: int, ground_row: int) -> void:
 		wall.z_index = -8
 		add_child(wall)
 	for shop: Dictionary in SHOPS:
-		_sprite(self, FRONTS, Vector2i(3, 2), shop.front, Vector2(shop.x * TILE, floor_y), -3)
+		var facade := _sprite(self, FRONTS, Vector2i(3, 2), shop.front, Vector2(shop.x * TILE, floor_y), -3)
+		facade.self_modulate = Color(0.79, 0.81, 0.87)
 	_sprite(self, GATE, Vector2i(3, 1), 0, Vector2(WEST_GATE_X * TILE, floor_y), -3)
 	for x in [28, 79, 141]:
 		_sprite(self, GATE, Vector2i(3, 1), 1, Vector2(x * TILE, floor_y), -2)

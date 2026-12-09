@@ -125,6 +125,15 @@ def chest(c,row):
 
 def legwear(c,row,stride):
     s,m,l,g,a=DRESS["legs"][row]
+    if row == 0:
+        # Starter canvas trousers are tucked into two leather boots. Keep a gap in the stance.
+        for front, (hip, knee, ankle, toe) in enumerate(stride):
+            c.line(INK, hip, knee, ankle, width=4)
+            c.line("#687684" if front else "#424957", hip, knee, width=3)
+            c.line("#805748" if front else "#52414a", knee, ankle, width=2)
+            c.line(INK, ankle, toe, width=3)
+            c.line("#a87958" if front else "#624e4a", ankle, (toe[0]-1,toe[1]), width=2)
+        return
     plated=row in (1,3,4,5,10)
     for front,(hip,knee,ankle,toe) in enumerate(stride):
         x,y=knee
@@ -173,6 +182,15 @@ def arm(row):
 def load_carriage(c,slot,tier):
     # Portions actually visible from the side. Keep the face, grip and knees clear.
     if slot=="bag":
+        if tier == 2:
+            # The delver's rolled blanket and oilcloth pack sit behind the scarf.
+            c.poly("#36434e",(1,9),(3,7),(6,7),(7,9),(7,15),(5,18),(1,17),edge=INK)
+            c.box("#526a6c",(2,10,5,15))
+            c.box("#4b5a62",(1,7,6,10),INK)
+            c.line("#83918a",(2,8),(5,8))
+            c.line("#8b7057",(3,10),(3,14))
+            c.dot("#b59872",(3,13))
+            return
         edge=[6,6,5,5,4,4][tier-1]; left=[3,2,1,1,0,0][tier-1]
         shade,body,hi,trim,_=[LINEN,LEATHER,DEEP_TEAL,VOID,EMBER,VOID][tier-1]
         c.poly(shade,(left,11),(left+1,edge+2),(5,edge+1),(7,edge+3),(7,15),(5,18),(left+1,17),edge=INK)
@@ -182,6 +200,11 @@ def load_carriage(c,slot,tier):
         if tier in (2,5): c.box(body,(left,edge,6,edge+3),INK); c.line(hi,(left+1,edge+1),(4,edge+1))
         if tier==6: c.line(ICE,(1,10),(3,8),(5,10),(3,12),(1,10))
     else:
+        if tier == 1:
+            c.line("#593e44",(7,12),(12,15),width=2)
+            c.box("#765348",(11,14,14,17),INK)
+            c.line("#ab8156",(12,15),(13,15))
+            return
         c.line(WALNUT,(7,10),(13,15),width=2); c.line(BRASS,(7,10),(12,14))
         for x in ([11] if tier==1 else ([8,12] if tier<4 else [6,10,14])):
             c.box(OAK if tier<=3 else MID,(x,14,x+2,17),INK); c.dot(BRASS if tier<5 else SILVER,(x+1,15))

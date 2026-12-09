@@ -766,6 +766,13 @@ func get_furniture(furn_id: String) -> Dictionary:
 	return FURNITURE_DEFS.get(furn_id, {})
 
 
+func furnishing_for_relic(relic_id: String) -> String:
+	for id: String in FURNITURE_DEFS:
+		if FURNITURE_DEFS[id].get("from_relic_id") == relic_id:
+			return id
+	return ""
+
+
 func get_girl(girl_id: String) -> Dictionary:
 	return GIRL_DEFS.get(girl_id, {})
 

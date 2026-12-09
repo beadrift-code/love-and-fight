@@ -1,7 +1,7 @@
 """Furniture catalogue, matching footprint-sized sprites and side-view architectural fittings."""
 import json
 from pathlib import Path
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageDraw
 
 from .canvas import *
 
@@ -78,6 +78,51 @@ def tree(variant):
     return c.im
 
 
+def finish_room_sprite(item, world):
+    """Place the marks that would otherwise vanish in an eight-pixel-wide furnishing."""
+    d = ImageDraw.Draw(world)
+    if item == "furn_rose_vase":
+        d.line(((3,5),(3,3),(2,2)), fill="#57765a")
+        d.line(((3,4),(5,2)), fill="#81a27b")
+        for x,y in ((2,2),(5,1)):
+            d.rectangle((x-1,y,x+1,y+1), fill="#96374f")
+            d.point((x,y), fill="#eb8890")
+        d.line((2,5,4,5), fill="#f0d9bd")
+        d.point((3,6), fill="#a1adc0")
+    elif item == "furn_soul_lantern":
+        d.line((4,5,4,9), fill="#76d6b9")
+        d.line((3,7,3,9), fill="#c8f1cf")
+        d.point((4,8), fill="#e6ffe4")
+        d.line((2,10,5,10), fill="#aa8b87")
+    elif item == "furn_amber_lamp":
+        d.line((2,5,4,3), fill="#c59766")
+        d.point((5,9), fill="#ffe4a0")
+    elif item == "furn_candelabra":
+        for x,y in ((1,5),(4,3),(6,5)):
+            d.line((x,y,x,y+2), fill="#f9d38a")
+            d.point((x,y), fill="#fff0ba")
+        d.point((4,11), fill="#deb67c")
+    elif item == "furn_obsidian_brazier":
+        d.line((4,5,3,8), fill="#ffb855")
+        d.point((4,7), fill="#ffe49a")
+    elif item == "furn_relic_chalice":
+        d.line((1,4,5,4), fill="#ddb374")
+        d.point((3,7), fill="#ab4c59")
+    elif item == "furn_gargoyle":
+        d.point((5,4), fill="#ccab89")
+        d.line((1,3,2,5), fill="#977f8e")
+    elif item in ("furn_bookshelf", "furn_wine_cabinet", "furn_alchemy_shelf"):
+        x0,y0,x1,y1 = world.getbbox()
+        for row,y in enumerate((y0+(y1-y0)*2//5, y0+(y1-y0)*2//3)):
+            for j,color in enumerate(("#a47768", "#81a6a0", "#c4a46f")):
+                x=x0+2+j*max(2,(x1-x0-4)//3)
+                if item=="furn_bookshelf":
+                    d.line((x,y+1,x,y-1+j%2), fill=color)
+                else:
+                    d.point((x,y), fill=color if row else "#c1bbab")
+                    d.point((x,y+1), fill="#b36c7d" if item=="furn_wine_cabinet" else color)
+
+
 def build_furniture():
     manifest = json.loads((Path(__file__).resolve().parents[2] / "scripts/data/furniture_art.json").read_text())
     master = Image.open(Path(__file__).parent / "masters/furniture.png").convert("RGBA")
@@ -96,14 +141,11 @@ def build_furniture():
         flat = item in ("furn_coffin_bed", "furn_oak_bed", "furn_prayer_cot", "furn_gold_hoard_bed")
         width = w if flat else max(1, round(swatch.width * factor))
         height = max(1, round(swatch.height * factor))
-        small = swatch.resize((width, height), Image.Resampling.LANCZOS)
-        alpha = small.getchannel("A").point(lambda a: 255 if a >= 100 else 0)
-        color = ImageEnhance.Contrast(small.convert("RGB")).enhance(1.08)
-        small = color.quantize(30, dither=Image.Dither.NONE).convert("RGBA")
-        small.putalpha(alpha)
+        small = swatch.resize((width, height), Image.Resampling.NEAREST)
         world = Image.new("RGBA", (w, h))
         ceiling = item.endswith("chandelier") or item == "furn_glow_lantern"
         world.paste(small, ((w - width) // 2, 0 if ceiling else h - height))
+        finish_room_sprite(item, world)
         save(world, "furniture/" + item + ".png")
 
 

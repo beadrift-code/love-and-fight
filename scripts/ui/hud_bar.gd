@@ -168,7 +168,7 @@ func _build_hud() -> void:
 
 	# Center Floating Interaction / Extraction Prompt
 	_prompt_lbl = Label.new()
-	_prompt_lbl.position = Vector2(110, 294)
+	_prompt_lbl.position = Vector2(110, 294 if is_raid_mode else 311)
 	_prompt_lbl.custom_minimum_size = Vector2(420, 22)
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.add_theme_color_override("font_color", Color("#fae078"))
