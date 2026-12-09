@@ -24,6 +24,7 @@ var romance_modal: RomanceModal = null
 var workbench_modal: WorkbenchModal = null
 var story_modal: StoryCutsceneModal = null
 var story_banner: StoryBanner = null
+var atmosphere: AtmosphereEngine = null
 
 var _furn_layer: Node2D = null
 var _npc_layer: Node2D = null
@@ -38,7 +39,6 @@ var selected_furn_id: String = ""
 
 var _hotspots: Array[Dictionary] = []
 var _nearest_hotspot: Dictionary = {}
-# 怪物娘实时生活 AI 节点：{gid: {spr, sign_lbl, home_min_x, home_max_x, target_x, pause_t, hotspot_idx}}
 var _girl_ai: Dictionary = {}
 var _npc_anim_t: float = 0.0
 var _gift_time := 0.0
@@ -55,6 +55,7 @@ func _ready() -> void:
 	add_child(_furn_layer)
 	_npc_layer = Node2D.new()
 	_npc_layer.z_index = 3
+	_npc_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_npc_layer)
 
 	_build_domain_terrain()
@@ -72,6 +73,7 @@ func _ready() -> void:
 	_rebuild_placed_furniture_and_npcs()
 
 	player = PlayerSide.new()
+	player.carry_weapon_low = true
 	player.tile_world = tile_world
 	player.position = Vector2(89.0 * 16.0, float(GROUND_Y * 16))
 	add_child(player)
@@ -87,6 +89,9 @@ func _ready() -> void:
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 9.0
 	player.add_child(cam)
+
+	atmosphere = AtmosphereEngine.attach(self, "victorian_estate", tile_world, player, cam, float(GROUND_Y * 16))
+	_refresh_victorian_lights()
 
 	_build_overlay = Node2D.new()
 	_build_overlay.z_index = 14
@@ -149,8 +154,6 @@ func _on_romance_changed(gid: String) -> void:
 	var old: Dictionary = _girl_ai.get(gid, {})
 	if visible_now != (not old.is_empty()) or (visible_now and old.get("settled") != (status == "settled")):
 		_rebuild_placed_furniture_and_npcs()
-	elif visible_now:
-		(old.sign as Label).text = "%s · %s" % [ItemDB.get_girl(gid).name, GameState.get_relationship_label(gid)]
 
 
 func _frame_conversation(active: bool) -> void:
@@ -203,6 +206,7 @@ func _setup_parallax() -> void:
 	add_child(sky)
 	var backdrop := TextureRect.new()
 	backdrop.texture = preload("res://assets/sprites/backgrounds/manor_valley.png")
+	backdrop.modulate = Color(0.84, 0.80, 0.91, 1.0)
 	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -293,6 +297,56 @@ func _on_furniture_or_room_updated() -> void:
 	_stamp_manor_and_lair_shells()
 	_rebuild_placed_furniture_and_npcs()
 	_refresh_build_toolbar()
+	_refresh_victorian_lights()
+
+
+func _refresh_victorian_lights() -> void:
+	if atmosphere == null:
+		return
+	var glows: Array[Dictionary] = []
+	var fy: float = float(GROUND_Y * 16)
+	# 1. 维多利亚煤气路灯暖琥珀光晕
+	for lx in [26, 42, 58, 74, 121, 145, 165]:
+		glows.append({
+			"pos": Vector2(float(lx) * 16.0 + 8.0, float(GROUND_Y - 4) * 16.0 + 6.0),
+			"col": Color(1.0, 0.72, 0.34, 0.34),
+			"r": 64.0, "flicker": 0.08, "phase": float(lx) * 0.7,
+		})
+	# 2. 维多利亚商业街特色光源（铁匠炉火、木作行暖窗、炼金铺幽绿灯、矿井冷蓝井口）
+	glows.append({"pos": Vector2(34.0 * 16.0 - 18.0, fy - 28.0), "col": Color(1.0, 0.44, 0.16, 0.36), "r": 76.0, "flicker": 0.14, "phase": 1.1})
+	glows.append({"pos": Vector2(50.0 * 16.0, fy - 34.0), "col": Color(1.0, 0.78, 0.44, 0.24), "r": 62.0, "flicker": 0.05, "phase": 2.3})
+	glows.append({"pos": Vector2(66.0 * 16.0, fy - 32.0), "col": Color(0.28, 0.90, 0.76, 0.28), "r": 68.0, "flicker": 0.10, "phase": 3.5})
+	glows.append({"pos": Vector2(154.5 * 16.0, fy - 12.0), "col": Color(0.42, 0.68, 0.95, 0.24), "r": 74.0, "flicker": 0.06, "phase": 4.7})
+	# 3. 哥特庄园主厅彩窗暖阳 + 已解锁房间暖色室内环境光 + 玩家摆放的烛台/吊灯/壁炉/炼金釜/魂火灯实时彩光
+	glows.append({"pos": Vector2(89.5 * 16.0, fy - 42.0), "col": Color(1.0, 0.80, 0.44, 0.26), "r": 80.0, "energy": 0.56, "flicker": 0.03, "phase": 0.5})
+	for room: Dictionary in GameState.lair_rooms:
+		if not bool(room.get("unlocked", false)): continue
+		var rx: float = (float(room.tx) + float(room.tw) * 0.5) * 16.0
+		var ry: float = (float(room.ty) + float(room.th) * 0.55) * 16.0
+		glows.append({"pos": Vector2(rx, ry), "col": Color(0.98, 0.76, 0.48, 0.16), "r": 105.0, "energy": 0.36, "flicker": 0.03, "phase": float(room.idx)})
+	for pf in GameState.placed_furniture:
+		var fid: String = str(pf.get("furn_id", ""))
+		var fdef: Dictionary = ItemDB.get_furniture(fid)
+		if fdef.is_empty(): continue
+		var role: String = str(fdef.get("role", ""))
+		if role != "light" and fid not in ["furn_fireplace", "furn_cauldron", "furn_obsidian_brazier", "furn_star_altar", "furn_slime_fountain"]:
+			continue
+		var fw: float = float(fdef.get("tw", 1))
+		var fh: float = float(fdef.get("th", 1))
+		var fpos := Vector2((float(pf["tx"]) + fw * 0.5) * 16.0, (float(pf["ty"]) + fh * 0.45) * 16.0)
+		var lcol := Color(1.0, 0.74, 0.36, 0.34)
+		var lrad := 62.0
+		var lflk := 0.10
+		if fid in ["furn_soul_lantern", "furn_moon_chandelier", "furn_star_altar"]:
+			lcol = Color(0.46, 0.78, 1.0, 0.34); lrad = 68.0; lflk = 0.07
+		elif fid in ["furn_cauldron", "furn_glow_lantern", "furn_slime_fountain"]:
+			lcol = Color(0.32, 0.94, 0.76, 0.34); lrad = 66.0; lflk = 0.09
+		elif fid in ["furn_fireplace", "furn_obsidian_brazier"]:
+			lcol = Color(1.0, 0.48, 0.20, 0.42); lrad = 84.0; lflk = 0.15
+		elif fid in ["furn_silk_chandelier"]:
+			lcol = Color(0.84, 0.52, 1.0, 0.32); lrad = 66.0; lflk = 0.06
+		glows.append({"pos": fpos, "col": lcol, "r": lrad, "flicker": lflk, "phase": float(pf.get("uid", 1)) * 1.1})
+	atmosphere.set_static_glows(glows)
 
 
 func _rebuild_placed_furniture_and_npcs() -> void:
@@ -377,15 +431,14 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	_furn_layer.add_child(wb_spr)
 	_hotspots.append({"pos": wb_pos, "kind": "workbench", "param": "", "name": "主宅工坊", "label": "E  打开主宅工坊"})
 
-	# Render permanently mounted T6 Secret Red Trophies on Manor Wall Showcase!
 	for ti in range(GameState.displayed_trophies.size()):
 		var tid: String = GameState.displayed_trophies[ti]
-		var ip: String = str(ItemDB.get_item(tid).get("icon", ""))
-		if ip != "" and ResourceLoader.exists(ip):
+		var furnishing := ItemDB.get_furniture(ItemDB.furnishing_for_relic(tid))
+		var art: Texture2D = load(furnishing.sprite) if not furnishing.is_empty() else InventorySkin.item_icon(tid)
+		if art != null:
 			var tspr := Sprite2D.new()
-			tspr.texture = load(ip) as Texture2D
-			tspr.scale = Vector2(0.65, 0.65)
-			tspr.position = Vector2((85.5 + float(ti) * 2.2) * 16.0, float((GROUND_Y - 4) * 16))
+			tspr.texture = art
+			tspr.position = Vector2(roundf((85.5 + float(ti) * 2.2) * 16), (GROUND_Y - 3) * 16 - art.get_height() / 2.0)
 			_furn_layer.add_child(tspr)
 
 	# 3. Placed Furniture & Room Plaques
@@ -453,11 +506,10 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		gspr.position = gpos + Vector2(0, -24.0)
 		_npc_layer.add_child(gspr)
 
-		var sign_l: Label = _add_world_sign(gpos + Vector2(0, -54.0), "♥ %s (%s)" % [str(gdef.get("name", "")), GameState.get_relationship_label(gid)], Color("#e85d68"))
 		var hs_idx: int = _hotspots.size()
 		_hotspots.append({"pos": gpos + Vector2(0, -16.0), "kind": "girl", "param": gid, "label": "E  与%s交谈" % str(gdef.get("name", ""))})
 		_girl_ai[gid] = {
-			"spr": gspr, "sign": sign_l, "min_x": min_x, "max_x": max_x,
+			"spr": gspr, "min_x": min_x, "max_x": max_x,
 			"target_x": gpos.x, "pause_t": 1.8, "hs_idx": hs_idx, "settled": (st == "settled")
 		}
 
@@ -469,6 +521,8 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 func _add_world_sign(pos: Vector2, txt: String, col: Color) -> Label:
 	var lbl := Label.new()
 	lbl.text = txt
+	lbl.visible = build_mode
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_to_group("estate_signs")
 	lbl.position = pos - Vector2(90, 0)
 	lbl.custom_minimum_size = Vector2(180, 16)
@@ -676,7 +730,6 @@ func _process(delta: float) -> void:
 	for gid in _girl_ai.keys():
 		var ai: Dictionary = _girl_ai[gid]
 		var spr: Sprite2D = ai["spr"]
-		var sign_l: Label = ai["sign"]
 		if not is_instance_valid(spr): continue
 		if romance_modal.visible and romance_modal.girl_id == gid:
 			spr.flip_h = player.position.x < spr.position.x
@@ -698,8 +751,6 @@ func _process(delta: float) -> void:
 				spr.position.x += dir * 26.0 * delta
 				spr.flip_h = (dir < 0.0)
 				spr.frame = 2 if (int(_npc_anim_t * 2.0) % 2 == 0) else 1
-				if is_instance_valid(sign_l):
-					sign_l.position.x = spr.position.x - 90.0
 				var hs_i: int = int(ai["hs_idx"])
 				if hs_i >= 0 and hs_i < _hotspots.size():
 					_hotspots[hs_i]["pos"].x = spr.position.x
@@ -719,7 +770,7 @@ func _process(delta: float) -> void:
 				_nearest_hotspot = hs
 	for sign_node in get_tree().get_nodes_in_group("estate_signs"):
 		var sign_label := sign_node as Label
-		sign_label.visible = build_mode or (not _any_modal_open() and absf(sign_label.position.x + 90 - player.position.x) < 90)
+		sign_label.visible = build_mode and not _any_modal_open()
 	if hud != null:
 		hud.context_prompt = str(_nearest_hotspot.get("label", "")) if not _nearest_hotspot.is_empty() else ""
 

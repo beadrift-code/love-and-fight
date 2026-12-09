@@ -112,6 +112,7 @@ var _light_img: Image = null
 var _light_map_tex: ImageTexture = null
 var _light_sprite: Sprite2D = null
 var _fixture_lights: Dictionary[Vector2i, Color] = {}
+var _dynamic_lights: Array[Dictionary] = []
 var _light_dirty := true
 var _last_light_camera := Vector2i.ZERO
 var _last_light_player := Vector2i.ZERO
@@ -151,6 +152,13 @@ func trigger_cracked_floor(tx: int, ty: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _dynamic_lights.is_empty():
+		for di in range(_dynamic_lights.size() - 1, -1, -1):
+			var dl: Dictionary = _dynamic_lights[di]
+			dl["ttl"] = float(dl["ttl"]) - delta
+			if float(dl["ttl"]) <= 0.0:
+				_dynamic_lights.remove_at(di)
+		_light_dirty = true
 	if _cracking_tiles.is_empty():
 		return
 	var to_break: Array[Vector2i] = []
@@ -182,6 +190,7 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 	_cracking_tiles.clear()
 	lantern_colors.clear()
 	_fixture_lights.clear()
+	_dynamic_lights.clear()
 	_light_dirty = true
 	blocks_mined_count = 0
 
@@ -535,6 +544,19 @@ func set_fixture_light(tile: Vector2i, color: Color) -> void:
 	_light_dirty = true
 
 
+## 注入瞬态动态战斗光源（开枪爆闪、炸药、剑气、法球照亮真实岩壁，持续 ttl 秒后自动衰减消失）
+func add_dynamic_light(world_pos: Vector2, rgb: Color, ttl: float = 0.14) -> void:
+	if not use_terraria_lighting:
+		return
+	var tc: Vector2i = world_to_tile(world_pos)
+	if not in_bounds(tc.x, tc.y):
+		return
+	if _dynamic_lights.size() >= 24:
+		_dynamic_lights.pop_front()
+	_dynamic_lights.append({"tile": tc, "rgb": rgb, "ttl": maxf(0.03, ttl), "max_ttl": maxf(0.03, ttl)})
+	_light_dirty = true
+
+
 ## 泰拉瑞亚式逐格 RGB 泛洪光照引擎：
 ## - 空气格衰减 0.90/格（火把照亮约 12 格洞穴），实心岩壁强遮挡衰减 0.56/格（墙后深处纯黑！）
 ## - 仅在当前视野窗口 (+16 格缓冲) 内执行双轮四向扫描，极速无卡顿！
@@ -591,14 +613,23 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 		_light_g[idx] = maxf(_light_g[idx], lamp.g)
 		_light_b[idx] = maxf(_light_b[idx], lamp.b)
 
-	# 2. Seed player dynamic light (handheld torch or faint helmet/personal aura)
+	# 2. Seed player dynamic light (handheld torch or faint helmet/personal aura) & transient combat lights
 	if in_bounds(player_tile.x, player_tile.y):
 		var pidx: int = player_tile.y * width + player_tile.x
 		_light_r[pidx] = maxf(_light_r[pidx], player_rgb.r)
 		_light_g[pidx] = maxf(_light_g[pidx], player_rgb.g)
 		_light_b[pidx] = maxf(_light_b[pidx], player_rgb.b)
+	for dl in _dynamic_lights:
+		var dtc: Vector2i = dl["tile"]
+		if dtc.x < x0 or dtc.x > x1 or dtc.y < y0 or dtc.y > y1: continue
+		var fade_d: float = clampf(float(dl["ttl"]) / maxf(0.01, float(dl["max_ttl"])), 0.0, 1.0)
+		var dcol: Color = dl["rgb"]
+		var didx: int = dtc.y * width + dtc.x
+		_light_r[didx] = maxf(_light_r[didx], dcol.r * fade_d)
+		_light_g[didx] = maxf(_light_g[didx], dcol.g * fade_d)
+		_light_b[didx] = maxf(_light_b[didx], dcol.b * fade_d)
 
-	# 3. Two 4-pass directional sweeps (Terraria's fast RGB light propagation with solid occlusion!)
+	# 3. Two 8-direction smooth sweeps (cardinal + gentle diagonal blend for round organic cave pools, zero diamond corners!)
 	for _pass in range(2):
 		# Horizontal L -> R and R -> L
 		for y in range(y0, y1 + 1):
@@ -612,7 +643,7 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 				else: _light_g[idx] = cg
 				if _light_b[idx] > cb: cb = _light_b[idx]
 				else: _light_b[idx] = cb
-				var dec: float = 0.48 if _solid[_fg_grid[idx]] != 0 else 0.86
+				var dec: float = 0.48 if _solid[_fg_grid[idx]] != 0 else 0.87
 				cr *= dec; cg *= dec; cb *= dec
 			cr = 0.0; cg = 0.0; cb = 0.0
 			for x in range(x1, x0 - 1, -1):
@@ -623,10 +654,10 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 				else: _light_g[idx2] = cg
 				if _light_b[idx2] > cb: cb = _light_b[idx2]
 				else: _light_b[idx2] = cb
-				var dec2: float = 0.48 if _solid[_fg_grid[idx2]] != 0 else 0.86
+				var dec2: float = 0.48 if _solid[_fg_grid[idx2]] != 0 else 0.87
 				cr *= dec2; cg *= dec2; cb *= dec2
 
-		# Vertical T -> B and B -> T
+		# Vertical T -> B and B -> T + diagonal smoothing (0.81 air / 0.34 solid -> round pools, strong rock occlusion!)
 		for x in range(x0, x1 + 1):
 			var cr2: float = 0.0; var cg2: float = 0.0; var cb2: float = 0.0
 			for y in range(y0, y1 + 1):
@@ -637,8 +668,21 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 				else: _light_g[idx3] = cg2
 				if _light_b[idx3] > cb2: cb2 = _light_b[idx3]
 				else: _light_b[idx3] = cb2
-				var dec3: float = 0.48 if _solid[_fg_grid[idx3]] != 0 else 0.86
+				var is_sol: bool = (_solid[_fg_grid[idx3]] != 0)
+				var dec3: float = 0.48 if is_sol else 0.87
 				cr2 *= dec3; cg2 *= dec3; cb2 *= dec3
+				if not is_sol and y + 1 <= y1:
+					var d_air: float = 0.81
+					if x + 1 <= x1 and _solid[_fg_grid[(y + 1) * width + x + 1]] == 0:
+						var di1: int = (y + 1) * width + x + 1
+						_light_r[di1] = maxf(_light_r[di1], _light_r[idx3] * d_air)
+						_light_g[di1] = maxf(_light_g[di1], _light_g[idx3] * d_air)
+						_light_b[di1] = maxf(_light_b[di1], _light_b[idx3] * d_air)
+					if x - 1 >= x0 and _solid[_fg_grid[(y + 1) * width + x - 1]] == 0:
+						var di2: int = (y + 1) * width + x - 1
+						_light_r[di2] = maxf(_light_r[di2], _light_r[idx3] * d_air)
+						_light_g[di2] = maxf(_light_g[di2], _light_g[idx3] * d_air)
+						_light_b[di2] = maxf(_light_b[di2], _light_b[idx3] * d_air)
 			cr2 = 0.0; cg2 = 0.0; cb2 = 0.0
 			for y in range(y1, y0 - 1, -1):
 				var idx4: int = y * width + x
@@ -648,8 +692,21 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 				else: _light_g[idx4] = cg2
 				if _light_b[idx4] > cb2: cb2 = _light_b[idx4]
 				else: _light_b[idx4] = cb2
-				var dec4: float = 0.48 if _solid[_fg_grid[idx4]] != 0 else 0.86
+				var is_sol4: bool = (_solid[_fg_grid[idx4]] != 0)
+				var dec4: float = 0.48 if is_sol4 else 0.87
 				cr2 *= dec4; cg2 *= dec4; cb2 *= dec4
+				if not is_sol4 and y - 1 >= y0:
+					var d_air4: float = 0.81
+					if x + 1 <= x1 and _solid[_fg_grid[(y - 1) * width + x + 1]] == 0:
+						var di3: int = (y - 1) * width + x + 1
+						_light_r[di3] = maxf(_light_r[di3], _light_r[idx4] * d_air4)
+						_light_g[di3] = maxf(_light_g[di3], _light_g[idx4] * d_air4)
+						_light_b[di3] = maxf(_light_b[di3], _light_b[idx4] * d_air4)
+					if x - 1 >= x0 and _solid[_fg_grid[(y - 1) * width + x - 1]] == 0:
+						var di4: int = (y - 1) * width + x - 1
+						_light_r[di4] = maxf(_light_r[di4], _light_r[idx4] * d_air4)
+						_light_g[di4] = maxf(_light_g[di4], _light_g[idx4] * d_air4)
+						_light_b[di4] = maxf(_light_b[di4], _light_b[idx4] * d_air4)
 
 	# 4. Write RGB lightmap texture (unlit deep rock becomes pitch black!)
 	for y in range(y0, y1 + 1):

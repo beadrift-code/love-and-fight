@@ -28,6 +28,7 @@ var story_banner: StoryBanner = null
 var prop_layer: Node2D = null
 var entity_layer: Node2D = null
 var ui_overlay: Node2D = null
+var atmosphere: AtmosphereEngine = null
 
 var raid_seed: int = 104729
 var raid_time_left: float = NIGHT_SECONDS
@@ -110,6 +111,9 @@ func _ready() -> void:
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 10.0
 	player.add_child(cam)
+
+	atmosphere = AtmosphereEngine.attach(self, "mine", tile_world, player, cam, float(SURFACE_Y * 16))
+	atmosphere.is_blood_moon = GameState.has_raid_modifier("blood_moon")
 
 	ui_overlay = Node2D.new()
 	ui_overlay.z_index = 20
@@ -1333,6 +1337,15 @@ func _update_terraria_cave_lighting() -> void:
 		# Holding Torch [3] emits full warm Terraria handheld torchlight!
 		p_rgb = Color(1.05, 0.82, 0.42)
 	tile_world.update_terraria_lighting(cam_tile, p_tile, p_rgb, SURFACE_Y)
+	if atmosphere != null:
+		atmosphere.active_biome = get_biome_at(p_tile.x, p_tile.y)
+		var near_boss: float = 0.0
+		for en in get_tree().get_nodes_in_group("enemy"):
+			if is_instance_valid(en) and en.has_method("is_boss") and bool(en.call("is_boss")):
+				if (en as Node2D).global_position.distance_to(player.global_position) <= 290.0:
+					near_boss = 1.0
+					break
+		atmosphere.boss_tension = near_boss
 
 
 ## 动态深度压力刷怪波：玩家离开 16 格出生安全区后，越深刷怪越快、越强！

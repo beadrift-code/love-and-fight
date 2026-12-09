@@ -23,6 +23,7 @@ func _ready() -> void:
 	_test_3_tarkov_rotatable_grid_split_and_search()
 	_test_4_merchant_reputation_black_market_and_buyback()
 	_test_market_counters()
+	_test_town_art_and_weapon_scale()
 	_test_5_homestead_4_rooms_and_5_girls_romance()
 	_test_compact_estate()
 	await _test_6_combat_rig_reload_roguelike_and_fog_map()
@@ -240,6 +241,48 @@ func _test_market_counters() -> void:
 	claim.pressed.emit()
 	_assert(quest.claimed and GameState.gold == balance + quest.reward_gold, "Completing a commission claims the pictured reward at its own card")
 	bench.free()
+
+
+func _test_town_art_and_weapon_scale() -> void:
+	var shelf := Rect2(4, 4, 60, 43)
+	var detail := Rect2(5, 5, 170, 94)
+	for area: Rect2 in [shelf, detail]:
+		var sized := true
+		for id: String in ItemDB.get_items_by_cat("weapon"):
+			var art := InventorySkin.item_preview(id)
+			var dest := ShopOfferTile.weapon_display_rect(art.get_size(), area)
+			sized = sized and area.encloses(dest) and maxf(dest.size.x, dest.size.y) == area.size.y - 2
+		_assert(sized, "All weapon silhouettes have one display span in a %d-pixel offer" % int(area.size.y))
+	var seen := {}
+	var complete := true
+	for id: String in ItemDB.FURNITURE_DEFS:
+		var f := ItemDB.get_furniture(id)
+		var sprite: Texture2D = load(f.sprite)
+		var swatch := InventorySkin.furniture_preview(id) as AtlasTexture
+		var fits := sprite.get_size() == Vector2(f.tw, f.th) * TileWorld.TILE_SIZE
+		complete = complete and fits and swatch != null
+		if swatch != null:
+			complete = complete and not seen.has(swatch.region)
+			seen[swatch.region] = id
+	_assert(complete, "Every shop, dungeon and relic furnishing has its own catalogue image and its correct placed footprint")
+	var animated := true
+	for shop: Dictionary in HomesteadScene.STREET.SHOPS:
+		var texture: Texture2D = load("res://assets/sprites/characters/%s.png" % shop.npc)
+		var frames := texture.get_image()
+		var gestures := {}
+		for i in 4:
+			var pose := frames.get_region(Rect2i(i*48,0,48,48))
+			gestures[hash(pose.get_data())] = true
+		animated = animated and frames.get_size() == Vector2i(192,48) and gestures.size() == 4
+	_assert(animated, "Each merchant has four different native-size trade gestures")
+	for id: String in ItemDB.GIRL_DEFS:
+		var texture: Texture2D = load(ItemDB.get_girl(id).sprite)
+		var sheet := texture.get_image()
+		var poses := {}
+		for i in 5:
+			var pose := sheet.get_region(Rect2i(i*48,0,48,48))
+			poses[hash(pose.get_data())] = true
+		_assert(sheet.get_size() == Vector2i(240,48) and poses.size() == 5, "%s has idle, stepping and gift poses at world resolution" % id)
 
 
 func _test_5_homestead_4_rooms_and_5_girls_romance() -> void:
@@ -847,6 +890,23 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	PhysicsFx.apply_blast_impulse(raid.entity_layer, Vector2(100, 100), 80.0, 280.0)
 	_assert(drop_phys.vel.x > 40.0 and drop_phys.vel.y < -20.0, "Explosion blast shockwave imparts outward and upward physical impulse to world drops")
 	drop_phys.queue_free()
+
+	# 1d. Verify AtmosphereEngine dual-mode attachment & transient combat dynamic tile lighting
+	_assert(raid.atmosphere != null and raid.atmosphere.mode == "mine", "AbyssRaidScene attaches AtmosphereEngine in Terraria mine mode")
+	var dark_tc := Vector2i(14, 48)
+	for dx_l in range(-3, 4):
+		for dy_l in range(-3, 4):
+			raid.tile_world.set_tile(dark_tc.x + dx_l, dark_tc.y + dy_l, TileWorld.T_EMPTY)
+	raid.tile_world.update_terraria_lighting(dark_tc, Vector2i(80, 10), Color(0.2, 0.2, 0.2), raid.SURFACE_Y)
+	var before_fl := raid.tile_world.get_tile_light_rgb(dark_tc.x, dark_tc.y)
+	AtmosphereEngine.flash(raid, raid.tile_world.tile_to_world_center(dark_tc.x, dark_tc.y), Color(1.0, 0.7, 0.3), 80.0, 0.12)
+	raid.tile_world.update_terraria_lighting(dark_tc, Vector2i(80, 10), Color(0.2, 0.2, 0.2), raid.SURFACE_Y)
+	var during_fl := raid.tile_world.get_tile_light_rgb(dark_tc.x, dark_tc.y)
+	_assert(during_fl.r > before_fl.r + 0.5, "Combat flash dynamically illuminates pitch-black cave tiles in real time")
+	raid.tile_world._process(0.20)
+	raid.tile_world.update_terraria_lighting(dark_tc, Vector2i(80, 10), Color(0.2, 0.2, 0.2), raid.SURFACE_Y)
+	var after_fl := raid.tile_world.get_tile_light_rgb(dark_tc.x, dark_tc.y)
+	_assert(after_fl.r <= before_fl.r + 0.05, "Transient combat flash decays cleanly back to Terraria pitch darkness")
 
 	# 2. Verify all 12 ecological enemies spawn cleanly
 	var mob_types: Array[String] = [

@@ -20,6 +20,7 @@ const HARDWARE := preload("res://assets/vfx/combat_hardware.png")
 const HARDWARE_SIZE := Vector2(48, 48)
 
 var tile_world: TileWorld = null
+var carry_weapon_low := false
 var controls_locked: bool = false
 var build_mode_override: bool = false
 
@@ -633,6 +634,8 @@ func _physics_process(delta: float) -> void:
 
 	# Drive layered CharacterRig state machine
 	var aim_ang: float = (mpos - (global_position + Vector2(0, -22))).angle()
+	if carry_weapon_low and active_slot == 0 and _action_cd <= 0.0 and not _was_lmb_down and not _was_rmb_down:
+		aim_ang = 0.50 if facing > 0 else PI - 0.50
 	var st: int = CharacterRig.AnimState.IDLE
 	if roll_timer > 0.0:
 		st = CharacterRig.AnimState.ROLL
@@ -891,6 +894,7 @@ func on_parry_success(attacker: Node = null) -> void:
 	_parry_crit_timer = 2.0
 	GameState.stamina = minf(GameState.get_max_stamina(), GameState.stamina + 22.0)
 	AudioManager.play_sfx("sfx_parry", -1.0, 0.05)
+	AtmosphereEngine.flash(get_parent(), global_position + Vector2(facing * 10, -18), Color(1.0, 0.88, 0.45, 0.55), 76.0, 0.16)
 	Fx.play_vfx(get_parent(), "hunter-parry", global_position + Vector2(facing * 10, -18), 0.55, 0.0, facing < 0)
 	CombatFeedback.apply_local_hitstop(self, [attacker] if attacker != null else [], 0.085)
 	Fx.directional_shake(get_tree(), Vector2(facing, -0.2), 4.8, 0.14)
@@ -1037,6 +1041,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		AudioManager.play_sfx("sfx_shotgun" if is_cannon else ("sfx_gunshot" if is_gun else "sfx_crossbow"), -4.0, 0.08)
 		if is_cannon or is_gun:
 			WeaponVfx.spawn_muzzle_cone(get_parent(), origin, aim_dir, 46.0 if is_cannon else 34.0, 0.38 if is_cannon else 0.14, subtype)
+			AtmosphereEngine.flash(get_parent(), origin + aim_dir * 10.0, Color(1.0, 0.68, 0.28, 0.58), 96.0 if is_cannon else 74.0, 0.12)
 			PhysicsFx.spawn_shell_casing(get_parent(), tile_world, global_position + Vector2(facing * 4.0, -21.0), -float(facing), is_cannon)
 			# Snappy firearm recoil pushback!
 			velocity.x -= aim_dir.x * (115.0 if is_cannon else 68.0)

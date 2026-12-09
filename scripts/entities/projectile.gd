@@ -215,6 +215,8 @@ func _physics_process(delta: float) -> void:
 				return
 
 	position = next_pos
+	if tile_world != null and tile_world.use_terraria_lighting and flight in [Flight.SPELL, Flight.CRESCENT, Flight.CINDER]:
+		tile_world.add_dynamic_light(position, Color(proj_color.r * 0.72, proj_color.g * 0.72, proj_color.b * 0.72), 0.06)
 	if _flight_light != null: _refresh_flight_light()
 
 	if from_player:
@@ -306,6 +308,7 @@ func _trigger_blast(skip_eid: int = -1) -> void:
 	Fx.play_vfx(get_parent(), "explosion", global_position, 0.55)
 	Fx.camera_shake(get_tree(), 4.5, 0.14)
 	AudioManager.play_sfx("sfx_explosion", -5.0, 0.12)
+	AtmosphereEngine.flash(get_parent(), global_position, Color(1.0, 0.62, 0.26, 0.72), maxf(115.0, blast_radius * 2.4), 0.26)
 	PhysicsFx.apply_blast_impulse(get_parent(), global_position, blast_radius * 1.4, 240.0)
 	PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position, Vector2.UP, 9, Color("#ff944d"))
 	for e in get_tree().get_nodes_in_group("enemy"):
