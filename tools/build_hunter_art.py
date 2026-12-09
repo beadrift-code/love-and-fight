@@ -10,6 +10,8 @@ PAL = {
     "v": "#513444", "r": "#854652", "p": "#bb6970", "m": "#533b3b",
     "w": "#805744", "a": "#ae7952", "t": "#d39a65", "g": "#efc780",
     "h": "#543b35", "f": "#ac7757", "u": "#d9a47a", "e": "#f3c899",
+    "E": "#f5d8b4", "A": "#7c5145", "S": "#bf8b73", "H": "#413642",
+    "R": "#ab6263", "C": "#556777", "B": "#91a49e", "L": "#e1bd85",
     "o": "#422937", "j": "#69414b", "c": "#a36d56", "q": "#e8cea9",
 }
 INK = {key: ImageColor.getcolor(value, "RGBA") for key, value in PAL.items()}
@@ -52,12 +54,14 @@ def legs(image, frame):
     draw = ImageDraw.Draw(image)
     for far, (hip, knee, ankle, toe) in enumerate(STRIDES[frame]):
         line(draw, (hip, knee, ankle), "k", 4)
-        line(draw, (hip, knee), "n" if not far else "b", 2)
+        line(draw, (hip, knee), "n" if not far else "C", 3 if far else 2)
         line(draw, (knee, ankle), "z" if not far else "m", 2)
         line(draw, [(ankle[0] - 1, ankle[1]), (toe[0], toe[1])], "k", 3)
         line(draw, [(ankle[0], ankle[1]), (toe[0] - 1, toe[1] - 1)], "m" if not far else "w", 2)
         if far:
-            line(draw, [(knee[0], knee[1]), (knee[0] + 1, knee[1])], "a")
+            line(draw, [(knee[0]-1, knee[1]-1),knee], "B")
+            draw.point((ankle[0],ankle[1]-1),fill=PAL["t"])
+            draw.point((toe[0]-1,toe[1]-1),fill=PAL["c"])
 
 
 def upper(image, frame, layer):
@@ -67,30 +71,34 @@ def upper(image, frame, layer):
         bitmap(image, x + dx, y + dy, rows)
 
     if layer == 1:  # Shirt and exposed head remain visible with both armour slots empty.
-        stamp(6, 8, [
-            "...kmmkk", "..kffukk", ".kndduuk", "kbbnnnkk", "knbnnnbk",
-            ".kdnnbbk", ".knddnnk", ".kwwwwmk", ".kkddnkk",
+        stamp(6, 9, [
+            "...kmmmk", "..khSuSk", ".kCBbsuk", "kbbCnCbk", "knbCCnnk",
+            ".kCbbCnk", ".knnnbbk", ".kaagwmk", ".kkndnkk",
         ])
-        stamp(7, 3, [
-            "....kkk", "..khwwhk", ".khwwahhk", ".khhwwffk", ".khhwfuuk",
-            "..khfukuk", "..khfueeuk", "...khfuuk", "....khffk",
+        # One continuous lit cheek, a dark pupil and a short nose read under the hat at 1:1.
+        stamp(5, 1, [
+            ".....HHHH", "...HHaaawH", "..HwaattawH", ".HwwaawhhAAH",
+            ".HwhwwASuuuA", "HhwhhASuuEEm", "HhwhfSAAuHHA",
+            ".HwhSSuSukEq", ".HhfASuSuEES", "..HhASSuuEuuA",
+            "...HhffASuSA", "....HhmfAuuA", "......HmmmA",
         ])
-    elif layer == 2:  # Split duster, its turned-up collar and the diagonal cartridge strap.
+    elif layer == 2:
         trail = 2 if frame in (2, 4, 6, 7) else 0
         d = ImageDraw.Draw(image)
-        d.polygon([(7+dx, 10+dy), (11+dx, 11+dy), (9+dx, 17+dy),
-                   (7+dx, 19+dy), (6+dx, 17+dy), (3+dx-trail, 19+dy),
-                   (4+dx-trail, 15+dy)], fill=PAL["k"])
-        line(d, [(6+dx, 13+dy), (5+dx-trail, 16+dy), (4+dx-trail, 17+dy)], "j", 2)
-        stamp(5, 9, [
-            "...kk...k", "..krjk.kk", ".kpjjqrvk", ".kcjwcqjk", "..kwacjqk",
-            "..kcatjok", "..koogtwk", ".kjcojokk", ".kcjokjck", ".kjk..kjk",
+        d.polygon([(7+dx,10+dy),(11+dx,12+dy),(9+dx,17+dy),(7+dx,20+dy),
+                   (6+dx,18+dy),(2+dx-trail,20+dy),(4+dx-trail,15+dy)],fill=PAL["o"])
+        line(d, [(7+dx,12+dy),(5+dx-trail,16+dy),(3+dx-trail,18+dy)], "c",2)
+        line(d, [(7+dx,14+dy),(6+dx-trail,17+dy)], "r")
+        stamp(5, 10, [
+            "..ojR...o", ".jRpcR.ok", "ojRcqqRrk", "ocwjcmqjk",
+            ".jcaajRwk", ".ojwgtack", ".ojmgqtwk", ".jcmjjjck",
+            "ojcowojjk", ".jjo..ojk",
         ])
-    elif layer == 3:  # Pinched felt crown, weathered band and right-facing tilted brim.
-        stamp(2, 2, [
-            ".....kmk..kk", "....kcwjkkjk", "....kwjwwjok",
-            "...krrvqgvrk", ".kkcwwjmjwwkkk", "kwjmoookjokkk",
-            ".kkookk",
+    elif layer == 3:
+        stamp(2, 0, [
+            "...i...o...oo", "..Bso.ocw.owjo", "...Bsoawccwwjo",
+            "...sBowcwwwwmo", "o...ovrrRRgjrjo", ".ocatccwwmjccccwo",
+            "..oojmoojjooo",
         ])
     elif layer == 4:  # Metal helmet for non-leather headgear.
         stamp(5, 3, [
@@ -126,8 +134,9 @@ def build_hunter():
         hand=(6+dx,16+dy) if frame in (2,6,10) else (13+dx,15+dy)
         elbow=(7+dx,14+dy)
         line(d, [(9+dx,11+dy),elbow,hand],"k",3)
-        line(d, [(9+dx,11+dy),elbow,hand],"n",2)
-        d.point(hand,fill=PAL["f"])
+        line(d, [(9+dx,11+dy),elbow,hand],"C",2)
+        d.point((elbow[0],elbow[1]-1),fill=PAL["B"])
+        d.point(hand,fill=PAL["S"]);d.point((hand[0]+1,hand[1]),fill=PAL["u"])
         rear.paste(cell,(frame*20,0))
     save(rear, "characters/hunter_rear_arm.png")
 
@@ -142,8 +151,8 @@ def build_held():
     for i, (item, kind) in enumerate([("pick_copper", "pick"), ("wpn_shortsword", "sword"), ("wpn_crossbow", "crossbow")]):
         held = frame(item, kind, tip=(18, 7), size=(20, 14), grip=(4, 8))
         atlas.paste(held, (20 * i, 0))
-    bitmap(atlas, 60, 6, ["ksskk", "sbbbnnkk", "nbdnnbak", ".kkdwwmk", "....kkk"])
-    bitmap(atlas, 80, 7, ["kffk", "mueuk", ".wufk", "..kk"])
+    bitmap(atlas, 60, 6, [".kCCkk", "kBsCCnkk", "nCCnnbtwk", ".knnwwamk", "...kjmkk"])
+    bitmap(atlas, 80, 7, ["kSuk", "mEeuk", ".Afufk", "..mkk"])
     save(atlas, "characters/hunter_held.png")
 
 

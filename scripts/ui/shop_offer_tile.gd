@@ -1,0 +1,76 @@
+class_name ShopOfferTile
+extends Button
+## A selectable shelf slot. Its value, quantity and lock remain readable without opening the detail panel.
+
+var offer: Dictionary
+var selected := false:
+	set(value):
+		selected = value
+		queue_redraw()
+
+
+func setup(data: Dictionary) -> void:
+	offer = data
+	flat = true
+	custom_minimum_size = Vector2(68, 57)
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	tooltip_text = str(offer.name)
+	accessibility_name = "%s，%d 金币" % [offer.name, offer.price]
+	for state in ["normal", "hover", "pressed", "focus"]:
+		add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	mouse_entered.connect(queue_redraw)
+	mouse_exited.connect(queue_redraw)
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
+
+
+static func draw_goods(canvas: Control, data: Dictionary, area: Rect2) -> void:
+	if data.has("item"):
+		if ItemDB.get_item(data.item).get("cat") == "weapon":
+			var art := InventorySkin.item_preview(data.item)
+			if art != null:
+				canvas.draw_texture_rect(art, weapon_display_rect(art.get_size(), area), false)
+		else:
+			InventorySkin.draw_item(canvas, data.item, area)
+	elif data.get("art") != null:
+		InventorySkin.draw_icon(canvas, data.art, area, false, Color.WHITE, 3.0, true)
+
+
+## Weapon inspection paintings are cropped to their silhouette. Give a bow's height
+## the same display span as a rifle's length, at both shelf and inspection sizes.
+static func weapon_display_rect(source: Vector2, area: Rect2) -> Rect2:
+	var span := minf(area.size.x, area.size.y) - 2
+	var drawn := (source * span / maxf(source.x, source.y)).round()
+	return Rect2((area.get_center() - drawn / 2).round(), drawn)
+
+
+func _draw() -> void:
+	if offer.is_empty(): return
+	var rect := Rect2(Vector2.ZERO, size)
+	var accent: Color = offer.color
+	var edge := InventorySkin.GOLD if selected or is_hovered() or has_focus() else InventorySkin.LINE
+	InventorySkin.slot(self, rect, InventorySkin.WELL.lerp(accent, 0.12 if selected else 0.045), edge)
+	draw_rect(Rect2(2, 1, size.x - 4, 2), accent)
+	draw_goods(self, offer, Rect2(4, 5, size.x - 8, size.y - 21))
+	var y := size.y - 15
+	draw_rect(Rect2(1, y, size.x - 2, 14), Color("#201e2a"))
+	draw_texture_rect(InventorySkin.symbol("coin"), Rect2(4, y + 1, 12, 12), false, InventorySkin.GOLD)
+	var unavailable: bool = offer.get("sold", false) or offer.get("locked", false)
+	var ink := InventorySkin.MUTED if unavailable else InventorySkin.GOLD
+	if not unavailable and offer.type != "sell" and offer.price > GameState.gold: ink = InventorySkin.DANGER
+	draw_string(InventorySkin.FONT, Vector2(18, size.y - 4), str(offer.price), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+	if offer.qty > 1:
+		var qty := "×%d" % int(offer.qty)
+		var w := InventorySkin.FONT.get_string_size(qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_rect(Rect2(size.x - w - 4, 4, w + 3, 12), InventorySkin.INK)
+		draw_string(InventorySkin.FONT, Vector2(size.x - w - 2, 14), qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, InventorySkin.PAPER)
+	if unavailable:
+		draw_rect(Rect2(2, 4, 14, 14), InventorySkin.INK)
+		if offer.get("sold", false):
+			draw_line(Vector2(5,12), Vector2(8,14), InventorySkin.SAFE, 2)
+			draw_line(Vector2(8,14), Vector2(13,7), InventorySkin.SAFE, 2)
+		else:
+			draw_rect(Rect2(6, 6, 6, 6), InventorySkin.SILVER, false, 1)
+			draw_rect(Rect2(4, 10, 10, 6), InventorySkin.GOLD)
+			draw_rect(Rect2(8, 12, 2, 2), InventorySkin.WELL)
+	if selected or has_focus(): InventorySkin.corners(self, rect.grow(-1), InventorySkin.GOLD)

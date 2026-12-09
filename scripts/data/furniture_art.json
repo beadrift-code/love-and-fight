@@ -1,0 +1,17 @@
+{
+  "columns": 8,
+  "cell": 48,
+  "items": [
+    "furn_coffin_bed", "furn_oak_bed", "furn_silk_hammock", "furn_jelly_bed",
+    "furn_gold_hoard_bed", "furn_prayer_cot", "furn_candelabra", "furn_chandelier",
+    "furn_soul_lantern", "furn_vanity_mirror", "furn_velvet_drape", "furn_rose_vase",
+    "furn_dining_table", "furn_bookshelf", "furn_cauldron", "furn_fireplace",
+    "furn_spider_loom", "furn_gargoyle", "furn_crimson_rug", "furn_wine_cabinet",
+    "furn_silk_carpet", "furn_silk_canopy", "furn_amber_lamp", "furn_alchemy_shelf",
+    "furn_glow_lantern", "furn_crystal_cushion", "furn_obsidian_brazier", "furn_treasure_chest_decor",
+    "furn_lava_drape", "furn_star_altar", "furn_moon_chandelier",
+    "furn_blood_organ", "furn_silk_chandelier", "furn_slime_fountain", "furn_dragon_throne",
+    "furn_astral_orrery", "furn_relic_painting", "furn_relic_heart", "furn_relic_idol",
+    "furn_relic_chalice", "furn_stash_chest", "prop_workbench"
+  ]
+}

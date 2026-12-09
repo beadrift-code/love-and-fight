@@ -56,6 +56,8 @@ static func _ranged(id: String, name: String, subtype: String, tier: int, w: int
 	var target_dps: float = float(TIER_BASE_DPS[clampi(tier, 1, 6)]) * float(ARCHETYPE_DPS_MULT.get(subtype, 1.0))
 	var eff_cycle: float = cd + (reload / maxf(1.0, float(mag))) * 0.35
 	var norm_dmg: int = maxi(4, int(round((target_dps * eff_cycle) / float(maxi(1, pellets)))))
+	var has_blast: bool = float(extra.get("blast_radius", 0.0)) > 0.0
+	var def_bal: Dictionary = Projectile.default_ballistics(subtype, pellets, has_blast)
 	var d: Dictionary = {
 		"id": id, "name": name, "cat": "weapon", "wtype": "ranged", "subtype": subtype,
 		"rarity": tier, "req_rep": req_rep,
@@ -64,6 +66,9 @@ static func _ranged(id: String, name: String, subtype: String, tier: int, w: int
 		"damage": norm_dmg, "armor_dmg": admg, "pen_level": pen, "crit_chance": crit,
 		"cooldown": cd, "mag_size": mag, "reload_time": reload, "pellets": pellets,
 		"proj_speed": pspd, "knockback": kb, "noise": noise, "proj_color": pcol,
+		"gravity_scale": float(def_bal["gravity_scale"]),
+		"air_drag": float(def_bal["air_drag"]),
+		"aim_lift": float(def_bal["aim_lift"]),
 		"icon": _icon_for(subtype, tier),
 	}
 	for k in extra.keys():
@@ -110,22 +115,22 @@ static func build_all() -> Dictionary:
 	var items: Dictionary = {}
 	var list: Array[Dictionary] = [
 		# ==================== RANGED: 短弓 (Shortbow, 7) ====================
-		_ranged("wpn_sbow_t1_oak", "灰木猎人短弓", "shortbow", 1, 2, 3, 1.1, 75, 14, 5.0, 1, 0.14, 0.24, 10, 1.0, 1, 390.0, 65.0, 26.0, "#ded5d8", {"gravity_scale": 0.34, "note": "极低噪音快射抛物箭"}),
-		_ranged("wpn_sbow_t1_bone", "骸骨游击短弓", "shortbow", 1, 2, 3, 1.0, 95, 16, 6.0, 1, 0.16, 0.22, 12, 1.0, 1, 405.0, 70.0, 28.0, "#b8aeb2", {"gravity_scale": 0.32, "note": "轻盈高速连射"}),
-		_ranged("wpn_sbow_t2_recurve", "暗月反曲短弓", "shortbow", 2, 2, 3, 1.2, 185, 20, 8.0, 2, 0.18, 0.22, 12, 1.05, 1, 430.0, 80.0, 30.0, "#6ee08a", {"gravity_scale": 0.28, "note": "稳定抛物线连发"}),
-		_ranged("wpn_sbow_t3_spider", "蛛丝疾射短弓", "shortbow", 3, 2, 3, 1.1, 310, 24, 10.0, 3, 0.22, 0.19, 14, 1.05, 1, 460.0, 85.0, 24.0, "#cfa8f5", {"gravity_scale": 0.25, "note": "超快弦速静音狙击"}),
-		_ranged("wpn_sbow_t4_crimson", "绯红蝙蝠短弓", "shortbow", 4, 2, 3, 1.3, 480, 28, 12.0, 4, 0.24, 0.20, 14, 1.10, 2, 470.0, 90.0, 28.0, "#e85d68", {"gravity_scale": 0.24, "note": "一次齐射双箭！"}),
-		_ranged("wpn_sbow_t5_astral", "星光连珠短弓", "shortbow", 5, 2, 3, 1.2, 740, 34, 15.0, 5, 0.28, 0.17, 16, 1.0, 2, 510.0, 100.0, 22.0, "#8ce6eb", {"gravity_scale": 0.20, "note": "星矢双发，极速倾泻"}),
-		_ranged("wpn_sbow_t6_eclipse", "蚀月瞬影短弓", "shortbow", 6, 2, 3, 1.1, 1180, 38, 18.0, 6, 0.34, 0.16, 18, 0.95, 3, 540.0, 110.0, 18.0, "#ff5c6c", {"gravity_scale": 0.18, "note": "三箭齐发+静音穿甲！"}),
+		_ranged("wpn_sbow_t1_oak", "灰木猎人短弓", "shortbow", 1, 2, 3, 1.1, 75, 14, 5.0, 1, 0.14, 0.24, 10, 1.0, 1, 390.0, 65.0, 26.0, "#ded5d8", {"gravity_scale": 0.46, "note": "极低噪音快射抛物箭"}),
+		_ranged("wpn_sbow_t1_bone", "骸骨游击短弓", "shortbow", 1, 2, 3, 1.0, 95, 16, 6.0, 1, 0.16, 0.22, 12, 1.0, 1, 405.0, 70.0, 28.0, "#b8aeb2", {"gravity_scale": 0.44, "note": "轻盈高速连射"}),
+		_ranged("wpn_sbow_t2_recurve", "暗月反曲短弓", "shortbow", 2, 2, 3, 1.2, 185, 20, 8.0, 2, 0.18, 0.22, 12, 1.05, 1, 430.0, 80.0, 30.0, "#6ee08a", {"gravity_scale": 0.40, "note": "稳定抛物线连发"}),
+		_ranged("wpn_sbow_t3_spider", "蛛丝疾射短弓", "shortbow", 3, 2, 3, 1.1, 310, 24, 10.0, 3, 0.22, 0.19, 14, 1.05, 1, 460.0, 85.0, 24.0, "#cfa8f5", {"gravity_scale": 0.36, "note": "超快弦速静音狙击"}),
+		_ranged("wpn_sbow_t4_crimson", "绯红蝙蝠短弓", "shortbow", 4, 2, 3, 1.3, 480, 28, 12.0, 4, 0.24, 0.20, 14, 1.10, 2, 470.0, 90.0, 28.0, "#e85d68", {"gravity_scale": 0.35, "note": "一次齐射双箭！"}),
+		_ranged("wpn_sbow_t5_astral", "星光连珠短弓", "shortbow", 5, 2, 3, 1.2, 740, 34, 15.0, 5, 0.28, 0.17, 16, 1.0, 2, 510.0, 100.0, 22.0, "#8ce6eb", {"gravity_scale": 0.32, "note": "星矢双发，极速倾泻"}),
+		_ranged("wpn_sbow_t6_eclipse", "蚀月瞬影短弓", "shortbow", 6, 2, 3, 1.1, 1180, 38, 18.0, 6, 0.34, 0.16, 18, 0.95, 3, 540.0, 110.0, 18.0, "#ff5c6c", {"gravity_scale": 0.28, "note": "三箭齐发+静音穿甲！"}),
 
 		# ==================== RANGED: 长弓 (Longbow, 7) ====================
-		_ranged("wpn_lbow_t1_yew", "紫杉守望长弓", "longbow", 1, 2, 5, 1.8, 105, 26, 10.0, 2, 0.20, 0.52, 6, 1.25, 1, 520.0, 140.0, 34.0, "#ded5d8", {"gravity_scale": 0.18, "note": "远距精准狙杀"}),
-		_ranged("wpn_lbow_t2_ironwood", "黑铁木猎龙长弓", "longbow", 2, 2, 5, 2.1, 220, 34, 14.0, 2, 0.22, 0.50, 6, 1.30, 1, 550.0, 165.0, 38.0, "#6ee08a", {"gravity_scale": 0.16, "note": "重矢破甲"}),
-		_ranged("wpn_lbow_t3_silver", "银月穿云长弓", "longbow", 3, 2, 5, 2.0, 360, 44, 18.0, 3, 0.28, 0.48, 7, 1.25, 1, 590.0, 185.0, 36.0, "#49a6bf", {"gravity_scale": 0.12, "pierce": 1, "note": "箭矢穿透 1 名敌人"}),
-		_ranged("wpn_lbow_t4_valkyrie", "审判女武神长弓", "longbow", 4, 2, 5, 2.2, 540, 56, 22.0, 4, 0.32, 0.46, 8, 1.25, 1, 620.0, 205.0, 36.0, "#b980f0", {"gravity_scale": 0.10, "pierce": 1, "note": "高暴击穿透长矢"}),
-		_ranged("wpn_lbow_t5_dragonbone", "烬龙骨大弓", "longbow", 5, 3, 5, 2.8, 820, 70, 28.0, 5, 0.34, 0.52, 6, 1.35, 1, 660.0, 260.0, 46.0, "#fae078", {"gravity_scale": 0.08, "pierce": 2, "note": "穿透 2 敌+重击退"}),
-		_ranged("wpn_lbow_t5_void", "幽冥透骨长弓", "longbow", 5, 2, 5, 2.1, 860, 64, 26.0, 5, 0.40, 0.42, 8, 1.20, 1, 680.0, 190.0, 28.0, "#cfa8f5", {"gravity_scale": 0.06, "pierce": 2, "note": "40% 极高暴击狙击"}),
-		_ranged("wpn_lbow_t6_starfall", "坠星弑神长弓", "longbow", 6, 2, 5, 2.4, 1340, 88, 36.0, 6, 0.44, 0.45, 8, 1.20, 1, 740.0, 280.0, 32.0, "#ff5c6c", {"gravity_scale": 0.04, "pierce": 3, "note": "星矢贯通 3 敌+破六甲！"}),
+		_ranged("wpn_lbow_t1_yew", "紫杉守望长弓", "longbow", 1, 2, 5, 1.8, 105, 26, 10.0, 2, 0.20, 0.52, 6, 1.25, 1, 520.0, 140.0, 34.0, "#ded5d8", {"gravity_scale": 0.28, "note": "远距精准狙杀"}),
+		_ranged("wpn_lbow_t2_ironwood", "黑铁木猎龙长弓", "longbow", 2, 2, 5, 2.1, 220, 34, 14.0, 2, 0.22, 0.50, 6, 1.30, 1, 550.0, 165.0, 38.0, "#6ee08a", {"gravity_scale": 0.25, "note": "重矢破甲"}),
+		_ranged("wpn_lbow_t3_silver", "银月穿云长弓", "longbow", 3, 2, 5, 2.0, 360, 44, 18.0, 3, 0.28, 0.48, 7, 1.25, 1, 590.0, 185.0, 36.0, "#49a6bf", {"gravity_scale": 0.22, "pierce": 1, "note": "箭矢穿透 1 名敌人"}),
+		_ranged("wpn_lbow_t4_valkyrie", "审判女武神长弓", "longbow", 4, 2, 5, 2.2, 540, 56, 22.0, 4, 0.32, 0.46, 8, 1.25, 1, 620.0, 205.0, 36.0, "#b980f0", {"gravity_scale": 0.19, "pierce": 1, "note": "高暴击穿透长矢"}),
+		_ranged("wpn_lbow_t5_dragonbone", "烬龙骨大弓", "longbow", 5, 3, 5, 2.8, 820, 70, 28.0, 5, 0.34, 0.52, 6, 1.35, 1, 660.0, 260.0, 46.0, "#fae078", {"gravity_scale": 0.17, "pierce": 2, "note": "穿透 2 敌+重击退"}),
+		_ranged("wpn_lbow_t5_void", "幽冥透骨长弓", "longbow", 5, 2, 5, 2.1, 860, 64, 26.0, 5, 0.40, 0.42, 8, 1.20, 1, 680.0, 190.0, 28.0, "#cfa8f5", {"gravity_scale": 0.16, "pierce": 2, "note": "40% 极高暴击狙击"}),
+		_ranged("wpn_lbow_t6_starfall", "坠星弑神长弓", "longbow", 6, 2, 5, 2.4, 1340, 88, 36.0, 6, 0.44, 0.45, 8, 1.20, 1, 740.0, 280.0, 32.0, "#ff5c6c", {"gravity_scale": 0.14, "pierce": 3, "note": "星矢贯通 3 敌+破六甲！"}),
 
 		# ==================== RANGED: 弩 (Crossbow, 7) ====================
 		_ranged("wpn_xbow_t1_hand", "矿工手弩", "crossbow", 1, 2, 2, 1.5, 90, 15, 7.0, 1, 0.12, 0.28, 6, 1.25, 1, 420.0, 80.0, 42.0, "#ded5d8", {"note": "平直弹道轻便手弩"}),

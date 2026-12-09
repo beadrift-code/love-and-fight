@@ -1,8 +1,9 @@
-"""Footprint-sized furniture, merchants and side-view architectural fittings."""
-import math
+"""Furniture catalogue, matching footprint-sized sprites and side-view architectural fittings."""
+import json
+from pathlib import Path
+from PIL import Image, ImageEnhance
 
 from .canvas import *
-from .companions import rose
 
 # A cell occupies eight master pixels; the doubled exports occupy sixteen world pixels.
 SIZES = {
@@ -14,133 +15,6 @@ SIZES = {
     (3,1): "crimson_rug silk_carpet",
     (1,1): "rose_vase",
 }
-
-
-def furniture(name,w,h):
-    c=Canvas(w,h); x=w//2; floor=h-1
-    tone=WINE if name in ("coffin_bed","crimson_rug","velvet_drape","wine_cabinet","blood_organ") else (
-        "#779699" if name in ("jelly_bed","crystal_cushion","glow_lantern","alchemy_shelf","slime_fountain") else
-        "#87728e" if name in ("silk_hammock","silk_canopy","silk_carpet","silk_chandelier","astral_orrery") else "#947751")
-    if name.endswith(("_bed","_cot","_hammock","_cushion")):
-        c.box(WALNUT,(1,h-7,w-2,h-3),INK)
-        for a in (2,w-4): c.box(OAK,(a,h-5,a+1,h-1),INK)
-        c.poly(tone,(1,h-7),(3,3),(5,2),(7,6),(w-3,7),(w-1,9),(w-3,h-4),(2,h-4),edge=INK)
-        c.line(PARCH,(4,5),(7,5),(10,7),width=2);c.line(BRASS,(10,8),(w-3,9))
-        c.line(SILVER,(11,9),(11,h-5));c.dot(GOLD,(13,10),(16,11),(19,10))
-        if name=="coffin_bed": c.line(BRASS,(1,7),(5,1),(10,1),(14,5))
-        elif name=="silk_hammock": c.line(SILVER,(0,1),(4,8),(13,12),(21,7),(23,1))
-        elif name=="gold_hoard_bed":
-            for a,b in [(15,6),(18,5),(20,7),(13,7)]: c.line(GOLD,(a,b),(a+2,b))
-        elif name=="prayer_cot": c.line(PARCH,(3,1),(3,7));c.line(PARCH,(1,3),(5,3))
-        elif name in ("jelly_bed","crystal_cushion"): c.line(ICE,(7,7),(13,6),(17,8))
-    elif name in ("bookshelf","wine_cabinet","alchemy_shelf","blood_organ"):
-        c.box(WALNUT,(1,2,w-2,floor),INK);plank(c,0,0,w,4)
-        for yy in (10,18):
-            plank(c,1,yy,w-2,3)
-            for i,co in enumerate((tone,BRASS,"#5c7077",WINE)):
-                xx=3+i*max(2,(w-5)//4)
-                if name in ("wine_cabinet","alchemy_shelf"):
-                    c.box(co,(xx,yy-4,xx+2,yy-1),INK);c.dot(GOLD,(xx+1,yy-5));c.dot(PARCH,(xx+1,yy-3))
-                elif name=="blood_organ":
-                    c.box(IRON,(xx,3+i,xx+2,yy),INK);c.line(SILVER,(xx+1,4+i),(xx+1,yy-1))
-                else:
-                    c.box(co,(xx,yy-5+i%2,xx+1,yy-1));c.dot(PARCH,(xx,yy-2))
-        if name=="blood_organ": c.line(PARCH,(4,20),(w-5,20));c.line(INK,(4,21),(w-5,21))
-    elif name in ("silk_carpet","crimson_rug"):
-        c.poly(tone,(1,4),(w-4,3),(w-1,6),(2,7),edge=INK)
-        c.line(BRASS,(3,5),(w-5,4))
-        for a in range(3,w-2,4): c.dot(PARCH,(a,6))
-    elif name in ("velvet_drape","silk_canopy","lava_drape"):
-        plank(c,0,1,w,3)
-        for s in (-1,1):
-            c.poly(tone,(x+s,3),(x+s*7,3),(x+s*5,13),(x+s*7,22),(x+s*3,20),(x+s*3,14),edge=INK)
-            c.line(BRASS,(x+s*4,13),(x+s*6,13));c.line(ROSE if name=="velvet_drape" else SILVER,(x+s*5,4),(x+s*4,10))
-        if name=="lava_drape": gem(c,x,9,4,BRASS)
-    elif name in ("chandelier","silk_chandelier","moon_chandelier","glow_lantern"):
-        c.line(IRON,(x,0),(x,7));c.line(BRASS,(2,7),(4,10),(x,12),(w-4,10),(w-2,7))
-        for xx in (3,x,w-4):
-            if name in ("chandelier","moon_chandelier"): flame(c,xx,7)
-            else: gem(c,xx,10,3,tone,ICE)
-        if name=="moon_chandelier": c.oval(PARCH,(x-2,8,x+2,12));c.oval(WALNUT,(x,7,x+3,10))
-    elif name in ("soul_lantern","amber_lamp","candelabra","obsidian_brazier"):
-        c.box(IRON,(1,h-2,w-2,floor),INK);c.line(BRASS,(x,h-2),(x,6),width=2)
-        if name=="candelabra":
-            c.line(BRASS,(0,6),(2,8),(5,8),(7,5))
-            for xx,yy in [(1,6),(4,4),(7,6)]: c.line(PARCH,(xx,yy),(xx,yy-2));flame(c,xx,yy-2)
-        elif name=="obsidian_brazier":
-            c.poly(MID,(0,7),(7,7),(5,11),(2,11),edge=INK);flame(c,x,7,ROSE,GOLD)
-        else:
-            c.oval(tone,(1,2,7,9),INK);c.line(ICE if name=="soul_lantern" else GOLD,(3,4),(3,7),width=2)
-            c.line(BRASS,(1,9),(6,9))
-    elif name in ("rose_vase","relic_chalice","relic_idol","relic_heart","treasure_chest_decor"):
-        if name=="rose_vase":
-            c.oval("#c8bcaa",(2,4,6,7),INK);c.line("#789474",(3,5),(4,1));rose(c,4,2,2)
-        elif name=="treasure_chest_decor":
-            c.box(OAK,(1,7,w-2,h-2),INK);c.poly(BRASS,(1,7),(3,4),(11,4),(14,7),edge=INK)
-            c.line(GOLD,(3,6),(11,6));gem(c,x,10,2,GOLD)
-        else:
-            plank(c,1,h-4,w-2,4)
-            if name=="relic_chalice":
-                c.poly(BRASS,(0,3),(7,3),(6,7),(4,9),(4,11),(6,12),(1,12),(3,10),(2,8),edge=INK)
-                c.line(GOLD,(1,4),(5,4))
-            elif name=="relic_heart": gem(c,x,6,5,"#ba5866",PARCH)
-            else:
-                c.poly(BRASS,(3,4),(5,5),(6,1),(8,4),(11,1),(12,7),(9,12),(4,11),edge=INK)
-                c.dot(GOLD,(6,6),(10,6));c.line(GOLD,(5,9),(9,10))
-    elif name in ("dining_table","star_altar","spider_loom"):
-        for a in (2,w-4):c.line(WALNUT,(a,8),(a-1,h-1),width=3)
-        plank(c,0,7,w,4)
-        if name=="dining_table":
-            c.poly(PARCH,(5,7),(14,7),(13,11),(9,13),(6,11)); c.dot(WINE,(9,9),(12,9))
-            c.box(BRASS,(16,4,18,6));rose(c,17,3,2)
-        elif name=="star_altar": c.oval("#66657e",(2,5,13,8),BRASS);gem(c,8,4,2,ICE)
-        else:
-            c.line(OAK,(2,2),(3,12));c.line(OAK,(13,2),(12,12))
-            for a in (4,6,8,10): c.line(SILVER,(a,4),(a+2,9))
-    elif name in ("vanity_mirror","relic_painting","astral_orrery"):
-        plank(c,2,h-4,w-4,4)
-        if name=="astral_orrery":
-            c.oval(MID,(0,2,w-1,17),BRASS);c.d.arc((2,5,13,12),10,330,fill=GOLD);gem(c,x,9,3,"#7c9da1")
-            c.line(IRON,(4,16),(10,3))
-        else:
-            c.poly(BRASS,(1,6),(x,1),(w-2,6),(w-2,18),(x,21),(1,18),edge=INK)
-            c.box("#7e8798" if name=="vanity_mirror" else WINE,(3,7,w-4,17))
-            if name=="vanity_mirror": c.line("#c0c5c6",(4,14),(10,8),width=2)
-            else: c.oval(BRASS,(6,8,9,12));c.poly(MID,(4,16),(6,12),(10,12),(12,16))
-    elif name in ("fireplace","dragon_throne","gargoyle"):
-        c.poly(MID,(0,floor),(1,h//2),(w//4,h//2-1),(w//4,4),(x,1),(w-3,4),(w-3,h//2),(w-1,h//2+2),(w-1,floor),edge=INK)
-        c.line(IRON,(1,h//2+1),(x,h//2-1),(w-2,h//2))
-        if name=="fireplace":
-            c.oval(INK,(5,9,18,24));c.box(INK,(5,17,18,23))
-            for xx,yy in [(9,21),(12,19),(15,21)]:flame(c,xx,yy,ROSE,GOLD)
-        elif name=="dragon_throne":
-            c.poly(WINE,(6,6),(12,3),(17,5),(16,16),(8,17),edge=INK);gem(c,x,8,3,BRASS)
-            plank(c,4,17,16,4)
-        else: c.poly(IRON,(0,3),(3,6),(6,3),(6,11),(2,10),edge=INK);c.dot(GOLD,(4,7))
-    elif name in ("cauldron","slime_fountain"):
-        c.oval(IRON,(1,5,14,14),INK); c.oval("#83a99d",(2,4,13,8),INK);c.line(ICE,(4,6),(9,6))
-        for a in (3,12): c.line(WALNUT,(a,13),(a-1,15))
-        if name=="slime_fountain": c.line(ICE,(5,5),(7,1),(9,0),(10,2));c.dot(PARCH,(12,2))
-    else:
-        raise ValueError(name)
-    return c.im
-
-
-def merchant(kind,f):
-    c=Canvas(16,24);y=f
-    outfit,hair,trim={"smith":("#6e5351","#9e867a","#d2a073"),"carpenter":("#7e6852","#a46e59","#d0ab74"),"alchemist":("#56546c","#5c4650","#9ba7b3")}[kind]
-    for x in (6,10): c.box(INK,(x-1,17,x+1,23));c.line(OAK,(x,19),(x,22))
-    c.poly(outfit,(4,9+y),(11,8+y),(13,12+y),(12,18),(3,18),edge=INK)
-    c.poly(trim,(6,11+y),(9,10+y),(10,17),(6,17),edge=WALNUT)
-    c.oval("#d0a486",(5,3+y,12,10+y),INK);c.dot(INK,(11,6+y))
-    c.line(hair,(5,5+y),(7,2+y),(12,3+y),width=2)
-    if kind=="smith":
-        c.poly(hair,(6,7+y),(9,8+y),(12,7+y),(11,12+y),(8,11+y),edge=WALNUT);c.box(IRON,(11,12,15,14),INK)
-    elif kind=="alchemist":
-        c.poly(outfit,(2,5+y),(5,4+y),(9,y),(11,4+y),(14,5+y),edge=INK);gem(c,13,14,2,ICE)
-    else:
-        c.line(trim,(4,7),(3,11),(4,15),width=2);c.line(SILVER,(11,15),(14,11))
-    return c.im
 
 
 def stall(kind):
@@ -204,28 +78,38 @@ def tree(variant):
     return c.im
 
 
-def estate_station(stash):
-    c=Canvas(24,16)
-    if stash:
-        c.poly(OAK,(1,7),(3,4),(6,3),(18,3),(22,6),(22,14),(20,15),(2,15),edge=INK)
-        for x in (4,17): c.box(IRON,(x,5,x+2,13),INK); c.dot(SILVER,(x+1,6),(x+1,12))
-        c.line(BRASS,(3,5),(19,5)); c.line(INK,(2,9),(21,9));gem(c,12,9,3,BRASS,GOLD)
-    else:
-        plank(c,0,7,24,4)
-        for x in (2,18):plank(c,x,10,3,6)
-        plank(c,3,13,16,2)
-        c.poly(IRON,(2,3),(13,3),(12,5),(9,6),(10,7),(4,7),(6,5),edge=INK);c.line(SILVER,(3,3),(12,3))
-        c.oval(WALNUT,(16,1,21,6),INK);c.line(BRASS,(17,3),(20,4));c.dot(GOLD,(18,2))
-    return c.im
+def build_furniture():
+    manifest = json.loads((Path(__file__).resolve().parents[2] / "scripts/data/furniture_art.json").read_text())
+    master = Image.open(Path(__file__).parent / "masters/furniture.png").convert("RGBA")
+    save(master, "furniture/market_catalogue.png")
+    sizes = {"furn_" + name: (w * 8, h * 8) for (w, h), names in SIZES.items() for name in names.split()}
+    sizes.update(furn_stash_chest=(24, 16), prop_workbench=(24, 16))
+    cell = manifest["cell"]
+    columns = manifest["columns"]
+    for i, item in enumerate(manifest["items"]):
+        x, y = i % columns * cell, i // columns * cell
+        swatch = master.crop((x, y, x + cell, y + cell))
+        swatch = swatch.crop(swatch.getbbox())
+        w, h = sizes[item]
+        # In side view, low beds occupy their floor span; long ceiling chains start at the beam.
+        factor = min(w / swatch.width, h / swatch.height)
+        flat = item in ("furn_coffin_bed", "furn_oak_bed", "furn_prayer_cot", "furn_gold_hoard_bed")
+        width = w if flat else max(1, round(swatch.width * factor))
+        height = max(1, round(swatch.height * factor))
+        small = swatch.resize((width, height), Image.Resampling.LANCZOS)
+        alpha = small.getchannel("A").point(lambda a: 255 if a >= 100 else 0)
+        color = ImageEnhance.Contrast(small.convert("RGB")).enhance(1.08)
+        small = color.quantize(30, dither=Image.Dither.NONE).convert("RGBA")
+        small.putalpha(alpha)
+        world = Image.new("RGBA", (w, h))
+        ceiling = item.endswith("chandelier") or item == "furn_glow_lantern"
+        world.paste(small, ((w - width) // 2, 0 if ceiling else h - height))
+        save(world, "furniture/" + item + ".png")
 
 
 def build():
-    for (tw,th),names in SIZES.items():
-        for name in names.split():save(furniture(name,tw*8,th*8),f"furniture/furn_{name}.png")
-    for kind in ("smith","carpenter","alchemist"): save(strip([merchant(kind,i) for i in range(2)]),f"characters/npc_{kind}.png")
+    build_furniture()
     for kind in ("smith","furn","alch"):save(stall(kind),f"furniture/prop_shop_{kind}.png")
     save(carriage(),"furniture/prop_carriage.png")
     save(roof(),"furniture/manor_roof.png")
     save(strip([tree(i) for i in range(2)]),"furniture/estate_trees.png")
-    save(estate_station(True),"furniture/furn_stash_chest.png")
-    save(estate_station(False),"furniture/prop_workbench.png")

@@ -469,11 +469,13 @@ func damage_tile(tx: int, ty: int, dmg: float, pick_power: int, emit_noise_r: fl
 	if emit_noise_r > 0.0:
 		noise_emitted.emit(wpos, emit_noise_r)
 
+	var fx_parent: Node = get_parent() if get_parent() != null else self
 	if cur_d >= max_hp:
 		var drop_id: String = str(m.get("drop", ""))
 		set_tile(tx, ty, T_EMPTY)
 		blocks_mined_count += 1
 		Fx.play_vfx(self, "poof", wpos, 0.30, 0.0, false, false, 9)
+		PhysicsFx.spawn_tile_debris(fx_parent, self, wpos, tid, 7)
 		tile_mined.emit(tx, ty, tid, wpos)
 		return {"hit": true, "broken": true, "tile_id": tid, "drop": drop_id, "pos": wpos}
 	else:
@@ -481,6 +483,7 @@ func damage_tile(tx: int, ty: int, dmg: float, pick_power: int, emit_noise_r: fl
 		var ratio: float = clampf(cur_d / maxf(1.0, max_hp), 0.0, 0.99)
 		var stage: int = clampi(int(floor(ratio * 4.0)), 0, 3)
 		crack_layer.set_cell(Vector2i(tx, ty), 0, Vector2i(stage, 3))
+		PhysicsFx.spawn_tile_debris(fx_parent, self, wpos, tid, 2)
 		return {"hit": true, "broken": false, "ratio": ratio}
 
 

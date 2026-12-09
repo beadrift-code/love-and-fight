@@ -22,6 +22,7 @@ func _ready() -> void:
 	_test_2_seven_slot_gear_weight_repair_insurance()
 	_test_3_tarkov_rotatable_grid_split_and_search()
 	_test_4_merchant_reputation_black_market_and_buyback()
+	_test_market_counters()
 	_test_5_homestead_4_rooms_and_5_girls_romance()
 	_test_compact_estate()
 	await _test_6_combat_rig_reload_roguelike_and_fog_map()
@@ -139,6 +140,106 @@ func _test_4_merchant_reputation_black_market_and_buyback() -> void:
 	GameState.backpack.add_item_auto("ore_gold", 1) # base sell_value = 82, alchemy 1.2x = 98
 	var sres: Dictionary = GameState.sell_all_backpack_loot("alchemy")
 	_assert(int(sres["gold"]) == 98, "Alchemy pays 1.2x premium (98G) for Gold Ore")
+
+
+func _test_market_counters() -> void:
+	GameState.reset_new_game()
+	var shop := ShopModal.new()
+	add_child(shop)
+	shop.open_shop("smith")
+	var filtered := true
+	for key in ShopModal.FILTERS:
+		shop._set_filter(key)
+		filtered = filtered and shop._tiles.size() == ItemDB.get_shop_items("smith", key).size()
+	_assert(filtered, "All five smith shelves follow the actual merchandise catalogue")
+	shop._set_filter("ranged")
+	var balance := GameState.gold
+	shop._select("wpn_sbow_t3_spider")
+	_assert(shop._action.disabled, "Reputation lock is visible even when its price is affordable")
+	shop._transact()
+	_assert(GameState.gold == balance, "A locked counter offer cannot take payment")
+	shop._tiles["wpn_sbow_t1_oak"].pressed.emit()
+	var cost: int = shop._offers[shop._selection].price
+	shop._action.pressed.emit()
+	_assert(GameState.equipped_weapon == "wpn_sbow_t1_oak" and GameState.gold == balance - cost, "Counter equips exactly the item and charges the quoted price")
+	_assert(GameState.count_all_owned("wpn_shortsword") >= 1, "Counter returns the previously equipped weapon")
+	shop._set_filter("ammo_pick")
+	shop._select("ammo_lead")
+	var rounds := GameState.count_carried_item("ammo_lead")
+	_assert(shop._offers["ammo_lead"].qty == 30 and "60 发" in shop._facts.text, "Ammo quote distinguishes sale quantity from box capacity")
+	shop._transact()
+	_assert(GameState.count_carried_item("ammo_lead") == rounds + 30, "Counter delivers all thirty rounds")
+	GameState.gold = 0
+	shop.refresh_shop()
+	shop._transact()
+	_assert(shop._action.disabled and GameState.gold == 0 and GameState.count_carried_item("ammo_lead") == rounds + 30, "Insufficient funds preserve goods and balance")
+	GameState.add_gold(2000)
+	GameState.apply_armor_wear(12.0)
+	shop._set_section("service")
+	shop._select("repair")
+	shop._transact()
+	_assert(GameState.get_repair_all_cost() == 0 and shop._action.disabled, "A repaired outfit closes the repair quote")
+	shop._select("insure")
+	shop._transact()
+	_assert(GameState.get_insure_all_cost() == 0 and shop._action.disabled, "Equipped gear can be insured at the counter")
+
+	shop.open_shop("alchemy")
+	GameState.backpack.clear()
+	GameState.backpack.add_item_auto("ore_gold", 2)
+	GameState.backpack.add_item_auto("ore_iron")
+	GameState.backpack.add_item_auto("gift_blood_wine")
+	shop._set_section("sell")
+	_assert(shop._offers.size() == 2, "Buyback only puts eligible backpack stacks on the shelf")
+	shop._select("sell%d" % GameState.backpack.items[0].uid)
+	balance = GameState.gold
+	shop._transact()
+	_assert(GameState.backpack.count_def("ore_iron") == 1 and GameState.gold == balance + 196, "Selling a selected stack pays its displayed ore premium and preserves the other stack")
+	shop._sell_all.pressed.emit()
+	_assert(shop._offers.is_empty() and GameState.backpack.count_def("gift_blood_wine") == 1, "Bulk buyback preserves gifts and shows the empty shelf")
+	GameState.daily_black_market.assign([
+		{"def_id":"pot_heal", "qty":1, "price":9, "sold":false},
+		{"def_id":"pot_heal", "qty":2, "price":15, "sold":false},
+	])
+	shop._set_section("black")
+	balance = GameState.gold
+	shop._action.pressed.emit()
+	shop._transact()
+	_assert(shop._action.disabled and GameState.gold == balance - 9 and not GameState.daily_black_market[1].sold, "Duplicate deals have independent stock and a sold slot cannot charge twice")
+	shop._select(shop._offers.keys()[1])
+	GameState.day += 1
+	shop._transact()
+	_assert(GameState.gold == balance - 9, "A stale daily quote never purchases the next day's stock")
+
+	shop.open_shop("furniture")
+	var furniture := shop._selection
+	var copies := int(GameState.furniture_bag.get(furniture, 0))
+	shop._transact()
+	_assert(GameState.furniture_bag[furniture] == copies + 1, "Buying the pictured furnishing adds the matching build inventory item")
+	shop._set_section("rooms")
+	var room_key := shop._selection
+	var room: Dictionary = GameState.lair_rooms[shop._offers[room_key].index]
+	balance = GameState.gold
+	shop._transact()
+	_assert(room.unlocked and not shop._offers.has(room_key) and GameState.gold == balance - room.unlock_cost, "Expanding a pictured room charges once and removes it from the shelf")
+	shop.free()
+
+	GameState.reset_new_game()
+	var bench := WorkbenchModal.new()
+	add_child(bench)
+	bench.open_tab(3)
+	var grid := bench._list_box.find_children("*", "GridContainer", true, false)[0] as GridContainer
+	_assert(grid.get_child_count() == GameState.RESTOCK_TARGETS.size(), "Workshop supply tiles and the purchasing preset share the same targets")
+	var restock := bench._list_box.get_child(-1) as Button
+	restock.pressed.emit()
+	_assert(GameState.count_carried_item("ammo_lead") == 60 and GameState.count_carried_item("item_lockpick") == 4, "Workshop fills missing rounds and lockpicks through the displayed action")
+	var quest: Dictionary = GameState.active_quests[0]
+	GameState.record_quest_progress(quest.qtype, quest.target)
+	bench.open_tab(1)
+	var claim: Button = bench._list_box.get_child(0).find_children("*","Button",true,false)[0]
+	balance = GameState.gold
+	claim.pressed.emit()
+	_assert(quest.claimed and GameState.gold == balance + quest.reward_gold, "Completing a commission claims the pictured reward at its own card")
+	bench.free()
 
 
 func _test_5_homestead_4_rooms_and_5_girls_romance() -> void:
@@ -724,6 +825,28 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 		"Quick Swap Melee->Ranged after hit fires instant Swap Snap-Shot")
 
 	_assert(swap_bolt, "The crossbow snap-shot uses the bolt silhouette as well as the primary shot")
+
+	# 1c. Verify Realistic Ballistic Drop, Air Drag & Blast Shockwave World Physics
+	var sb_def := ItemDB.get_item("wpn_sbow_t1_oak")
+	var xb_def := ItemDB.get_item("wpn_crossbow")
+	var ml_def := ItemDB.get_item("wpn_musket")
+	var hc_def := ItemDB.get_item("wpn_scattergun")
+	_assert(float(sb_def.gravity_scale) > float(xb_def.gravity_scale) and float(xb_def.gravity_scale) > float(ml_def.gravity_scale) and float(ml_def.gravity_scale) > 0.0,
+		"All ranged archetypes carry positive ballistic gravity in physical drop order (shortbow > crossbow > matchlock > 0)")
+	_assert(float(hc_def.air_drag) > float(ml_def.air_drag) and float(ml_def.air_drag) > 0.0,
+		"Handcannon buckshot experiences stronger aerodynamic drag than rifle lead balls")
+	var test_arrow := Projectile.spawn(raid, null, Vector2(100, 100), Vector2(400, 0), 15, 60.0, Color.WHITE, true, 0, 0, false, 1, 5.0, 0.0, 0.42)
+	test_arrow.air_drag = 0.36
+	test_arrow._physics_process(0.10)
+	_assert(test_arrow.position.y > 100.5 and test_arrow.vel.y > 15.0 and test_arrow.vel.x < 395.0 and test_arrow.rotation > 0.03,
+		"Simulated arrow decelerates under air drag, drops under gravity and tilts nose-down along its arc")
+	test_arrow.queue_free()
+
+	var drop_phys := WorldDrop.spawn(raid.entity_layer, null, Vector2(120, 100), "ore_copper", 1)
+	drop_phys.vel = Vector2.ZERO
+	PhysicsFx.apply_blast_impulse(raid.entity_layer, Vector2(100, 100), 80.0, 280.0)
+	_assert(drop_phys.vel.x > 40.0 and drop_phys.vel.y < -20.0, "Explosion blast shockwave imparts outward and upward physical impulse to world drops")
+	drop_phys.queue_free()
 
 	# 2. Verify all 12 ecological enemies spawn cleanly
 	var mob_types: Array[String] = [

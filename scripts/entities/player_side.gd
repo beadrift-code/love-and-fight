@@ -285,12 +285,18 @@ func _perform_swap_attack(new_def: Dictionary) -> void:
 		# 近战 -> 远程：瞬切免费快射一发（不耗弹匣，伤害 ×1.25）！
 		if rig != null: rig.trigger_recoil()
 		WeaponVfx.spawn_muzzle_cone(get_parent(), center + aim_dir * 8.0, aim_dir, 40.0, 0.25, subtype)
+		if subtype in ["matchlock", "handcannon"]:
+			PhysicsFx.spawn_shell_casing(get_parent(), tile_world, center, -float(facing), subtype == "handcannon")
 		AudioManager.play_sfx("sfx_gunshot" if subtype in ["matchlock", "handcannon"] else "sfx_crossbow", -3.0, 0.08)
 		var dmg_s: int = int(round(float(new_def.get("damage", 22)) * 1.25))
 		var pen_s: int = int(new_def.get("pen_level", 2)) + 1 + GameState.get_extra_pen_bonus()
-		var pr := Projectile.spawn(get_parent(), tile_world, center, aim_dir * float(new_def.get("proj_speed", 540.0)),
+		var s_bal: Dictionary = Projectile.default_ballistics(subtype, int(new_def.get("pellets", 1)), float(new_def.get("blast_radius", 0.0)) > 0.0)
+		var s_lift: float = -float(new_def.get("aim_lift", s_bal["aim_lift"])) * absf(aim_dir.x) * signf(aim_dir.x)
+		var pr := Projectile.spawn(get_parent(), tile_world, center, aim_dir.rotated(s_lift) * float(new_def.get("proj_speed", 540.0)),
 			dmg_s, 180.0, Color("#fae078"), true, 0, int(new_def.get("pierce", 0)), false,
-			pen_s, float(new_def.get("armor_dmg", 14.0)) * 1.25, 0.45)
+			pen_s, float(new_def.get("armor_dmg", 14.0)) * 1.25, 0.45,
+			float(new_def.get("gravity_scale", s_bal["gravity_scale"])))
+		pr.air_drag = float(new_def.get("air_drag", s_bal["air_drag"]))
 		pr.flight = Projectile.weapon_flight(subtype)
 		pr.applies_mark = (subtype == "shortbow")
 		pr.applies_powder = (subtype in ["matchlock", "handcannon"])
@@ -511,6 +517,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, move_x * spd, accel * delta)
 
 		if is_on_floor():
+			if _peak_fall_speed >= 195.0:
+				PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 8 if _peak_fall_speed > 320.0 else 5)
 			if tile_world != null and tile_world.destructible and _peak_fall_speed > 355.0 and GameState.feather_buff_time <= 0.0 and not bool(am["no_fall_dmg"]):
 				var fall_dmg: int = int((_peak_fall_speed - 345.0) * 0.35)
 				if fall_dmg >= 6:
@@ -539,6 +547,7 @@ func _physics_process(delta: float) -> void:
 				_coyote_timer = 0.0
 				_jump_buf_timer = 0.0
 				_peak_fall_speed = 0.0
+				PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 4)
 			elif _air_jumps_left > 0:
 				_air_jumps_left -= 1
 				_jump_buf_timer = 0.0
@@ -720,6 +729,66 @@ func _draw() -> void:
 				var tc: Vector2i = tile_world.world_to_tile(mpos)
 				var top_left: Vector2 = to_local(Vector2(tc.x * 16, tc.y * 16))
 				draw_rect(Rect2(top_left, Vector2(16, 16)), Color(0.98, 0.88, 0.47, 0.55), false, 1.0)
+
+	# 抛物弹道下坠预览弧线（拉弓蓄力、持重型榴弹短炮或手持第 5 槽爆破弹时实时显示真实重力+风阻落点！）
+	if not controls_locked and not build_mode_override:
+		_draw_ballistic_preview_arc()
+
+
+func _draw_ballistic_preview_arc() -> void:
+	var sim_vel := Vector2.ZERO
+	var sim_grav := 0.0
+	var sim_drag := 0.0
+	var start_w: Vector2 = rig.get_muzzle_global_pos() if rig != null else (global_position + Vector2(0, -19))
+	var mpos: Vector2 = get_global_mouse_position()
+	var aim_d: Vector2 = (mpos - (global_position + Vector2(0, -19))).normalized()
+	if aim_d.length_squared() < 0.01:
+		aim_d = Vector2(facing, 0)
+	var arc_col := Color(0.98, 0.88, 0.47, 0.58)
+
+	if active_slot == 4 and GameState.count_carried_item("item_bomb") > 0:
+		start_w = global_position + Vector2(0, -20)
+		sim_vel = aim_d * 230.0 + Vector2(0, -65.0)
+		sim_grav = 480.0
+		arc_col = Color(1.0, 0.52, 0.38, 0.62)
+	elif active_slot == 0:
+		var wdef: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
+		if str(wdef.get("wtype", "")) != "ranged":
+			return
+		var sub: String = str(wdef.get("subtype", ""))
+		var g_sc: float = float(wdef.get("gravity_scale", 0.0))
+		var show_arc: bool = (sub in ["longbow", "shortbow"] and _charge_hold_t > 0.08) or g_sc >= 0.42
+		if not show_arc:
+			return
+		var spd: float = float(wdef.get("proj_speed", 460.0)) * (1.0 + float(GameState.get_accessory_modifiers()["proj_speed_bonus"]))
+		sim_drag = float(wdef.get("air_drag", 0.25))
+		var lift: float = -float(wdef.get("aim_lift", 0.024)) * absf(aim_d.x) * signf(aim_d.x)
+		if sub == "longbow":
+			var req_lb: float = WeaponBehaviors.charge_threshold("longbow")
+			var ratio_lb: float = clampf(_charge_hold_t / maxf(0.1, req_lb), 0.0, 1.0)
+			spd = lerpf(spd * 0.68, 740.0, ratio_lb)
+			g_sc = lerpf(0.58, maxf(0.12, g_sc * 0.72), ratio_lb)
+			sim_drag = lerpf(0.55, 0.18, ratio_lb)
+			lift = -lerpf(0.012, 0.018, ratio_lb) * absf(aim_d.x) * signf(aim_d.x)
+		sim_vel = aim_d.rotated(lift) * spd
+		sim_grav = EnemyAttackPattern.GRAVITY * g_sc
+	else:
+		return
+
+	var p_sim: Vector2 = start_w
+	var dt: float = 0.045
+	for step_i in range(1, 11):
+		if sim_drag > 0.0:
+			sim_vel *= maxf(0.25, 1.0 - sim_drag * dt)
+		sim_vel.y += sim_grav * dt
+		p_sim += sim_vel * dt
+		if tile_world != null:
+			var tc_s: Vector2i = tile_world.world_to_tile(p_sim)
+			if tile_world.is_solid(tc_s.x, tc_s.y):
+				draw_circle(to_local(p_sim), 2.4, Color(arc_col.r, arc_col.g, arc_col.b, 0.85))
+				break
+		var fade: float = (1.0 - float(step_i) / 11.5) * arc_col.a
+		draw_circle(to_local(p_sim), 1.4, Color(arc_col.r, arc_col.g, arc_col.b, fade))
 
 
 func toggle_grapple(target_world_pos: Vector2) -> void:
@@ -968,6 +1037,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		AudioManager.play_sfx("sfx_shotgun" if is_cannon else ("sfx_gunshot" if is_gun else "sfx_crossbow"), -4.0, 0.08)
 		if is_cannon or is_gun:
 			WeaponVfx.spawn_muzzle_cone(get_parent(), origin, aim_dir, 46.0 if is_cannon else 34.0, 0.38 if is_cannon else 0.14, subtype)
+			PhysicsFx.spawn_shell_casing(get_parent(), tile_world, global_position + Vector2(facing * 4.0, -21.0), -float(facing), is_cannon)
 			# Snappy firearm recoil pushback!
 			velocity.x -= aim_dir.x * (115.0 if is_cannon else 68.0)
 			Fx.camera_punch_zoom(get_tree(), 1.036 if is_cannon else 1.024, 0.08)
@@ -975,7 +1045,16 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		Fx.directional_shake(get_tree(), -aim_dir, 3.8 if (is_cannon or is_gun) else 1.5, 0.10)
 		var pcol := Color(str(wdef.get("proj_color", "#fae078")))
 		var pspd: float = float(wdef.get("proj_speed", 460.0)) * (1.0 + float(am["proj_speed_bonus"]))
-		var p_grav: float = float(wdef.get("gravity_scale", 0.0))
+		var def_bal: Dictionary = Projectile.default_ballistics(subtype, pellets, float(wdef.get("blast_radius", 0.0)) > 0.0)
+		var p_grav: float = float(wdef.get("gravity_scale", def_bal["gravity_scale"]))
+		var p_drag: float = float(wdef.get("air_drag", def_bal["air_drag"]))
+		var p_lift: float = float(wdef.get("aim_lift", def_bal["aim_lift"]))
+		# 未蓄满的长弓松手快射：弦力不足，初速降低且下坠明显加重！
+		if subtype == "longbow" and _charge_hold_t < WeaponBehaviors.charge_threshold("longbow"):
+			var draw_r: float = clampf(_charge_hold_t / maxf(0.1, WeaponBehaviors.charge_threshold("longbow")), 0.0, 1.0)
+			pspd *= lerpf(0.68, 1.0, draw_r)
+			p_grav = lerpf(0.58, p_grav, draw_r)
+			p_drag = lerpf(0.55, p_drag, draw_r)
 		var base_blast: float = float(wdef.get("blast_radius", 0.0))
 		if bool(am["gun_explosive_rounds"]) and (is_gun or subtype == "handcannon"):
 			base_blast = maxf(base_blast, 34.0)
@@ -983,11 +1062,13 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		var p_pierce: int = int(wdef.get("pierce", 0)) + int(am["pierce_bonus"])
 		var p_bounce: int = int(wdef.get("bounces", 0)) + int(am["bounce_bonus"])
 		var p_bdmg: float = float(am["bounce_dmg_bonus"])
+		var zero_lift: float = -p_lift * absf(aim_dir.x) * signf(aim_dir.x)
 		for i in range(pellets):
 			var spread: float = randf_range(-0.14, 0.14) if pellets > 1 else randf_range(-0.018, 0.018)
-			var pdir: Vector2 = aim_dir.rotated(spread)
+			var pdir: Vector2 = aim_dir.rotated(zero_lift + spread)
 			var pr := Projectile.spawn(get_parent(), tile_world, origin, pdir * pspd, dmg, kb / float(pellets), pcol, true,
 				p_bounce, p_pierce, false, pen, armor_dmg, crit, p_grav, p_blast, crit_mult, p_bdmg)
+			pr.air_drag = p_drag
 			pr.flight = Projectile.weapon_flight(subtype)
 			pr.poise_dmg = float(r_feel["poise_dmg"]) / float(maxi(1, pellets))
 			pr.hitstop_dur = float(r_feel["hitstop"])
@@ -1243,6 +1324,7 @@ func _swing_pickaxe(target_pos: Vector2) -> void:
 	var res: Dictionary = tile_world.damage_tile(tc.x, tc.y, 18.0 * spd_mult, GameState.get_pickaxe_power(), float(pdef.get("noise", 64.0)) * noise_mult)
 	if bool(res.get("blocked_by_power", false)):
 		AudioManager.play_sfx("sfx_parry", -6.0, 0.1)
+		PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, tile_world.tile_to_world_center(tc.x, tc.y), -aim_dir, 6)
 		Fx.float_text(get_parent(), tile_world.tile_to_world_center(tc.x, tc.y), "需镐力 %d 或炸药!" % int(res.get("req_power", 2)), Color("#e85d68"))
 	elif bool(res.get("hit", false)):
 		AudioManager.play_sfx("sfx_crate_smash" if bool(res.get("broken", false)) else "sfx_hit", -8.0, 0.15)

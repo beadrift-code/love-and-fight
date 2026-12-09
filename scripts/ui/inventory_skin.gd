@@ -15,7 +15,7 @@ const DANGER := Color("#e99791")
 const FONT := preload("res://assets/fonts/fusion_pixel_12.ttf")
 const FRAME := preload("res://assets/sprites/ui/ui_inventory_frame.png")
 const MARKS := preload("res://assets/sprites/ui/ui_inventory_marks.png")
-const SYMBOLS := ["bag","rig","safe","stash","primary","secondary","pickaxe","helmet","armor","legs","charm","scale","coin","lantern","search","sealed"]
+const SYMBOLS := ["bag","rig","safe","stash","primary","secondary","pickaxe","helmet","armor","legs","charm","scale","coin","lantern","search","sealed","bleed","fracture","poison"]
 
 
 static func panel() -> PanelContainer:
@@ -149,6 +149,26 @@ static func draw_icon(canvas: Control, tex: Texture2D, box: Rect2, rotated := fa
 
 static var _icons: Dictionary = {}
 static var _previews: Dictionary = {}
+static var _furniture: Dictionary = {}
+const FURNITURE_ART := preload("res://scripts/data/furniture_art.json")
+const FURNITURE_SHEET := preload("res://assets/sprites/furniture/market_catalogue.png")
+
+
+static func furniture_preview(id: String) -> Texture2D:
+	if not _furniture.has(id):
+		var layout: Dictionary = FURNITURE_ART.data
+		var index: int = layout.items.find(id)
+		if index < 0:
+			var def := ItemDB.get_furniture(id)
+			return load(def.sprite) if def.has("sprite") else null
+		var columns: int = layout.columns
+		var side: int = layout.cell * 2
+		var art := AtlasTexture.new()
+		art.atlas = FURNITURE_SHEET
+		art.region = Rect2(index % columns * side, index / columns * side, side, side)
+		art.filter_clip = true
+		_furniture[id] = art
+	return _furniture[id]
 
 
 static func draw_item(canvas: Control, id: String, box: Rect2, rotated := false, tint := Color.WHITE) -> void:
@@ -187,3 +207,17 @@ static func condition_bar(canvas: Control, rect: Rect2, item: ItemInstance) -> v
 	var bar := Rect2(rect.position.x+3,rect.end.y-4,rect.size.x-6,2)
 	canvas.draw_rect(bar,INK)
 	canvas.draw_rect(Rect2(bar.position,Vector2(roundf(bar.size.x*ratio),2)),DANGER if ratio<0.35 else GOLD)
+
+
+static func picture(parent: Control, texture: Texture2D, span: Vector2, hint := "") -> TextureRect:
+	var icon := TextureRect.new()
+	icon.texture = texture
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = span
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE if hint.is_empty() else Control.MOUSE_FILTER_PASS
+	icon.tooltip_text = hint
+	icon.accessibility_name = hint
+	parent.add_child(icon)
+	return icon

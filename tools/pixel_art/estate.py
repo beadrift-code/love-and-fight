@@ -128,16 +128,23 @@ def shift_worker(frame, porter=False):
         canvas.line(INK, (knee, 17 + bob), (knee + 1, 21), (foot, 24), width=3)
         canvas.line(OAK, (foot - 1, 25), (foot + 2, 25), width=2)
     canvas.poly('#526365' if porter else '#6b5a4e', (x - 3, 10 + bob), (x + 2, 9 + bob), (x + 4, 14 + bob), (x + 2, 19 + bob), (x - 4, 18 + bob), edge=INK)
-    canvas.box('#bb8e72', (x - 1, 5 + bob, x + 3, 9 + bob), INK)
-    canvas.dot('#d7aa82', (x + 3, 7 + bob))
+    canvas.poly('#b28671',(x-2,5+bob),(x+2,4+bob),(x+3,7+bob),(x+5,8+bob),
+                (x+3,9+bob),(x+1,11+bob),(x-2,9+bob),edge='#644854')
+    canvas.line('#d9a680',(x+1,7+bob),(x+2,7+bob))
+    canvas.dot('#40353d',(x+3,7+bob));canvas.dot('#f1c9a0',(x+4,8+bob))
     canvas.poly('#8a755b' if not porter else '#746674', (x - 3, 6 + bob), (x - 2, 3 + bob), (x + 1, 2 + bob), (x + 3, 4 + bob), (x + 5, 6 + bob), edge=INK)
-    canvas.dot(GOLD, (x + 3, 5 + bob))
+    canvas.line('#bba083',(x-2,5+bob),(x-1,4+bob),(x+1,3+bob))
+    canvas.line('#503e41',(x-2,6+bob),(x+3,6+bob));canvas.dot(GOLD,(x+3,5+bob))
     canvas.line(BRASS, (x - 2, 16 + bob), (x + 2, 16 + bob))
+    canvas.line('#938272' if not porter else '#8ca5a2',(x-2,11+bob),(x,10+bob),(x+2,12+bob))
+    canvas.line('#473e48',(x,12+bob),(x-2,17+bob));canvas.dot('#d9b47f',(x,13+bob))
+    canvas.dot('#bd9369',(x+1,21),(x+2,22))
     if porter:
         canvas.poly('#ab8965', (x - 7, 4 + bob), (x - 4, 1 + bob), (x + 1, 2 + bob), (x + 4, 6 + bob), (x + 2, 11 + bob), (x - 7, 10 + bob), edge=INK)
         canvas.line('#d3ad80', (x - 6, 5 + bob), (x - 3, 3 + bob))
         canvas.line(OAK, (x - 6, 9 + bob), (x + 1, 9 + bob))
         canvas.line('#b58a70', (x + 2, 12 + bob), (x + 5, 10 + bob), (x + 2, 7 + bob), width=2)
+        canvas.line('#77624f',(x-4,4+bob),(x-3,8+bob));canvas.dot('#e1c59a',(x-4,5+bob),(x+3,8+bob))
     else:
         canvas.line('#bb9177', (x + 2, 12 + bob), (16, 15), (19, 14), width=2)
     return canvas.im

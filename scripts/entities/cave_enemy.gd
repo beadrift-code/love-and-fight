@@ -90,6 +90,8 @@ var _shell_heal_remainder := 0.0
 var _active_boss_nodes: Array[Node] = []
 var _lightning_t: float = 0.0
 var _lightning_target: Vector2 = Vector2.ZERO
+var _knockback_t: float = 0.0
+var _wall_slam_cd: float = 0.0
 
 
 static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_kind: String, p_depth_tier: int = 1) -> CaveEnemy:
@@ -307,6 +309,8 @@ func _physics_process(delta: float) -> void:
 
 	if _act_cd > 0.0: _act_cd -= delta
 	if alert_timer > 0.0: alert_timer -= delta
+	if _knockback_t > 0.0: _knockback_t = maxf(0.0, _knockback_t - delta)
+	if _wall_slam_cd > 0.0: _wall_slam_cd = maxf(0.0, _wall_slam_cd - delta)
 	if powder_t > 0.0: powder_t = maxf(0.0, powder_t - delta)
 	if marked_t > 0.0: marked_t = maxf(0.0, marked_t - delta)
 	if bleed_t > 0.0:
@@ -354,7 +358,8 @@ func _physics_process(delta: float) -> void:
 		airborne_t -= delta
 		velocity.x = move_toward(velocity.x, 0.0, 180.0 * delta)
 		velocity.y = minf(velocity.y + 300.0 * delta, 210.0)
-		move_and_slide()
+		_slide_with_wall_slam()
+		if hp <= 0: return
 		if is_on_floor() and velocity.y >= 0.0 and airborne_t < 0.45:
 			airborne_t = 0.0
 		queue_redraw()
@@ -368,7 +373,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, 480.0 * delta)
 		if kind not in ["bat", "crimson_warlock"]:
 			velocity.y = minf(velocity.y + 700.0 * delta, 350.0)
-		move_and_slide()
+		_slide_with_wall_slam()
+		if hp <= 0: return
 		queue_redraw()
 		return
 
@@ -379,7 +385,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, 500.0 * delta)
 		if kind not in ["bat", "crimson_warlock"]:
 			velocity.y = minf(velocity.y + 700.0 * delta, 350.0)
-		move_and_slide()
+		_slide_with_wall_slam()
+		if hp <= 0: return
 		queue_redraw()
 		return
 
@@ -497,7 +504,9 @@ func _physics_process(delta: float) -> void:
 				if is_on_wall(): _patrol_dir = -_patrol_dir
 				if _strike_pose <= 0.0: _spr.flip_h = _patrol_dir < 0
 
-	move_and_slide()
+	_slide_with_wall_slam()
+	if hp <= 0:
+		return
 
 	var can_touch := true
 	if kind in EnemyAttackPattern.HOPPERS:
@@ -532,6 +541,32 @@ func _physics_process(delta: float) -> void:
 		pose = Pose.CHANNEL
 	_combat_art(pose)
 	queue_redraw()
+
+
+func _slide_with_wall_slam() -> void:
+	var pre_vx: float = velocity.x
+	move_and_slide()
+	if _knockback_t > 0.0 and _wall_slam_cd <= 0.0 and absf(pre_vx) >= 130.0 and is_on_wall() and hp > 0:
+		_wall_slam_cd = 0.42
+		_knockback_t = 0.0
+		velocity.x = -pre_vx * 0.38
+		var slam_dmg: int = clampi(int(round(absf(pre_vx) * 0.065)), 6, 18)
+		hp -= slam_dmg
+		apply_poise_damage(14.0)
+		AudioManager.play_sfx("sfx_crate_smash", -5.5, 0.14)
+		PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position + Vector2(signf(pre_vx) * 8.0, -14.0), Vector2(-signf(pre_vx), 0.0), 7)
+		Fx.float_text(get_parent(), global_position + Vector2(0, -28), "撞墙 -%d!" % slam_dmg, Color("#ff944d"), 1.08)
+		if hp <= 0:
+			if kind == "spore_bomber" and _fuse_t <= 0.0:
+				_rupturing = true
+				remove_from_group("enemy")
+				velocity = Vector2.ZERO
+				collision_layer = 0
+				collision_mask = 0
+				_interrupt_attack()
+				_fuse_t = EnemyAttackPattern.RUPTURE_TIME
+			else:
+				_die()
 
 
 func _begin_windup(player: PlayerSide, duration: float) -> void:
@@ -1064,6 +1099,8 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		kb_scale *= 1.35
 	var applied_kb: Vector2 = knock_vec * kb_scale
 	_last_hit_vel = knock_vec
+	if absf(applied_kb.x) >= 95.0:
+		_knockback_t = 0.28
 	if hp > 0:
 		_combat_art(6)
 	if _hitstop_t > 0.0:
@@ -1074,12 +1111,20 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 
 	var will_die: bool = (hp <= 0)
 	var hit_dir: Vector2 = knock_vec.normalized() if knock_vec.length_squared() > 0.01 else Vector2.RIGHT
+	if out_str == "block" or front_shielded:
+		PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position + Vector2(0, -16), -hit_dir, 6)
+	else:
+		PhysicsFx.spawn_hit_gore(get_parent(), tile_world, global_position + Vector2(0, -16), hit_dir, kind, 8 if will_die else 5)
+	if armor_broken:
+		PhysicsFx.spawn_armor_shards(get_parent(), tile_world, global_position + Vector2(0, -18), 9)
 	CombatFeedback.emit_hit_result(get_parent(), get_tree(), global_position + Vector2(0, -16), hit_dir,
 		out_str, final_dmg, crit_in, is_execution, armor_broken, poise_broken, will_die, shake_base)
 
 	if detonate_powder and get_parent() != null:
 		AudioManager.play_sfx("sfx_explosion", -3.5, 0.08)
 		Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -16), 0.52)
+		PhysicsFx.apply_blast_impulse(get_parent(), global_position + Vector2(0, -14), 68.0, 230.0)
+		PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position + Vector2(0, -16), Vector2.UP, 8, Color("#ff944d"))
 		Fx.float_text(get_parent(), global_position + Vector2(0, -32), "★ 火药引爆!", Color("#ff8a65"), 1.28)
 		var splash_d: int = maxi(12, int(round(float(final_dmg) * 0.65)))
 		for ne in get_tree().get_nodes_in_group("enemy"):
@@ -1157,27 +1202,11 @@ func _spawn_loot() -> void:
 
 func _spawn_death_ragdoll_fx() -> void:
 	var parent: Node = get_parent()
-	if parent == null or _spr == null or DisplayServer.get_name().contains("headless"):
+	if parent == null or _spr == null or _spr.texture == null or DisplayServer.get_name().contains("headless"):
 		return
-	var ghost := Sprite2D.new()
-	ghost.texture = _spr.texture
-	ghost.hframes = _spr.hframes
-	ghost.vframes = _spr.vframes
-	ghost.frame_coords = Vector2i(6, clampi(boss_phase - 1, 0, _spr.vframes - 1))
-	ghost.flip_h = _spr.flip_h
-	ghost.scale = _spr.scale
-	ghost.z_index = 3
-	ghost.position = global_position + _spr.position
-	ghost.modulate = Color(0.85, 0.72, 0.76, 0.95)
-	parent.add_child(ghost)
-	var dir_x: float = signf(_last_hit_vel.x) if absf(_last_hit_vel.x) > 4.0 else (-1.0 if _spr.flip_h else 1.0)
-	var launch_dist: float = clampf(_last_hit_vel.length() * (0.14 if is_boss() else 0.24), 14.0, 48.0)
-	var dest := ghost.position + Vector2(dir_x * launch_dist, 6.0)
-	var tw := ghost.create_tween().set_parallel()
-	tw.tween_property(ghost, "position:x", dest.x, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ghost, "position:y", ghost.position.y - 10.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_property(ghost, "position:y", dest.y, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	var tw2 := ghost.create_tween().set_parallel()
-	tw2.tween_property(ghost, "rotation", dir_x * (0.45 if is_boss() else 1.35), 0.34)
-	tw2.tween_property(ghost, "modulate:a", 0.0, 0.34).set_delay(0.06)
-	tw2.finished.connect(ghost.queue_free)
+	var fw: float = float(_spr.texture.get_width()) / float(maxi(1, _spr.hframes))
+	var fh: float = float(_spr.texture.get_height()) / float(maxi(1, _spr.vframes))
+	var row_idx: int = clampi(boss_phase - 1, 0, _spr.vframes - 1)
+	var region := Rect2(6.0 * fw, float(row_idx) * fh, fw, fh)
+	PhysicsFx.spawn_corpse_ragdoll(parent, tile_world, _spr.texture, region,
+		global_position + Vector2(0, -fh * 0.45 * _spr.scale.y), _last_hit_vel, _spr.scale, _spr.flip_h, is_boss())

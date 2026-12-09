@@ -11,6 +11,8 @@ var _full_warn_cd: float = 0.0
 var _spr: Sprite2D = null
 var _original: ItemInstance
 var _waiting_for_player_to_leave := false
+var _grounded := false
+var _spin_vel := 0.0
 
 
 static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: String, p_count: int = 1, original: ItemInstance = null) -> WorldDrop:
@@ -23,7 +25,8 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: Strin
 	d._original = original
 	d._waiting_for_player_to_leave = original != null
 	d.position = pos
-	d.vel = Vector2(randf_range(-48.0, 48.0), randf_range(-135.0, -85.0))
+	d.vel = Vector2(randf_range(-58.0, 58.0), randf_range(-155.0, -95.0))
+	d._spin_vel = randf_range(-8.5, 8.5)
 	parent.add_child(d)
 	return d
 
@@ -46,7 +49,12 @@ func _physics_process(delta: float) -> void:
 	if _full_warn_cd > 0.0:
 		_full_warn_cd -= delta
 	if _spr != null:
-		_spr.position.y = roundf(sin(_age * 5.0) * 2.0)
+		if _grounded and absf(vel.y) < 12.0:
+			_spr.rotation = move_toward(_spr.rotation, 0.0, 12.0 * delta)
+			_spr.position.y = roundf(sin(_age * 5.0) * 2.0)
+		else:
+			_spr.rotation += _spin_vel * delta
+			_spr.position.y = 0.0
 
 	# Check magnet attraction toward player
 	var players: Array[Node] = get_tree().get_nodes_in_group("player")
@@ -88,17 +96,27 @@ func _physics_process(delta: float) -> void:
 				_full_warn_cd = 2.4
 				Fx.float_text(get_parent(), global_position, "背包空间不足！(Tab整理/R旋转)", Color("#e85d68"))
 
-	# Simple tile gravity & floor stop
-	vel.y = minf(vel.y + 420.0 * delta, 260.0)
-	vel.x = move_toward(vel.x, 0.0, 140.0 * delta)
+	# Elastic tile gravity, wall bounce & multi-bounce floor settle
+	vel.y = minf(vel.y + 480.0 * delta, 290.0)
+	var drag_x: float = 220.0 if _grounded else 65.0
+	vel.x = move_toward(vel.x, 0.0, drag_x * delta)
 	var next_pos: Vector2 = position + vel * delta
+	_grounded = false
 	if tile_world != null:
 		var tc_x: Vector2i = tile_world.world_to_tile(Vector2(next_pos.x, position.y))
 		if tile_world.is_solid(tc_x.x, tc_x.y):
-			vel.x = -vel.x * 0.4
+			vel.x = -vel.x * 0.48
+			_spin_vel = -_spin_vel * 0.6
 			next_pos.x = position.x
 		var tc_y: Vector2i = tile_world.world_to_tile(Vector2(next_pos.x, next_pos.y + 5.0))
 		if vel.y > 0.0 and (tile_world.is_solid(tc_y.x, tc_y.y) or tile_world.is_platform(tc_y.x, tc_y.y)):
 			next_pos.y = float(tc_y.y * TileWorld.TILE_SIZE) - 5.0
-			vel.y = 0.0
+			if vel.y > 62.0:
+				vel.y = -vel.y * 0.44
+				vel.x *= 0.76
+				_spin_vel *= 0.55
+			else:
+				vel.y = 0.0
+				_spin_vel = 0.0
+				_grounded = true
 	position = next_pos

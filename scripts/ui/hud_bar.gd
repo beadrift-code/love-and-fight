@@ -14,6 +14,9 @@ var _ammo_mark: ColorRect
 var _time_lbl: Label = null
 var _pact_lbl: Label = null
 var _hint_lbl: Label = null
+var _help_panel: PanelContainer
+var _condition_icons: Array[TextureRect] = []
+var _help_open := false
 var _prompt_lbl: Label = null
 var _slot_panels: Array[PanelContainer] = []
 var _slot_icons: Array[TextureRect] = []
@@ -139,6 +142,10 @@ func _build_hud() -> void:
 	_gear_lbl = Label.new()
 	_gear_lbl.add_theme_color_override("font_color", Color("#ded5d8"))
 	gear_row.add_child(_gear_lbl)
+	for data: Array in [["bleed","流血",Color("#e49089")], ["fracture","骨折",Color("#e4bc8c")], ["poison","中毒",Color("#a7c49a")]]:
+		var badge := InventorySkin.picture(gear_row, InventorySkin.symbol(data[0]), Vector2(15,15), data[1])
+		badge.modulate = data[2]
+		_condition_icons.append(badge)
 
 	_time_lbl = Label.new()
 	_time_lbl.add_theme_color_override("font_color", Color("#8ce6eb"))
@@ -148,18 +155,16 @@ func _build_hud() -> void:
 		_time_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		_gear_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 
-	# Top-Right Controls Pill
-	var top_right := PanelContainer.new()
-	top_right.position = Vector2(8, 335)
-	top_right.add_theme_stylebox_override("panel", _raid_frame(Color("#625966"), 3))
-	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top_right)
-	top_right.visible = not is_raid_mode
-
-	_hint_lbl = Label.new()
-	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_lbl.add_theme_color_override("font_color", Color("#ded5d8"))
-	top_right.add_child(_hint_lbl)
+	_help_panel = PanelContainer.new()
+	_help_panel.position = Vector2(8, 333)
+	_help_panel.add_theme_stylebox_override("panel", _raid_frame(Color("#625966"), 2))
+	root.add_child(_help_panel)
+	var controls := InventorySkin.row(_help_panel)
+	var help := InventorySkin.action(controls, "按键 F1", _toggle_help)
+	help.tooltip_text = "展开或收起操作说明"
+	_hint_lbl = InventorySkin.label(controls, "", InventorySkin.SILVER)
+	_hint_lbl.visible = _help_open
+	_help_panel.visible = not is_raid_mode or _help_open
 
 	# Center Floating Interaction / Extraction Prompt
 	_prompt_lbl = Label.new()
@@ -182,6 +187,18 @@ func _build_hud() -> void:
 		hb.add_child(slot)
 		_slot_panels.append(slot)
 		_build_raid_slot(slot, i)
+
+
+func _toggle_help() -> void:
+	_help_open = not _help_open
+	_hint_lbl.visible = _help_open
+	_help_panel.visible = not is_raid_mode or _help_open
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and _hint_lbl != null and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
+		_toggle_help()
+		get_viewport().set_input_as_handled()
 
 
 func _raid_frame(border: Color, margin: int) -> StyleBoxFlat:
@@ -237,6 +254,7 @@ func bind_player(p: PlayerSide, raid_mode: bool) -> void:
 		old_root.queue_free()
 		_hp_bar = null
 		_slot_icons.clear()
+		_condition_icons.clear()
 		_slot_labels.clear()
 		_slot_panels.clear()
 		_slot_counts.clear()
@@ -292,8 +310,12 @@ func _update_dynamic_labels() -> void:
 			GameState.get_total_weight_kg(), GameState.get_max_carry_kg(), ammo_detail, st_tags
 		]
 
-		_gear_lbl.text = (mag_txt + st_tags).strip_edges() if is_raid_mode else st_tags.strip_edges()
-		_gear_lbl.get_parent().visible = not _gear_lbl.text.is_empty()
+		_gear_lbl.text = mag_txt if is_raid_mode else ""
+		_gear_lbl.visible = not _gear_lbl.text.is_empty()
+		_condition_icons[0].visible = GameState.bleeding_time > 0.0
+		_condition_icons[1].visible = GameState.fracture_time > 0.0
+		_condition_icons[2].visible = GameState.poison_time > 0.0
+		_gear_lbl.get_parent().visible = _gear_lbl.visible or not st_tags.is_empty()
 
 	if _time_lbl != null:
 		if is_raid_mode:

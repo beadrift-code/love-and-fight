@@ -42,6 +42,9 @@ INVENTORY_MARKS = {
     "lantern":   "...mm.../..m..m../..llll../.mmmmmm./..m..m../..mllm../..mllm../.llllll.",
     "search":    "..llll../.lm..ml./.m....m./.m....m./.lm..ml./..lllm../......lm/.......lm",
     "sealed":    "...llll../..lmmmml./.....mml./....llm../...lm..../...m...../........./...ll....",
+    "bleed":     "....l..../...llm.../...lmm.../..lmmml../.lmlmml../.lmmmml../..mmmm...",
+    "fracture":  ".ll...mm./.ll..mlm./..lm.ml../...lmm.../...mm..../..lmml.../.mlm.ll../.mm..ll..",
+    "poison":    "...lll.../..lmmml../.lmmmmml./.mm.mm.m./.mmmmmmm./..mmmmm../...mlm...",
 }
 
 

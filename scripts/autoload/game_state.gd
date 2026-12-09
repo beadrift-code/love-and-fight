@@ -637,18 +637,20 @@ func discover_mob(kind: String) -> void:
 		discovered_mobs[kind] = true
 
 
+const RESTOCK_TARGETS: Array[Dictionary] = [
+	{"id": "ammo_lead", "want": 60, "dest": "rig"},
+	{"id": "item_lockpick", "want": 4, "dest": "rig"},
+	{"id": "pot_heal", "want": 2, "dest": "bp"},
+	{"id": "med_bandage", "want": 4, "dest": "bp"},
+	{"id": "item_torch", "want": 15, "dest": "bp"},
+	{"id": "item_platform", "want": 15, "dest": "bp"},
+]
+
+
 func quick_restock_preset() -> Dictionary:
-	var targets: Array[Dictionary] = [
-		{"id": "ammo_lead", "want": 60, "dest": "rig"},
-		{"id": "item_lockpick", "want": 4, "dest": "rig"},
-		{"id": "pot_heal", "want": 2, "dest": "bp"},
-		{"id": "med_bandage", "want": 4, "dest": "bp"},
-		{"id": "item_torch", "want": 15, "dest": "bp"},
-		{"id": "item_platform", "want": 15, "dest": "bp"},
-	]
 	var total_spent: int = 0
 	var bought_items: int = 0
-	for t in targets:
+	for t in RESTOCK_TARGETS:
 		var did: String = str(t["id"])
 		var have: int = count_carried_item(did)
 		var need: int = int(t["want"]) - have
@@ -1530,22 +1532,31 @@ func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: 
 
 
 ## 支持商人差异化溢价收购（furniture 商高价收古董 1.2x，alchemy 商高价收矿石 1.2x）
+func loot_buyback_price(def_id: String, merchant_kind: String) -> int:
+	var d := ItemDB.get_item(def_id)
+	if d.get("cat", "") != "loot" or int(d.get("gift_affection", 0)) != 0: return -1
+	var unit := float(d.get("sell_value", 10))
+	var tag: String = d.get("buyback_tag", "")
+	if (merchant_kind == "furniture" and tag == "antique") or (merchant_kind == "alchemy" and tag == "ore"):
+		unit *= 1.20
+	return roundi(unit * (1.0 + float(get_accessory_modifiers()["sell_bonus"])))
+
+
 func sell_all_backpack_loot(merchant_kind: String = "smith") -> Dictionary:
-	var sold_gold: int = 0
-	var sold_cnt: int = 0
+	return sell_backpack_loot(merchant_kind)
+
+
+func sell_backpack_loot(merchant_kind: String, only: ItemInstance = null) -> Dictionary:
+	var sold_gold := 0
+	var sold_cnt := 0
 	for i in range(backpack.items.size() - 1, -1, -1):
 		var it: ItemInstance = backpack.items[i]
-		var idef: Dictionary = ItemDB.get_item(it.def_id)
-		var cat: String = str(idef.get("cat", ""))
-		if cat == "loot" and int(idef.get("gift_affection", 0)) == 0:
-			var base_v: float = float(idef.get("sell_value", 10))
-			var btag: String = str(idef.get("buyback_tag", ""))
-			if (merchant_kind == "furniture" and btag == "antique") or (merchant_kind == "alchemy" and btag == "ore"):
-				base_v *= 1.20
-			base_v *= (1.0 + float(get_accessory_modifiers()["sell_bonus"]))
-			sold_gold += int(round(base_v)) * it.count
-			sold_cnt += it.count
-			backpack.items.remove_at(i)
+		if only != null and it != only: continue
+		var unit := loot_buyback_price(it.def_id, merchant_kind)
+		if unit < 0: continue
+		sold_gold += unit * it.count
+		sold_cnt += it.count
+		backpack.items.remove_at(i)
 	if sold_cnt > 0:
 		backpack.changed.emit()
 		add_gold(sold_gold)

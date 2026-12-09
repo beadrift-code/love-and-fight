@@ -46,7 +46,9 @@ func _physics_process(delta: float) -> void:
 			next_pos.x = position.x
 		var ty_c: Vector2i = tile_world.world_to_tile(Vector2(next_pos.x, next_pos.y + 5.0))
 		if tile_world.is_solid(ty_c.x, ty_c.y) or (vel.y > 0.0 and tile_world.is_platform(ty_c.x, ty_c.y)):
-			vel.y = -vel.y * 0.35
+			if absf(vel.y) > 55.0:
+				PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, position + Vector2(0, -4), Vector2.UP, 3, Color("#ff944d"))
+			vel.y = -vel.y * 0.38
 			vel.x *= 0.72
 			next_pos.y = position.y
 	position = next_pos
@@ -55,6 +57,9 @@ func _physics_process(delta: float) -> void:
 func detonate() -> void:
 	AudioManager.play_sfx("sfx_explosion", -2.0, 0.06)
 	Fx.play_vfx(get_parent(), "barrel-explosion", global_position, 0.52, 0.0, false, false, 16)
+	PhysicsFx.apply_blast_impulse(get_parent(), global_position, 92.0, 310.0)
+	PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position, Vector2.UP, 12, Color("#ff944d"))
+	PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 10)
 	if tile_world != null:
 		tile_world.explode_at(global_position, 3.2, 2)
 	# Blast damage to monsters (85) and mild self-splash if standing right on top (18)

@@ -355,7 +355,7 @@ func _aim_local(world_angle: float) -> float:
 func update_equipment_preview(delta: float) -> void:
 	# Hold the shield low and keep the inspected outfit visible in front of the weapon.
 	held_spr.z_index = -1
-	var angle := 0.28 if _held_kind == "shield" else -0.23
+	var angle := 0.28 if _held_kind == "shield" else 0.40
 	update_rig(delta, AnimState.IDLE, 1, angle, false, false)
 
 

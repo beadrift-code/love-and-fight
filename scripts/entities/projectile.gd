@@ -26,6 +26,7 @@ var pierce_left: int = 0
 var from_player: bool = true
 var is_crescent_beam: bool = false
 var gravity_scale: float = 0.0
+var air_drag: float = 0.0
 var blast_radius: float = 0.0
 var crit_mult: float = 1.5
 var bounce_dmg_bonus: float = 0.0
@@ -113,6 +114,25 @@ static func weapon_flight(subtype: String) -> Flight:
 		_: return Flight.ROUND
 
 
+## 五类远程武器的默认物理弹道参数（重力下坠系数 + 空气阻力衰减 + 近距归零微仰角）
+static func default_ballistics(subtype: String, pellets: int = 1, has_blast: bool = false) -> Dictionary:
+	match subtype:
+		"shortbow":
+			return {"gravity_scale": 0.42, "air_drag": 0.36, "aim_lift": 0.042}
+		"longbow":
+			return {"gravity_scale": 0.22, "air_drag": 0.20, "aim_lift": 0.024}
+		"crossbow":
+			return {"gravity_scale": 0.25, "air_drag": 0.28, "aim_lift": 0.022}
+		"matchlock":
+			return {"gravity_scale": 0.13, "air_drag": 0.34, "aim_lift": 0.010}
+		"handcannon":
+			if has_blast and pellets <= 1:
+				return {"gravity_scale": 0.54, "air_drag": 0.38, "aim_lift": 0.055}
+			return {"gravity_scale": 0.38, "air_drag": 1.22, "aim_lift": 0.018}
+		_:
+			return {"gravity_scale": 0.0, "air_drag": 0.0, "aim_lift": 0.0}
+
+
 func _draw() -> void:
 	var source := Rect2(Vector2(_flight_frame, flight) * FLIGHT_SIZE, FLIGHT_SIZE)
 	# The point of an arrow is registered at the simulated collision point.
@@ -130,9 +150,12 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
-	if gravity_scale > 0.0:
-		vel.y += EnemyAttackPattern.GRAVITY * gravity_scale * delta
-		rotation = vel.angle()
+	if not is_homing:
+		if air_drag > 0.0:
+			vel *= maxf(0.25, 1.0 - air_drag * delta)
+		if gravity_scale > 0.0:
+			vel.y += EnemyAttackPattern.GRAVITY * gravity_scale * delta
+			rotation = vel.angle()
 	if is_homing and not from_player:
 		var pns: Array[Node] = get_tree().get_nodes_in_group("player")
 		if not pns.is_empty():
@@ -168,16 +191,25 @@ func _physics_process(delta: float) -> void:
 				var hit_x: bool = tile_world.is_solid(tc_x.x, tc_x.y)
 				var hit_y: bool = tile_world.is_solid(tc_y.x, tc_y.y)
 				if hit_x:
-					vel.x = -vel.x
+					vel.x = -vel.x * 0.92
 				if hit_y or not hit_x:
-					vel.y = -vel.y
+					vel.y = -vel.y * 0.92
 				rotation = vel.angle()
 				AudioManager.play_sfx("sfx_ricochet", -9.0, 0.12)
 				Fx.play_vfx(get_parent(), "ricochet", position, 0.28, rotation)
+				PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, position, vel.normalized(), 5, proj_color)
 				next_pos = position + vel * delta
 			else:
 				if blast_radius > 0.0 and from_player:
 					_trigger_blast()
+				elif from_player:
+					if flight in [Flight.ARROW, Flight.BOLT]:
+						PhysicsFx.spawn_stuck_arrow(get_parent(), tile_world, next_pos.lerp(position, 0.35),
+							rotation, tc_next, flight == Flight.BOLT, proj_color)
+					elif flight in [Flight.ROUND, Flight.PELLET]:
+						PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, position, -vel.normalized(), 6, proj_color)
+						PhysicsFx.spawn_tile_debris(get_parent(), tile_world, tile_world.tile_to_world_center(tc_next.x, tc_next.y),
+							tile_world.get_tile(tc_next.x, tc_next.y), 2, vel)
 				Fx.play_vfx(get_parent(), "bullet-impact", position, 0.30, rotation)
 				queue_free()
 				return
@@ -274,6 +306,8 @@ func _trigger_blast(skip_eid: int = -1) -> void:
 	Fx.play_vfx(get_parent(), "explosion", global_position, 0.55)
 	Fx.camera_shake(get_tree(), 4.5, 0.14)
 	AudioManager.play_sfx("sfx_explosion", -5.0, 0.12)
+	PhysicsFx.apply_blast_impulse(get_parent(), global_position, blast_radius * 1.4, 240.0)
+	PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position, Vector2.UP, 9, Color("#ff944d"))
 	for e in get_tree().get_nodes_in_group("enemy"):
 		if not is_instance_valid(e) or e.get_instance_id() == skip_eid:
 			continue

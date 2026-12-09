@@ -355,12 +355,12 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 
 		var nspr := Sprite2D.new()
 		nspr.texture = load("res://assets/sprites/characters/%s.png" % str(sh["npc"])) as Texture2D
-		nspr.hframes = 2
+		nspr.hframes = 4
 		nspr.position = Vector2(wx + 12.0, wy - 24.0)
-		nspr.add_to_group("idle_2f_npc")
+		nspr.add_to_group("market_vendor")
 		_npc_layer.add_child(nspr)
 
-		_hotspots.append({"pos": Vector2(wx, wy - 16.0), "kind": "shop", "param": sh.id, "name": sh.map_name, "label": "E  交易 · %s  Lv.%d" % [sh.name, GameState.get_merchant_level(sh.id)]})
+		_hotspots.append({"pos": Vector2(wx, wy - 16.0), "kind": "shop", "param": sh.id, "name": sh.map_name, "label": "E  交易 · %s" % sh.map_name})
 
 	# 2. Manor Stash Chest + Interactive Forge Workbench & T6 Trophy Pedestal!
 	var stash_pos := Vector2(96.0 * 16.0, float(GROUND_Y * 16) - 16.0)
@@ -530,8 +530,10 @@ func _refresh_build_toolbar() -> void:
 		if first_avail == "": first_avail = fid
 		var fdef: Dictionary = ItemDB.get_furniture(fid)
 		var btn := Button.new()
-		btn.text = "%s ×%d" % [str(fdef.get("name", fid)), cnt]
-		btn.icon = load(fdef.sprite)
+		btn.text = "×%d" % cnt
+		btn.tooltip_text = "%s　%d×%d" % [fdef.name, fdef.tw, fdef.th]
+		btn.accessibility_name = str(fdef.name)
+		btn.icon = InventorySkin.furniture_preview(fid)
 		btn.add_theme_constant_override("icon_max_width", 20)
 		btn.toggle_mode = true
 		btn.set_pressed_no_signal(selected_furn_id == fid or (selected_furn_id == "" and first_avail == fid))
@@ -546,7 +548,10 @@ func _refresh_build_toolbar() -> void:
 	for wp_pair in [["gothic_crimson", "墙:绯红"], ["spider_silk", "墙:蛛丝"], ["glow_alchemy", "墙:炼金"], ["lava_hearth", "墙:暖巢"], ["astral_mystic", "墙:星象"]]:
 		var wk: String = wp_pair[0]
 		var wbtn := Button.new()
-		wbtn.text = wp_pair[1]
+		wbtn.text = str(wp_pair[1]).get_slice(":", 1)
+		wbtn.icon = load("res://assets/sprites/furniture/room_%s.png" % wk)
+		wbtn.add_theme_constant_override("icon_max_width", 22)
+		wbtn.tooltip_text = "更换墙纸 · " + wbtn.text
 		wbtn.pressed.connect(func():
 			var ptc: Vector2i = tile_world.world_to_tile(player.global_position + Vector2(0, -16))
 			var r_idx: int = GameState.find_room_at_tile(ptc.x, ptc.y)
@@ -556,10 +561,10 @@ func _refresh_build_toolbar() -> void:
 		_build_btns_box.add_child(wbtn)
 
 	if first_avail == "":
-		_build_info_lbl.text = "◆ 装修库存为空！可右键回收室内已有家具，或去左翼【哥特家具商行】采购（按B退出）"
+		_build_info_lbl.text = "暂无家具　 木作行采购　 右键回收　 B 完成"
 	else:
 		var fd: Dictionary = ItemDB.get_furniture(selected_furn_id)
-		_build_info_lbl.text = "◆ 当前选中：【%s】(%d×%d格) | 左键摆入窝点 · 右键回收家具 · B退出" % [str(fd.get("name", "")), int(fd.get("tw", 1)), int(fd.get("th", 1))]
+		_build_info_lbl.text = "%s　%d×%d　 左键摆放　 右键回收　 B 完成" % [str(fd.get("name", "")), int(fd.get("tw", 1)), int(fd.get("th", 1))]
 
 
 func _draw_build_overlay() -> void:
@@ -594,53 +599,45 @@ func _check_show_raid_report() -> void:
 	cl.layer = 35
 	add_child(cl)
 
-	_report_panel = PanelContainer.new()
-	_report_panel.position = Vector2(130, 68)
-	_report_panel.size = Vector2(380, 210)
+	_report_panel = InventorySkin.panel()
+	_report_panel.position = Vector2(118, 75)
+	_report_panel.custom_minimum_size = Vector2(404, 0)
 	cl.add_child(_report_panel)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
-	_report_panel.add_child(vb)
-
-	var t := Label.new()
-	t.text = "◆ " + str(rep.get("title", "深渊归来"))
-	t.add_theme_color_override("font_color", Color("#edc586") if bool(rep.get("extracted", false)) else Color("#d08689"))
-	vb.add_child(t)
-
-	var s := Label.new()
-	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var partner_id: String = GameState.active_partner_id
-	var p_def: Dictionary = ItemDB.get_girl(partner_id)
-	var p_key: String = "injured" if not bool(rep.get("extracted", false)) else ("big_loot" if int(rep.get("loot_value", 0)) >= 450 else "daily")
-	var p_quote: String = ""
-	if not p_def.is_empty():
-		p_quote = "\n\n%s：「%s」" % [str(p_def.get("name", "")), NarrativeDB.get_girl_line(partner_id, p_key)]
-	s.text = "%s\n\n• 最深抵达：%d m\n• 挖掘岩层：%d 块   • 讨伐怪物：%d 只\n• 带回战利品总估值：%d G%s" % [
-		str(rep.get("subtitle", "")), int(rep.get("max_depth_m", 0)),
-		int(rep.get("blocks_mined", 0)), int(rep.get("kills", 0)), int(rep.get("loot_value", 0)), p_quote
-	]
-	vb.add_child(s)
-
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	vb.add_child(hb)
-
-	var sell_b := Button.new()
-	sell_b.text = "一键兑现矿石奇物"
-	sell_b.pressed.connect(func():
+	var body := InventorySkin.column(_report_panel, 6)
+	var extracted: bool = rep.get("extracted", false)
+	var title := InventorySkin.label(body, rep.get("title", "深渊归来"), InventorySkin.GOLD if extracted else InventorySkin.DANGER)
+	title.tooltip_text = str(rep.get("subtitle", ""))
+	title.mouse_filter = Control.MOUSE_FILTER_PASS
+	var subtitle := InventorySkin.label(body, title.tooltip_text, InventorySkin.SILVER)
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	InventorySkin.rule(body)
+	var metrics := InventorySkin.row(body, 5)
+	for entry: Array in [["lantern","深度","%d m" % int(rep.get("max_depth_m",0))], ["pickaxe","采掘",str(rep.get("blocks_mined",0))], ["primary","讨伐",str(rep.get("kills",0))], ["coin","估值","%d G" % int(rep.get("loot_value",0))]]:
+		var cell := InventorySkin.column(metrics,2)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		InventorySkin.heading(cell,entry[0],entry[1],InventorySkin.MUTED)
+		InventorySkin.label(cell,entry[2])
+	var partner := GameState.active_partner_id
+	var profile := ItemDB.get_girl(partner)
+	if not profile.is_empty():
+		var row := InventorySkin.row(body,6)
+		var portrait := AtlasTexture.new()
+		portrait.atlas = load(profile.portrait)
+		portrait.region = Rect2(0,0,portrait.atlas.get_width()/4.0,portrait.atlas.get_height())
+		InventorySkin.picture(row,portrait,Vector2(32,40),profile.name)
+		var topic := "injured" if not extracted else ("big_loot" if int(rep.get("loot_value",0)) >= 450 else "daily")
+		var quote := InventorySkin.label(row,NarrativeDB.get_girl_line(partner,topic),InventorySkin.SILVER)
+		quote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var actions := InventorySkin.row(body,8)
+	InventorySkin.action(actions,"兑现矿石奇物",func():
 		GameState.sell_all_backpack_loot("smith")
 		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		cl.queue_free()
 		_report_panel = null)
-	hb.add_child(sell_b)
-
-	var ok_b := Button.new()
-	ok_b.text = "保留原物关闭"
-	ok_b.pressed.connect(func():
+	InventorySkin.action(actions,"保留战利品",func():
 		cl.queue_free()
-		_report_panel = null)
-	hb.add_child(ok_b)
+		_report_panel = null, true)
 
 
 func _any_modal_open() -> bool:
@@ -670,9 +667,10 @@ func _process(delta: float) -> void:
 		_reveal_estate()
 	_gift_time = maxf(0.0, _gift_time - delta)
 	_npc_anim_t += delta * 2.4
-	var f2: int = int(_npc_anim_t) % 2
-	for n in get_tree().get_nodes_in_group("idle_2f_npc"):
-		if n is Sprite2D: (n as Sprite2D).frame = f2
+	var market_frame := int(_npc_anim_t) % 4
+	var idle_frame := market_frame % 2
+	for n in get_tree().get_nodes_in_group("market_vendor"):
+		if n is Sprite2D: (n as Sprite2D).frame = market_frame
 
 	# Update Monster-Girl Living AI inside Lairs / Carriage Station!
 	for gid in _girl_ai.keys():
@@ -682,12 +680,12 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(spr): continue
 		if romance_modal.visible and romance_modal.girl_id == gid:
 			spr.flip_h = player.position.x < spr.position.x
-			spr.frame = 4 if _gift_time > 0.0 else f2
+			spr.frame = 4 if _gift_time > 0.0 else idle_frame
 			continue
 		var pause_t: float = float(ai["pause_t"])
 		if pause_t > 0.0:
 			ai["pause_t"] = pause_t - delta
-			spr.frame = (3 if f2 == 0 else 0) if bool(ai["settled"]) else f2
+			spr.frame = (3 if idle_frame == 0 else 0) if bool(ai["settled"]) else idle_frame
 			if float(ai["pause_t"]) <= 0.0:
 				ai["target_x"] = randf_range(float(ai["min_x"]), float(ai["max_x"]))
 		else:

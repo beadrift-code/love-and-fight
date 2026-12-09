@@ -1,261 +1,205 @@
 class_name WorkbenchModal
 extends CanvasLayer
-## 领主主宅多功能工坊界面：
-## - Tab 0: 矿石锻造与武器改装附魔台（消音器/扩容/血晶穿甲/嗜血符文 + 矿石手搓开锁器/炸弹/穿甲弹/绳索）
-## - Tab 1: 商人每日悬赏委托板（追踪击杀/摸箱/挖矿/下探/讨伐进度，领取金币、声望与专属金库/红卡钥匙！）
-## - Tab 2: 大红战利品陈列室 & 奇物/怪物图鉴收集
-## - Tab 3: 一键出击补给预设（一键配齐开锁器/绷带/夹板/药水/火把/平台/弹药）
+## Equipment, commissions, trophies and raid supplies in the estate workshop.
 
 signal closed
-
-var current_tab: int = 0
+var current_tab := 0
 var _tab_btns: Array[Button] = []
-var _list_box: VBoxContainer = null
-var _status_lbl: Label = null
+var _list_box: VBoxContainer
+var _scroll: ScrollContainer
+var _status_lbl: Label
+var _balance: Label
 
 
 func _ready() -> void:
 	layer = 33
-	visible = false
-	_build_ui()
-
-
-func _build_ui() -> void:
+	hide()
 	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
-
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.04, 0.08, 0.42)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.05, 0.04, 0.08, 0.45)
 	root.add_child(dim)
-
-	var panel := PanelContainer.new()
-	panel.position = Vector2(26, 16)
-	panel.size = Vector2(588, 328)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := InventorySkin.panel()
 	root.add_child(panel)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
-	panel.add_child(vb)
-
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 5)
-	vb.add_child(header)
-
-	var names: Array[String] = ["锻造与改装", "悬赏", "陈列与图鉴", "出击补给"]
-	for i in range(names.size()):
-		var b := Button.new()
-		b.text = names[i]
-		b.toggle_mode = true
-		b.pressed.connect(func():
-			current_tab = i
-			refresh_ui())
-		header.add_child(b)
-		_tab_btns.append(b)
-
-	var close_b := Button.new()
-	close_b.text = "关闭 [Esc]"
-	close_b.pressed.connect(close_modal)
-	header.add_child(close_b)
-
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(sc)
-
-	_list_box = VBoxContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.offset_left = -286
+	panel.offset_right = 286
+	panel.offset_top = -153
+	panel.offset_bottom = 153
+	var body := InventorySkin.column(panel, 5)
+	var header := InventorySkin.row(body, 5)
+	for title: String in ["锻造", "悬赏", "陈列", "补给"]:
+		_tab_btns.append(InventorySkin.action(header, title, open_tab.bind(_tab_btns.size())))
+	var space := Control.new()
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(space)
+	_balance = InventorySkin.heading(header, "coin", "")
+	var close := InventorySkin.action(header, "×", close_modal)
+	close.tooltip_text = "关闭 · Esc"
+	close.accessibility_name = "关闭工坊"
+	InventorySkin.rule(body)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.follow_focus = true
+	body.add_child(_scroll)
+	_list_box = InventorySkin.column(_scroll, 4)
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list_box.add_theme_constant_override("separation", 5)
-	sc.add_child(_list_box)
-
-	_status_lbl = Label.new()
-	_status_lbl.add_theme_color_override("font_color", Color("#8ce6eb"))
-	vb.add_child(_status_lbl)
+	_status_lbl = InventorySkin.label(body, "", InventorySkin.SAFE)
+	_status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
-func open_tab(tab_idx: int = 0) -> void:
-	current_tab = clampi(tab_idx, 0, 3)
-	visible = true
+func open_tab(idx := 0) -> void:
+	current_tab = clampi(idx, 0, 3)
+	_scroll.scroll_vertical = 0
+	_status_lbl.text = ""
+	show()
 	refresh_ui()
 
 
 func close_modal() -> void:
-	visible = false
+	hide()
 	closed.emit()
 
 
 func refresh_ui() -> void:
-	if _list_box == null: return
-	for c in _list_box.get_children(): c.queue_free()
-	for i in range(_tab_btns.size()):
-		_tab_btns[i].set_pressed_no_signal(i == current_tab)
-
-	if current_tab == 0:
-		_render_forge_and_mods()
-	elif current_tab == 1:
-		_render_bounty_quests()
-	elif current_tab == 2:
-		_render_trophies_and_codex()
-	elif current_tab == 3:
-		_render_restock_preset()
-
-
-func _render_forge_and_mods() -> void:
-	var wpn_id: String = GameState.equipped_weapon
-	var wname: String = str(ItemDB.get_item(wpn_id).get("name", wpn_id))
-	var h1 := Label.new()
-	h1.text = "◆ 当前主手武器改装/附魔：【%s】（持有金币 %dG | 铜:%d 铁:%d 秘银:%d 金:%d 血晶:%d）" % [
-		wname, GameState.gold,
-		GameState.count_all_owned("ore_copper"), GameState.count_all_owned("ore_iron"),
-		GameState.count_all_owned("ore_mithril"), GameState.count_all_owned("ore_gold"),
-		GameState.count_all_owned("ore_bloodstone")
-	]
-	h1.add_theme_color_override("font_color", Color("#fae078"))
-	_list_box.add_child(h1)
-
-	for mid in ItemDB.WEAPON_MODS.keys():
-		var md: Dictionary = ItemDB.WEAPON_MODS[mid]
-		var installed: bool = GameState.has_weapon_mod(wpn_id, mid)
-		var row := HBoxContainer.new()
-		_list_box.add_child(row)
-		var ore_s: String = ""
-		for oid in (md["cost_ores"] as Dictionary).keys():
-			ore_s += "%s×%d " % [str(ItemDB.get_item(str(oid)).get("name", "")).left(2), int(md["cost_ores"][oid])]
-		var lbl := Label.new()
-		lbl.text = "【%s】%s (消耗: %s+ %dG)" % [str(md["name"]), str(md["desc"]), ore_s, int(md["cost_gold"])]
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.add_child(lbl)
-		var btn := Button.new()
-		btn.text = "已安装" if installed else "改装附魔"
-		btn.disabled = installed
-		btn.pressed.connect(func():
-			var r: Dictionary = GameState.install_weapon_mod(wpn_id, mid)
-			_status_lbl.text = str(r["msg"])
-			if bool(r["ok"]): AudioManager.play_sfx("sfx_parry", -4.0, 0.08)
-			refresh_ui())
-		row.add_child(btn)
-
-	var h2 := Label.new()
-	h2.text = "\n◆ 矿石手工锻造/炼金配方（直接把挖回的矿变成下矿神装！）"
-	h2.add_theme_color_override("font_color", Color("#cfa8f5"))
-	_list_box.add_child(h2)
-	for rid: String in GameState.ORE_RECIPES:
-		var rec: Dictionary = GameState.ORE_RECIPES[rid]
-		var ingredients := PackedStringArray()
-		for ore_id: String in rec.ores:
-			ingredients.append("%s ×%d" % [ItemDB.get_item(ore_id).name, rec.ores[ore_id]])
-		var row2 := HBoxContainer.new()
-		_list_box.add_child(row2)
-		var l2 := Label.new()
-		l2.text = "%s ×%d（%s）" % [ItemDB.get_item(rec.out).name, rec.qty, " + ".join(ingredients)]
-		l2.add_theme_color_override("font_color", ItemDB.get_item_color(rec.out))
-		l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row2.add_child(l2)
-		var b2 := Button.new()
-		b2.text = "锻造合成"
-		b2.pressed.connect(func():
-			var r2: Dictionary = GameState.craft_supply_from_ores(rid)
-			_status_lbl.text = str(r2["msg"])
-			if bool(r2["ok"]): AudioManager.play_sfx("sfx_coin", -4.0, 0.1)
-			refresh_ui())
-		row2.add_child(b2)
+	for n in _list_box.get_children():
+		_list_box.remove_child(n)
+		n.queue_free()
+	_balance.text = str(GameState.gold)
+	for i in _tab_btns.size():
+		var tab := _tab_btns[i]
+		tab.add_theme_stylebox_override("normal", InventorySkin.flat(InventorySkin.TILE, InventorySkin.GOLD if i == current_tab else InventorySkin.LINE, 8, 2))
+		tab.add_theme_color_override("font_color", InventorySkin.GOLD if i == current_tab else InventorySkin.SILVER)
+	match current_tab:
+		0: _forge()
+		1: _bounties()
+		2: _trophies()
+		3: _restock()
 
 
-func _render_bounty_quests() -> void:
-	var h := Label.new()
-	h.text = "◆ 今日商人悬赏委托（完成后领取高额金币、商人声望与专属金库/红卡门禁钥匙！）"
-	h.add_theme_color_override("font_color", Color("#fae078"))
-	_list_box.add_child(h)
+func _card(parent: Control) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.WELL, InventorySkin.LINE, 5, 3))
+	parent.add_child(panel)
+	return panel
 
-	for i in range(GameState.active_quests.size()):
+
+func _result(res: Dictionary, sound: String) -> void:
+	if res.get("ok", false): AudioManager.play_sfx(sound, -4.0, 0.08)
+	_status_lbl.text = str(res.get("msg", ""))
+	_status_lbl.tooltip_text = _status_lbl.text
+	refresh_ui()
+
+
+func _ingredient(row: Control, id: String, qty: int) -> void:
+	var have := GameState.count_all_owned(id)
+	InventorySkin.picture(row, InventorySkin.item_icon(id), Vector2(16,16), "%s　%d / %d" % [ItemDB.get_item(id).name, have, qty])
+	InventorySkin.label(row, "×%d" % qty, InventorySkin.SILVER if have >= qty else InventorySkin.DANGER)
+
+
+func _forge() -> void:
+	var weapon := GameState.equipped_weapon
+	var equipped := InventorySkin.row(_list_box)
+	InventorySkin.picture(equipped, InventorySkin.item_icon(weapon), Vector2(26,21))
+	InventorySkin.label(equipped, ItemDB.get_item(weapon).get("name","主手"), InventorySkin.GOLD)
+	for id: String in ItemDB.WEAPON_MODS:
+		var mod: Dictionary = ItemDB.WEAPON_MODS[id]
+		var installed := GameState.has_weapon_mod(weapon, id)
+		var row := InventorySkin.row(_card(_list_box))
+		var name_lbl := InventorySkin.label(row, mod.name)
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		name_lbl.tooltip_text = mod.desc
+		for ore: String in mod.cost_ores: _ingredient(row, ore, mod.cost_ores[ore])
+		InventorySkin.heading(row, "coin", str(mod.cost_gold))
+		var button := InventorySkin.action(row, "已安装" if installed else "安装", func(): _result(GameState.install_weapon_mod(weapon,id),"sfx_parry"))
+		button.tooltip_text = mod.desc
+		button.disabled = installed
+	InventorySkin.heading(_list_box, "pickaxe", "配方")
+	for id: String in GameState.ORE_RECIPES:
+		var recipe: Dictionary = GameState.ORE_RECIPES[id]
+		var row := InventorySkin.row(_card(_list_box))
+		InventorySkin.picture(row, InventorySkin.item_icon(recipe.out), Vector2(25,21))
+		var title := InventorySkin.label(row, "%s ×%d" % [ItemDB.get_item(recipe.out).name,recipe.qty])
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for ore: String in recipe.ores: _ingredient(row, ore, recipe.ores[ore])
+		InventorySkin.action(row, "锻造", func(): _result(GameState.craft_supply_from_ores(id),"sfx_coin"))
+
+
+func _bounties() -> void:
+	for i in GameState.active_quests.size():
 		var q: Dictionary = GameState.active_quests[i]
-		var done: bool = int(q["progress"]) >= int(q["target"])
-		var claimed: bool = bool(q["claimed"])
-		var rname: String = str(ItemDB.get_item(str(q["reward_item"])).get("name", ""))
-		var row := HBoxContainer.new()
-		_list_box.add_child(row)
-		var lbl := Label.new()
-		lbl.text = "【%s】进度: %d / %d  |  奖励: %dG + [%s]" % [
-			str(q["title"]), int(q["progress"]), int(q["target"]), int(q["reward_gold"]), rname
-		]
-		lbl.add_theme_color_override("font_color", Color("#6ee08a") if done else Color("#ded5d8"))
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(lbl)
-		var btn := Button.new()
-		btn.text = "已领取" if claimed else ("领取悬赏!" if done else "进行中")
-		btn.disabled = claimed or not done
-		btn.pressed.connect(func():
-			var r: Dictionary = GameState.claim_quest_reward(i)
-			_status_lbl.text = str(r["msg"])
-			if bool(r["ok"]): AudioManager.play_sfx("sfx_bell", -3.0, 0.06)
-			refresh_ui())
-		row.add_child(btn)
+		var done: bool = q.progress >= q.target
+		var row := InventorySkin.row(_card(_list_box), 8)
+		var portrait := AtlasTexture.new()
+		portrait.atlas = preload("res://assets/sprites/portraits/market_merchants.png")
+		var side := portrait.atlas.get_height()
+		portrait.region = Rect2(int(ShopModal.STORES[q.merchant][2])*side,0,side,side)
+		InventorySkin.picture(row, portrait, Vector2(38,38), ShopModal.STORES[q.merchant][0])
+		var progress := InventorySkin.column(row, 2)
+		progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		InventorySkin.label(progress, q.title)
+		var lower := InventorySkin.row(progress)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(90,5)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.show_percentage = false
+		bar.max_value = q.target
+		bar.value = q.progress
+		bar.add_theme_stylebox_override("background", InventorySkin.flat(InventorySkin.INK,InventorySkin.LINE,0,0))
+		bar.add_theme_stylebox_override("fill", InventorySkin.flat(InventorySkin.SAFE,InventorySkin.SAFE,0,0))
+		lower.add_child(bar)
+		InventorySkin.label(lower,"%d/%d" % [q.progress,q.target],InventorySkin.SILVER)
+		InventorySkin.picture(row, InventorySkin.item_icon(q.reward_item), Vector2(28,28), ItemDB.get_item(q.reward_item).name)
+		InventorySkin.heading(row, "coin", str(q.reward_gold))
+		var button := InventorySkin.action(row, "已领取" if q.claimed else ("领取" if done else "进行中"),func(): _result(GameState.claim_quest_reward(i),"sfx_bell"))
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		button.disabled = q.claimed or not done
 
 
-func _render_trophies_and_codex() -> void:
-	var h := Label.new()
-	h.text = "主宅珍品陈列架"
-	h.add_theme_color_override("font_color", Color("#ff5c6c"))
-	_list_box.add_child(h)
-
-	for tid in ["relic_heart_of_moon", "relic_painting", "relic_idol", "relic_chalice", "relic_abyss_core"]:
-		var d: Dictionary = ItemDB.get_item(tid)
-		var mounted: bool = GameState.displayed_trophies.has(tid)
-		var own: int = GameState.count_all_owned(tid)
-		var row := HBoxContainer.new()
-		_list_box.add_child(row)
-		var icon := TextureRect.new()
-		icon.texture = load(d.icon)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.custom_minimum_size = Vector2(20,20)
-		row.add_child(icon)
-		var lbl := Label.new()
-		lbl.text = "★ %s (估值 %dG) — %s" % [str(d.get("name", "")), int(d.get("sell_value", 0)), "已永久陈列于主宅！" if mounted else ("持有 %d 件" % own)]
-		lbl.add_theme_color_override("font_color", ItemDB.get_item_color(tid))
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(lbl)
-		var btn := Button.new()
-		btn.text = "已陈列" if mounted else "上架陈列"
-		btn.disabled = mounted or own <= 0
-		btn.pressed.connect(func():
-			var r: Dictionary = GameState.mount_trophy_to_pedestal(tid)
-			_status_lbl.text = str(r["msg"])
-			if bool(r["ok"]): AudioManager.play_sfx("sfx_reveal_high", -3.0, 0.05)
-			refresh_ui())
-		row.add_child(btn)
-
-	var codex := Label.new()
-	codex.text = "\n◆ 暗月图鉴收集进度：已鉴定物品 %d / %d 种  |  已讨伐怪物 %d 种" % [
-		GameState.discovered_items.size(), ItemDB.ITEMS.size(), GameState.discovered_mobs.size()
-	]
-	codex.add_theme_color_override("font_color", Color("#8ce6eb"))
-	_list_box.add_child(codex)
+func _trophies() -> void:
+	for id: String in ["relic_heart_of_moon","relic_painting","relic_idol","relic_chalice","relic_abyss_core"]:
+		var d := ItemDB.get_item(id)
+		var owned := GameState.count_all_owned(id)
+		var mounted := GameState.displayed_trophies.has(id)
+		var row := InventorySkin.row(_card(_list_box), 8)
+		InventorySkin.picture(row, InventorySkin.item_preview(id), Vector2(42,32), d.desc)
+		var title := InventorySkin.label(row, d.name, ItemDB.get_item_color(id))
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		InventorySkin.heading(row, "coin", str(d.sell_value))
+		InventorySkin.label(row, "×%d" % owned, InventorySkin.SILVER)
+		var button := InventorySkin.action(row, "已陈列" if mounted else "上架",func(): _result(GameState.mount_trophy_to_pedestal(id),"sfx_reveal_high"))
+		button.disabled = mounted or owned <= 0
+	var counts := InventorySkin.row(_list_box)
+	InventorySkin.heading(counts,"search","已鉴定 %d/%d" % [GameState.discovered_items.size(),ItemDB.ITEMS.size()])
+	InventorySkin.label(counts,"已讨伐 %d 种" % GameState.discovered_mobs.size(),InventorySkin.SILVER)
 
 
-func _render_restock_preset() -> void:
-	var h := Label.new()
-	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	h.text = "◆ 一键出击战术补给预设\n点击下方按钮将自动按当前缺口补齐：\n• 秘银开锁器具补至 3 把   • 野战止血绷带补至 2 卷   • 外科固定夹板补至 1 副\n• 猩红愈合药剂补至 2 瓶   • 火把补至 15 支   • 木平台补至 20 块   • 通用弹药补至 30 发"
-	_list_box.add_child(h)
-
-	var btn := Button.new()
-	btn.text = "⚡ 一键补齐全部出击物资 (持有 %dG)" % GameState.gold
-	btn.custom_minimum_size = Vector2(260, 34)
-	btn.pressed.connect(func():
-		var r: Dictionary = GameState.quick_restock_preset()
-		_status_lbl.text = str(r["msg"])
-		if bool(r["ok"]): AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
-		refresh_ui())
-	_list_box.add_child(btn)
+func _restock() -> void:
+	InventorySkin.heading(_list_box,"rig","随身补给")
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
+	_list_box.add_child(grid)
+	for entry in GameState.RESTOCK_TARGETS:
+		var id: String = entry.id
+		var have := GameState.count_carried_item(id)
+		var row := InventorySkin.row(_card(grid), 6)
+		row.custom_minimum_size = Vector2(161,54)
+		InventorySkin.picture(row, InventorySkin.item_preview(id), Vector2(42,45), ItemDB.get_item(id).desc)
+		var info := InventorySkin.column(row)
+		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		InventorySkin.label(info,ItemDB.get_item(id).name)
+		InventorySkin.label(info,"%d / %d" % [have,entry.want],InventorySkin.SAFE if have >= entry.want else InventorySkin.GOLD)
+	InventorySkin.action(_list_box,"补齐缺口",func(): _result(GameState.quick_restock_preset(),"sfx_coin"),true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_ESCAPE, KEY_E]:
-			close_modal()
-			var vp: Viewport = get_viewport()
-			if vp != null: vp.set_input_as_handled()
+	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E]:
+		close_modal()
+		get_viewport().set_input_as_handled()

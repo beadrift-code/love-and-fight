@@ -161,9 +161,12 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.52, 0.94, 0.66, 0.55))
 			p.velocity = Vector2(-signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing)) * 185.0, -205.0)
 			AudioManager.play_sfx("sfx_crossbow", -4.0, 0.1)
-			var pr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir * 450.0,
+			var sb_lift: float = -0.04 * absf(aim_dir.x) * signf(aim_dir.x)
+			var pr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir.rotated(sb_lift) * 450.0,
 				int(wdef.get("damage", 18)), 110.0, Color("#6ee08a"), true, 0, 0, false,
-				int(wdef.get("pen_level", 1)) + GameState.get_extra_pen_bonus(), 8.0, 0.30)
+				int(wdef.get("pen_level", 1)) + GameState.get_extra_pen_bonus(), 8.0, 0.30,
+				float(wdef.get("gravity_scale", 0.42)))
+			pr.air_drag = float(wdef.get("air_drag", 0.36))
 			pr.flight = Projectile.Flight.ARROW
 			pr.applies_mark = true
 			pr.shooter = p
@@ -197,10 +200,12 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			AudioManager.play_sfx("sfx_crossbow", -2.5, 0.06)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 2.8, 0.10)
 			var c_dmg: int = int(round(float(wdef.get("damage", 22)) * 1.35))
-			var bpr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir * 520.0,
+			var xb_lift: float = -0.025 * absf(aim_dir.x) * signf(aim_dir.x)
+			var bpr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir.rotated(xb_lift) * 520.0,
 				c_dmg, 275.0, Color("#8ce6eb"), true, 0, 0, false,
 				int(wdef.get("pen_level", 2)) + 1 + GameState.get_extra_pen_bonus(),
-				float(wdef.get("armor_dmg", 12.0)) * 1.4, 0.25)
+				float(wdef.get("armor_dmg", 12.0)) * 1.4, 0.25, 0.32)
+			bpr.air_drag = 0.30
 			bpr.flight = Projectile.Flight.BOLT
 			bpr.applies_wall_pin = true
 			bpr.poise_dmg = 34.0
@@ -232,6 +237,9 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			p._alt_skill_cd = 1.35
 			if p.rig != null: p.rig.trigger_recoil()
 			AudioManager.play_sfx("sfx_shotgun", -2.5, 0.06)
+			PhysicsFx.spawn_shell_casing(p.get_parent(), p.tile_world, center, -float(p.facing), true)
+			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, center + aim_dir * 14.0, aim_dir, 8, Color("#ff944d"))
+			PhysicsFx.apply_blast_impulse(p.get_parent(), center + aim_dir * 16.0, 56.0, 220.0)
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), center + aim_dir * 10.0, aim_dir, 58.0, 0.55, "handcannon")
 			WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.58, 0.32, 0.55))
 			Fx.directional_shake(p.get_tree(), -aim_dir, 4.6, 0.13)
@@ -402,9 +410,11 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			if p.rig != null: p.rig.trigger_recoil()
 			AudioManager.play_sfx("sfx_crossbow", -3.5, 0.08)
 			for si in range(shots):
-				var ang_off: float = (float(si) - float(shots - 1) * 0.5) * 0.11
+				var ang_off: float = (float(si) - float(shots - 1) * 0.5) * 0.11 - 0.035 * absf(aim_dir.x) * signf(aim_dir.x)
 				var spr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir.rotated(ang_off) * 480.0,
-					int(round(base_dmg * 0.88)), 85.0, Color("#6ee08a"), true, 0, 0, false, pen, armor_dmg, 0.25)
+					int(round(base_dmg * 0.88)), 85.0, Color("#6ee08a"), true, 0, 0, false, pen, armor_dmg, 0.25,
+					float(wdef.get("gravity_scale", 0.40)))
+				spr.air_drag = float(wdef.get("air_drag", 0.35))
 				spr.flight = Projectile.Flight.ARROW
 				spr.applies_mark = true
 				spr.shooter = p
@@ -412,7 +422,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			return true
 
 		"longbow":
-			# 满弦狙杀：拉满弓弦后射出高速穿透必暴重矢！
+			# 满弦狙杀：拉满弓弦后射出高速穿透必暴重矢（保留合理远距重矢微下坠）！
 			var mag_l: int = int(GameState.primary_mag.get("count", 0))
 			if mag_l <= 0:
 				p.start_reload()
@@ -424,9 +434,12 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			AudioManager.play_sfx("sfx_crossbow", -2.0, 0.05)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 3.2, 0.11)
 			Fx.camera_punch_zoom(p.get_tree(), 1.035, 0.09)
-			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir * 760.0,
+			var lb_grav: float = maxf(0.12, float(wdef.get("gravity_scale", 0.22)) * 0.72)
+			var lb_lift: float = -0.018 * absf(aim_dir.x) * signf(aim_dir.x)
+			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir.rotated(lb_lift) * 740.0,
 				int(round(base_dmg * 1.60)), 240.0, Color("#fae078"), true, 0,
-				int(wdef.get("pierce", 1)) + 2, false, pen + 1, armor_dmg * 1.5, 1.0, 0.02, 0.0, 1.85)
+				int(wdef.get("pierce", 1)) + 2, false, pen + 1, armor_dmg * 1.5, 1.0, lb_grav, 0.0, 1.85)
+			lpr.air_drag = 0.18
 			lpr.flight = Projectile.Flight.ARROW
 			lpr.poise_dmg = 38.0
 			lpr.hitstop_dur = 0.052
@@ -445,13 +458,15 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			GameState.primary_mag["count"] = mag_m - 1
 			GameState.state_changed.emit()
 			if p.rig != null: p.rig.trigger_recoil()
+			PhysicsFx.spawn_shell_casing(p.get_parent(), p.tile_world, center, -float(p.facing), false)
 			AudioManager.play_sfx("sfx_gunshot", -1.5, 0.05)
 			p.velocity.x -= aim_dir.x * 95.0
 			Fx.directional_shake(p.get_tree(), -aim_dir, 4.4, 0.12)
 			Fx.camera_punch_zoom(p.get_tree(), 1.04, 0.09)
 			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir * 760.0,
 				int(round(base_dmg * 1.38)), 300.0, Color("#fae078"), true, 0,
-				int(wdef.get("pierce", 0)) + 1, false, pen + 1, armor_dmg * 1.55, 0.55)
+				int(wdef.get("pierce", 0)) + 1, false, pen + 1, armor_dmg * 1.55, 0.55, 0.09)
+			mpr.air_drag = 0.24
 			mpr.flight = Projectile.Flight.ROUND
 			mpr.applies_powder = true
 			mpr.poise_dmg = 48.0
