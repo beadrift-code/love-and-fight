@@ -8,6 +8,7 @@ var _loadout_id := "patrol"
 var _with_insurance := false
 var _gear_uid := -1
 var _tab_btns: Array[Button] = []
+var _panel: PanelContainer
 var _list_box: VBoxContainer
 var _scroll: ScrollContainer
 var _status_lbl: Label
@@ -33,14 +34,14 @@ func _ready() -> void:
 	dim.color = Color(0.05, 0.04, 0.08, 0.45)
 	root.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := InventorySkin.panel()
-	root.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.offset_left = -286
-	panel.offset_right = 286
-	panel.offset_top = -153
-	panel.offset_bottom = 153
-	var body := InventorySkin.column(panel, 5)
+	_panel = InventorySkin.panel()
+	root.add_child(_panel)
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_panel.offset_left = -286
+	_panel.offset_right = 286
+	_panel.offset_top = -153
+	_panel.offset_bottom = 153
+	var body := InventorySkin.column(_panel, 5)
 	var header := InventorySkin.row(body, 5)
 	for title: String in ["锻造", "悬赏", "陈列", "补给", "配装"]:
 		_tab_btns.append(InventorySkin.action(header, title, open_tab.bind(_tab_btns.size())))
@@ -81,6 +82,9 @@ func refresh_ui() -> void:
 	for n in _list_box.get_children():
 		_list_box.remove_child(n)
 		n.queue_free()
+	var half_height := 100 if current_tab == 4 else 153
+	_panel.offset_top = -half_height
+	_panel.offset_bottom = half_height
 	InventorySkin.set_money_box(_balance_box, GameState.gold)
 	for i in _tab_btns.size():
 		var tab := _tab_btns[i]
@@ -418,6 +422,7 @@ func _loadouts() -> void:
 		var name_button := InventorySkin.action(selector,RaidLoadout.PRESETS[id].name,_select_loadout.bind(id),id == _loadout_id)
 		name_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var preset: Dictionary = RaidLoadout.PRESETS[_loadout_id]
+	var quote := RaidLoadout.prepare(_loadout_id,_with_insurance)
 	var kit := InventorySkin.column(_card(_list_box),5)
 	var row := InventorySkin.row(kit,4)
 	for i in RaidLoadout.SLOTS.size():
@@ -429,7 +434,10 @@ func _loadouts() -> void:
 			InventorySkin.picture(well,InventorySkin.symbol(slot),Vector2(32,38),"空装备位").modulate = InventorySkin.MUTED
 		else:
 			var data := ItemDB.get_item(id)
-			InventorySkin.picture(well,InventorySkin.item_preview(id),Vector2(32,38),data.name)
+			var origin := ""
+			if quote.has("bought_slots"):
+				origin = " · 商人补购" if quote.bought_slots.has(slot) else " · 已有装备"
+			InventorySkin.picture(well,InventorySkin.item_preview(id),Vector2(32,38),data.name + origin)
 	var provisions := InventorySkin.row(kit,4)
 	for id: String in preset.supplies:
 		InventorySkin.picture(provisions,InventorySkin.item_icon(id),Vector2(21,21),ItemDB.get_item(id).name)
@@ -442,8 +450,9 @@ func _loadouts() -> void:
 	insurance.button_pressed = _with_insurance
 	footer.add_child(insurance)
 	insurance.toggled.connect(func(on: bool): _with_insurance = on; refresh_ui())
-	var quote := RaidLoadout.prepare(_loadout_id,_with_insurance)
-	InventorySkin.label(footer,"已匹配 %d 件" % int(quote.owned),InventorySkin.MUTED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var summary := "已匹配 %d 件" % int(quote.owned)
+	if quote.has("readiness"): summary += "　战备 %s" % GameState.format_money(quote.readiness)
+	InventorySkin.label(footer,summary,InventorySkin.MUTED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var action := InventorySkin.action(footer,"整备 · %s" % GameState.format_money(quote.cost),_apply_loadout,true)
 	action.disabled = not quote.ok
 	if not quote.ok:

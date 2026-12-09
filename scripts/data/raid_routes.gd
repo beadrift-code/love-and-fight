@@ -7,7 +7,7 @@ const ROUTES := {
 	"crypt": {"name":"中层古墓", "label":"危境", "color":Color("#9bb8f1"), "tile":Vector2i(60,78),
 		"icon":"key_dungeon_gold", "landmark":"第二层 · 古墓廊桥", "reward":"额外密室 · 蓝紫装备", "exit":"可返程至免费竖井", "requirement":450},
 	"abyss": {"name":"深渊直降", "label":"死地", "color":Color("#ee9398"), "tile":Vector2i(105,148),
-		"icon":"relic_abyss_core", "landmark":"第三层 · 守坛骑士外围", "reward":"深层密藏 · 赤红秘宝", "exit":"普通闸门封锁 · 圣坛需击败守卫", "requirement":1200},
+		"icon":"relic_abyss_core", "landmark":"第三层 · 守坛骑士外围", "reward":"金红装备 · 赤红秘宝", "exit":"普通闸门封锁\n击败守卫可用圣坛", "requirement":1200},
 }
 const CRYPT_FARE := 80
 const PREMIUM := ["high","locked_safe","locked_vault","puzzle_vault","boss_room","elite","mini","boss"]

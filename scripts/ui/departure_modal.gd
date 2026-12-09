@@ -49,7 +49,7 @@ func _ready() -> void:
 		way.custom_minimum_size = Vector2(150,34)
 		way.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var requirement := int(route.requirement)
-		var threshold := "无战备门槛" if requirement == 0 else "战备 %s%s" % [GameState.format_money(requirement), " 或付费" if id == "crypt" else ""]
+		var threshold := "无战备门槛" if requirement == 0 else "战备 %s%s" % [GameState.format_money(requirement), " 或付 8 银" if id == "crypt" else ""]
 		InventorySkin.label(column,threshold,InventorySkin.MUTED)
 		_buttons[id] = InventorySkin.action(column,"",_choose.bind(id),true)
 

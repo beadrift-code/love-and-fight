@@ -41,6 +41,7 @@ func _ready() -> void:
 	_test_estate_supply_and_museum()
 	await _test_treasure_reveal_and_exits()
 	preload("res://tests/gear_workshop_test.gd").run(self,_assert)
+	preload("res://tests/estate_preparation_test.gd").run(self,_assert)
 	await preload("res://tests/museum_catalog_test.gd").run(self, _assert)
 
 	SaveSystem.delete_save()

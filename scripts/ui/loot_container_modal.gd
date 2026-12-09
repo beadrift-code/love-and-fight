@@ -151,6 +151,7 @@ func open_container(inv: GridInventory, title: String, kind_column := 0) -> void
 	_chest_icon.region = Rect2(maxi(0,kind_column)*32,0,32,32)
 	_badge.texture = _chest_icon if kind_column>=0 else InventorySkin.symbol("bag")
 	visible = true
+	AudioManager.play_sfx("sfx_chest_open", -4.5, 0.08)
 	_bind_grids()
 	container_inv.changed.connect(_contents_changed)
 	GameState.backpack.changed.connect(_update_weight_label)

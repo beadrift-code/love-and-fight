@@ -15,6 +15,7 @@ var inventory: GridInventory
 var stash_category := 0
 var quick_target_inv: GridInventory
 var storage_mode := false
+var opened_case_uid := -1
 var allow_equip_right_click := true
 var searching_uid := -1
 var search_progress := 0.0
@@ -422,6 +423,7 @@ func _draw() -> void:
 				draw_string(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,12,InventorySkin.PAPER)
 			else:
 				InventorySkin.condition_bar(self,box,it)
+			if it.uid == opened_case_uid: InventorySkin.corners(self,box.grow(-1),InventorySkin.GOLD)
 			if it.insured: draw_rect(Rect2(box.end.x-4,box.position.y+2,2,2),InventorySkin.SAFE)
 			if it.uid == _reveal_uid and _reveal_time > 0.0:
 				var accent := InventorySkin.GOLD if it.def_id == "relic_painting" else Color("#f397a0")

@@ -25,6 +25,7 @@ var departure_modal: DepartureModal
 var _departing := false
 var workbench_modal: WorkbenchModal = null
 var story_modal: StoryCutsceneModal = null
+var prologue_cinematic: PrologueCinematic = null
 var story_banner: StoryBanner = null
 var pause_modal: PauseMenuModal = null
 var atmosphere: AtmosphereEngine = null
@@ -141,6 +142,10 @@ func _ready() -> void:
 	story_modal = StoryCutsceneModal.new()
 	story_modal.finished.connect(_sync_player_lock)
 	add_child(story_modal)
+
+	prologue_cinematic = PrologueCinematic.new()
+	prologue_cinematic.finished.connect(_sync_player_lock)
+	add_child(prologue_cinematic)
 
 	pause_modal = PauseMenuModal.new()
 	pause_modal.closed.connect(_sync_player_lock)
@@ -732,7 +737,7 @@ func _on_hud_menu_requested() -> void:
 
 
 func _any_modal_open() -> bool:
-	return _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null or (story_modal != null and story_modal.visible) or (pause_modal != null and pause_modal.visible)
+	return _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -881,7 +886,7 @@ func _check_story_cutscenes() -> void:
 		return
 	if not GameState.prologue_seen and GameState.day == 1:
 		GameState.prologue_seen = true
-		story_modal.play_sequence("序幕 · 暗月雨夜", NarrativeDB.PROLOGUE_STEPS)
+		prologue_cinematic.play_prologue()
 		_sync_player_lock()
 		return
 	if GameState.discovered_mobs.has("boss_warden") and not GameState.seen_ending:

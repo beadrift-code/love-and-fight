@@ -84,6 +84,8 @@ func open_case(item: ItemInstance) -> void:
 	TarkovGridView.cancel_drag_restore()
 	if _case != null and _case.case_inventory().changed.is_connected(_refresh): _case.case_inventory().changed.disconnect(_refresh)
 	_case = item
+	_warehouse.opened_case_uid = item.uid if item != null else -1
+	_warehouse.queue_redraw()
 	_inside.visible = _case != null
 	if _case != null:
 		var contents := _case.case_inventory()

@@ -18,6 +18,7 @@ var safe: GridInventory
 var stock: Array[GridInventory]
 var gear := {}
 var magazines := {}
+var bought_slots := {}
 var purchases := {"smith":0,"alchemy":0}
 var locked := ""
 var owned := 0
@@ -62,6 +63,7 @@ func _prepare(preset: Dictionary, insure: bool, apply: bool) -> Dictionary:
 		if gear[slot] != null or id.is_empty(): continue
 		gear[slot] = _take_gear(id,available)
 		if gear[slot] == null:
+			bought_slots[slot] = true
 			_buy(id,1,"smith")
 			gear[slot] = ItemInstance.create(id)
 		else: owned += 1
@@ -89,7 +91,8 @@ func _prepare(preset: Dictionary, insure: bool, apply: bool) -> Dictionary:
 		if not _supply(id,preset.supplies[id]): return _failure("携具装不下%s" % ItemDB.get_item(id).name)
 	var premium := GameState.insurance_for(gear) if insure else 0
 	var cost := int(purchases.smith) + int(purchases.alchemy) + premium
-	var result := {"ok":true,"cost":cost,"premium":premium,"owned":owned,"msg":"配装已就绪"}
+	var result := {"ok":true,"cost":cost,"premium":premium,"owned":owned,"readiness":RaidRoutes.readiness(gear),
+		"bought_slots":bought_slots, "msg":"配装已就绪"}
 	if not locked.is_empty():
 		result.ok = false
 		result.msg = locked
@@ -140,7 +143,8 @@ func _supply(id: String, target: int) -> bool:
 	if ammo:
 		for mag: Dictionary in magazines.values():
 			if mag.ammo_id == id: need -= int(mag.count)
-	var bags: Array[GridInventory] = [rig,pack] if ammo else [pack,rig]
+	var bags: Array[GridInventory] = [pack,rig]
+	if ammo: bags.reverse()
 	for store in stock:
 		if need <= 0: break
 		for item: ItemInstance in store.items.duplicate():

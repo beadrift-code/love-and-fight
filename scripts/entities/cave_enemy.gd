@@ -744,7 +744,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 			_interrupt_attack()
 			boss_phase = 2
 			boss_event.emit(kind, "phase2")
-			AudioManager.play_sfx("sfx_explosion", -3.0, 0.05)
+			AudioManager.play_sfx_at("sfx_boss_roar", global_position, -1.5, 0.05)
 			Fx.play_vfx(get_parent(), "fire-ring", global_position + Vector2(0, -24), 0.55)
 			Fx.camera_shake(get_tree(), 5.5, 0.25)
 			Fx.float_text(get_parent(), global_position + Vector2(-16, -65), "击破图腾", Color("#c7aad9"))
@@ -755,7 +755,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 			_interrupt_attack()
 			boss_phase = 3
 			boss_event.emit(kind, "phase3")
-			AudioManager.play_sfx("sfx_explosion", -2.0, 0.05)
+			AudioManager.play_sfx_at("sfx_boss_roar", global_position, -0.5, 0.05)
 			Fx.camera_shake(get_tree(), 6.5, 0.30)
 			Fx.float_text(get_parent(), global_position + Vector2(-16, -65), "当心落雷", Color("#efc982"))
 		# Phase 3 Warning Lightning Strike!
@@ -780,12 +780,14 @@ func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide, planned := PackedV
 		var drift := EnemyAttackPattern.spore_offsets() if kind == "mini_fungal_colossus" else PackedFloat32Array()
 		velocities = EnemyAttackPattern.velocities(kind, boss_phase, pdir, drift)
 	match kind:
-		"goblin_bomber", "skeleton", "shadow_assassin", "abyss_shieldbearer": AudioManager.play_sfx("sfx_slash", -6.0, 0.1)
-		"sniper_skeleton": AudioManager.play_sfx("sfx_crossbow", -3.0, 0.06)
+		"slime": AudioManager.play_sfx_at("sfx_mob_slime", global_position, -4.5, 0.12)
+		"cave_spider", "mini_spider_queen": AudioManager.play_sfx_at("sfx_mob_bite", global_position, -4.5, 0.12)
+		"goblin_bomber", "skeleton", "shadow_assassin", "abyss_shieldbearer": AudioManager.play_sfx_at("sfx_slash", global_position, -5.5, 0.10)
+		"sniper_skeleton": AudioManager.play_sfx_at("sfx_crossbow", global_position, -3.0, 0.06)
 		"lava_golem":
-			AudioManager.play_sfx("sfx_explosion", -5.0, 0.1)
+			AudioManager.play_sfx_at("sfx_mob_growl", global_position, -3.5, 0.10)
 			Fx.camera_shake(get_tree(), 4.0, 0.15)
-		"mini_fungal_colossus", "mini_crimson_duke", "boss_warden": AudioManager.play_sfx("sfx_heavy_swing", -4.0, 0.08)
+		"mini_fungal_colossus", "mini_crimson_duke", "boss_warden": AudioManager.play_sfx_at("sfx_boss_attack", global_position, -2.5, 0.08)
 	for shot_velocity in velocities:
 		var at := global_position + EnemyAttackPattern.origin(kind, shot_velocity)
 		match kind:
@@ -1203,7 +1205,8 @@ func _die(dispersed := false) -> void:
 	_active_boss_nodes.clear()
 	var is_big: bool = is_boss()
 	if not dispersed:
-		AudioManager.play_sfx("sfx_explosion" if is_big else ("sfx_crate_smash" if kind in ["skeleton", "sniper_skeleton", "lava_golem", "abyss_shieldbearer"] else "sfx_hit"), -4.5, 0.12)
+		var die_sfx := "sfx_boss_die" if is_big else ("sfx_mob_slime" if kind == "slime" else ("sfx_crate_smash" if kind in ["skeleton", "sniper_skeleton", "lava_golem", "abyss_shieldbearer"] else "sfx_mob_die"))
+		AudioManager.play_sfx_at(die_sfx, global_position, -2.5 if is_big else -4.5, 0.10)
 		Fx.play_vfx(get_parent(), "dark-explosion" if is_big else "poof", global_position + Vector2(0, -16), 0.52 if is_big else 0.42)
 		_spawn_death_ragdoll_fx()
 	GameState.discover_mob(kind)
