@@ -9,14 +9,11 @@ extends CharacterBody2D
 signal killed(kind: String, pos: Vector2)
 signal boss_event(kind: String, stage: String)
 
-enum Condition { OPENING, PIN, AIRBORNE, POWDER, HUNT, BLEED }
 enum Pose { REST, WALK_A, WALK_B, WALK_C, PREPARE, STRIKE, HURT, CHANNEL, COIL, LOCK, FOLLOW, SETTLE }
 const STRIKE_TIME := 0.24
 const SECOND_PHASE_HP := 0.50
 const WARDEN_SECOND_HP := 0.65
 const WARDEN_THIRD_HP := 0.30
-const CONDITION_ART := preload("res://assets/vfx/combat_conditions.png")
-const CONDITION_SIZE := Vector2(22, 22)
 
 const BOSS_KINDS: Array[String] = ["mini_spider_queen", "mini_fungal_colossus", "mini_crimson_duke", "boss_warden"]
 
@@ -116,7 +113,6 @@ func apply_stun(dur: float) -> void:
 	_stun_t = maxf(_stun_t, dur)
 	_interrupt_attack()
 	velocity.x = 0.0
-	Fx.float_text(get_parent(), global_position + Vector2(0, -28), "眩晕破防 %.1fs!" % dur, Color("#fae078"))
 
 
 func on_boss_node_destroyed(node_ref: Node) -> void:
@@ -325,7 +321,6 @@ func _physics_process(delta: float) -> void:
 			_dot_tick -= 1
 			var tick := 4 if burning else 3
 			hp -= tick
-			Fx.float_text(get_parent(),global_position,"灼烧 −4" if burning else "中毒 −3",Color("#ef996b") if burning else Color("#90ba75"))
 			if hp <= 0:
 				_die()
 				return
@@ -338,7 +333,6 @@ func _physics_process(delta: float) -> void:
 			_bleed_tick = 0.0
 			var bdot: int = maxi(1, bleed_stacks * 2)
 			hp = maxi(1, hp - bdot)
-			Fx.float_text(get_parent(), global_position + Vector2(0, -10), "-%d 流血" % bdot, Color("#e85d68"), 0.85)
 		if bleed_t <= 0.0:
 			bleed_stacks = 0
 	if _poise_regen_delay > 0.0:
@@ -415,7 +409,7 @@ func _physics_process(delta: float) -> void:
 		if dist_to_p < 46.0:
 			dormant_mimic = false
 			AudioManager.play_sfx("sfx_devour", -4.0, 0.1)
-			Fx.float_text(get_parent(), global_position, "宝箱怪!!", Color("#e85d68"))
+			CombatReadout.pop(self, &"trap")
 		return
 
 	if is_boss() and not _boss_intro_done and player != null and dist_to_p <= 260.0:
@@ -574,7 +568,7 @@ func _slide_with_wall_slam() -> void:
 		apply_poise_damage(14.0)
 		AudioManager.play_sfx("sfx_crate_smash", -5.5, 0.14)
 		PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position + Vector2(signf(pre_vx) * 8.0, -14.0), Vector2(-signf(pre_vx), 0.0), 7)
-		Fx.float_text(get_parent(), global_position + Vector2(0, -28), "撞墙 -%d!" % slam_dmg, Color("#ff944d"), 1.08)
+		CombatReadout.pop(self, &"", slam_dmg)
 		if hp <= 0:
 			if kind == "spore_bomber" and _fuse_t <= 0.0:
 				_rupturing = true
@@ -721,7 +715,6 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 		boss_phase = 2
 		boss_event.emit(kind, "phase2")
 		Fx.camera_shake(get_tree(), 4.5, 0.2)
-		Fx.float_text(get_parent(), global_position + Vector2(-16, -44), "六向蛛网", Color("#cfa8f5"))
 	elif kind == "mini_fungal_colossus" and boss_phase == 1 and hp_ratio <= SECOND_PHASE_HP:
 		_interrupt_attack()
 		boss_phase = 2
@@ -729,7 +722,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 		_shell_heal_t = 7.0
 		_shell_heal_remainder = 0.0
 		Fx.camera_shake(get_tree(), 5.0, 0.2)
-		Fx.float_text(get_parent(), global_position + Vector2(-24, -54), "击破两侧菌核", Color("#a6ca99"))
+		CombatReadout.objective(self, &"core")
 		for ox in [-52.0, 52.0]:
 			var core := ShootableProp.spawn_boss_node(get_parent(), global_position + Vector2(ox, -6), "fungal_core", self, 3)
 			_active_boss_nodes.append(core)
@@ -738,7 +731,6 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 		boss_phase = 2
 		boss_event.emit(kind, "phase2")
 		Fx.camera_shake(get_tree(), 5.0, 0.22)
-		Fx.float_text(get_parent(), global_position + Vector2(-16, -60), "十字剑气", Color("#e2a0aa"))
 	elif kind == "boss_warden":
 		if boss_phase == 1 and hp_ratio <= WARDEN_SECOND_HP:
 			_interrupt_attack()
@@ -747,7 +739,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 			AudioManager.play_sfx_at("sfx_boss_roar", global_position, -1.5, 0.05)
 			Fx.play_vfx(get_parent(), "fire-ring", global_position + Vector2(0, -24), 0.55)
 			Fx.camera_shake(get_tree(), 5.5, 0.25)
-			Fx.float_text(get_parent(), global_position + Vector2(-16, -65), "击破图腾", Color("#c7aad9"))
+			CombatReadout.objective(self, &"totem")
 			for ox2 in [-64.0, 64.0]:
 				var tot := ShootableProp.spawn_boss_node(get_parent(), global_position + Vector2(ox2, 0), "shadow_totem", self, 4)
 				_active_boss_nodes.append(tot)
@@ -757,7 +749,6 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 			boss_event.emit(kind, "phase3")
 			AudioManager.play_sfx_at("sfx_boss_roar", global_position, -0.5, 0.05)
 			Fx.camera_shake(get_tree(), 6.5, 0.30)
-			Fx.float_text(get_parent(), global_position + Vector2(-16, -65), "当心落雷", Color("#efc982"))
 		# Phase 3 Warning Lightning Strike!
 		if boss_phase == 3 and player != null:
 			if _lightning_t > 0.0:
@@ -766,7 +757,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 					EnemyAttackCue.impact(get_parent(), _lightning_target, true)
 					AudioManager.play_sfx("sfx_explosion", -4.0, 0.12)
 					if player.global_position.distance_to(_lightning_target) < EnemyAttackPattern.LIGHTNING_RADIUS:
-						player.take_ballistic_damage(32, 16.0, 5, Vector2(0, -180), "深渊落雷")
+						player.take_ballistic_damage(32, 16.0, 5, Vector2(0, -180), "深渊落雷", null, PlayerSide.Impact.NORMAL, Vector2.UP)
 			elif randf() < delta * 0.42:
 				_lightning_target = player.global_position
 				_lightning_t = EnemyAttackPattern.LIGHTNING_TIME
@@ -832,7 +823,7 @@ func _heal_nearby_ally() -> void:
 		var maximum := int(ally.get("max_hp"))
 		if health < maximum:
 			ally.set("hp", mini(maximum, health + 28))
-			Fx.float_text(get_parent(), (ally as Node2D).global_position + Vector2(0, -24), "+28 唤魔治疗", Color("#6ee08a"))
+			CombatReadout.pop(ally as Node2D, &"heal", mini(28, maximum - health), CombatMarks.MINT)
 			break
 
 
@@ -843,7 +834,7 @@ func _trigger_spore_self_destruct() -> void:
 	Fx.camera_shake(get_tree(), 4.2, 0.14)
 	for p in get_tree().get_nodes_in_group("player"):
 		if (p as Node2D).global_position.distance_to(global_position) <= EnemyAttackPattern.FUSE_RADIUS:
-			p.call("take_ballistic_damage", contact_dmg, 16.0, 3, Vector2(0, -160), "自爆孢子虫")
+			p.call("take_ballistic_damage", contact_dmg, 16.0, 3, Vector2(0, -160), "自爆孢子虫", null, PlayerSide.Impact.NORMAL, (p as Node2D).global_position.direction_to(global_position))
 			GameState.poison_time = maxf(GameState.poison_time, 15.0)
 	for e in get_tree().get_nodes_in_group("enemy"):
 		if e != self and is_instance_valid(e) and (e as Node2D).global_position.distance_to(global_position) <= 58.0:
@@ -856,7 +847,7 @@ func _draw() -> void:
 	if dormant_mimic or _rupturing:
 		return
 	var bw: float = 34.0 if is_boss() else 18.0
-	var y_off := _spr.position.y - _spr.get_rect().size.y * _spr.scale.y * 0.5 - 4.0
+	var y_off := combat_bar_height()
 	if hp < max_hp or is_boss():
 		var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off - 1.0, bw + 2.0, 4.0), Color("#100c16"))
@@ -866,33 +857,29 @@ func _draw() -> void:
 		var pcol: Color = Color("#ff5c6c") if (vulnerable_t > 0.0 and int(Time.get_ticks_msec() / 90) % 2 == 0) else Color("#dba948")
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off + 3.0, bw + 2.0, 3.0), Color("#100c16"))
 		draw_rect(Rect2(-bw * 0.5, y_off + 3.5, bw * pratio, 1.5), pcol)
-	_draw_conditions(y_off)
 	if armor_class > 0 and armor_dur > 0.0 and (armor_dur < max_armor_dur or hp < max_hp or is_boss()):
 		var aratio: float = clampf(armor_dur / maxf(1.0, max_armor_dur), 0.0, 1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off - 5.0, bw + 2.0, 3.0), Color("#100c16"))
 		draw_rect(Rect2(-bw * 0.5, y_off - 4.0, bw * aratio, 1.5), Color("#49a6bf"))
 
 
-func _draw_conditions(bar_y: float) -> void:
-	if vulnerable_t <= 0.0 and pinned_t <= 0.0 and airborne_t <= 0.0 and powder_t <= 0.0 and marked_t <= 0.0 and bleed_stacks == 0:
-		return
-	var active: Array[int] = []
-	if vulnerable_t > 0.0: active.append(Condition.OPENING)
-	if pinned_t > 0.0: active.append(Condition.PIN)
-	if airborne_t > 0.0: active.append(Condition.AIRBORNE)
-	if powder_t > 0.0: active.append(Condition.POWDER)
-	if marked_t > 0.0: active.append(Condition.HUNT)
-	if bleed_stacks > 0: active.append(Condition.BLEED)
-	var x := -active.size() * CONDITION_SIZE.x * 0.5
-	var y := roundf(bar_y - 9.0 - CONDITION_SIZE.y)
-	for condition in active:
-		var region := Rect2(Vector2(condition * CONDITION_SIZE.x, 0), CONDITION_SIZE)
-		draw_texture_rect_region(CONDITION_ART, Rect2(Vector2(x, y), CONDITION_SIZE), region)
-		if condition == Condition.BLEED:
-			var pip_x := x + (CONDITION_SIZE.x - (bleed_stacks * 4 - 2)) * 0.5
-			for stack in bleed_stacks:
-				draw_rect(Rect2(pip_x + stack * 4, y + CONDITION_SIZE.y, 2, 2), Color("#efb2ac"))
-		x += CONDITION_SIZE.x
+func combat_bar_height() -> float:
+	return _spr.position.y - _spr.get_rect().size.y * _spr.scale.y * 0.5 - 4.0
+
+
+## Insertion order determines the two most actionable marks over this target.
+func combat_conditions() -> Dictionary:
+	var active := {}
+	if vulnerable_t > 0: active[&"opening"] = vulnerable_t
+	if pinned_t > 0: active[&"pin"] = pinned_t
+	if airborne_t > 0: active[&"airborne"] = airborne_t
+	if powder_t > 0: active[&"powder"] = powder_t
+	if marked_t > 0: active[&"hunt"] = marked_t
+	if _stun_t > 0 and vulnerable_t <= 0: active[&"stun"] = _stun_t
+	if bleed_stacks > 0 and bleed_t > 0: active[&"bleed"] = bleed_t
+	if burn_t > 0: active[&"burn"] = burn_t
+	if toxin_t > 0: active[&"poison"] = toxin_t
+	return active
 
 
 func _display_name() -> String:
@@ -933,7 +920,6 @@ func apply_launch_airborne(dur: float = 0.72, up_vel: float = -225.0) -> bool:
 	airborne_t = maxf(airborne_t, dur)
 	_interrupt_attack()
 	velocity.y = minf(velocity.y, up_vel)
-	Fx.float_text(get_parent(), global_position + Vector2(0, -24), "▲ 浮空!", Color("#8ce6eb"), 1.08)
 	return true
 
 
@@ -956,7 +942,6 @@ func try_apply_wall_pin(push_dir_x: float, dur: float = 1.55) -> bool:
 		velocity = Vector2.ZERO
 		AudioManager.play_sfx("sfx_parry", -4.0, 0.08)
 		Fx.play_vfx(get_parent(), "hit-spark", global_position + Vector2(dir_s * 8, -16), 0.45)
-		Fx.float_text(get_parent(), global_position + Vector2(0, -28), "★ 钉墙定身!", Color("#8ce6eb"), 1.20)
 		return true
 	return false
 
@@ -973,7 +958,7 @@ func add_bleed_stacks(amount: int) -> bool:
 		hp -= burst
 		AudioManager.play_sfx("sfx_devour", -2.5, 0.08)
 		Fx.play_vfx(get_parent(), "bleeding", global_position + Vector2(0, -18), 0.65)
-		Fx.float_text(get_parent(), global_position + Vector2(0, -28), "★ 放血 -%d!" % burst, Color("#ff5c6c"), 1.34)
+		CombatReadout.pop(self, &"hemorrhage", burst, CombatMarks.ROSE)
 		if hp <= 0:
 			_die()
 		return true
@@ -986,17 +971,12 @@ func apply_powder_coat(dur: float = 5.5, blast_bonus := 0) -> void:
 	var was_dry: bool = (powder_t <= 0.0)
 	_powder_bonus = maxi(blast_bonus, 0 if was_dry else _powder_bonus)
 	powder_t = maxf(powder_t, dur)
-	if was_dry:
-		Fx.float_text(get_parent(), global_position + Vector2(0, -22), "火药附着", Color("#ff8a65"), 0.92)
 
 
 func apply_hunter_mark(dur: float = 6.0) -> void:
 	if hp <= 0:
 		return
-	var was_unmarked: bool = (marked_t <= 0.0)
 	marked_t = maxf(marked_t, dur)
-	if was_unmarked:
-		Fx.float_text(get_parent(), global_position + Vector2(0, -22), "◎ 猎标", Color("#6ee08a"), 0.92)
 
 
 func apply_poise_damage(p_dmg: float, kb_vec: Vector2 = Vector2.ZERO) -> bool:
@@ -1039,7 +1019,6 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		marked_t = 0.0
 		dmg_in *= 1.30
 		eff_poise *= 1.40
-		Fx.float_text(get_parent(), global_position + Vector2(0, -26), "◎ 猎标破袭!", Color("#6ee08a"), 1.15)
 
 	# 2. 【钉墙定身】近战引爆：必定背刺暴击 ×1.55
 	if from_melee and pinned_t > 0.0:
@@ -1051,7 +1030,6 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		dmg_in *= 1.50
 		airborne_t = minf(0.85, airborne_t + 0.22)
 		velocity.y = minf(velocity.y, -95.0)
-		Fx.float_text(get_parent(), global_position + Vector2(0, -26), "▲ 空中追射!", Color("#8ce6eb"), 1.15)
 
 	# 4. 【破绽】近战自动处决 / 远程弱点必暴
 	if vulnerable_t > 0.0:
@@ -1149,14 +1127,14 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	if armor_broken:
 		PhysicsFx.spawn_armor_shards(get_parent(), tile_world, global_position + Vector2(0, -18), 9)
 	CombatFeedback.emit_hit_result(get_parent(), get_tree(), global_position + Vector2(0, -16), hit_dir,
-		out_str, final_dmg, crit_in, is_execution, armor_broken, poise_broken, will_die, shake_base)
+		out_str, final_dmg, crit_in, is_execution, armor_broken, poise_broken, will_die, shake_base, self)
 
 	if detonate_powder and get_parent() != null:
 		AudioManager.play_sfx("sfx_explosion", -3.5, 0.08)
 		Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -16), 0.52)
 		PhysicsFx.apply_blast_impulse(get_parent(), global_position + Vector2(0, -14), 68.0 * blast_scale, 230.0)
 		PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position + Vector2(0, -16), Vector2.UP, 8, Color("#ff944d"))
-		Fx.float_text(get_parent(), global_position + Vector2(0, -32), "★ 火药引爆!", Color("#ff8a65"), 1.28)
+		CombatReadout.pop(self, &"blast")
 		var splash_d: int = maxi(12, int(round(float(final_dmg) * 0.65)))
 		for ne in get_tree().get_nodes_in_group("enemy"):
 			if ne != self and is_instance_valid(ne) and (ne as Node2D).global_position.distance_to(global_position) <= 52.0 * blast_scale:

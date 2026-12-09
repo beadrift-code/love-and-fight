@@ -30,8 +30,9 @@ const BOT_BAR_H := 86.0
 const VIEW_W := 640.0
 const VIEW_H := 360.0
 const KB_SECONDS := 13.0
-const BGM_DB := -11.0
-const BGM_DUCK_DB := -19.0
+const BGM_DB := -7.5
+const AMB_OUTDOOR_DB := -11.5
+const AMB_INDOOR_DB := -21.0
 
 # 血眸位置（对齐 prologue_05 原画暗处）
 const WARDEN_EYES := [
@@ -279,11 +280,16 @@ func _make_cg_rect() -> TextureRect:
 func _build_audio() -> void:
 	_vo_player = AudioStreamPlayer.new()
 	add_child(_vo_player)
-	_vo_player.finished.connect(func(): _vo_done_t = _beat_time)
 	_bgm_player = AudioStreamPlayer.new()
 	add_child(_bgm_player)
+	_bgm_player.finished.connect(func():
+		if visible and not _closing and _audio_on and _bgm_player.stream != null:
+			_bgm_player.play())
 	_amb_player = AudioStreamPlayer.new()
 	add_child(_amb_player)
+	_amb_player.finished.connect(func():
+		if visible and not _closing and _audio_on and _amb_player.stream != null:
+			_amb_player.play())
 	for i in range(6):
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -323,33 +329,32 @@ func _play_fx(sfx_name: String, db: float, pitch: float = 1.0) -> void:
 # ------------------------------------------------------------------ beats
 func _beat_configs() -> Array[Dictionary]:
 	return [
-		{"cg": "pale_moon", "vfx": "pale_moon", "caption": "旧历 0 年 · 灰脊山谷",
+		{"cg": "pale_moon", "vfx": "pale_moon", "caption": "旧历 0 年 · 灰脊山谷", "amb_db": -16.0,
 			"zoom_from": 1.16, "zoom_to": 1.03, "pan_from": Vector2(0, -10), "pan_to": Vector2(-8, 4),
-			"events": [[0.05, "fx", "sfx_shock", -14.0, 0.6], [0.35, "impact", 1.0, 9.0], [0.35, "fx", "sfx_meteor_slam", -2.0, 0.7],
-				[0.42, "fx", "sfx_explosion", -4.0, 0.55], [1.4, "fx", "sfx_land_heavy", -10.0, 0.5]]},
-		{"cg": "abyss_warden", "vfx": "abyss_warden", "caption": "永夜矿渊 · 最深处",
-			"zoom_from": 1.02, "zoom_to": 1.14, "pan_from": Vector2(0, 8), "pan_to": Vector2(0, -6), "title_at": 2.2,
-			"events": [[0.1, "fx", "sfx_shock", -10.0, 0.45], [1.0, "fx", "sfx_devour", -9.0, 0.6],
-				[2.2, "impact_red", 0.75, 6.0], [2.2, "fx", "sfx_execute", -3.0, 0.6], [2.25, "fx", "sfx_stagger_break", -6.0, 0.5]]},
-		{"cg": "father_shaft", "vfx": "father_shaft", "caption": "十年前 · 三号竖井",
+			"events": [[0.32, "fx", "sfx_prologue_meteor", -2.5, 1.0], [0.35, "impact", 0.95, 9.5]]},
+		{"cg": "abyss_warden", "vfx": "abyss_warden", "caption": "永夜矿渊 · 最深处", "amb_db": -26.0,
+			"zoom_from": 1.02, "zoom_to": 1.14, "pan_from": Vector2(0, 8), "pan_to": Vector2(0, -6), "title_at": 1.95,
+			"events": [[1.85, "fx", "sfx_prologue_warden", -2.0, 1.0], [1.95, "impact_red", 0.78, 7.0]]},
+		{"cg": "father_shaft", "vfx": "father_shaft", "caption": "十年前 · 三号竖井", "amb_db": -19.0,
 			"zoom_from": 1.12, "zoom_to": 1.02, "pan_from": Vector2(-14, 0), "pan_to": Vector2(10, 2),
-			"events": [[0.3, "fx", "sfx_steam", -16.0, 0.7], [0.9, "fx", "sfx_bell", -16.0, 0.6]]},
-		{"cg": "church", "vfx": "church", "caption": "如今 · 暗月庄园门前",
+			"events": [[0.85, "fx", "sfx_bell", -14.0, 0.85]]},
+		{"cg": "church", "vfx": "church", "caption": "如今 · 暗月庄园门前", "amb_db": AMB_OUTDOOR_DB,
 			"zoom_from": 1.03, "zoom_to": 1.12, "pan_from": Vector2(6, 6), "pan_to": Vector2(-6, -4),
-			"events": [[0.25, "lightning", 0.55, 6.0], [0.3, "fx", "sfx_explosion", -7.0, 0.42], [3.6, "lightning", 0.32, 2.0], [3.65, "fx", "sfx_explosion", -13.0, 0.4]]},
-		{"cg": "edict_lantern", "vfx": "edict_lantern", "caption": "灰鸦古堡 · 大厅",
+			"events": [[0.22, "lightning", 0.62, 6.5], [0.24, "fx", "sfx_prologue_thunder", -3.0, 1.0],
+				[4.2, "lightning", 0.30, 2.2], [4.25, "fx", "sfx_prologue_thunder", -11.0, 0.95]]},
+		{"cg": "edict_lantern", "vfx": "edict_lantern", "caption": "灰鸦古堡 · 大厅", "amb_db": AMB_INDOOR_DB,
 			"zoom_from": 1.09, "zoom_to": 1.02, "pan_from": Vector2(-10, 2), "pan_to": Vector2(8, -3),
-			"events": [[0.2, "fx", "sfx_land_light", -12.0, 1.3], [0.45, "fx", "sfx_land_light", -13.0, 1.35], [0.9, "fx", "sfx_rummage", -12.0, 0.9]]},
-		{"cg": "ignite_torch", "vfx": "ignite_torch", "caption": "",
+			"events": []},
+		{"cg": "ignite_torch", "vfx": "ignite_torch", "caption": "", "amb_db": AMB_INDOOR_DB,
 			"zoom_from": 1.03, "zoom_to": 1.11, "pan_from": Vector2(6, 6), "pan_to": Vector2(-6, -6),
-			"events": [[0.42, "ignite"], [0.42, "fx", "sfx_place_torch", -1.0, 0.9], [0.45, "impact_gold", 0.5, 3.0]]},
-		{"cg": "exiles", "vfx": "exiles", "caption": "同一夜 · 断崖",
+			"events": [[0.38, "fx", "sfx_prologue_ignite", -2.5, 1.0], [0.42, "ignite"], [0.44, "impact_gold", 0.56, 3.8]]},
+		{"cg": "exiles", "vfx": "exiles", "caption": "同一夜 · 断崖", "amb_db": AMB_OUTDOOR_DB,
 			"zoom_from": 1.14, "zoom_to": 1.02, "pan_from": Vector2(-10, -6), "pan_to": Vector2(8, 4),
-			"events": [[1.2, "lightning", 0.28, 2.0], [1.25, "fx", "sfx_explosion", -15.0, 0.38], [0.6, "fx", "sfx_arcane", -14.0, 0.7]]},
-		{"cg": "vivian_door", "vfx": "vivian_door", "caption": "",
+			"events": [[1.55, "lightning", 0.32, 2.2], [1.60, "fx", "sfx_prologue_thunder", -10.5, 0.96]]},
+		{"cg": "vivian_door", "vfx": "vivian_door", "caption": "", "amb_db": -14.0,
 			"zoom_from": 1.08, "zoom_to": 1.02, "pan_from": Vector2(10, -4), "pan_to": Vector2(-4, 2), "portrait_frame": 3,
-			"events": [[0.1, "knock"], [0.1, "fx", "sfx_land_heavy", -3.0, 0.62], [0.55, "knock"], [0.55, "fx", "sfx_land_heavy", -3.0, 0.6],
-				[1.0, "knock"], [1.0, "fx", "sfx_land_heavy", -2.0, 0.58], [2.4, "lightning", 0.3, 1.5], [2.45, "fx", "sfx_explosion", -14.0, 0.4]]},
+			"events": [[0.08, "fx", "sfx_prologue_knock3", -2.0, 1.0], [0.14, "knock"], [0.48, "knock"], [0.82, "knock"],
+				[2.55, "lightning", 0.34, 2.0], [2.60, "fx", "sfx_prologue_thunder", -10.0, 0.98]]},
 	]
 
 
@@ -448,23 +453,14 @@ func _enter_beat(index: int, first: bool = false) -> void:
 	else:
 		_portrait_frame.visible = false
 
-	# 配音：存在即播放，并让打字速度贴合配音时长
+	# 纯音乐 + 电影音效模式（不播语音），打字机流畅推进
 	_vo_player.stop()
 	_vo_len = 0.0
-	var vo_id := str(beat.get("vo", ""))
-	var vo := _find_stream("res://assets/audio/vo/" + vo_id) if vo_id != "" and _audio_on else null
-	var delay := 0.6 if first else 0.35
-	if vo != null:
-		_vo_player.stream = vo
-		_vo_player.volume_db = 2.0 + _chan_db("sfx")
-		_vo_len = vo.get_length()
-		_type_speed = clampf(float(_full_text.length()) / maxf(0.8, _vo_len * 0.92), 8.0, 60.0)
-		get_tree().create_timer(delay).timeout.connect(_start_vo.bind(_idx))
-	else:
-		_type_speed = 26.0
+	var delay := 0.55 if first else 0.32
+	_type_speed = 28.0
 	_typing_chars = -delay * _type_speed
 
-	_prompt_lbl.text = ("踏入灰鸦庄园 ▸" if _idx >= _beats.size() - 1 else "继续 ▸")
+	_prompt_lbl.text = ("踏入灰鸦庄园 [Space] ▸" if _idx >= _beats.size() - 1 else "继续 [Space] ▸")
 	_prompt_lbl.modulate.a = 0.0
 	_frame_layer.queue_redraw()
 
@@ -548,9 +544,9 @@ func _process(delta: float) -> void:
 	if mode in ["church", "exiles", "vivian_door", "pale_moon"]:
 		_next_lightning_t -= delta
 		if _next_lightning_t <= 0.0:
-			_lightning_alpha = maxf(_lightning_alpha, 0.14)
-			_next_lightning_t = randf_range(4.0, 7.0)
-			_play_fx("sfx_explosion", -20.0, 0.36)
+			_lightning_alpha = maxf(_lightning_alpha, 0.16)
+			_next_lightning_t = randf_range(4.5, 7.5)
+			_play_fx("sfx_prologue_thunder", -14.0, randf_range(0.88, 1.04))
 
 	_flash_alpha = maxf(0.0, _flash_alpha - delta * 1.8)
 	_lightning_alpha = maxf(0.0, _lightning_alpha - delta * 2.6)
@@ -561,10 +557,13 @@ func _process(delta: float) -> void:
 	_step_particles(delta, mode)
 	_vfx_layer.queue_redraw()
 
-	# 配乐闪避
-	if _audio_on and _bgm_player.playing:
-		var target := (BGM_DUCK_DB if _vo_player.playing else BGM_DB) + _chan_db("bgm")
-		_bgm_player.volume_db = lerpf(_bgm_player.volume_db, target, clampf(delta * 3.0, 0.0, 1.0))
+	# 室外/室内雨声动态混音 + 史诗配乐保真输出
+	if _audio_on and _amb_player.playing:
+		var amb_target := float(beat.get("amb_db", AMB_INDOOR_DB)) + _chan_db("bgm")
+		_amb_player.volume_db = lerpf(_amb_player.volume_db, amb_target, clampf(delta * 2.5, 0.0, 1.0))
+	if _audio_on and _bgm_player.playing and _beat_time > 2.5:
+		var bgm_target := BGM_DB + _chan_db("bgm")
+		_bgm_player.volume_db = lerpf(_bgm_player.volume_db, bgm_target, clampf(delta * 2.0, 0.0, 1.0))
 
 	# 打字机
 	if not _type_done:

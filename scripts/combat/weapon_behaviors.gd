@@ -91,9 +91,7 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 				var dvec: Vector2 = e2d.global_position - p.global_position
 				if absf(dvec.y) < 34.0 and absf(dvec.x) <= 46.0 and signf(dvec.x if absf(dvec.x) > 2.0 else float(p.facing)) == float(p.facing):
 					if e.has_method("apply_poise_damage"):
-						var broke: bool = bool(e.call("apply_poise_damage", 42.0, Vector2(p.facing * 230.0, -80.0)))
-						if broke:
-							Fx.float_text(p.get_parent(), e2d.global_position + Vector2(0, -26), "◆ 破防踢!", Color("#fae078"), 1.18)
+						e.call("apply_poise_damage", 42.0, Vector2(p.facing * 230.0, -80.0))
 					e.set("velocity", Vector2(p.facing * 210.0, -75.0))
 					if e.has_method("try_apply_wall_pin"):
 						e.call("try_apply_wall_pin", float(p.facing), 1.35)
@@ -107,7 +105,6 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			p._iron_brace_timer = 0.45
 			AudioManager.play_sfx("sfx_parry", -5.0, 0.12)
 			Fx.play_vfx(p.get_parent(), "shield-block", center + Vector2(p.facing * 10, 0), 0.42)
-			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "铁壁架势", Color("#8ce6eb"), 0.95)
 			return true
 
 		"flail":
@@ -174,7 +171,6 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			pr.flight = Projectile.Flight.ARROW
 			pr.applies_mark = true
 			pr.shooter = p
-			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "后跃猎标!", Color("#6ee08a"), 0.95)
 			return true
 
 		"longbow":
@@ -218,7 +214,6 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			bpr.hitstop_dur = 0.045
 			bpr.shooter = p
 			bpr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
-			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "钉墙重矢!", Color("#8ce6eb"), 0.96)
 			return true
 
 		"matchlock":
@@ -468,8 +463,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			lpr.shake_base = 3.6
 			lpr.shooter = p
 			lpr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
-			var shot_label := str(lb_syn["tag"]) if lb_syn["tag"] != "" else "★ 满弦贯杀!"
-			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), shot_label, Color("#fae078"), 1.08)
+			CombatReadout.pop(p, &"combo")
 			p._action_cd = 0.34
 			return true
 
@@ -489,7 +483,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			Fx.camera_punch_zoom(p.get_tree(), 1.04, 0.09)
 			var ml_syn: Dictionary = apply_aerial_ranged_synergy(p, "matchlock", aim_dir, false)
 			if str(ml_syn["tag"]) != "":
-				Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -28), str(ml_syn["tag"]), Color("#8ce6eb"), 1.04)
+				CombatReadout.pop(p, &"combo")
 			var muzzle := p.weapon_origin(target_pos)
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 46.0, 0.09, subtype)
 			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir * 760.0 + (ml_syn["vel_add"] as Vector2),
@@ -685,8 +679,6 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 	var poise_v: float = 42.0
 	var reach: float = maxf(54.0, float(wdef.get("reach", 44.0)) * 1.32)
 	var kb_v: float = kb * 1.45
-	var tag: String = "★ 飞索突袭!"
-	var tag_col := Color("#fae078")
 	var stun_t: float = 0.0
 	var force_crit: bool = false
 	var strike_style := "hook_cut"
@@ -696,7 +688,6 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			# 飞索穿身绕背刺：高速穿过目标落至其身后，必暴 + 流血！
 			dmg_m = 1.55; poise_v = 26.0; force_crit = true
 			p.velocity = aim_dir * 310.0 + Vector2(0.0, -75.0)
-			tag = "★ 飞索背刺!"; tag_col = Color("#ff5c6c")
 			strike_style = "hook_thrust"
 			WeaponVfx.spawn_thrust(p.get_parent(), center, aim_dir, reach, "dagger", 3, true, 3)
 			AudioManager.play_sfx("sfx_grapple_strike", -2.5, 0.10)
@@ -704,7 +695,6 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			# 飞索重劈/重砸：把牵引速度转成满蓄力震地重击！
 			dmg_m = 1.48; poise_v = 68.0; reach += 16.0; kb_v = kb * 1.75
 			p.velocity = Vector2(aim_dir.x * 210.0, -85.0)
-			tag = "★ 飞索重劈!"; tag_col = Color("#ffb74d")
 			strike_style = "hook_crush"
 			WeaponVfx.spawn_slash(p.get_parent(), center, aim_dir, reach, subtype, 0, true)
 			AudioManager.play_sfx("sfx_heavy_swing", -2.5, 0.08)
@@ -713,7 +703,6 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			dmg_m = 1.25; poise_v = 72.0; kb_v = maxf(340.0, kb * 2.1); stun_t = 1.1
 			p.velocity = aim_dir * 260.0 + Vector2(0.0, -60.0)
 			p._shield_guard_timer = maxf(p._shield_guard_timer, 0.55)
-			tag = "★ 攻城撞击!"; tag_col = Color("#8ce6eb")
 			strike_style = "hook_bash"
 			WeaponVfx.spawn_slam_shock(p.get_parent(), center + aim_dir * 18.0, reach, "shield", aim_dir)
 			AudioManager.play_sfx("sfx_parry", -2.0, 0.08)
@@ -721,7 +710,6 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			# 飞索旋链：360° 宽范围铁球横扫
 			dmg_m = 1.32; poise_v = 44.0; reach += 18.0
 			p.velocity = aim_dir * 220.0 + Vector2(0.0, -85.0)
-			tag = "★ 飞索旋链!"; tag_col = Color("#cfa8f5")
 			strike_style = "hook_sweep"
 			p._flail_fx_timer = 0.24
 			p._flail_sweep_radius = reach - 7.0
@@ -732,7 +720,6 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			# 飞索龙枪贯刺：超长距离穿透直线突刺
 			dmg_m = 1.40; poise_v = 46.0; reach += 22.0
 			p.velocity = aim_dir * 320.0 + Vector2(0.0, -65.0)
-			tag = "★ 飞索贯刺!"; tag_col = Color("#8ce6eb")
 			strike_style = "hook_thrust"
 			WeaponVfx.spawn_thrust(p.get_parent(), center, aim_dir, reach, "spear", 2, true, 3)
 			AudioManager.play_sfx("sfx_grapple_strike", -2.5, 0.08)
@@ -745,7 +732,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 
 	if p.rig != null:
 		p.rig.trigger_strike(aim_dir, 2, true, strike_style)
-	Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -26), tag, tag_col, 1.14)
+	CombatReadout.pop(p, &"hook")
 	Fx.directional_shake(p.get_tree(), aim_dir, 4.4, 0.12)
 	Fx.camera_punch_zoom(p.get_tree(), 1.036, 0.08)
 

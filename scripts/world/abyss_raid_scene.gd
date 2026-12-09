@@ -1452,7 +1452,7 @@ func _process(delta: float) -> void:
 		elif pfoot.distance_to(dt["pos"]) < 24.0:
 			dt["cd"] = 3.2
 			AudioManager.play_sfx("sfx_crossbow", -5.0, 0.15)
-			Fx.float_text(self, dt["pos"], "触发毒箭机关!", Color("#6ee08a"))
+			CombatReadout.pop(self, &"trap", 0, CombatMarks.PAPER, dt["pos"])
 			var d_origin: Vector2 = dt["pos"] + Vector2(-float(dt["dir_x"]) * 56.0, -14.0)
 			var dart := Projectile.spawn(entity_layer, tile_world, d_origin, Vector2(float(dt["dir_x"]) * 340.0, 0.0),
 				14, 70.0, Color("#6ee08a"), false, 0, 0, false, 2, 5.0, 0.0)
@@ -1531,7 +1531,7 @@ func _update_dynamic_pressure_spawner(delta: float, cur_depth: int) -> void:
 		e.alert_timer = 12.0
 		e.killed.connect(_on_enemy_killed)
 	if cur_depth >= 50:
-		Fx.float_text(self, player.global_position + Vector2(0, -32), "深渊巡逻猎手正在逼近...", Color("#e85d68"))
+		CombatReadout.pop(player, &"patrol")
 
 
 func _update_active_lockpicking(delta: float) -> void:

@@ -302,9 +302,8 @@ func _physics_process(delta: float) -> void:
 					return
 				if is_web_slow and p.get("slow_timer") != null:
 					p.set("slow_timer", 3.5)
-					Fx.float_text(get_parent(), p2d.global_position + Vector2(0, -24), "蛛网减速!", Color("#cfa8f5"))
 				if p.has_method("take_ballistic_damage"):
-					p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, "怪物投射物")
+					p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, "怪物投射物", null, PlayerSide.Impact.NORMAL, -vel.normalized())
 				elif p.has_method("take_damage"):
 					p.call("take_damage", damage, vel.normalized() * knockback, "怪物投射物")
 				Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.34)

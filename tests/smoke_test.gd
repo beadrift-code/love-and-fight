@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _test_aerial_and_grapple_synergies()
 	_test_estate_supply_and_museum()
 	await _test_treasure_reveal_and_exits()
+	preload("res://tests/combat_readout_test.gd").run(self, _assert)
 	preload("res://tests/gear_workshop_test.gd").run(self,_assert)
 	preload("res://tests/estate_preparation_test.gd").run(self,_assert)
 	await preload("res://tests/museum_catalog_test.gd").run(self, _assert)

@@ -119,6 +119,8 @@ func _draw_paths(progress: float) -> void:
 	var horizon := 0.32
 	match _enemy.kind:
 		"sniper_skeleton": horizon = 0.55
+		"mini_spider_queen", "mini_crimson_duke":
+			if _enemy.boss_phase == 2: horizon = 0.62
 		"mini_fungal_colossus", "goblin_bomber": horizon = 0.43
 		"crimson_warlock": horizon = 0.17 # Only the launch tangent is fixed; the orb then homes.
 	for vel in _enemy._shot_velocities:
@@ -159,6 +161,10 @@ func _trace(origin: Vector2, vel: Vector2, gravity: float, horizon: float, progr
 func _field(at: Vector2, radius: float, progress: float, mark: Mark) -> void:
 	var color: Color = COLORS[mark]
 	var t := clampf(progress, 0.0, 1.0)
+	if mark == Mark.STORM:
+		draw_circle(at.round(), radius, Color(color, 0.06 + 0.15 * t * t))
+		var inner := maxf(2.0, (1.0 - t) * radius)
+		draw_arc(at.round(), inner, 0, TAU, 24, Color(color, 0.65), 2.0)
 	for i in 12:
 		var angle := TAU * i / 12.0
 		var span := lerpf(0.24, 0.47, t)
@@ -186,8 +192,6 @@ func _draw_links() -> void:
 			var point := near.lerp(body, u) + Vector2(0, -sin(PI * u) * 5.0)
 			if EnemyAttackPattern.clear_segment(_enemy.tile_world, _enemy.global_position + body, to_global(point)):
 				_stroke(point, point + near.direction_to(body) * 3.0, COLORS[mark])
-		if near.is_equal_approx(source) and EnemyAttackPattern.clear_segment(_enemy.tile_world, to_global(body), to_global(source)):
-			_stamp(mark, source - Vector2(0, 8), 0.65, 0.0)
 
 
 func _stamp(mark: Mark, at: Vector2, progress: float, angle: float, side := 1) -> void:

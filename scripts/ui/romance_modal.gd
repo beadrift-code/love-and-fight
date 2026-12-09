@@ -240,17 +240,20 @@ func _refresh_view(dialogue_text: String) -> void:
 			choices.remove_child(old)
 			old.queue_free()
 
-	for gid_item in ["gift_blood_wine", "gift_silk_amber", "ore_bloodstone", "relic_chalice", "relic_idol", "relic_painting", "relic_heart_of_moon"]:
-		var total_have: int = GameState.count_carried_item(gid_item) + GameState.stash.count_def(gid_item)
-		if total_have > 0:
-			var idef: Dictionary = ItemDB.get_item(gid_item)
-			var gbtn := Button.new()
-			gbtn.text = "%s ×%d" % [str(idef.get("name", "")), total_have]
-			gbtn.icon = load(idef["icon"]) as Texture2D
-			gbtn.add_theme_constant_override("icon_max_width", 16)
-			gbtn.disabled = bool(gs.get("gifted_today", false))
-			gbtn.pressed.connect(func(): _on_gift(gid_item))
-			_gifts_box.add_child(gbtn)
+	var gifts := GameState.owned_gifts()
+	for id: String in gifts:
+		var idef := ItemDB.get_item(id)
+		var gbtn := Button.new()
+		gbtn.text = "%s ×%d" % [idef.name, gifts[id]]
+		gbtn.icon = InventorySkin.item_icon(id)
+		gbtn.tooltip_text = str(idef.desc)
+		if idef.get("fav_girl") == girl_id:
+			gbtn.add_theme_color_override("font_color", InventorySkin.GOLD)
+			gbtn.tooltip_text = "她钟爱的礼物\n" + gbtn.tooltip_text
+		gbtn.add_theme_constant_override("icon_max_width", 16)
+		gbtn.disabled = bool(gs.get("gifted_today", false))
+		gbtn.pressed.connect(_on_gift.bind(id))
+		_gifts_box.add_child(gbtn)
 
 	if _gifts_box.get_child_count() == 0:
 		var empty := Label.new()

@@ -660,6 +660,10 @@ func _init() -> void:
 		for k in (d as Dictionary).keys():
 			ITEMS[str(k)] = (d as Dictionary)[k]
 	MineCollectibles.index_chests(ITEMS)
+	for id: String in EstateCollection.GIFTS:
+		var gift: Array = EstateCollection.GIFTS[id]
+		ITEMS[id].fav_girl = gift[0]
+		ITEMS[id].gift_affection = gift[1]
 	# These four wearables have individual art as well as the catalog's tier stats.
 	for id in ["wpn_shortsword", "wpn_crossbow", "helm_leather", "arm_hunter_coat"]:
 		ITEMS[id]["icon"] = BASE_ITEMS[id]["icon"]

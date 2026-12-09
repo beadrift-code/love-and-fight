@@ -10,6 +10,7 @@ var target_idx: int = 0
 var puzzle_ref: Dictionary = {}
 var boss_ref: Node = null
 var hp: int = 1
+var max_hp: int = 1
 var _spr: Sprite2D = null
 
 
@@ -35,7 +36,8 @@ static func spawn_boss_node(parent: Node, pos: Vector2, node_kind: String, owner
 	var p := ShootableProp.new()
 	p.kind = node_kind  # "fungal_core" or "shadow_totem"
 	p.boss_ref = owner_boss
-	p.hp = maxi(1, node_hp)
+	p.max_hp = maxi(1, node_hp)
+	p.hp = p.max_hp
 	p.position = pos
 	parent.add_child(p)
 	return p
@@ -64,7 +66,7 @@ func on_shot_hit() -> void:
 		hp -= 1
 		AudioManager.play_sfx("sfx_crate_smash", -5.0, 0.12)
 		if hp > 0:
-			Fx.float_text(get_parent(), global_position + Vector2(0, -24), "%s 剩余 %d击" % ["菌核" if kind == "fungal_core" else "图腾", hp], Color("#fae078"))
+			Fx.play_vfx(get_parent(), "hit-spark", global_position + Vector2(0, -16), 0.30)
 			return
 		hit_once = true
 		Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -12), 0.45)

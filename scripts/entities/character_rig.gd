@@ -811,4 +811,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, bow_row)
 	front_arm.rotation = angle - body_lean * facing if keep_aim else angle
 	front_arm.position += (Vector2.RIGHT.rotated(front_arm.rotation) * reach).round()
-	modulate = Color(1.5, 0.55, 0.55, 0.85) if hurt_flash else Color.WHITE
+	if _hurt_time > 0.07:
+		modulate = Color(1.85, 1.65, 1.50)
+	else:
+		modulate = Color(1.5, 0.55, 0.55, 0.85) if hurt_flash else Color.WHITE

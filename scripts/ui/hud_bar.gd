@@ -9,6 +9,10 @@ var player_ref: PlayerSide = null
 
 var _hp_bar: ColorRect = null
 var _hp_lbl: Label = null
+var _hp_trail: ColorRect
+var _previous_hp := -1
+var _trail_hold := 0.0
+var combat_readout: CombatReadout
 var _stam_bar: ColorRect = null
 var _gold_box: HBoxContainer = null
 var _gold_lbl: Label = null
@@ -18,7 +22,10 @@ var _time_lbl: Label = null
 var _pact_lbl: Label = null
 var _hint_lbl: Label = null
 var _help_panel: PanelContainer
-var _condition_icons: Array[TextureRect] = []
+var _condition_row: HBoxContainer
+var _condition_icons: Dictionary = {}
+var _condition_fills: Dictionary = {}
+var _condition_clocks: Dictionary = {}
 var _help_open := false
 var _prompt_lbl: Label = null
 var _slot_panels: Array[PanelContainer] = []
@@ -64,6 +71,9 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	combat_readout = CombatReadout.new()
+	combat_readout.viewer = player_ref
+	root.add_child(combat_readout)
 
 	# Top-Left Status Panel
 	var top_left := PanelContainer.new()
@@ -94,6 +104,11 @@ func _build_hud() -> void:
 	hp_bg.custom_minimum_size = Vector2(92, 12)
 	bars_v.add_child(hp_bg)
 
+	_hp_trail = ColorRect.new()
+	_hp_trail.color = Color("#dfa29b")
+	_hp_trail.position = Vector2.ONE
+	_hp_trail.size = Vector2(90, 10)
+	hp_bg.add_child(_hp_trail)
 	_hp_bar = ColorRect.new()
 	_hp_bar.color = Color("#ba2d42")
 	_hp_bar.position = Vector2(1, 1)
@@ -127,6 +142,31 @@ func _build_hud() -> void:
 		_gold_box.hide()
 		_pact_lbl.hide()
 
+	_condition_row = HBoxContainer.new()
+	_condition_row.add_theme_constant_override("separation", 3)
+	tl_v.add_child(_condition_row)
+	for mark: StringName in [&"bleed", &"fracture", &"poison", &"slow", &"feather", &"ward", &"phoenix"]:
+		var slot := Control.new()
+		slot.custom_minimum_size = Vector2(16, 19)
+		slot.mouse_filter = Control.MOUSE_FILTER_PASS
+		slot.accessibility_name = CombatMarks.GUIDE[mark]
+		_condition_row.add_child(slot)
+		var badge := InventorySkin.picture(slot, CombatMarks.texture(mark), CombatMarks.SIZE)
+		badge.size = CombatMarks.SIZE
+		var track := ColorRect.new()
+		track.color = Color("#302936")
+		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		track.position = Vector2(1, 17)
+		track.size = Vector2(14, 2)
+		slot.add_child(track)
+		var fill := ColorRect.new()
+		fill.color = CombatMarks.PAPER
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fill.size = track.size
+		track.add_child(fill)
+		_condition_icons[mark] = slot
+		_condition_fills[mark] = fill
+
 	var gear_row := HBoxContainer.new()
 	gear_row.add_theme_constant_override("separation", 3)
 	tl_v.add_child(gear_row)
@@ -138,11 +178,6 @@ func _build_hud() -> void:
 	_gear_lbl = Label.new()
 	_gear_lbl.add_theme_color_override("font_color", Color("#ded5d8"))
 	gear_row.add_child(_gear_lbl)
-	for data: Array in [["bleed","流血",Color("#e49089")], ["fracture","骨折",Color("#e4bc8c")], ["poison","中毒",Color("#a7c49a")]]:
-		var badge := InventorySkin.picture(gear_row, InventorySkin.symbol(data[0]), Vector2(15,15), data[1])
-		badge.modulate = data[2]
-		_condition_icons.append(badge)
-
 	_time_lbl = Label.new()
 	_time_lbl.add_theme_color_override("font_color", Color("#8ce6eb"))
 	tl_v.add_child(_time_lbl)
@@ -253,6 +288,9 @@ func bind_player(p: PlayerSide, raid_mode: bool) -> void:
 		_hp_bar = null
 		_slot_icons.clear()
 		_condition_icons.clear()
+		_condition_fills.clear()
+		_condition_clocks.clear()
+		_previous_hp = -1
 		_slot_labels.clear()
 		_slot_panels.clear()
 		_slot_counts.clear()
@@ -260,6 +298,7 @@ func bind_player(p: PlayerSide, raid_mode: bool) -> void:
 	player_ref = p
 	is_raid_mode = raid_mode
 	_ensure_hud()
+	combat_readout.viewer = p
 	if player_ref != null and not player_ref.hotbar_changed.is_connected(_on_hotbar_changed):
 		player_ref.hotbar_changed.connect(_on_hotbar_changed)
 	refresh_hud()
@@ -269,15 +308,26 @@ func _on_hotbar_changed(_idx: int) -> void:
 	refresh_hud()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_dynamic_labels()
+	if _hp_trail != null:
+		_trail_hold = maxf(0, _trail_hold - delta)
+		if _trail_hold == 0.0:
+			_hp_trail.size.x = move_toward(_hp_trail.size.x, _hp_bar.size.x, 100.0 * delta)
 
 
 func _update_dynamic_labels() -> void:
 	var max_hp: int = maxi(1, GameState.get_max_hp())
 	var cur_hp: int = clampi(GameState.hp, 0, max_hp)
 	if _hp_bar != null:
-		_hp_bar.size.x = 90.0 * (float(cur_hp) / float(max_hp))
+		var width := 90.0 * cur_hp / max_hp
+		if _previous_hp < 0 or cur_hp > _previous_hp:
+			_hp_trail.size.x = width
+		elif cur_hp < _previous_hp:
+			_hp_trail.size.x = maxf(_hp_trail.size.x, _hp_bar.size.x)
+			_trail_hold = 0.20
+		_hp_bar.size.x = width
+		_previous_hp = cur_hp
 	if _hp_lbl != null:
 		_hp_lbl.text = "%d/%d" % [cur_hp, max_hp]
 	if _stam_bar != null:
@@ -311,10 +361,8 @@ func _update_dynamic_labels() -> void:
 
 		_gear_lbl.text = mag_txt if is_raid_mode else ""
 		_gear_lbl.visible = not _gear_lbl.text.is_empty()
-		_condition_icons[0].visible = GameState.bleeding_time > 0.0
-		_condition_icons[1].visible = GameState.fracture_time > 0.0
-		_condition_icons[2].visible = GameState.poison_time > 0.0
-		_gear_lbl.get_parent().visible = _gear_lbl.visible or not st_tags.is_empty()
+		_gear_lbl.get_parent().visible = _gear_lbl.visible
+		_update_conditions()
 
 	if _time_lbl != null:
 		if is_raid_mode:
@@ -331,6 +379,31 @@ func _update_dynamic_labels() -> void:
 			_time_lbl.text = "%d月%d日 · 余%d天" % [
 				GameState.get_month(), GameState.get_day_in_month(), GameState.get_days_left_in_month()
 			]
+
+
+func _update_conditions() -> void:
+	var times := {
+		&"bleed": GameState.bleeding_time, &"fracture": GameState.fracture_time,
+		&"poison": GameState.poison_time, &"feather": GameState.feather_buff_time,
+		&"slow": 0.0, &"ward": 0.0, &"phoenix": 0.0,
+	}
+	if is_instance_valid(player_ref):
+		times[&"slow"] = player_ref.slow_timer
+		if player_ref.rescue_mark != &"":
+			times[player_ref.rescue_mark] = player_ref._invuln_timer
+	var any_active := false
+	for mark: StringName in _condition_icons:
+		var remaining: float = times[mark]
+		var slot: Control = _condition_icons[mark]
+		var fraction := CombatMarks.remaining_fraction(_condition_clocks, mark, remaining)
+		slot.visible = remaining > 0
+		if slot.visible:
+			any_active = true
+			var fill: ColorRect = _condition_fills[mark]
+			fill.size.x = maxi(1, roundi(14 * fraction))
+			slot.tooltip_text = "%s · %d 秒" % [CombatMarks.GUIDE[mark], ceili(remaining)]
+			combat_readout.teach(mark)
+	_condition_row.visible = any_active
 
 
 func refresh_hud() -> void:

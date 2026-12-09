@@ -80,6 +80,7 @@ const MUSEUM_SAFE := 180
 const MUSEUM_DISCOUNT := 300
 var discovered_mobs: Dictionary = {}
 var discovered_lore: Dictionary = {}
+var known_combat_marks: Dictionary = {}
 var prologue_seen: bool = false
 var seen_ending: bool = false
 var divination_active_today: bool = false
@@ -158,6 +159,7 @@ func reset_new_game() -> void:
 	museum_collection = {}
 	discovered_mobs = {}
 	discovered_lore = {}
+	known_combat_marks = {}
 	prologue_seen = false
 	seen_ending = false
 	divination_active_today = false
@@ -197,6 +199,7 @@ func reset_new_game() -> void:
 
 	merchant_spent = {"smith": 0, "furniture": 0, "alchemy": 0}
 	_roll_daily_black_market()
+	active_quests.clear()
 	_roll_daily_quests()
 
 	furniture_bag = {"furn_candelabra": 1, "furn_rose_vase": 1}
@@ -333,6 +336,10 @@ func get_accessory_modifiers() -> Dictionary:
 				m[k] = int(cur) + int(v)
 			else:
 				m[k] = float(cur) + float(v)
+	for id in displayed_trophies:
+		var aura: Dictionary = EstateCollection.AURAS.get(id, {})
+		if not aura.is_empty():
+			m[aura.stat] += aura.value
 	m.speed_bonus += armor_bonus("stride") * 0.01
 	m.hp_bonus += armor_bonus("vigor")
 	# Also include legs speed_bonus for convenient unified queries
@@ -556,18 +563,44 @@ const ORE_RECIPES := {
 	"craft_ap_ammo": {"out": "ammo_silver_ap", "qty": 15, "ores": {"ore_iron": 1, "ore_mithril": 1}},
 	"craft_elixir": {"out": "pot_crimson_elixir", "qty": 1, "ores": {"ore_bloodstone": 1}},
 	"craft_rope": {"out": "item_rope", "qty": 10, "ores": {"ore_copper": 1}},
+	"foundry_type": {"out":"ammo_lead", "qty":18, "ores":{"find_printer_slug":1}},
+	"riveted_pommel": {"out":"mod_lead_pommel", "qty":1, "ores":{"find_rail_spike":2, "find_washer_stack":2}},
+	"wrapped_grip": {"out":"mod_silver_wrap", "qty":1, "ores":{"find_suture_bobbin":1, "ore_mithril":1}},
+	"washed_gauze": {"out":"med_bandage", "qty":3, "ores":{"find_gauze_roll":1, "find_locker_soap":1}},
 }
+
+
+func missing_material(needs: Dictionary) -> String:
+	for id: String in needs:
+		var have := count_all_owned(id)
+		if have < int(needs[id]):
+			return "%s　%d/%d" % [ItemDB.get_item(id).name, have, needs[id]]
+	return ""
+
+
+func _take_materials(needs: Dictionary) -> void:
+	for id: String in needs:
+		consume_any_owned(id, int(needs[id]))
+
+
+func trade_collectibles(merchant: String, offer_id: String) -> Dictionary:
+	var offer: Dictionary = EstateCollection.BARTERS.get(offer_id, {})
+	if offer.get("merchant", "") != merchant or offer.is_empty():
+		return {"ok":false, "msg":"该柜台没有这项交换"}
+	var missing := missing_material(offer.needs)
+	if not missing.is_empty(): return {"ok":false, "msg":"缺少 " + missing}
+	_take_materials(offer.needs)
+	deliver_home_supply(offer.out, offer.qty, backpack)
+	state_changed.emit()
+	return {"ok":true, "msg":"已换取 %s ×%d" % [ItemDB.get_item(offer.out).name, offer.qty]}
 
 
 func craft_supply_from_ores(recipe_id: String) -> Dictionary:
 	var rec: Dictionary = ORE_RECIPES.get(recipe_id, {})
 	if rec.is_empty(): return {"ok": false, "msg": "未知配方"}
-	var ores: Dictionary = rec["ores"]
-	for oid in ores.keys():
-		if count_all_owned(str(oid)) < int(ores[oid]):
-			return {"ok": false, "msg": "缺少矿石：%s ×%d" % [str(ItemDB.get_item(str(oid)).get("name", oid)), int(ores[oid])]}
-	for oid2 in ores.keys():
-		consume_any_owned(str(oid2), int(ores[oid2]))
+	var missing := missing_material(rec.ores)
+	if not missing.is_empty(): return {"ok":false, "msg":"缺少 " + missing}
+	_take_materials(rec.ores)
 	deliver_home_supply(str(rec["out"]), int(rec["qty"]), backpack)
 	state_changed.emit()
 	return {"ok": true, "msg": "已制成%s ×%d" % [ItemDB.get_item(rec.out).name, rec.qty]}
@@ -577,8 +610,12 @@ func craft_supply_from_ores(recipe_id: String) -> Dictionary:
 # 商人悬赏委托任务板
 # ==============================================================================
 func _roll_daily_quests() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = day * 4327 + 19
+	# The mine trip advances the day. A promised delivery must still be there on return.
+	var delivery := EstateCollection.delivery(0)
+	for prior in active_quests:
+		if prior.get("qtype") == "delivery":
+			delivery = EstateCollection.delivery(int(prior.order) + 1) if prior.claimed else prior
+			break
 	var pool: Array[Dictionary] = [
 		{"id": "q_kill", "merchant": "smith", "title": "清理地底怪物", "qtype": "kill_mobs", "target": 4, "progress": 0, "reward_gold": 180, "reward_item": "ammo_silver_ap", "claimed": false},
 		{"id": "q_loot", "merchant": "furniture", "title": "深度容器搜刮", "qtype": "open_containers", "target": 3, "progress": 0, "reward_gold": 200, "reward_item": "key_dungeon_gold", "claimed": false},
@@ -587,11 +624,19 @@ func _roll_daily_quests() -> void:
 		{"id": "q_boss", "merchant": "alchemy", "title": "讨伐区域小Boss或守坛骑士", "qtype": "kill_boss", "target": 1, "progress": 0, "reward_gold": 420, "reward_item": "key_crimson_red", "claimed": false},
 	]
 	active_quests.clear()
-	for i in range(3):
+	for i in range(2):
 		active_quests.append(pool[(day + i) % pool.size()].duplicate(true))
+	active_quests.append(delivery)
+
+
+func quest_progress(q: Dictionary) -> int:
+	if q.get("qtype") == "delivery" and not q.claimed:
+		return mini(count_all_owned(q.item), int(q.target))
+	return int(q.progress)
 
 
 func record_quest_progress(qtype: String, amount: int, is_max_mode: bool = false) -> void:
+	if qtype == "delivery": return
 	var changed: bool = false
 	for q in active_quests:
 		if bool(q.get("claimed", false)) or str(q.get("qtype", "")) != qtype:
@@ -611,8 +656,11 @@ func claim_quest_reward(q_idx: int) -> Dictionary:
 	if q_idx < 0 or q_idx >= active_quests.size(): return {"ok": false, "msg": "无效委托"}
 	var q: Dictionary = active_quests[q_idx]
 	if bool(q.get("claimed", false)): return {"ok": false, "msg": "奖励已领取"}
-	if int(q["progress"]) < int(q["target"]): return {"ok": false, "msg": "委托进度尚未完成"}
+	if quest_progress(q) < int(q.target): return {"ok": false, "msg": "委托进度尚未完成"}
 	q["claimed"] = true
+	if q.get("qtype") == "delivery":
+		consume_any_owned(q.item, int(q.target))
+		q.progress = q.target
 	var rg: int = int(q["reward_gold"])
 	add_gold(rg)
 	add_merchant_spent(str(q["merchant"]), rg)
@@ -741,6 +789,8 @@ func has_partner_active(girl_id: String) -> bool:
 
 
 func mount_trophy_to_pedestal(def_id: String) -> Dictionary:
+	if def_id not in EstateCollection.AURAS and def_id not in EstateCollection.OTHER_EXHIBITS:
+		return {"ok":false, "msg":"这件藏品不属于主宅陈列架"}
 	if displayed_trophies.has(def_id):
 		return {"ok": false, "msg": "该绝密珍品已在展示架陈列！"}
 	if count_all_owned(def_id) <= 0:
@@ -750,7 +800,11 @@ func mount_trophy_to_pedestal(def_id: String) -> Dictionary:
 	discovered_items[def_id] = true
 	state_changed.emit()
 	furniture_changed.emit()
-	return {"ok": true, "msg": "已将【%s】永久陈列于领主主宅荣誉展示架！" % str(ItemDB.get_item(def_id).get("name", ""))}
+	var message := "已陈列 %s" % ItemDB.get_item(def_id).name
+	if EstateCollection.AURAS.has(def_id):
+		message += "　" + str(EstateCollection.AURAS[def_id].label)
+	if not SaveSystem.save_game(): message += "　存档写入失败，请在菜单重新保存"
+	return {"ok":true, "msg":message}
 
 
 func discover_item(def_id: String) -> void:
@@ -1346,15 +1400,27 @@ func buy_furniture(furn_id: String) -> Dictionary:
 	return {"ok": true, "msg": "已购入【%s】放入装修背包（按 B 键摆放）" % str(fdef.get("name", ""))}
 
 
-func unlock_room(room_idx: int) -> Dictionary:
+func room_expansion_cost(room_idx: int, use_materials: bool) -> int:
+	var full_price := int(lair_rooms[room_idx].unlock_cost)
+	var kit: Dictionary = EstateCollection.ROOM_MATERIALS.get(room_idx, {})
+	return maxi(0, full_price - int(kit.get("credit", 0))) if use_materials else full_price
+
+
+func unlock_room(room_idx: int, use_materials := false) -> Dictionary:
 	if room_idx < 0 or room_idx >= lair_rooms.size():
 		return {"ok": false, "msg": "无效房间"}
 	var r: Dictionary = lair_rooms[room_idx]
 	if bool(r.get("unlocked", false)):
 		return {"ok": false, "msg": "该窝点已扩建"}
-	var cost: int = int(r.get("unlock_cost", 300))
+	var cost := room_expansion_cost(room_idx, use_materials)
 	if gold < cost:
 		return {"ok": false, "msg": "钱币不足（扩建需 %s）" % format_money(cost)}
+	if use_materials:
+		var kit: Dictionary = EstateCollection.ROOM_MATERIALS.get(room_idx, {})
+		if kit.is_empty(): return {"ok":false, "msg":"这间房没有备料方案"}
+		var missing := missing_material(kit.needs)
+		if not missing.is_empty(): return {"ok":false, "msg":"缺少 " + missing}
+		_take_materials(kit.needs)
 	add_gold(-cost)
 	add_merchant_spent("furniture", cost)
 	r["unlocked"] = true
@@ -1592,6 +1658,15 @@ func talk_to_girl(girl_id: String, bonus_gain: int = 0) -> Dictionary:
 	return {"ok": true, "gain": gain, "affection": int(gs["affection"]), "tier": get_affection_tier(girl_id), "reward_msg": reward_msg}
 
 
+func owned_gifts() -> Dictionary:
+	var options := {}
+	for grid in owned_grids():
+		for item in grid.items:
+			if int(ItemDB.get_item(item.def_id).get("gift_affection", 0)) > 0:
+				options[item.def_id] = int(options.get(item.def_id, 0)) + item.count
+	return options
+
+
 func gift_item_to_girl(girl_id: String, item_def_id: String) -> Dictionary:
 	if not girls_state.has(girl_id):
 		return {"ok": false, "msg": "目标不存在"}
@@ -1602,9 +1677,7 @@ func gift_item_to_girl(girl_id: String, item_def_id: String) -> Dictionary:
 	var base_aff: int = int(idef.get("gift_affection", 0))
 	if base_aff <= 0:
 		return {"ok": false, "msg": "她对这件普通物品没兴趣"}
-	var consumed: int = consume_carried_item(item_def_id, 1)
-	if consumed == 0:
-		consumed = stash.consume_def(item_def_id, 1)
+	var consumed := consume_any_owned(item_def_id, 1)
 	if consumed == 0:
 		return {"ok": false, "msg": "背包或仓库中没有该礼物"}
 	var fav: String = str(idef.get("fav_girl", "any"))
@@ -1917,6 +1990,7 @@ func to_save_dict() -> Dictionary:
 		"discovered_items": discovered_items.duplicate(true),
 		"discovered_mobs": discovered_mobs.duplicate(true),
 		"discovered_lore": discovered_lore.duplicate(true),
+		"known_combat_marks": known_combat_marks.duplicate(),
 		"prologue_seen": prologue_seen,
 		"seen_ending": seen_ending,
 	}
@@ -1993,21 +2067,25 @@ func load_save_dict(d: Dictionary) -> void:
 			girls_state[k] = (d["girls_state"][k] as Dictionary).duplicate(true)
 	if d.has("weapon_mods") and d["weapon_mods"] is Dictionary:
 		_restore_legacy_parts(d.weapon_mods)
+	active_quests.clear()
 	if d.has("active_quests") and d["active_quests"] is Array and not (d["active_quests"] as Array).is_empty():
-		active_quests.clear()
 		for q in d["active_quests"]:
 			if q is Dictionary: active_quests.append((q as Dictionary).duplicate(true))
+		if not active_quests.any(func(q: Dictionary): return q.get("qtype") == "delivery"):
+			active_quests.append(EstateCollection.delivery(0))
 	else:
 		_roll_daily_quests()
-	if d.has("displayed_trophies") and d["displayed_trophies"] is Array:
-		displayed_trophies.clear()
-		for tr in d["displayed_trophies"]: displayed_trophies.append(str(tr))
+	displayed_trophies.clear()
+	if d.get("displayed_trophies") is Array:
+		for tr in d.displayed_trophies:
+			if not displayed_trophies.has(str(tr)): displayed_trophies.append(str(tr))
 	if d.has("discovered_items") and d["discovered_items"] is Dictionary:
 		discovered_items = (d["discovered_items"] as Dictionary).duplicate(true)
 	if d.has("discovered_mobs") and d["discovered_mobs"] is Dictionary:
 		discovered_mobs = (d["discovered_mobs"] as Dictionary).duplicate(true)
 	if d.has("discovered_lore") and d["discovered_lore"] is Dictionary:
 		discovered_lore = (d["discovered_lore"] as Dictionary).duplicate(true)
+	known_combat_marks = d.known_combat_marks.duplicate() if d.get("known_combat_marks") is Dictionary else {}
 	prologue_seen = bool(d.get("prologue_seen", true))
 	seen_ending = bool(d.get("seen_ending", false))
 	if d.get("black_market") is Array:
