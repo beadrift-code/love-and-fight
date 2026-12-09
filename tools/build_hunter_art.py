@@ -22,6 +22,7 @@ PAL = {
 }
 INK = {key: ImageColor.getcolor(value, "RGBA") for key, value in PAL.items()}
 HUNTER = person_base("hunter")
+SHIRT_UNDER_HELMET = 7
 
 
 def bitmap(image, x, y, rows):
@@ -51,10 +52,23 @@ STRIDES = [
     (((9, 16), (8, 19), (7, 21), (9, 22)), ((11, 16), (13, 18), (13, 20), (15, 21))),
     (((9, 16), (6, 18), (6, 16), (8, 16)), ((11, 16), (13, 18), (13, 15), (15, 15))),
     (((9, 19), (7, 21), (6, 22), (9, 23)), ((12, 19), (15, 19), (13, 22), (16, 23))),
+    (((9,16),(6,19),(5,22),(8,23)), ((11,16),(13,19),(14,22),(16,23))),
+    # Upward cut: one knee leads the weapon, the trailing boot drops below the coat.
+    (((9,15),(7,19),(5,22),(7,23)), ((11,15),(15,15),(13,18),(16,18))),
+    # Flying lunge: both heels trail the hips, leaving the space below the point clear.
+    (((10,16),(6,17),(2,15),(2,17)), ((12,16),(12,19),(7,21),(8,23))),
+    # Suspended: one long leg hangs below the harness, the other braces against the wall.
+    (((9,15),(8,18),(8,22),(10,23)), ((11,15),(16,16),(16,19),(18,18))),
+    # Plunge: the feet trail high behind the centre of mass.
+    (((9,16),(6,17),(3,13),(2,15)), ((11,16),(13,19),(9,19),(8,17))),
+    # Airborne marksman: bent far leg and extended forward boot balance the stock.
+    (((9,16),(6,18),(3,17),(3,19)), ((11,16),(14,19),(16,22),(18,22))),
+    # Kick: the extended boot, rather than the equipped axe, leads the strike.
+    (((8,17),(7,20),(7,22),(9,23)), ((10,17),(14,16),(17,14),(18,14))),
 ]
-STRIDES.append((((9,16),(6,19),(5,22),(8,23)), ((11,16),(13,19),(14,22),(16,23))))
-# idle, breathe, four walk contacts, rising, falling, tucked roll, kneeling, recoil
-OFFSETS = [(0, 0), (0, 1), (1, 0), (0, 1), (1, 0), (0, 1), (0, -1), (0, 0), (0, 1), (1, 4), (-1, 1)]
+# Same order as CharacterRig.Pose. All worn atlases inherit these registration points.
+OFFSETS = [(0, 0), (0, 1), (1, 0), (0, 1), (1, 0), (0, 1), (0, -1), (0, 0),
+           (0, 1), (1, 4), (-1, 1), (0, -1), (1, 0), (0, -1), (0, 0), (-1, 0), (-1, 1)]
 
 
 def legs(image, frame):
@@ -77,11 +91,13 @@ def upper(image, frame, layer):
     def stamp(x, y, rows):
         bitmap(image, x + dx, y + dy, rows)
 
-    if layer == 1:  # Shirt and exposed head remain visible with both armour slots empty.
+    if layer in (1, SHIRT_UNDER_HELMET):
         stamp(6, 9, [
             "...kDDDk", "..kTTIITk", ".kTTTIIIk", "kDbTTTTDk", "kDbDDDbbk",
             ".kbbCCbk", ".kbCCbbk", ".kmmwmwk", ".kkddnkk",
         ])
+        if layer == SHIRT_UNDER_HELMET:
+            return  # The equipped helmet supplies its own opening and fitted face.
         # Hair behind the brim also supplies a complete silhouette with the hat unequipped.
         stamp(5, 1, [
             "....NNNNNN", "..NNaaccwwN", ".NwaccwwwawN", "NwwaawwwaaaaN",
@@ -89,7 +105,7 @@ def upper(image, frame, layer):
         ])
         image.alpha_composite(HUNTER.crop((9, 4, 21, 11)), (7+dx, 4+dy))
     elif layer == 2:
-        trail = 2 if frame in (2, 4, 6, 7) else 0
+        trail = 2 if frame in (2, 4, 6, 7, 11, 12, 14, 15) else 0
         d = ImageDraw.Draw(image)
         d.polygon([(7+dx,10+dy),(11+dx,12+dy),(9+dx,17+dy),(7+dx,20+dy),
                    (6+dx,18+dy),(2+dx-trail,20+dy),(4+dx-trail,15+dy)],fill=PAL["o"])
@@ -116,9 +132,9 @@ def upper(image, frame, layer):
 
 
 def build_hunter():
-    atlas = Image.new("RGBA", (20 * len(OFFSETS), 24 * 7))
+    atlas = Image.new("RGBA", (20 * len(OFFSETS), 24 * (SHIRT_UNDER_HELMET + 1)))
     for frame in range(len(OFFSETS)):
-        for layer in range(7):
+        for layer in range(SHIRT_UNDER_HELMET + 1):
             cell = Image.new("RGBA", (20, 24))
             if layer == 0:
                 legs(cell, frame)
@@ -135,8 +151,12 @@ def build_hunter():
     rear = Image.new("RGBA", (20*len(OFFSETS), 24))
     for frame,(dx,dy) in enumerate(OFFSETS):
         cell=Image.new("RGBA",(20,24)); d=ImageDraw.Draw(cell)
-        hand=(6+dx,16+dy) if frame in (2,6,10) else (13+dx,15+dy)
-        elbow=(7+dx,14+dy)
+        elbow, hand = {
+            11: ((7,14),(10,10)), 12: ((5,12),(2,10)), 13: ((6,9),(7,6)),
+            14: ((6,10),(7,7)), 15: ((10,14),(15,13)), 16: ((5,12),(3,10)),
+        }.get(frame, ((7,14), (6,16) if frame in (2,6,10) else (13,15)))
+        elbow=(elbow[0]+dx,elbow[1]+dy)
+        hand=(hand[0]+dx,hand[1]+dy)
         line(d, [(9+dx,11+dy),elbow,hand],"k",3)
         line(d, [(9+dx,11+dy),elbow,hand],"C",2)
         d.point((elbow[0],elbow[1]-1),fill=PAL["B"])

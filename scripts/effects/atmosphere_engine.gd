@@ -610,9 +610,9 @@ func _draw_active_lights() -> void:
 		elif h_bonus > 0.05:
 			var r_p: float = 36.0 + h_bonus * 28.0
 			_draw_bloom(_active_light_layer, hand_p, Vector2(r_p, r_p), Color(0.92, 0.80, 0.62, (0.15 + h_bonus * 0.14) * flk_p))
-		if h_bonus > 0.05 or holding_torch:
-			_draw_miner_beam_cone(hand_p, 138.0 + h_bonus * 85.0, 0.32 if h_bonus > 0.05 else 0.42,
-				Color(0.98, 0.86, 0.64, 0.16 + h_bonus * 0.14) if h_bonus > 0.05 else Color(1.0, 0.68, 0.28, 0.12))
+		# 仅矿灯头盔投影方向性锥形光柱（手持火把保持纯粹 360° 圆形温暖火光，不做手电筒射灯！）
+		if h_bonus > 0.05:
+			_draw_miner_beam_cone(hand_p, 138.0 + h_bonus * 85.0, 0.32, Color(0.98, 0.86, 0.64, 0.16 + h_bonus * 0.14))
 
 	# 4. 瞬态战斗发光（开火、爆炸、剑气、法术、弹反金闪）
 	for fl in _flashes:

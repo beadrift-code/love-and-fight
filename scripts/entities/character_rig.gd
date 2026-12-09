@@ -2,11 +2,13 @@ class_name CharacterRig
 extends Node2D
 ## Hunter paper doll. All body layers share a 40×48 frame and a common foot anchor.
 
-enum AnimState { IDLE, RUN, JUMP, FALL, ROLL, HURT }
-enum Pose { IDLE, BREATH, STEP_A, STEP_B, STEP_C, STEP_D, RISE, FALL, TUCK, KNEEL, FLINCH }
+enum AnimState { IDLE, RUN, JUMP, FALL, ROLL, HURT, TOW, HANG, HOVER, GLIDE, DROP_HEAVY, DROP_SPEAR, DROP_CHAIN }
+enum Pose { IDLE, BREATH, STEP_A, STEP_B, STEP_C, STEP_D, RISE, FALL, TUCK, KNEEL, FLINCH,
+	LIFT, LUNGE, HANG, DIVE, AIR_AIM, KICK }
 enum Part { LEGS, SHIRT, COAT, HAT, HELMET, PLATE, GAITERS, BAG, RIG }
 
 const BODY := preload("res://assets/sprites/characters/hunter_layers.png")
+const SHIRT_UNDER_HELMET := 7
 const GEAR := preload("res://assets/sprites/characters/hunter_held.png")
 const HELD_FRAMES := {"pick_copper": 0, "wpn_shortsword": 1, "wpn_crossbow": 2}
 const SUPPLIES := ["item_torch", "item_platform", "item_bomb", "pot_heal"]
@@ -28,6 +30,8 @@ const SHOULDERS := [
 	Vector2(0, -24), Vector2(0, -22), Vector2(2, -24), Vector2(0, -22),
 	Vector2(2, -24), Vector2(0, -22), Vector2(0, -26), Vector2(0, -24),
 	Vector2(0, -22), Vector2(2, -16), Vector2(-2, -22),
+	Vector2(0, -26), Vector2(2, -24), Vector2(0, -26),
+	Vector2(0, -24), Vector2(-2, -24), Vector2(-2, -22),
 ]
 
 var anim_state: int = AnimState.IDLE
@@ -35,6 +39,7 @@ var facing: int = 1
 var aim_angle: float = 0.0
 var body_root := Node2D.new()
 var rear_arm := Sprite2D.new()
+var _hook_arm := Node2D.new()
 var front_arm := Node2D.new()
 var _sleeve := Sprite2D.new()
 var held_spr := Sprite2D.new()
@@ -80,6 +85,10 @@ func _ready() -> void:
 	rear_arm.centered = false
 	rear_arm.position = Vector2(-20, -28)
 	body_root.add_child(rear_arm)
+	body_root.add_child(_hook_arm)
+	_hook_arm.add_child(_arm_sprite(3, Vector2(-2, -16)))
+	_hook_arm.add_child(_arm_sprite(4, Vector2(8, -16)))
+	_hook_arm.hide()
 	for part in range(Part.size()):
 		var piece := Sprite2D.new()
 		piece.hframes = Pose.size()
@@ -136,6 +145,8 @@ func _update_equipment() -> void:
 	_layers[Part.COAT].visible = armor != null and armor.def_id == "arm_hunter_coat"
 	_layers[Part.HAT].visible = helmet != null and helmet.def_id == "helm_leather"
 	_wear(Part.HELMET, helmet, "helm_leather")
+	var shirt := _layers[Part.SHIRT]
+	shirt.frame_coords = Vector2i(shirt.frame_coords.x, SHIRT_UNDER_HELMET if _layers[Part.HELMET].visible else Part.SHIRT)
 	_wear(Part.PLATE, armor, "arm_hunter_coat")
 	_wear(Part.GAITERS, greaves)
 	_wear(Part.BAG, GameState.equip_slots.get("bag"))
@@ -339,6 +350,18 @@ func get_muzzle_global_pos() -> Vector2:
 	return muzzle_socket.global_position
 
 
+func grip_hook(active: bool, anchor: Vector2) -> void:
+	_hook_arm.visible = active and not _searching and not _social
+	rear_arm.visible = not _hook_arm.visible
+	if _hook_arm.visible:
+		_hook_arm.position = SHOULDERS[rear_arm.frame] + Vector2(-5, 21)
+		_hook_arm.rotation = _hook_arm.position.angle_to_point(body_root.to_local(anchor))
+
+
+func hook_grip() -> Vector2:
+	return _hook_arm.to_global(Vector2(12, 0))
+
+
 func get_lamp_origin(holding_torch: bool) -> Vector2:
 	if holding_torch:
 		# The flame is centred on texel (11, 7) of the 40 × 34 torch frame.
@@ -388,6 +411,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 	var weapon_rot := _held_base_rot
 	var weapon_scale := _held_base_scale
 	var weapon_tint := Color.WHITE
+	var keep_aim := false
 
 	if _searching:
 		pose = Pose.KNEEL
@@ -398,6 +422,18 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		body_lean = snappedf(_roll_time * TAU / 0.30, PI / 8.0) * facing
 	elif _hurt_time > 0.0 or state == AnimState.HURT:
 		pose = Pose.FLINCH
+	elif state == AnimState.TOW:
+		pose = Pose.LUNGE
+		body_lean = 0.22 * facing
+		keep_aim = true
+	elif state == AnimState.HANG:
+		pose = Pose.HANG
+		body_lean = -0.12 * facing
+		keep_aim = true
+	elif state in [AnimState.HOVER, AnimState.GLIDE]:
+		pose = Pose.LIFT if state == AnimState.HOVER else Pose.AIR_AIM
+		body_lean = -0.10 * facing
+		keep_aim = true
 	elif state == AnimState.RUN:
 		pose = Pose.STEP_A + int(_time * 11.0) % 4
 	elif state == AnimState.JUMP:
@@ -419,6 +455,16 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		angle = -0.12 if _offer_time > 0.0 else 1.1
 	elif _searching:
 		angle = 0.27 if int(_time * 3.0) % 2 == 0 else 0.52
+	elif state in [AnimState.DROP_HEAVY, AnimState.DROP_SPEAR, AnimState.DROP_CHAIN]:
+		pose = Pose.DIVE
+		if state == AnimState.DROP_CHAIN:
+			pose = Pose.LIFT
+			angle = _aim_local(_spin_angle)
+			reach += 5.0
+		else:
+			body_lean = (0.42 if state == AnimState.DROP_SPEAR else 0.22) * facing
+			keep_aim = true
+			reach += 12.0
 	elif reloading:
 		angle = 0.72 + sin(_time * 14.0) * 0.14
 		weapon_rot += sin(_time * 18.0) * 0.18
@@ -472,12 +518,78 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 					weapon_rot -= 0.32 * coil
 					body_lean = -(0.12 if not _swing_finisher else 0.20) * coil * float(facing)
 					if state == AnimState.IDLE: pose = Pose.STEP_D
+		match _swing_style:
+			"rise_cut":
+				pose = Pose.LIFT
+				angle = _aim_local(world_angle) + 1.28
+				body_lean = 0.12 * facing
+			"air_stab", "sky_thrust":
+				pose = Pose.LIFT
+				reach = -6.0
+			"loft_cleave":
+				pose = Pose.LIFT
+				angle = -1.62 - 0.28 * coil
+			"landing_draw":
+				pose = Pose.KNEEL
+				angle = 1.95
+				reach = -5.0
 	elif _swing > 0.0:
 		var t: float = 1.0 - _swing
 		var whip: float = ease(clampf(t / 0.56, 0.0, 1.0), 0.32)
 		var settle: float = clampf((t - 0.68) / 0.32, 0.0, 1.0)
 		var punch: float = sin(clampf(t / 0.45, 0.0, 1.0) * PI)
-		if _swing_style == "pogo":
+		# A timed swing first connects at t=.16. Instant skills enter on that same key.
+		var contact := clampf((t - 0.16) / 0.40, 0.0, 1.0)
+		if _swing_style == "rise_cut":
+			pose = Pose.LIFT
+			angle -= 1.28 * contact * (1.0 - settle)
+			body_lean = -0.19 * facing
+			keep_aim = true
+			reach += 9.0 * (1.0 - settle)
+		elif _swing_style in ["sky_thrust", "air_stab", "hook_thrust"]:
+			pose = Pose.LIFT if _swing_style == "air_stab" else Pose.LUNGE
+			body_lean = (0.10 if _swing_style == "air_stab" else 0.32) * facing
+			reach += (10.0 if _swing_style == "air_stab" else 16.0) * (1.0 - settle)
+			keep_aim = true
+		elif _swing_style in ["loft_cleave", "hook_crush", "hook_cut"]:
+			pose = Pose.DIVE if _swing_style != "hook_cut" else Pose.LUNGE
+			angle += (1.0 - settle) * contact * 1.12
+			body_lean = 0.25 * facing
+			reach += 10.0 * (1.0 - settle)
+			keep_aim = true
+		elif _swing_style == "hook_bash":
+			pose = Pose.LUNGE
+			body_lean = 0.32 * facing
+			reach += 12.0 * (1.0 - settle)
+			keep_aim = true
+		elif _swing_style == "hook_sweep":
+			pose = Pose.LUNGE
+			angle += contact * TAU
+			reach += 4.0
+		elif _swing_style == "landing_draw":
+			pose = Pose.KNEEL if contact < 0.6 else Pose.STEP_A
+			reach += 15.0 * (1.0 - settle)
+			keep_aim = true
+		elif _swing_style == "plunge_land":
+			pose = Pose.KNEEL if settle < 0.5 else Pose.STEP_A
+			angle = 0.85 * (1.0 - settle)
+			body_y = -18.0
+		elif _swing_style == "rebound":
+			pose = Pose.LIFT
+			angle = 1.45
+		elif _swing_style in ["release_flip", "rocket", "cushion", "momentum_shot"]:
+			var flight := clampf((t - 0.16) / 0.84, 0.0, 1.0)
+			pose = Pose.LUNGE if _swing_style == "momentum_shot" else Pose.LIFT
+			if _swing_style == "release_flip":
+				pose = Pose.DIVE if flight < 0.7 else Pose.AIR_AIM
+				body_lean = -snappedf(TAU * flight, PI / 8.0) * facing
+			elif _swing_style == "cushion":
+				pose = Pose.AIR_AIM
+				body_lean = -0.35 * (1.0 - flight) * facing
+			else:
+				body_lean = 0.22 * (1.0 - flight) * facing
+			keep_aim = true
+		elif _swing_style == "pogo":
 			# 空中下劈：收腿俯冲，兵刃在脚底拉出半月下斩！
 			pose = Pose.FALL
 			angle = lerpf(0.65, 2.35, whip)
@@ -491,7 +603,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 			body_lean = 0.15 * punch * float(facing)
 		elif _swing_style == "kick":
 			# 战斧右键破防重踢：兵刃后甩、上身后仰蹬腿猛踹！
-			if state == AnimState.IDLE: pose = Pose.STEP_A
+			pose = Pose.KICK if settle < 0.7 else Pose.STEP_A
 			angle = -1.35 * (1.0 - settle)
 			reach -= 4.0 * (1.0 - settle)
 			body_lean = -0.22 * float(facing) * (1.0 - settle)
@@ -687,6 +799,6 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		elif _charge_ratio >= 0.90: bow_row = 3
 		elif _charge_ratio >= 0.32: bow_row = 2
 		held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, bow_row)
-	front_arm.rotation = angle
-	front_arm.position += (Vector2.RIGHT.rotated(angle) * reach).round()
+	front_arm.rotation = angle - body_lean * facing if keep_aim else angle
+	front_arm.position += (Vector2.RIGHT.rotated(front_arm.rotation) * reach).round()
 	modulate = Color(1.5, 0.55, 0.55, 0.85) if hurt_flash else Color.WHITE

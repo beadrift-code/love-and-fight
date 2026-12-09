@@ -1289,6 +1289,14 @@ func _test_equipped_art_and_gifts() -> void:
 	rig._set_pose(CharacterRig.Pose.KNEEL)
 	var hood := rig._layers[CharacterRig.Part.HELMET].frame_coords
 	_assert(hood.x == CharacterRig.Pose.KNEEL and hood.y != steel_row and hood.y == doll._layers[CharacterRig.Part.HELMET].frame_coords.y, "Equal-tier steel helm and hood keep their distinct cut in the world and on the inventory doll")
+	var world_shirt := rig._layers[CharacterRig.Part.SHIRT]
+	var panel_shirt := doll._layers[CharacterRig.Part.SHIRT]
+	var fitted_head := world_shirt.frame_coords.y == CharacterRig.SHIRT_UNDER_HELMET and panel_shirt.frame_coords.y == world_shirt.frame_coords.y
+	GameState.equip_item_by_id("helmet","helm_leather",false)
+	rig._update_equipment()
+	doll._update_equipment()
+	var bare_head := world_shirt.frame_coords.y == CharacterRig.Part.SHIRT and panel_shirt.frame_coords.y == world_shirt.frame_coords.y
+	_assert(fitted_head and bare_head, "Switching from the hood to the brimmed hat restores the full profile in the world and equipment panel")
 	var pack := rig._layers[CharacterRig.Part.BAG]
 	_assert(pack.visible and pack.frame_coords == Vector2i(CharacterRig.Pose.KNEEL,5), "Loaded expedition pack follows the hunter into the chest-search pose")
 	rig.set_held_item("wpn_sbow_t1_oak")

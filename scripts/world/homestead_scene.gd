@@ -24,6 +24,7 @@ var romance_modal: RomanceModal = null
 var workbench_modal: WorkbenchModal = null
 var story_modal: StoryCutsceneModal = null
 var story_banner: StoryBanner = null
+var pause_modal: PauseMenuModal = null
 var atmosphere: AtmosphereEngine = null
 
 var _furn_layer: Node2D = null
@@ -101,6 +102,7 @@ func _ready() -> void:
 	hud = HudBar.new()
 	add_child(hud)
 	hud.bind_player(player, false)
+	hud.menu_requested.connect(_on_hud_menu_requested)
 
 	map_overlay = RaidMapOverlay.new()
 	add_child(map_overlay)
@@ -131,6 +133,10 @@ func _ready() -> void:
 	story_modal = StoryCutsceneModal.new()
 	story_modal.finished.connect(_sync_player_lock)
 	add_child(story_modal)
+
+	pause_modal = PauseMenuModal.new()
+	pause_modal.closed.connect(_sync_player_lock)
+	add_child(pause_modal)
 
 	_create_build_mode_toolbar()
 	_check_show_raid_report()
@@ -694,8 +700,17 @@ func _check_show_raid_report() -> void:
 		_report_panel = null, true)
 
 
+func _on_hud_menu_requested() -> void:
+	if _any_modal_open():
+		return
+	if build_mode:
+		toggle_build_mode()
+	pause_modal.open_modal(false)
+	_sync_player_lock()
+
+
 func _any_modal_open() -> bool:
-	return (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null or (story_modal != null and story_modal.visible)
+	return (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null or (story_modal != null and story_modal.visible) or (pause_modal != null and pause_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -796,6 +811,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_B:
 			toggle_build_mode()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
+			if build_mode:
+				toggle_build_mode()
+			else:
+				pause_modal.open_modal(false)
+				_sync_player_lock()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_E and not build_mode and not _nearest_hotspot.is_empty():
 			var vp: Viewport = get_viewport()

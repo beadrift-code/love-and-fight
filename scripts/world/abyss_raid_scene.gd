@@ -25,6 +25,7 @@ var inv_modal: InventoryModal = null
 var loot_modal: LootContainerModal = null
 var map_overlay: RaidMapOverlay = null
 var story_banner: StoryBanner = null
+var pause_modal: PauseMenuModal = null
 var prop_layer: Node2D = null
 var entity_layer: Node2D = null
 var ui_overlay: Node2D = null
@@ -123,6 +124,7 @@ func _ready() -> void:
 	hud = HudBar.new()
 	add_child(hud)
 	hud.bind_player(player, true)
+	hud.menu_requested.connect(_on_hud_menu_requested)
 
 	map_overlay = RaidMapOverlay.new()
 	add_child(map_overlay)
@@ -140,6 +142,10 @@ func _ready() -> void:
 
 	story_banner = StoryBanner.new()
 	add_child(story_banner)
+
+	pause_modal = PauseMenuModal.new()
+	pause_modal.closed.connect(_sync_locks)
+	add_child(pause_modal)
 
 	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), extractions, chests, 14)
 	_update_terraria_cave_lighting()
@@ -1256,8 +1262,15 @@ func trigger_extraction_success(ext_name: String) -> void:
 		tree.call_deferred("change_scene_to_file", "res://scenes/world/homestead.tscn")
 
 
+func _on_hud_menu_requested() -> void:
+	if raid_finished or inv_modal.visible or loot_modal.visible or map_overlay.full_map_open or pause_modal.visible:
+		return
+	pause_modal.open_modal(true)
+	_sync_locks()
+
+
 func _sync_locks() -> void:
-	var sorting_items := inv_modal.visible or loot_modal.visible
+	var sorting_items := inv_modal.visible or loot_modal.visible or (pause_modal != null and pause_modal.visible)
 	if player != null:
 		player.controls_locked = sorting_items or (map_overlay != null and map_overlay.full_map_open)
 	if story_banner != null:
@@ -1560,7 +1573,7 @@ func _draw_world_overlays() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if raid_finished or inv_modal.visible or loot_modal.visible:
+	if raid_finished or inv_modal.visible or loot_modal.visible or (pause_modal != null and pause_modal.visible):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_M:
@@ -1568,9 +1581,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_sync_locks()
 			var vp1: Viewport = get_viewport()
 			if vp1 != null: vp1.set_input_as_handled()
-		elif event.keycode == KEY_ESCAPE and map_overlay.full_map_open:
-			map_overlay.toggle_full_map()
-			_sync_locks()
+		elif event.keycode == KEY_ESCAPE:
+			if map_overlay.full_map_open:
+				map_overlay.toggle_full_map()
+				_sync_locks()
+			else:
+				pause_modal.open_modal(true)
+				_sync_locks()
 			var vp2: Viewport = get_viewport()
 			if vp2 != null: vp2.set_input_as_handled()
 		elif event.keycode in [KEY_TAB, KEY_I] and not map_overlay.full_map_open:

@@ -1,13 +1,17 @@
 """Hunter wardrobe on the same joints and foot anchors as the unarmoured body."""
 from .canvas import Canvas, INK, OAK, WALNUT, BRASS, GOLD, SILVER, IRON, MID, ICE, PARCH
+from .people import base
+
+FITTED_FACE = base("hunter").crop((9, 4, 21, 11))
+CLOSED_HELMETS = {"helm_t4_inquisitor", "helm_t6_crimson", "helm_t3_bone", "helm_t5_dragon"}
 
 # Lines are painted at the logical brush size. Gaps in visors, horns and hood openings
 # show the hunter's face underneath in every pose.
 HELMETS = {
-    "helm_t2_steel": (4,2, [
+    "helm_t2_steel": (5,0, [
         "....####","..##mllm##",".#mllmssmm#",".#mmmsmsmm#","##sssmsmmm##",
         "#smmmllllmmm#",".#ss##.....#",".#ms#",".###"]),
-    "helm_iron_sallet": (3,1, [
+    "helm_iron_sallet": (4,0, [
         ".....#####","...##mllmm#","..#mlmmsss##",".#mlmmss#gll#",".#mmssmm#gxg#",
         "##ssmmsss#g##","..#ss####..##","..#sms#","...#ss#","....##"]),
     "helm_t4_inquisitor": (4,1, [
@@ -19,10 +23,10 @@ HELMETS = {
     "helm_t6_crimson": (1,0, [
         "....####","..##xxmm##",".#xmmsssmx#####","#xx##..#mllmmm#",".##...#mlgssmmm#",
         ".....#mmssmggmml#",".....#mgglllmmms#","......#s#####ss#","......#smg#msms#",".......#xmmssm#","........##mss#","..........###"]),
-    "helm_t1_miner": (3,2, [
+    "helm_t1_miner": (4,0, [
         "....#####","..##gllgm##",".#ggmmsslg##",".#mgmsss#glg#",".#smssss#lxl#",
-        "##gggggmgllg##","#mmssmmmmmmm##","..#ss#","...##"]),
-    "helm_t2_hood": (1,1, [
+        "##gggggmgllg##",".#mss##","..#ss#","...##"]),
+    "helm_t2_hood": (2,0, [
         "........###",".....###mll#","...##llmmmsm#",".##lmmmssmmmm#","##smmssssmmssm#",
         ".#ssssssmms##m#","..#ssmmlms#...#","...#smmmms#","...#mssmms#","..#mmsmsmsm#",".#ss##mss##","###...###"]),
     "helm_t3_bone": (2,0, [
@@ -63,6 +67,10 @@ DRESS={
 def helmet(c, identity, palette):
     x,y,rows=HELMETS[identity]
     colors=dict(zip("#smlgx",(INK,*palette)))
+    if identity in CLOSED_HELMETS:
+        c.poly(palette[0],(7,5),(10,3),(14,4),(15,7),(13,10),(9,10),(7,8),edge=INK)
+    else:
+        c.paste(FITTED_FACE,(6,5))
     for dy,row in enumerate(rows):
         for dx,mark in enumerate(row):
             if mark!=".": c.dot(colors[mark],(x+dx,y+dy))

@@ -130,13 +130,70 @@ def guard(draw, frame):
             draw.line((x+2,y-side,x+3,y-side*2), fill=STEEL[3])
 
 
+def rising_edge(draw, frame):
+    tip = (0, -0.46, -0.90, -1.20, -1.38, -1.47)[frame]
+    heel = (1.12, 1.04, 0.68, 0.24, -0.36, -0.97)[frame]
+    ribbon(draw, 26, heel, tip, (4,5,4,3,2,1)[frame], STEEL[1])
+    ribbon(draw, 26, heel * 0.40 + tip * 0.60, tip, 2, BRONZE[3 if frame < 4 else 2])
+    if frame < 4:
+        ribbon(draw, 21, heel + 0.13, (heel+tip)*0.5, 2, BRONZE[1])
+
+
+def air_stab(draw, frame):
+    thrust(draw, frame)
+    if frame < 5:
+        x = 46 + frame
+        draw.line((x-5,35,x,34), fill=STEEL[1])
+        draw.line((x+1,29,x+7,29), fill=BRONZE[2 if frame < 3 else 1])
+
+
+def slipstream(draw, frame):
+    # Paired tapered strokes behind the boots. The middle stays clear of the silhouette.
+    for side in (-1, 1):
+        x = 25 - frame * 2
+        y = 32 + side * (6 + frame)
+        draw.polygon([(x,y),(x-6,y+side),(max(2,x-12+frame),y+side*3),(x-6,y)], fill=STEEL[1])
+        draw.line((x-4,y,x,y), fill=STEEL[3 if frame < 3 else 2])
+
+
+def cushion(draw, frame):
+    # Short divergent exhaust jets for the shot that brakes a fall.
+    for side in (-1,1):
+        x = 37 + frame * 3
+        y = 32 + side * (4 + frame * 2)
+        draw.line([(x-3,y-side*2),(x+2,y),(x,y+side*3)], fill=STONE[1], width=2)
+        draw.line((x-3,y-side*2,x+1,y), fill=EMBER[3 if frame < 2 else 1])
+
+
+def landing(draw, frame):
+    ground(draw, frame)
+    # The ground breaks across the damage radius on contact; only the chips travel afterwards.
+    for side in (-1,1):
+        x = PIVOT + side * 25
+        y = PIVOT - min(3, frame)
+        if frame < 4:
+            draw.line([(x-side*8,y),(x-side*4,y-2),(x-side,y),(x,y-1)], fill=STONE[2])
+            draw.line((x-side*3,y-2,x-side,y), fill=BRONZE[3 if frame < 2 else 2])
+        if frame < 2:
+            draw.line((PIVOT+side*5,32,PIVOT+side*13,31), fill=BRONZE[2])
+
+
+def hook_contact(draw, frame):
+    for side in (-1,1):
+        x = 31 - frame * 2
+        y = 32 + side * (3+frame)
+        draw.line((x,y,x-4+frame//2,y+side*2),fill=BRONZE[3 if frame < 2 else 1])
+    if frame < 3:
+        draw.line((33,30,36+frame,28),fill=STEEL[3])
+
+
 def motions():
     # Row order matches WeaponVfx.Art.
     renderers = (
         lambda d,f: sweep(d,f,STEEL,3), lambda d,f: sweep(d,f,ROSE,3.5),
         lambda d,f: sweep(d,f,BRONZE,6), thrust, ground, spin, line_cut,
         lambda d,f: muzzle(d,f,False), lambda d,f: muzzle(d,f,True), guard,
-        lambda d,f: sweep(d,f,STONE,4.5),
+        lambda d,f: sweep(d,f,STONE,4.5), rising_edge, air_stab, slipstream, cushion, landing, hook_contact,
     )
     page = Image.new("RGBA", (FRAMES*64, len(renderers)*64))
     for row, render in enumerate(renderers):
@@ -219,9 +276,9 @@ def projectiles():
 
 
 def hardware():
-    # Two alternating links, a studded iron weight and the two defensive windows.
-    strip = Image.new("RGBA", (24*5, 24))
-    for i in range(5):
+    # Links, chain weight, defensive windows and two jaws of the grapnel.
+    strip = Image.new("RGBA", (24*7, 24))
+    for i in range(7):
         cell = Image.new("RGBA", (24,24))
         d = ImageDraw.Draw(cell)
         if i == 0:
@@ -238,13 +295,24 @@ def hardware():
             d.line([(9,12),(10,10),(12,10)], fill=STEEL[3])
             d.line((11,13,14,12), fill=STEEL[0])
             d.point((13,11), fill=BRONZE[2])
-        else:
+        elif i < 5:
             palette = BRONZE if i == 3 else STEEL
             for sign in (-1, 1):
                 rim = [(12,12+sign*8),(15,12+sign*6),(17,12+sign*3),(18,12+sign)]
                 d.line(rim, fill=palette[0], width=2)
                 d.line(rim[:3], fill=palette[2])
                 if i == 3: d.line((16,12+sign*5,17,12+sign*3), fill=palette[3])
+        else:
+            # The rightmost tooth sits on (12,12), the gameplay attachment point.
+            spread = 3 if i == 5 else 5
+            d.line((4,12,12,12),fill=INK,width=3)
+            for side in (-1,1):
+                jaw = [(12,12),(9,12+side*spread),(6,12+side*spread),(5,12+side*(spread-2))]
+                d.line(jaw, fill=INK, width=3)
+                d.line(jaw, fill=STEEL[2])
+                d.point(jaw[1], fill=STEEL[3])
+            d.line((5,12,10,12),fill=BRONZE[2])
+            d.point((12,12),fill=STEEL[3])
         strip.paste(cell, (i*24, 0))
     export("combat_hardware.png", strip)
 

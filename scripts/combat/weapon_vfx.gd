@@ -2,7 +2,8 @@ class_name WeaponVfx
 extends Sprite2D
 ## Pixel motion accents. A normal melee trail shares the weapon's physics clock and hitstop.
 
-enum Art { STEEL, BLADE, CLEAVE, THRUST, GROUND, SPIN, CUT, FLASH, AIR, GUARD, MAUL }
+enum Art { STEEL, BLADE, CLEAVE, THRUST, GROUND, SPIN, CUT, FLASH, AIR, GUARD, MAUL,
+	RISE_CUT, AIR_STAB, SLIPSTREAM, CUSHION, LANDING, HOOK_CONTACT }
 enum Contact { BLOCK, PARTIAL, FLESH, CRITICAL, EXECUTE, SHATTER }
 const CONTACT_SHEET := preload("res://assets/vfx/combat_contact.png")
 const SHEET := preload("res://assets/vfx/weapon_motion.png")
@@ -15,7 +16,7 @@ var _attacker: PlayerSide
 var _attack: Dictionary
 
 
-static func _play(parent: Node, origin: Vector2, direction: Vector2, art: int,
+static func play_motion(parent: Node, origin: Vector2, direction: Vector2, art: int,
 		reach: float, duration: float, sheet: Texture2D = SHEET) -> WeaponVfx:
 	if parent == null or DisplayServer.get_name() == "headless":
 		return null
@@ -36,7 +37,7 @@ static func _play(parent: Node, origin: Vector2, direction: Vector2, art: int,
 
 static func spawn_contact(parent: Node, pos: Vector2, dir: Vector2, impact: Contact) -> void:
 	var duration := 0.20 if impact in [Contact.SHATTER, Contact.EXECUTE] else 0.13
-	_play(parent, pos, dir, impact, DRAWN_REACH, duration, CONTACT_SHEET)
+	play_motion(parent, pos, dir, impact, DRAWN_REACH, duration, CONTACT_SHEET)
 
 
 static func spawn_slash(parent: Node, pos: Vector2, dir: Vector2, reach: float, kind: String,
@@ -46,7 +47,7 @@ static func spawn_slash(parent: Node, pos: Vector2, dir: Vector2, reach: float, 
 		"blade", "dagger": art = Art.BLADE
 		"axe": art = Art.CLEAVE
 		"mace", "flail", "longbow", "matchlock": art = Art.MAUL
-	var motion := _play(parent, pos, dir, art, reach, 0.19 if finisher else 0.13)
+	var motion := play_motion(parent, pos, dir, art, reach, 0.19 if finisher else 0.13)
 	if motion != null:
 		var rising := upward or (step % 2 == 1 and not finisher)
 		motion.flip_v = rising != (dir.x < -0.05)
@@ -57,25 +58,25 @@ static func spawn_slash(parent: Node, pos: Vector2, dir: Vector2, reach: float, 
 
 static func spawn_thrust(parent: Node, pos: Vector2, dir: Vector2, reach: float, _kind: String,
 		_step := 0, finisher := false, _tier := 1) -> WeaponVfx:
-	return _play(parent, pos, dir, Art.THRUST, reach, 0.15 if finisher else 0.11)
+	return play_motion(parent, pos, dir, Art.THRUST, reach, 0.15 if finisher else 0.11)
 
 
 static func spawn_slam_shock(parent: Node, pos: Vector2, reach: float, kind := "mace",
 		dir := Vector2.RIGHT) -> WeaponVfx:
 	if kind in ["shield", "flail"]:
-		return _play(parent, pos, dir, Art.GUARD, reach, 0.12)
-	return _play(parent, pos, Vector2.RIGHT, Art.GROUND, reach, 0.20)
+		return play_motion(parent, pos, dir, Art.GUARD, reach, 0.12)
+	return play_motion(parent, pos, Vector2.RIGHT, Art.GROUND, reach, 0.20)
 
 
 static func spawn_spin_ring(parent: Node, pos: Vector2, reach: float, _kind := "dagger") -> WeaponVfx:
-	return _play(parent, pos, Vector2.RIGHT, Art.SPIN, reach, 0.16)
+	return play_motion(parent, pos, Vector2.RIGHT, Art.SPIN, reach, 0.16)
 
 
 static func spawn_iaido_line(parent: Node, start: Vector2, end: Vector2, _kind := "blade") -> WeaponVfx:
 	var line := end - start
 	if line.is_zero_approx():
 		return null
-	var motion := _play(parent, start, line, Art.CUT, line.length(), 0.16)
+	var motion := play_motion(parent, start, line, Art.CUT, line.length(), 0.16)
 	if motion != null:
 		motion.scale.y = 1.0
 	return motion
@@ -84,7 +85,7 @@ static func spawn_iaido_line(parent: Node, start: Vector2, end: Vector2, _kind :
 static func spawn_muzzle_cone(parent: Node, pos: Vector2, dir: Vector2, reach: float,
 		spread: float, kind: String) -> WeaponVfx:
 	var gun := kind in ["matchlock", "handcannon"]
-	var motion := _play(parent, pos, dir, Art.FLASH if gun else Art.AIR, reach, 0.12 if gun else 0.09)
+	var motion := play_motion(parent, pos, dir, Art.FLASH if gun else Art.AIR, reach, 0.12 if gun else 0.09)
 	if motion != null and gun:
 		motion.scale.y = motion.scale.x * clampf(0.55 + spread, 0.6, 1.15)
 	return motion

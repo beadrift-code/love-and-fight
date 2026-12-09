@@ -2,6 +2,8 @@ class_name HudBar
 extends CanvasLayer
 ## 家园状态、矿井生命与破晓倒计时，以及六格装备快捷栏。
 
+signal menu_requested
+
 var is_raid_mode: bool = false
 var player_ref: PlayerSide = null
 
@@ -160,11 +162,13 @@ func _build_hud() -> void:
 	_help_panel.add_theme_stylebox_override("panel", _raid_frame(Color("#625966"), 2))
 	root.add_child(_help_panel)
 	var controls := InventorySkin.row(_help_panel)
+	var menu_btn := InventorySkin.action(controls, "菜单 Esc", func(): menu_requested.emit())
+	menu_btn.tooltip_text = "打开系统暂停/退出菜单"
 	var help := InventorySkin.action(controls, "按键 F1", _toggle_help)
 	help.tooltip_text = "展开或收起操作说明"
 	_hint_lbl = InventorySkin.label(controls, "", InventorySkin.SILVER)
 	_hint_lbl.visible = _help_open
-	_help_panel.visible = not is_raid_mode or _help_open
+	_help_panel.visible = true
 
 	# Center Floating Interaction / Extraction Prompt
 	_prompt_lbl = Label.new()
@@ -192,7 +196,7 @@ func _build_hud() -> void:
 func _toggle_help() -> void:
 	_help_open = not _help_open
 	_hint_lbl.visible = _help_open
-	_help_panel.visible = not is_raid_mode or _help_open
+	_help_panel.visible = true
 
 
 func _unhandled_input(event: InputEvent) -> void:

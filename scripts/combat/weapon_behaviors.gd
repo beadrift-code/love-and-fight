@@ -495,10 +495,12 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 static func apply_rising_melee_bonus(p: PlayerSide, subtype: String, aim_dir: Vector2, melee_data: Dictionary) -> void:
 	match subtype:
 		"sword", "blade":
-			# 升龙上挑：轻度二次托举 + 挑空击飞 + 15% 增伤
+			# 升龙上挑：轻度二次托举 + 剑弧上扬 + 挑空击飞 + 15% 增伤
 			p.velocity.y = minf(p.velocity.y, -155.0)
 			melee_data["dmg"] = int(round(float(melee_data.get("dmg", 18)) * 1.15))
+			melee_data["aim_dir"] = (aim_dir + Vector2(0.0, -0.52)).normalized()
 			melee_data["up_launch"] = true
+			melee_data["style"] = "rise_cut"
 			melee_data["rising_tag"] = "升龙斩"
 			WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.88, 0.56, 0.45))
 		"dagger":
@@ -506,6 +508,7 @@ static func apply_rising_melee_bonus(p: PlayerSide, subtype: String, aim_dir: Ve
 			p._air_hover_t = maxf(p._air_hover_t, 0.16)
 			p.velocity.y = minf(p.velocity.y, -25.0)
 			melee_data["rising_tag"] = "凌空刺"
+			melee_data["style"] = "air_stab"
 		"spear":
 			# 斜上飞刺：沿瞄准方向斜上突刺一段，强势制空
 			var boost_dir: Vector2 = aim_dir
@@ -514,11 +517,13 @@ static func apply_rising_melee_bonus(p: PlayerSide, subtype: String, aim_dir: Ve
 			p.velocity += boost_dir * 165.0
 			melee_data["reach"] = float(melee_data.get("reach", 48.0)) * 1.15
 			melee_data["rising_tag"] = "飞刺"
+			melee_data["style"] = "sky_thrust"
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.55, 0.90, 1.0, 0.45))
 		"axe", "mace":
 			# 重武上升期提前举高蓄势，缩短前摇便于在最高点砸出
 			melee_data["windup"] = float(melee_data.get("windup", 0.14)) * 0.85
 			melee_data["rising_tag"] = "凌空蓄势"
+			melee_data["style"] = "loft_cleave"
 
 
 ## 2. 高速下坠期重型武器俯冲派生（Plunge / Dive Attack）：返回 true 表示进入持续俯冲状态
@@ -537,7 +542,6 @@ static func start_plunge_dive(p: PlayerSide, subtype: String, aim_dir: Vector2, 
 		dive_dir = Vector2(clampf(sx, -0.76, 0.76), maxf(0.65, aim_dir.y)).normalized()
 		p.velocity = dive_dir * 455.0
 		p.facing = 1 if dive_dir.x >= 0.0 else -1
-		WeaponVfx.spawn_thrust(p.get_parent(), p.global_position + Vector2(0, -16), dive_dir, 64.0, "spear", 2, true, 3)
 		Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "★ 龙骑贯刺!", Color("#8ce6eb"), 1.06)
 	elif subtype == "flail":
 		# 旋链钻坠：脚下高速旋转铁球多段刮伤
@@ -553,8 +557,7 @@ static func start_plunge_dive(p: PlayerSide, subtype: String, aim_dir: Vector2, 
 		"crit": crit, "crit_mult": crit_mult, "kb": kb, "noise_mult": noise_mult,
 	}
 	p._action_cd = 0.28
-	if p.rig != null:
-		p.rig.trigger_strike(dive_dir, 2, true, "pogo")
+	p.refresh_plunge_pose()
 	WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.72, 0.36, 0.62))
 	AudioManager.play_sfx("sfx_heavy_swing", -4.5, 0.14)
 	return true

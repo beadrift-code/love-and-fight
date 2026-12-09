@@ -68,6 +68,7 @@ var _was_lmb_down: bool = false
 var _was_rmb_down: bool = false
 var _flail_spin_tick: float = 0.0
 var _flail_spin_angle: float = 0.0
+var _flail_sweep_radius := 0.0
 var _active_reload_buff: bool = false
 var _reload_jammed: bool = false
 var _swap_combo_t: float = 0.0
@@ -672,9 +673,18 @@ func _physics_process(delta: float) -> void:
 	if carry_weapon_low and active_slot == 0 and _action_cd <= 0.0 and not _was_lmb_down and not _was_rmb_down:
 		aim_ang = 0.50 if facing > 0 else PI - 0.50
 	var st: int = CharacterRig.AnimState.IDLE
-	if roll_timer > 0.0:
+	if _plunge_active:
+		st = _plunge_pose()
+		aim_ang = _plunge_dir.angle()
+	elif roll_timer > 0.0:
 		st = CharacterRig.AnimState.ROLL
-	elif not is_on_floor() and not grapple_active:
+	elif grapple_active:
+		st = CharacterRig.AnimState.HANG if is_hanging_from_hook() else CharacterRig.AnimState.TOW
+	elif not is_on_floor() and _air_hover_t > 0.0:
+		st = CharacterRig.AnimState.HOVER
+	elif not is_on_floor() and _air_slowfall_t > 0.0:
+		st = CharacterRig.AnimState.GLIDE
+	elif not is_on_floor():
 		st = CharacterRig.AnimState.JUMP if velocity.y < 0.0 else CharacterRig.AnimState.FALL
 	elif absf(move_x) > 0.1:
 		st = CharacterRig.AnimState.RUN
@@ -684,13 +694,16 @@ func _physics_process(delta: float) -> void:
 			var c_sub_r: String = str(ItemDB.get_item(GameState.equipped_weapon).get("subtype", ""))
 			var req_r: float = WeaponBehaviors.charge_threshold(c_sub_r)
 			stance_ratio = clampf(_charge_hold_t / maxf(0.18, req_r), 0.0, 1.2) if req_r > 0.0 else 0.0
-		rig.set_combat_stance(stance_ratio, _shield_guard_timer > 0.0 or _iron_brace_timer > 0.0, _flail_spin_angle, _flail_fx_timer > 0.0 or _charge_hold_t >= 0.18)
+		rig.set_combat_stance(stance_ratio, _shield_guard_timer > 0.0 or _iron_brace_timer > 0.0, _flail_spin_angle, _flail_fx_timer > 0.0 or _charge_hold_t >= 0.18 or st == CharacterRig.AnimState.DROP_CHAIN)
 		var pose_side := facing
-		if rig.sync_melee_pose(_melee_phase, _melee_phase_t, _melee_data):
+		if st == CharacterRig.AnimState.DROP_SPEAR:
+			pose_side = int(signf(_plunge_dir.x)) if absf(_plunge_dir.x) > 0.05 else facing
+		elif not _plunge_active and rig.sync_melee_pose(_melee_phase, _melee_phase_t, _melee_data):
 			var strike_dir: Vector2 = _melee_data.aim_dir
 			aim_ang = strike_dir.angle()
 			pose_side = _melee_data.pose_side
 		rig.update_rig(delta, st, pose_side, aim_ang, reload_timer > 0.0, _invuln_timer > 0.25)
+		rig.grip_hook(grapple_active or grapple_flying, grapple_tip)
 	queue_redraw()
 
 
@@ -716,20 +729,27 @@ func _draw_chain(ball: Vector2, bow: float) -> void:
 
 func _draw() -> void:
 	if grapple_flying or grapple_active:
-		var start_local: Vector2 = Vector2(0, -18)
+		var start_local := to_local(rig.hook_grip()) if rig != null else Vector2(0, -18)
 		var end_local: Vector2 = to_local(grapple_tip)
-		draw_line(start_local, end_local, Color("#100c16"), 3.0)
-		draw_line(start_local, end_local, Color("#9c9ab5"), 1.4)
-		draw_circle(end_local, 3.0, Color("#dba948"))
+		draw_line(start_local.round(), end_local.round(), Color("#252335"), 3.0)
+		draw_line(start_local.round(), end_local.round(), Color("#96acb1"), 1.0)
+		_draw_gear_piece(6 if grapple_active else 5, end_local, start_local.angle_to_point(end_local))
+		draw_set_transform(Vector2.ZERO)
 
 	var charging := active_slot == 0 and _charge_hold_t > 0.12
 	var charge_kind := str(ItemDB.get_item(GameState.equipped_weapon).get("subtype", "")) if charging else ""
 	var spinning := charge_kind == "flail" and _charge_hold_t >= 0.18
-	if _flail_fx_timer > 0.0 and not spinning:
+	if _plunge_active and _plunge_subtype == "flail":
+		_draw_chain(Vector2(0, -14) + Vector2.from_angle(_flail_spin_angle) * 35.0, 3.0 * facing)
+	elif _flail_fx_timer > 0.0 and not spinning:
 		var t := 1.0 - clampf(_flail_fx_timer / 0.24, 0.0, 1.0)
-		var hand := to_local(rig.hand_socket.global_position) if rig != null else Vector2(0, -18)
-		var end := to_local(_flail_fx_target).lerp(hand, smoothstep(0.48, 1.0, t))
-		_draw_chain(end, sin(t * PI) * 6.0 * facing)
+		if _flail_sweep_radius > 0.0:
+			var orbit := _flail_spin_angle + t * TAU * facing
+			_draw_chain(Vector2(0, -19) + Vector2.from_angle(orbit) * _flail_sweep_radius, 4.0 * facing)
+		else:
+			var hand := to_local(rig.hand_socket.global_position) if rig != null else Vector2(0, -18)
+			var end := to_local(_flail_fx_target).lerp(hand, smoothstep(0.48, 1.0, t))
+			_draw_chain(end, sin(t * PI) * 6.0 * facing)
 
 	if _parry_window > 0.0 or _shield_guard_timer > 0.0:
 		_draw_gear_piece(3 if _parry_window > 0.0 else 4, Vector2(facing * 14, -18), 0.0, facing)
@@ -833,10 +853,17 @@ func release_grapple(grant_slingshot: bool = false) -> void:
 	if grant_slingshot and grapple_active and velocity.length() > 125.0:
 		_slingshot_t = 0.65
 		_slingshot_vel = velocity
+		WeaponVfx.play_motion(get_parent(), global_position + Vector2(0,-18), velocity.normalized(), WeaponVfx.Art.SLIPSTREAM, 54.0, 0.15)
+	if rig != null:
+		rig.grip_hook(false, grapple_tip)
 	grapple_active = false
 	grapple_flying = false
 	_grapple_enemy = null
 	_grapple_pull_enemy = false
+
+
+func is_hanging_from_hook() -> bool:
+	return grapple_active and _grapple_enemy == null and grapple_tip.distance_to(global_position + Vector2(0, -18)) <= 24.0
 
 
 func toggle_grapple(target_world_pos: Vector2) -> void:
@@ -945,6 +972,19 @@ func _update_grapple(delta: float, jump_just: bool, move_x: float) -> void:
 		_peak_fall_speed = 0.0
 
 
+func _plunge_pose() -> CharacterRig.AnimState:
+	match _plunge_subtype:
+		"spear": return CharacterRig.AnimState.DROP_SPEAR
+		"flail": return CharacterRig.AnimState.DROP_CHAIN
+	return CharacterRig.AnimState.DROP_HEAVY
+
+
+func refresh_plunge_pose() -> void:
+	if rig != null:
+		rig.set_combat_stance(0.0, false, _flail_spin_angle, _plunge_subtype == "flail")
+		rig.update_rig(0.0, _plunge_pose(), facing, _plunge_dir.angle(), false, false)
+
+
 func _update_plunge_dive(delta: float) -> void:
 	if not _plunge_active:
 		return
@@ -979,7 +1019,8 @@ func _update_plunge_dive(delta: float) -> void:
 					_plunge_active = false
 					velocity.y = -245.0
 					_air_jumps_left = maxi(_air_jumps_left, 1)
-					WeaponVfx.spawn_spin_ring(get_parent(), center, 52.0, "flail")
+					WeaponVfx.spawn_spin_ring(get_parent(), center, 42.0, "flail")
+					if rig != null: rig.trigger_strike(Vector2(facing, 0), 0, false, "rebound")
 					AudioManager.play_sfx("sfx_heavy_swing", -3.0, 0.10)
 					return
 
@@ -989,11 +1030,12 @@ func _update_plunge_dive(delta: float) -> void:
 		var drop_ratio: float = clampf(drop_px / 160.0, 0.0, 1.0)
 		_plunge_active = false
 		_peak_fall_speed = 0.0
+		if rig != null: rig.trigger_strike(Vector2(facing, 0), 0, false, "plunge_land")
 		if _plunge_subtype in ["axe", "mace"]:
 			var slam_r: float = lerpf(72.0, 118.0, drop_ratio)
 			var dmg_m: float = lerpf(1.28, 1.88, drop_ratio)
 			var poise_v: float = lerpf(56.0, 96.0, drop_ratio)
-			WeaponVfx.spawn_slam_shock(get_parent(), global_position, slam_r, _plunge_subtype)
+			WeaponVfx.play_motion(get_parent(), global_position, Vector2.RIGHT, WeaponVfx.Art.LANDING, slam_r, 0.21)
 			AtmosphereEngine.flash(get_parent(), global_position + Vector2(0, -8), Color(1.0, 0.72, 0.30, 0.52), slam_r, 0.18)
 			PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 12)
 			if tile_world != null:
@@ -1019,6 +1061,8 @@ func _update_plunge_dive(delta: float) -> void:
 				CombatFeedback.apply_local_hitstop(self, hit_nodes, 0.095, false)
 		else:
 			PhysicsFx.spawn_dust_burst(get_parent(), tile_world, global_position, Vector2.UP, 8)
+			if _plunge_subtype == "spear":
+				PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position, -_plunge_dir, 6, Color("#c3dce0"))
 			velocity.x *= 0.45
 
 
@@ -1181,10 +1225,9 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			dmg = int(round(float(dmg) * 1.35))
 			reach *= 1.35
 			windup_t = 0.01
-			WeaponVfx.spawn_iaido_line(get_parent(), origin, origin + aim_dir * reach, "blade")
 			Fx.float_text(get_parent(), global_position + Vector2(0, -24), "★ 落刃居合!", Color("#fae078"), 1.12)
 		var min_dot: float = -1.0 if subtype == "flail" else (0.72 if subtype == "spear" else 0.10)
-		var swing_style: String = "pogo" if is_down_pogo else ""
+		var swing_style := "landing_draw" if instant_iaido else ("pogo" if is_down_pogo else "")
 		_melee_hit_ids.clear()
 		_melee_hitstop_fired = false
 		_melee_data = {
@@ -1214,7 +1257,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		_melee_phase = MeleePhase.WINDUP
 		_melee_phase_t = windup_t
 		if rig != null:
-			rig.trigger_windup(windup_t, cur_step, is_finisher, swing_style)
+			rig.trigger_windup(windup_t, cur_step, is_finisher, str(_melee_data.style))
 	elif wtype == "ranged":
 		var mag_cnt: int = int(GameState.primary_mag.get("count", 0))
 		if mag_cnt <= 0:
@@ -1359,11 +1402,19 @@ func _enter_melee_active() -> void:
 		velocity.x += signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(facing)) * lunge * lunge_mult
 	var pivot: Vector2 = global_position + Vector2(0, -19)
 	if subtype == "flail":
+		_flail_sweep_radius = 0.0
 		_flail_fx_timer = 0.24
 		_flail_fx_target = pivot + aim_dir * reach
 	# One trail describes the damaging stroke. Ground chips stay where the hammer landed.
 	var trail: WeaponVfx
-	if style_v == "pogo":
+	if style_v == "rise_cut":
+		trail = WeaponVfx.play_motion(get_parent(), pivot, aim_dir, WeaponVfx.Art.RISE_CUT, reach, 0.15)
+		if trail != null: trail.flip_v = _melee_data.pose_side < 0
+	elif style_v == "air_stab":
+		trail = WeaponVfx.play_motion(get_parent(), pivot, aim_dir, WeaponVfx.Art.AIR_STAB, reach, 0.12)
+	elif style_v == "landing_draw":
+		trail = WeaponVfx.spawn_iaido_line(get_parent(), pivot, pivot + aim_dir * reach, "blade")
+	elif style_v == "pogo":
 		trail = WeaponVfx.spawn_thrust(get_parent(), pivot, Vector2.DOWN, reach, subtype)
 	elif subtype == "spear" or (subtype == "dagger" and not is_finisher and step_idx % 2 == 0):
 		trail = WeaponVfx.spawn_thrust(get_parent(), pivot, aim_dir, reach, subtype, step_idx, is_finisher, tier_v)
