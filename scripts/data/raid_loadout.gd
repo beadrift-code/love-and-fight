@@ -25,13 +25,30 @@ var owned := 0
 var discount := 0.0
 
 
-static func prepare(id: String, insure := false, apply := false) -> Dictionary:
+static func prepare(id: String, insure := false, apply := false, displayed := {}) -> Dictionary:
 	if not PRESETS.has(id): return {"ok":false,"cost":0,"msg":"未知的配装"}
 	var plan := RaidLoadout.new()
-	return plan._prepare(PRESETS[id],insure,apply)
+	# Planning runs synchronously on private grids. Only a committed purchase needs permanent IDs.
+	var first_uid := ItemInstance._next_uid
+	var result := plan._prepare(PRESETS[id],insure)
+	if apply and result.ok and not displayed.is_empty():
+		for key in ["cost","premium","pieces","magazines","reserve_rounds","routes"]:
+			if result[key] != displayed.get(key):
+				result.ok = false
+				result.msg = "装备或报价有变，请核对当前配装"
+				break
+	if not apply or not result.ok:
+		ItemInstance._next_uid = first_uid
+		return result
+	if insure:
+		for item: ItemInstance in plan.gear.values():
+			if item != null: item.insured = true
+	plan._commit(result.cost,result.premium)
+	result.msg = "%s已备好 · 花费 %s" % [PRESETS[id].name, GameState.format_money(result.cost)]
+	return result
 
 
-func _prepare(preset: Dictionary, insure: bool, apply: bool) -> Dictionary:
+func _prepare(preset: Dictionary, insure: bool) -> Dictionary:
 	storage = GameState.stash.copy_layout()
 	pack = GameState.backpack.copy_layout()
 	rig = GameState.rig_inv.copy_layout()
@@ -67,44 +84,60 @@ func _prepare(preset: Dictionary, insure: bool, apply: bool) -> Dictionary:
 			_buy(id,1,"smith")
 			gear[slot] = ItemInstance.create(id)
 		else: owned += 1
+	# This source holds items in transit while the two hands, carriers and warehouse trade places.
+	var outgoing := GridInventory.new()
+	stock.push_front(outgoing)
+	var cartridge := ""
+	for id: String in preset.supplies:
+		if ItemDB.get_item(id).cat == "ammo": cartridge = id
 	for slot: String in ["primary","secondary"]:
 		var weapon: ItemInstance = gear[slot]
 		var uid := weapon.uid if weapon != null else -1
-		magazines[slot] = loaded.get(uid,{"count":0,"ammo_id":"ammo_lead"})
-		loaded.erase(uid)
-	# Return liquid ammunition before stowing bulky unequipped armor.
+		var mag: Dictionary = loaded.get(uid,{})
+		if not mag.is_empty() and (cartridge.is_empty() or int(mag.count) == 0 or mag.ammo_id == cartridge):
+			magazines[slot] = mag
+			loaded.erase(uid)
+		else:
+			magazines[slot] = {"count":0, "ammo_id":"ammo_lead"}
 	for mag: Dictionary in loaded.values():
-		var remaining := int(mag.count)
-		for store in stock:
-			remaining = store.add_item_auto(str(mag.ammo_id),remaining)
-			if remaining == 0: break
-		if remaining > 0: return _failure("仓库没有空间存放卸下的弹药")
-	for item: ItemInstance in available.values():
-		if not storage.try_place_instance_auto(item): return _failure("仓库没有空间存放换下的装备")
+		if int(mag.count) > 0: outgoing.items.append(ItemInstance.create(mag.ammo_id,mag.count))
+	outgoing.items.append_array(available.values())
 	for slot: String in ["bag","rig"]:
 		var grid := pack if slot == "bag" else rig
 		var data := ItemDB.get_item(gear[slot].def_id)
 		for item in grid.set_dimensions(data.grid_cols,data.grid_rows):
 			if slot == "rig" and pack.try_place_instance_auto(item): continue
-			if not storage.try_place_instance_auto(item): return _failure("携具缩小，仓库放不下原有物品")
+			outgoing.items.append(item)
 	for id: String in preset.supplies:
 		if not _supply(id,preset.supplies[id]): return _failure("携具装不下%s" % ItemDB.get_item(id).name)
+	stock.erase(outgoing)
+	for item: ItemInstance in outgoing.items.duplicate():
+		for destination in stock:
+			outgoing.transfer_to(item,destination)
+			if outgoing.get_by_uid(item.uid) == null: break
+		if outgoing.get_by_uid(item.uid) != null:
+			return _failure("仓库放不下换回的" + str(ItemDB.get_item(item.def_id).name))
 	var premium := GameState.insurance_for(gear) if insure else 0
 	var cost := int(purchases.smith) + int(purchases.alchemy) + premium
-	var result := {"ok":true,"cost":cost,"premium":premium,"owned":owned,"readiness":RaidRoutes.readiness(gear),
-		"bought_slots":bought_slots, "msg":"配装已就绪"}
+	var readiness := RaidRoutes.readiness(gear)
+	var routes := {}
+	for id: String in RaidRoutes.ROUTES:
+		routes[id] = RaidRoutes.quote(id,readiness,GameState.gold-cost)
+	var pieces := {}
+	for slot: String in SLOTS:
+		var item: ItemInstance = gear[slot]
+		if item != null:
+			pieces[slot] = {"uid":0 if bought_slots.has(slot) else item.uid, "grade":item.display_grade(),
+				"parts":item.sockets.size(), "value":item.unit_value(), "durability":item.durability}
+	var reserve_rounds := 0 if cartridge.is_empty() else rig.count_def(cartridge,true) + pack.count_def(cartridge,true)
+	var result := {"ok":true,"cost":cost,"premium":premium,"owned":owned,"readiness":readiness,
+		"bought_slots":bought_slots, "pieces":pieces, "magazines":magazines.duplicate(true), "reserve_rounds":reserve_rounds, "routes":routes, "msg":"配装已就绪"}
 	if not locked.is_empty():
 		result.ok = false
 		result.msg = locked
 	elif GameState.gold < cost:
 		result.ok = false
 		result.msg = "钱币还差 %s" % GameState.format_money(cost-GameState.gold)
-	if apply and result.ok:
-		if insure:
-			for item: ItemInstance in gear.values():
-				if item != null: item.insured = true
-		_commit(cost,premium)
-		result.msg = "%s已备好 · 花费 %s" % [preset.name,GameState.format_money(cost)]
 	return result
 
 
@@ -139,10 +172,31 @@ func _buy(id: String, count: int, merchant: String) -> void:
 
 func _supply(id: String, target: int) -> bool:
 	var ammo: bool = ItemDB.get_item(id).cat == "ammo"
-	var need := target - rig.count_def(id) - pack.count_def(id)
+	var need := target - rig.count_def(id,true) - pack.count_def(id,true)
+	var purchase := 0
 	if ammo:
 		for mag: Dictionary in magazines.values():
 			if mag.ammo_id == id: need -= int(mag.count)
+		need = maxi(0,need)
+		for slot: String in ["primary","secondary"]:
+			var weapon: ItemInstance = gear[slot]
+			if weapon == null: continue
+			var mag: Dictionary = magazines[slot]
+			var room := maxi(0,weapon.magazine_capacity()-int(mag.count))
+			if room == 0: continue
+			# Put incoming rounds directly into the magazine before opening an existing carried box.
+			var top_up := mini(room,need)
+			var from_stock := 0
+			for store in stock:
+				if from_stock == top_up: break
+				from_stock += store.consume_def(id,top_up-from_stock,true)
+			purchase += top_up-from_stock
+			need -= top_up
+			var rounds := rig.consume_def(id,room-top_up,true)
+			rounds += pack.consume_def(id,room-top_up-rounds,true)
+			if rounds + top_up > 0:
+				mag.ammo_id = id
+				mag.count += rounds + top_up
 	var bags: Array[GridInventory] = [pack,rig]
 	if ammo: bags.reverse()
 	for store in stock:
@@ -157,19 +211,8 @@ func _supply(id: String, target: int) -> bool:
 		var remaining := need
 		for bag in bags: remaining = bag.add_item_auto(id,remaining)
 		if remaining > 0: return false
-		_buy(id,need,"smith" if ammo else "alchemy")
-	if ammo:
-		for slot: String in ["primary","secondary"]:
-			var weapon: ItemInstance = gear[slot]
-			if weapon == null or weapon.magazine_capacity() == 0: continue
-			var mag: Dictionary = magazines[slot]
-			if int(mag.count) > 0 and mag.ammo_id != id: continue
-			var space := maxi(0,weapon.magazine_capacity()-int(mag.count))
-			var rounds := rig.consume_def(id,space)
-			rounds += pack.consume_def(id,space-rounds)
-			if rounds > 0:
-				mag.ammo_id = id
-				mag.count += rounds
+		purchase += need
+	if purchase > 0: _buy(id,purchase,"smith" if ammo else "alchemy")
 	return true
 
 

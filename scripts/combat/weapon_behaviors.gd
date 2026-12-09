@@ -46,6 +46,7 @@ static func charge_threshold(subtype: String) -> float:
 static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -> bool:
 	var wtype: String = str(wdef.get("wtype", "melee"))
 	var subtype: String = str(wdef.get("subtype", "sword"))
+	var armor_mult := float(wdef.get("skill_armor_mult",1.0))
 	var center: Vector2 = p.global_position + Vector2(0, -19)
 	if absf(target_pos.x - center.x) > 4.0:
 		p.facing = 1 if (target_pos.x - center.x) >= 0.0 else -1
@@ -153,7 +154,7 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			# 翻羽后跃射：向后腾跃拉开距离，同时朝目标补一发猎标箭！
 			if GameState.stamina < 12.0: return false
 			GameState.stamina -= 12.0
-			p._alt_skill_cd = 1.05
+			p._alt_skill_cd = p.weapon_recovery(1.05)
 			p._invuln_timer = maxf(p._invuln_timer, 0.20)
 			if p.rig != null: p.rig.trigger_recoil()
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.52, 0.94, 0.66, 0.55))
@@ -165,12 +166,13 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 30.0, 0.0, subtype)
 			var pr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(sb_lift) * 450.0,
 				int(wdef.get("damage", 18)), 110.0, Color("#6ee08a"), true, 0, 0, false,
-				int(wdef.get("pen_level", 1)) + GameState.get_extra_pen_bonus(), 8.0, 0.30,
+				int(wdef.get("pen_level", 1)) + GameState.get_extra_pen_bonus(), 8.0 * armor_mult, 0.30,
 				float(wdef.get("gravity_scale", 0.42)))
 			pr.air_drag = float(wdef.get("air_drag", 0.36))
 			pr.flight = Projectile.Flight.ARROW
 			pr.applies_mark = true
-			pr.shooter = p
+			pr.apply_ranged_skill_gear(p, Vector2.ZERO, "", p.consume_tether_crit())
+			p.emit_weapon_noise(wdef)
 			return true
 
 		"longbow":
@@ -193,9 +195,10 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			if mag_c <= 0:
 				p.start_reload()
 				return false
+			var cartridge: String = GameState.primary_mag.ammo_id
 			GameState.primary_mag["count"] = mag_c - 1
 			GameState.state_changed.emit()
-			p._alt_skill_cd = 1.45
+			p._alt_skill_cd = p.weapon_recovery(1.45)
 			if p.rig != null: p.rig.trigger_recoil()
 			AudioManager.play_sfx("sfx_crossbow", -2.5, 0.06)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 2.8, 0.10)
@@ -212,8 +215,8 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			bpr.applies_wall_pin = true
 			bpr.poise_dmg = 34.0
 			bpr.hitstop_dur = 0.045
-			bpr.shooter = p
-			bpr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
+			bpr.apply_ranged_skill_gear(p, Vector2.ZERO, cartridge, p.consume_tether_crit())
+			p.emit_weapon_noise(wdef)
 			return true
 
 		"matchlock":
@@ -229,14 +232,16 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 				var dv2: Vector2 = e2d.global_position - p.global_position
 				if absf(dv2.y) < 34.0 and absf(dv2.x) <= 46.0 and signf(dv2.x if absf(dv2.x) > 2.0 else float(p.facing)) == float(p.facing):
 					if e.has_method("take_combat_hit"):
-						e.call("take_combat_hit", butt_d, 16.0, int(wdef.get("pen_level", 2)),
+						e.call("take_combat_hit", butt_d, 16.0 * armor_mult, int(wdef.get("pen_level", 2)),
 							Vector2(p.facing * 210.0, -80.0), false, true, 32.0, true, 3.4)
 					p.notify_landed_hit("melee")
 			return true
 
 		"handcannon":
 			# 黑火药爆跳：朝准星开炮反冲弹飞自身（可做二段火箭跳或紧急脱离），并给贴身怪挂满【火药】！
+			var weapon: ItemInstance = GameState.equip_slots.primary
 			p._alt_skill_cd = 1.35
+			p.emit_weapon_noise(wdef)
 			if p.rig != null:
 				p.rig.trigger_recoil()
 				p.rig.trigger_strike(aim_dir, 0, false, "rocket")
@@ -255,10 +260,10 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 				var e2d := e as Node2D
 				if (e2d.global_position + Vector2(0, -14)).distance_to(center + aim_dir * 24.0) <= 56.0:
 					if e.has_method("apply_powder_coat"):
-						e.call("apply_powder_coat", 6.0)
+						e.call("apply_powder_coat", 6.0, weapon.bonus("powder") if weapon != null else 0)
 					if e.has_method("take_combat_hit"):
-						e.call("take_combat_hit", maxi(12, int(wdef.get("damage", 20))), 18.0,
-							int(wdef.get("pen_level", 2)), aim_dir * 210.0, false, true, 28.0, false, 3.5)
+						e.call("take_combat_hit", maxi(12, int(wdef.get("damage", 20))), 18.0 * armor_mult,
+							int(wdef.get("pen_level", 2)), aim_dir * 210.0, false, true, 28.0, false, 3.5, weapon)
 					p.notify_landed_hit("ranged")
 			return true
 	return false
@@ -417,6 +422,8 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 				p.start_reload()
 				return true
 			var shots: int = mini(3, mag_s)
+			var cartridge: String = GameState.primary_mag.ammo_id
+			var tether := p.consume_tether_crit()
 			GameState.primary_mag["count"] = mag_s - shots
 			GameState.state_changed.emit()
 			if p.rig != null: p.rig.trigger_recoil()
@@ -431,9 +438,9 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 				spr.air_drag = float(wdef.get("air_drag", 0.35))
 				spr.flight = Projectile.Flight.ARROW
 				spr.applies_mark = true
-				spr.shooter = p
-				spr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
-			p._action_cd = 0.26
+				spr.apply_ranged_skill_gear(p, Vector2.ZERO, cartridge, tether)
+			p.emit_weapon_noise(wdef)
+			p._action_cd = p.weapon_recovery(0.26)
 			return true
 
 		"longbow":
@@ -442,6 +449,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			if mag_l <= 0:
 				p.start_reload()
 				return true
+			var cartridge: String = GameState.primary_mag.ammo_id
 			GameState.primary_mag["count"] = mag_l - 1
 			GameState.state_changed.emit()
 			if p.rig != null: p.rig.trigger_recoil()
@@ -453,7 +461,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			var lb_lift: float = -0.018 * absf(aim_dir.x) * signf(aim_dir.x)
 			var muzzle := p.weapon_origin(target_pos)
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 42.0, 0.22, subtype)
-			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(lb_lift) * 740.0 + (lb_syn["vel_add"] as Vector2),
+			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(lb_lift) * 740.0,
 				int(round(base_dmg * 1.60 * float(lb_syn["dmg_mult"]))), 240.0, Color("#fae078"), true, 0,
 				int(wdef.get("pierce", 1)) + 2, false, pen + 1 + int(lb_syn["pen_bonus"]), armor_dmg * 1.5, 1.0, lb_grav, 0.0, 1.85)
 			lpr.air_drag = 0.18
@@ -461,10 +469,10 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			lpr.poise_dmg = 38.0
 			lpr.hitstop_dur = 0.052
 			lpr.shake_base = 3.6
-			lpr.shooter = p
-			lpr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
+			lpr.apply_ranged_skill_gear(p, lb_syn.vel_add, cartridge)
+			p.emit_weapon_noise(wdef)
 			CombatReadout.pop(p, &"combo")
-			p._action_cd = 0.34
+			p._action_cd = p.weapon_recovery(0.34)
 			return true
 
 		"matchlock":
@@ -473,12 +481,13 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			if mag_m <= 0:
 				p.start_reload()
 				return true
+			var cartridge: String = GameState.primary_mag.ammo_id
 			GameState.primary_mag["count"] = mag_m - 1
 			GameState.state_changed.emit()
 			if p.rig != null: p.rig.trigger_recoil()
 			PhysicsFx.spawn_shell_casing(p.get_parent(), p.tile_world, center, -float(p.facing), false)
 			AudioManager.play_sfx("sfx_gunshot", -1.5, 0.05)
-			p.velocity.x -= aim_dir.x * 95.0
+			p.apply_weapon_recoil(aim_dir.x * 95.0)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 4.4, 0.12)
 			Fx.camera_punch_zoom(p.get_tree(), 1.04, 0.09)
 			var ml_syn: Dictionary = apply_aerial_ranged_synergy(p, "matchlock", aim_dir, false)
@@ -486,7 +495,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 				CombatReadout.pop(p, &"combo")
 			var muzzle := p.weapon_origin(target_pos)
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 46.0, 0.09, subtype)
-			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir * 760.0 + (ml_syn["vel_add"] as Vector2),
+			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir * 760.0,
 				int(round(base_dmg * 1.38 * float(ml_syn["dmg_mult"]))), 300.0, Color("#fae078"), true, 0,
 				int(wdef.get("pierce", 0)) + 1, false, pen + 1 + int(ml_syn["pen_bonus"]), armor_dmg * 1.55, minf(1.0, 0.55 + float(ml_syn["crit_bonus"])), 0.09)
 			mpr.air_drag = 0.24
@@ -495,13 +504,15 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			mpr.poise_dmg = 48.0
 			mpr.hitstop_dur = 0.060
 			mpr.shake_base = 4.5
-			mpr.shooter = p
-			mpr.spent_round = {"ammo":GameState.primary_mag.ammo_id, "spent":true}
+			mpr.apply_ranged_skill_gear(p, ml_syn.vel_add, cartridge)
+			p.emit_weapon_noise(wdef)
 			p._action_cd = 0.46
 			return true
 		_:
 			return false
 
+	p._action_cd = p.weapon_recovery(p._action_cd)
+	p.emit_weapon_noise(wdef)
 	if not hit_nodes.is_empty():
 		p.notify_landed_hit("melee")
 		CombatFeedback.apply_local_hitstop(p, hit_nodes, 0.095, false)
@@ -568,11 +579,16 @@ static func start_plunge_dive(p: PlayerSide, subtype: String, aim_dir: Vector2, 
 		# 斧 / 锤：陨石坠击垂直加速下砸
 		p.velocity = Vector2(float(p.facing) * 32.0, maxf(p.velocity.y, 435.0))
 	p._plunge_dir = dive_dir
+	var weapon: ItemInstance = GameState.equip_slots.primary
+	var tether := p.consume_tether_crit()
 	p._plunge_data = {
 		"dmg": dmg, "pen": pen, "armor_dmg": armor_dmg,
-		"crit": crit, "crit_mult": crit_mult, "kb": kb, "noise_mult": noise_mult,
+		"crit": 1.0 if tether else crit, "crit_mult": crit_mult, "kb": kb, "gear": weapon,
 	}
-	p._action_cd = 0.28
+	p._action_cd = p.weapon_recovery(0.28)
+	if p.tile_world != null:
+		var quiet := weapon.noise_factor() if weapon != null else 1.0
+		p.tile_world.noise_emitted.emit(p.global_position,52.0 * noise_mult * quiet)
 	p.refresh_plunge_pose()
 	WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.72, 0.36, 0.62))
 	AudioManager.play_sfx("sfx_heavy_swing", -4.5, 0.14)
@@ -671,7 +687,8 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 	p._cancel_melee_swing()
 	p._peak_fall_speed = 0.0
 	p._invuln_timer = maxf(p._invuln_timer, 0.24)
-	p._action_cd = 0.30
+	p._action_cd = p.weapon_recovery(0.30)
+	p.emit_weapon_noise(wdef)
 	WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.80, 0.42, 0.68))
 	AtmosphereEngine.flash(p.get_parent(), center, Color(1.0, 0.78, 0.36, 0.45), 68.0, 0.14)
 

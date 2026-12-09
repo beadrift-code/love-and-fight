@@ -43,6 +43,7 @@ func _ready() -> void:
 	scroll.custom_minimum_size = Vector2(198,153)
 	left.add_child(scroll)
 	_warehouse = TarkovGridView.new()
+	_warehouse.stash_access = true
 	_warehouse.storage_mode = true
 	_warehouse.allow_equip_right_click = false
 	_warehouse.case_open_requested.connect(open_case)
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_portrait = InventorySkin.picture(selected,null,Vector2(27,27))
 	_title = InventorySkin.label(selected,"",InventorySkin.GOLD)
 	_inside = TarkovGridView.new()
+	_inside.stash_access = true
 	_inside.storage_mode = true
 	_inside.allow_equip_right_click = false
 	right.add_child(_inside)

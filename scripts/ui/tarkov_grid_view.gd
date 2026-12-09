@@ -4,6 +4,7 @@ extends Control
 
 signal case_open_requested(item: ItemInstance)
 signal equipment_changed
+signal part_transfer_requested(item: ItemInstance)
 signal carry_changed
 signal operation_denied(message: String)
 signal item_discarded(inst: ItemInstance)
@@ -17,6 +18,7 @@ var quick_target_inv: GridInventory
 var storage_mode := false
 var opened_case_uid := -1
 var allow_equip_right_click := true
+var stash_access := false
 var searching_uid := -1
 var search_progress := 0.0
 var search_elapsed := 0.0
@@ -182,7 +184,7 @@ func _gui_input(event: InputEvent) -> void:
 		elif event.shift_pressed:
 			var gear := inventory.get_at(cell.x,cell.y)
 			if gear != null and gear.searched and not gear.sockets.is_empty():
-				var result := GameState.strip_parts(gear,inventory)
+				var result := GameState.strip_parts(gear,inventory,"",stash_access)
 				item_hovered.emit(result.msg)
 				AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
 		elif event.alt_pressed:
@@ -319,22 +321,30 @@ func _handle_left_click(cx: int, cy: int) -> void:
 func equip_instance(hit: ItemInstance, slot: String) -> void:
 	if not allow_equip_right_click or inventory.get_by_uid(hit.uid) != hit: return
 	var previous: ItemInstance = GameState.equip_slots.get(slot)
-	var origin := Vector2i(hit.gx,hit.gy)
+	var origin_index := inventory.items.find(hit)
+	var previous_cell := Vector2i(previous.gx,previous.gy) if previous != null else Vector2i.ZERO
+	var previous_rotated := previous != null and previous.rotated
 	inventory.remove_by_uid(hit.uid)
-	var fits := false
+	var result := {"ok":false,"msg":"空间不足，请先整理携具"}
 	if previous == null:
-		fits = GameState.carrier_contents_fit(slot, hit.def_id)
+		if GameState.carrier_contents_fit(slot, hit.def_id):
+			result = GameState.change_equipped(slot,hit,stash_access)
 	else:
 		for target: GridInventory in [inventory, quick_target_inv]:
 			if target == null or not target.try_place_instance_auto(previous): continue
-			fits = GameState.carrier_contents_fit(slot, hit.def_id)
-			if fits: break
+			if GameState.carrier_contents_fit(slot, hit.def_id):
+				result = GameState.change_equipped(slot,hit,stash_access)
+				if result.ok: break
 			target.remove_by_uid(previous.uid)
-	if not fits:
-		inventory.place_instance(hit, origin.x, origin.y, hit.rotated)
-		operation_denied.emit("空间不足，请先整理携具")
+	if not result.ok:
+		if previous != null:
+			previous.gx = previous_cell.x
+			previous.gy = previous_cell.y
+			previous.rotated = previous_rotated
+		inventory.items.insert(origin_index,hit)
+		inventory.changed.emit()
+		operation_denied.emit(result.msg)
 		return
-	GameState.equip_item_instance(slot,hit)
 	AudioManager.play_sfx("sfx_reload",-5.0,0.1)
 	equipment_changed.emit()
 
@@ -350,12 +360,15 @@ func _handle_right_click(cx: int, cy: int) -> void:
 		return
 	var cat := str(ItemDB.get_item(hit.def_id).get("cat",""))
 	var slot := GameState.slot_for_item_cat(cat)
-	if not hit.sockets.is_empty() and inventory in [GameState.backpack,GameState.stash,GameState.rig_inv,GameState.safe_box]:
+	var loose_fitting := cat == "mod" and part_transfer_requested.has_connections()
+	if (loose_fitting or not hit.sockets.is_empty()) and inventory in [GameState.backpack,GameState.stash,GameState.rig_inv,GameState.safe_box]:
 		var equip := allow_equip_right_click and not slot.is_empty()
-		InventorySkin.weapon_menu(self,hit,inventory,"装备至主手" if equip else "快速转移",func():
+		var primary := func():
 			if inventory.get_by_uid(hit.uid) != hit: return
 			if equip: equip_instance(hit,slot)
-			else: _quick_transfer_at(hit.gx,hit.gy))
+			else: _quick_transfer_at(hit.gx,hit.gy)
+		var transfer := func(): part_transfer_requested.emit(hit)
+		InventorySkin.weapon_menu(self,hit,inventory,"装备至主手" if equip else "快速转移",primary,transfer if part_transfer_requested.has_connections() else Callable(),stash_access)
 		return
 	if allow_equip_right_click and not slot.is_empty():
 		equip_instance(hit,slot)
@@ -418,9 +431,9 @@ func _draw() -> void:
 			InventorySkin.draw_item(self, it.def_id, art_box, it.rotated)
 			if it.count > 1:
 				var count := str(it.count)
-				var offset := Vector2(box.end.x-2-InventorySkin.FONT.get_string_size(count,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x,box.end.y-2).round()
-				draw_string_outline(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,12,2,InventorySkin.INK)
-				draw_string(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,12,InventorySkin.PAPER)
+				var offset := Vector2(box.end.x-2-InventorySkin.FONT.get_string_size(count,HORIZONTAL_ALIGNMENT_LEFT,-1,9).x,box.end.y-2).round()
+				draw_string_outline(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,9,2,InventorySkin.INK)
+				draw_string(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,9,InventorySkin.PAPER)
 			else:
 				InventorySkin.condition_bar(self,box,it)
 			if it.uid == opened_case_uid: InventorySkin.corners(self,box.grow(-1),InventorySkin.GOLD)

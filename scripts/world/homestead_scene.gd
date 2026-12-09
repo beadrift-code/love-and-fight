@@ -22,6 +22,7 @@ var inv_modal: InventoryModal = null
 var shop_modal: ShopModal = null
 var romance_modal: RomanceModal = null
 var departure_modal: DepartureModal
+var _return_to_lift := false
 var _departing := false
 var workbench_modal: WorkbenchModal = null
 var story_modal: StoryCutsceneModal = null
@@ -36,7 +37,7 @@ var _build_overlay: Node2D = null
 var _build_bar: PanelContainer = null
 var _build_info_lbl: Label = null
 var _build_btns_box: HBoxContainer = null
-var _report_panel: PanelContainer = null
+var report_modal: RaidReportModal
 
 var build_mode: bool = false
 var selected_furn_id: String = ""
@@ -127,12 +128,16 @@ func _ready() -> void:
 	add_child(romance_modal)
 
 	workbench_modal = WorkbenchModal.new()
-	workbench_modal.closed.connect(_sync_player_lock)
+	workbench_modal.closed.connect(_close_workbench)
 	inv_modal.loadout_requested.connect(func(): workbench_modal.open_tab(4); _sync_player_lock())
 	inv_modal.restock_requested.connect(func(): workbench_modal.open_tab(3); _sync_player_lock())
 	add_child(workbench_modal)
 	departure_modal = DepartureModal.new()
 	departure_modal.closed.connect(_sync_player_lock)
+	departure_modal.loadout_requested.connect(func():
+		_return_to_lift = true
+		workbench_modal.open_tab(4)
+		_sync_player_lock())
 	departure_modal.chosen.connect(_depart_on_route)
 	add_child(departure_modal)
 
@@ -151,9 +156,15 @@ func _ready() -> void:
 	pause_modal.closed.connect(_sync_player_lock)
 	add_child(pause_modal)
 
+	report_modal = RaidReportModal.new()
+	report_modal.closed.connect(_after_raid_report)
+	add_child(report_modal)
 	_create_build_mode_toolbar()
-	_check_show_raid_report()
-	_check_story_cutscenes()
+	if GameState.last_raid_report.is_empty():
+		_check_story_cutscenes()
+	else:
+		report_modal.open_modal()
+		_sync_player_lock()
 
 	GameState.furniture_changed.connect(_on_furniture_or_room_updated)
 	GameState.romance_changed.connect(_on_romance_changed)
@@ -656,67 +667,9 @@ func _draw_build_overlay() -> void:
 		_build_overlay.draw_rect(box, Color("#8ce6eb") if ok else Color("#e85d68"), false, 1.5)
 
 
-func _check_show_raid_report() -> void:
-	if GameState.last_raid_report.is_empty(): return
-	var rep: Dictionary = GameState.last_raid_report.duplicate(true)
-	GameState.last_raid_report.clear()
-	SaveSystem.save_game()
-	var cl := CanvasLayer.new()
-	cl.layer = 35
-	add_child(cl)
-
-	_report_panel = InventorySkin.panel()
-	_report_panel.position = Vector2(118, 75)
-	_report_panel.custom_minimum_size = Vector2(404, 0)
-	cl.add_child(_report_panel)
-	var body := InventorySkin.column(_report_panel, 6)
-	var extracted: bool = rep.get("extracted", false)
-	var title := InventorySkin.label(body, rep.get("title", "深渊归来"), InventorySkin.GOLD if extracted else InventorySkin.DANGER)
-	title.tooltip_text = str(rep.get("subtitle", ""))
-	title.mouse_filter = Control.MOUSE_FILTER_PASS
-	var subtitle := InventorySkin.label(body, title.tooltip_text, InventorySkin.SILVER)
-	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	InventorySkin.rule(body)
-	var metrics := InventorySkin.row(body, 5)
-	for entry: Array in [["lantern","深度","%d m" % int(rep.get("max_depth_m",0))], ["pickaxe","采掘",str(rep.get("blocks_mined",0))], ["primary","讨伐",str(rep.get("kills",0))], ["coin","估值",GameState.format_money(int(rep.get("loot_value",0)))]]:
-		var cell := InventorySkin.column(metrics,2)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		InventorySkin.heading(cell,entry[0],entry[1],InventorySkin.MUTED)
-		InventorySkin.label(cell,entry[2])
-	var reds: Array = rep.get("first_reds", [])
-	if not reds.is_empty():
-		var gallery := ScrollContainer.new()
-		gallery.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		gallery.custom_minimum_size.y = mini(2, reds.size()) * 35
-		body.add_child(gallery)
-		var frames := InventorySkin.column(gallery, 2)
-		for id: String in reds:
-			var red_card := InventorySkin.row(frames, 8)
-			InventorySkin.picture(red_card, InventorySkin.item_preview(id), Vector2(34, 32))
-			InventorySkin.label(red_card, ItemDB.get_item(id).name, InventorySkin.GOLD)
-			var stamp := InventorySkin.label(red_card, "首次带回", Color("#f3a293"))
-			stamp.add_theme_stylebox_override("normal", InventorySkin.flat(Color("#472932"), Color("#c97270"), 3, 1))
-	var partner := GameState.active_partner_id
-	var profile := ItemDB.get_girl(partner)
-	if not profile.is_empty():
-		var row := InventorySkin.row(body,6)
-		var portrait := AtlasTexture.new()
-		portrait.atlas = load(profile.portrait)
-		portrait.region = Rect2(0,0,portrait.atlas.get_width()/4.0,portrait.atlas.get_height())
-		InventorySkin.picture(row,portrait,Vector2(32,40),profile.name)
-		var topic := "injured" if not extracted else ("big_loot" if int(rep.get("loot_value",0)) >= 450 else "daily")
-		var quote := InventorySkin.label(row,NarrativeDB.get_girl_line(partner,topic),InventorySkin.SILVER)
-		quote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var actions := InventorySkin.row(body,8)
-	InventorySkin.action(actions,"兑现矿石奇物",func():
-		GameState.sell_all_backpack_loot("smith")
-		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
-		cl.queue_free()
-		_report_panel = null)
-	InventorySkin.action(actions,"保留战利品",func():
-		cl.queue_free()
-		_report_panel = null, true)
+func _after_raid_report() -> void:
+	_sync_player_lock()
+	_check_story_cutscenes()
 
 
 func _on_hud_menu_requested() -> void:
@@ -729,7 +682,7 @@ func _on_hud_menu_requested() -> void:
 
 
 func _any_modal_open() -> bool:
-	return _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or _report_panel != null or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
+	return _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -929,16 +882,23 @@ func _check_story_cutscenes() -> void:
 		_sync_player_lock()
 
 
+func _close_workbench() -> void:
+	if _return_to_lift:
+		_return_to_lift = false
+		departure_modal.open_modal()
+	_sync_player_lock()
+
+
 func _confirm_and_launch_raid() -> void:
 	departure_modal.open_modal()
 	_sync_player_lock()
 
 
-func _depart_on_route(route: String) -> void:
+func _depart_on_route(route: String, custom_seed := -1) -> void:
 	if _departing: return
 	_departing = true
 	if DisplayServer.get_name() == "headless" or story_modal == null:
-		launch_night_raid(-1,route)
+		launch_night_raid(custom_seed,route)
 		return
 	var pid: String = GameState.active_partner_id
 	var gdef: Dictionary = ItemDB.get_girl(pid)
@@ -950,7 +910,7 @@ func _depart_on_route(route: String) -> void:
 			"text": "「%s」\n\n（灰鸦领主检查了一遍火把与弹匣，拉下通往永夜矿渊的竖井闸门。）" % NarrativeDB.get_girl_line(pid, "raid_deploy"),
 		}
 	]
-	story_modal.play_sequence("第 %d 夜 · 深入永夜矿渊" % GameState.day, deploy_steps, func(): launch_night_raid(-1,route))
+	story_modal.play_sequence("第 %d 夜 · 深入永夜矿渊" % GameState.day, deploy_steps, func(): launch_night_raid(custom_seed,route))
 	_sync_player_lock()
 
 

@@ -148,4 +148,65 @@ static func run(host: Node, check: Callable) -> void:
 	check.call(GameState.secondary_mag.count==1 and not ticket.spent,"One cartridge can return to its firing weapon after switching hands, once per shot")
 	raid.free()
 	GameState.reset_new_game()
+	_skill_ballistics(host, check)
+
+
+static func _last_shot(arena: Node2D, offset := 1) -> Projectile:
+	var shots := arena.get_children().filter(func(node: Node): return node is Projectile)
+	return shots[-offset] as Projectile if shots.size() >= offset else null
+
+
+static func _skill_ballistics(host: Node, check: Callable) -> void:
+	var arena := Node2D.new()
+	host.add_child(arena)
+	var player := PlayerSide.new()
+	arena.add_child(player)
+	var target := Vector2(120, -19)
+	var crossbow := ItemInstance.create("wpn_xbow_t3_repeat")
+	GameState.equip_slots.primary = crossbow
+	GameState.primary_mag = {"count":8, "ammo_id":"ammo_lead"}
+	WeaponBehaviors.perform_alt_skill(player, GameState.active_weapon_data(), target)
+	var bare := _last_shot(arena)
+	check.call(bare != null and roundi(bare.vel.length()) == 520 and is_equal_approx(bare.crit_chance, 0.25), "An unmodified pinning bolt keeps its native speed and critical chance")
+	GameState.equip_slots.acc1 = ItemInstance.create("acc_ricochet_prism")
+	for weapon_id: String in ["wpn_xbow_t3_repeat", "wpn_sbow_t3_spider", "wpn_lbow_t3_silver"]:
+		var weapon := ItemInstance.create(weapon_id)
+		GameState.equip_slots.primary = weapon
+		GameState.primary_mag = {"count":8, "ammo_id":"ammo_lead"}
+		for part_id: String in ["mod_shadow_string","mod_amethyst_lens"]:
+			var part := ItemInstance.create(part_id)
+			GameState.stash.try_place_instance_auto(part)
+			GameState.fit_part(weapon, part, GameState.stash)
+		var data := GameState.active_weapon_data()
+		player._alt_skill_cd = 0.0
+		player.velocity = Vector2.ZERO
+		match data.subtype:
+			"crossbow":
+				player._attack_with_weapon(target)
+				var normal := _last_shot(arena)
+				WeaponBehaviors.perform_alt_skill(player, data, target)
+				var pin := _last_shot(arena)
+				check.call(normal != null and roundi(normal.vel.length()) == 600 and is_equal_approx(normal.crit_chance, 0.33), "Ordinary fitted bolts apply their two attachments once")
+				check.call(pin != null and roundi(pin.vel.length()) == 624 and is_equal_approx(pin.crit_chance, 0.40) and pin.applies_wall_pin and pin.bounces_left == 3 and is_equal_approx(pin.bounce_dmg_bonus, 0.25), "The same bowstring, lens and prism apply to the actual pinning bolt")
+				player._perform_swap_attack(data)
+				var swap := _last_shot(arena)
+				check.call(swap != null and roundi(swap.vel.length()) == 600 and is_equal_approx(swap.crit_chance, 0.60), "A swap shot uses its fitted speed exactly once and keeps its own critical baseline")
+			"shortbow":
+				WeaponBehaviors.perform_alt_skill(player, data, target)
+				var retreat := _last_shot(arena)
+				check.call(retreat != null and roundi(retreat.vel.length()) == 540 and is_equal_approx(retreat.crit_chance, 0.45), "Backstep arrows inherit the mounted string and lens")
+				WeaponBehaviors.execute_charged_attack(player, data, target, 1.0)
+				var volley_ok := true
+				for i in range(1,4):
+					var arrow := _last_shot(arena, i)
+					volley_ok = volley_ok and arrow != null and roundi(arrow.vel.length()) == 576 and is_equal_approx(arrow.crit_chance, 0.40)
+				check.call(volley_ok, "Each arrow in a charged three-shot fan receives the attachment bonuses")
+			"longbow":
+				player._slingshot_t = 0.3
+				player._slingshot_vel = Vector2(100,0)
+				WeaponBehaviors.execute_charged_attack(player, data, target, 1.0)
+				var arrow := _last_shot(arena)
+				check.call(arrow != null and roundi((arrow.vel - Vector2(42,0)).length()) == 888 and arrow.crit_chance == 1.0, "Full draw keeps its guaranteed critical and adds unscaled grappling momentum after bowstring velocity")
+	arena.free()
+	GameState.reset_new_game()
 

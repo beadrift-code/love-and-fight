@@ -2,10 +2,12 @@ class_name EquipmentSlot
 extends Control
 
 signal unequip_requested(key: String)
+signal part_transfer_requested(item: ItemInstance)
 
 var key: String
 var caption: String
 var item: ItemInstance
+var stash_access := false
 var _mark: AtlasTexture
 
 
@@ -72,12 +74,14 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 	elif event.button_index == MOUSE_BUTTON_RIGHT and item != null:
 		if event.shift_pressed and not item.sockets.is_empty():
-			var result := GameState.strip_parts(item,GameState.backpack)
+			var result := GameState.strip_parts(item,GameState.backpack,"",stash_access)
 			tooltip_text = result.msg
 			AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
 		elif not item.sockets.is_empty():
 			var selected := item
-			InventorySkin.weapon_menu(self,item,GameState.backpack,"卸下装备",func():
-				if GameState.equip_slots.get(key) == selected: unequip_requested.emit(key))
+			var unequip := func():
+				if GameState.equip_slots.get(key) == selected: unequip_requested.emit(key)
+			var transfer := func(): part_transfer_requested.emit(selected)
+			InventorySkin.weapon_menu(self,selected,GameState.backpack,"卸下装备",unequip,transfer if part_transfer_requested.has_connections() else Callable(),stash_access)
 		else: unequip_requested.emit(key)
 		accept_event()

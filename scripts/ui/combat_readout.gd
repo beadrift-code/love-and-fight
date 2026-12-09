@@ -160,10 +160,10 @@ func _draw() -> void:
 		draw_polyline(arc, CombatMarks.ROSE, 1)
 	if _hint != &"" and not viewer.controls_locked:
 		var words: String = CombatMarks.GUIDE[_hint]
-		var width := ceili(TEXT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+		var width := ceili(TEXT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
 		draw_rect(Rect2(8, 41, width + 25, 20), Color("#201c29ee"))
 		_symbol(_hint, Vector2(10, 43))
-		draw_string(TEXT, Vector2(30, 55), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, CombatMarks.PAPER)
+		draw_string(TEXT, Vector2(30, 55), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
 
 
 func _draw_hit(hit: Impact, camera: Transform2D) -> void:
@@ -173,7 +173,7 @@ func _draw_hit(hit: Impact, camera: Transform2D) -> void:
 	elif value != "" and hit.on_player:
 		value = "-" + value
 	var with_mark := hit.mark != &""
-	var width := (18 if with_mark else 0) + ceili(DIGITS.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+	var width := (18 if with_mark else 0) + ceili(DIGITS.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
 	var p := camera * hit.at
 	if not get_viewport_rect().has_point(p):
 		return
@@ -193,8 +193,8 @@ func _draw_hit(hit: Impact, camera: Transform2D) -> void:
 		p.x += 18
 	if value != "":
 		p.y += 13
-		draw_string_outline(DIGITS, p, value, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 2, Color(CombatMarks.INK, opacity))
-		draw_string(DIGITS, p, value, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(hit.color, opacity))
+		draw_string_outline(DIGITS, p, value, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, Color(CombatMarks.INK, opacity))
+		draw_string(DIGITS, p, value, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(hit.color, opacity))
 
 
 func _draw_conditions(camera: Transform2D) -> void:

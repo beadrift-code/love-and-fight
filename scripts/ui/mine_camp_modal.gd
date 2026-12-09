@@ -1,0 +1,174 @@
+class_name MineCampModal
+extends CanvasLayer
+
+signal closed
+
+var at_counter: Callable
+var _slots: GridContainer
+var _art: TextureRect
+var _name: Label
+var _destination: Label
+var _status: Label
+var _balance: HBoxContainer
+var _send: Button
+var _buy: Button
+var _selected_uid := 0
+var _quote := {}
+
+
+func _ready() -> void:
+	layer = 35
+	hide()
+	var shade := ColorRect.new()
+	shade.color = Color(0.045,0.04,0.07,0.68)
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	shade.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := InventorySkin.panel()
+	center.add_child(panel)
+	var body := InventorySkin.column(panel,5)
+	var head := InventorySkin.row(body,7)
+	InventorySkin.heading(head,"stash","铜牙索道营地").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_balance = InventorySkin.money_box(head)
+	InventorySkin.action(head,"离开",close_modal).tooltip_text = "返回矿道 · Esc"
+	InventorySkin.rule(body)
+	var halves := InventorySkin.row(body,10)
+	var pack := InventorySkin.column(halves,3)
+	InventorySkin.heading(pack,"bag","背包货物",InventorySkin.SILVER)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(208,129)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pack.add_child(scroll)
+	_slots = GridContainer.new()
+	_slots.columns = 3
+	_slots.add_theme_constant_override("h_separation",3)
+	_slots.add_theme_constant_override("v_separation",3)
+	scroll.add_child(_slots)
+	var detail := InventorySkin.column(halves,3)
+	detail.custom_minimum_size.x = 193
+	_name = InventorySkin.label(detail,"",InventorySkin.GOLD)
+	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_art = InventorySkin.picture(detail,null,Vector2(175,56))
+	var recipients := ScrollContainer.new()
+	recipients.custom_minimum_size.y = 34
+	recipients.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail.add_child(recipients)
+	_destination = InventorySkin.label(recipients,"",InventorySkin.SILVER)
+	_destination.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_destination.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_send = InventorySkin.action(detail,"托运 · " + GameState.format_money(MineCamp.POSTAGE),_dispatch,true)
+	_send.tooltip_text = "每趟可寄一组，整组货值至少 " + GameState.format_money(MineCamp.MIN_CARGO_VALUE)
+	InventorySkin.rule(body)
+	var supplies := InventorySkin.row(body,5)
+	InventorySkin.heading(supplies,"rig","应急包",InventorySkin.SILVER)
+	for entry in [["med_bandage",2],["item_lockpick",1]]:
+		InventorySkin.picture(supplies,InventorySkin.item_icon(entry[0]),Vector2(22,20),ItemDB.get_item(entry[0]).name)
+		InventorySkin.label(supplies,"×%d" % entry[1])
+	var space := Control.new()
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	supplies.add_child(space)
+	_buy = InventorySkin.action(supplies,"购买 · " + GameState.format_money(MineCamp.KIT_PRICE),_buy_supplies)
+	_status = InventorySkin.label(body,"",InventorySkin.SAFE)
+	_status.custom_minimum_size.y = 14
+
+
+func open_modal() -> void:
+	_selected_uid = 0
+	_status.text = ""
+	_refresh()
+	show()
+
+
+func _refresh() -> void:
+	for tile in _slots.get_children():
+		_slots.remove_child(tile)
+		tile.queue_free()
+	var stock := GameState.backpack.items.filter(func(it: ItemInstance): return it.searched)
+	stock.sort_custom(func(a: ItemInstance,b: ItemInstance): return a.unit_value()*a.count > b.unit_value()*b.count)
+	var posted := not GameState.raid_shipment.is_empty()
+	if not stock.is_empty() and GameState.backpack.get_by_uid(_selected_uid) == null: _selected_uid = stock[0].uid
+	for item: ItemInstance in stock:
+		var tile := ShopOfferTile.new()
+		tile.setup({"type":"cargo","item":item.def_id,"name":ItemDB.get_item(item.def_id).name,"qty":item.count,
+			"price":item.unit_value()*item.count,"color":ItemDB.get_rarity_info(item.display_grade()).color})
+		tile.custom_minimum_size = Vector2(61,55)
+		tile.set_meta("uid",item.uid)
+		tile.disabled = posted
+		if posted:
+			tile.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		else:
+			tile.pressed.connect(_select.bind(item.uid))
+		_slots.add_child(tile)
+	_select(_selected_uid)
+	var kit := MineCamp.supply_offer()
+	_buy.disabled = not kit.ok
+	_buy.tooltip_text = kit.msg if not kit.ok else "绷带 ×2、开锁器 ×1，装入胸挂或背包"
+	InventorySkin.set_money_box(_balance,GameState.gold)
+
+
+func _select(uid: int) -> void:
+	_selected_uid = uid
+	var shipment := GameState.raid_shipment
+	var posted := not shipment.is_empty()
+	for tile: ShopOfferTile in _slots.get_children():
+		tile.selected = not posted and int(tile.get_meta("uid")) == uid
+	var item := GameState.backpack.get_by_uid(uid)
+	_quote = MineCamp.offer(item)
+	var id := ""
+	var quantity := 0
+	var ink := InventorySkin.MUTED
+	if posted:
+		id = str(shipment.id)
+		quantity = int(shipment.count)
+		ink = ItemDB.get_rarity_info(int(shipment.grade)).color
+	elif item != null:
+		id = item.def_id
+		quantity = item.count
+		ink = ItemDB.get_rarity_info(item.display_grade()).color
+	_art.texture = InventorySkin.item_preview(id) if not id.is_empty() else InventorySkin.symbol("bag")
+	_name.text = "没有已鉴定货物" if id.is_empty() else "%s ×%d" % [ItemDB.get_item(id).name,quantity]
+	_name.add_theme_color_override("font_color",ink)
+	var labels := PackedStringArray()
+	for place in (shipment.places if posted else _quote.get("places",[])):
+		labels.append("%s ×%d" % [place.place,place.count])
+	var location := "、".join(labels)
+	_destination.text = ("已送达　" if posted else "收件　") + location if posted or _quote.ok else str(_quote.msg)
+	_destination.tooltip_text = location
+	_send.text = "本趟已托运" if posted else "托运 · " + GameState.format_money(MineCamp.POSTAGE)
+	_send.disabled = posted or not _quote.ok
+
+
+func _dispatch() -> void:
+	if not visible or not at_counter.call():
+		close_modal()
+		return
+	var result := MineCamp.dispatch(GameState.backpack.get_by_uid(_selected_uid),_quote)
+	_status.text = result.msg
+	_status.add_theme_color_override("font_color",InventorySkin.SAFE if result.ok else InventorySkin.DANGER)
+	if result.ok: AudioManager.play_sfx("sfx_bell",-3.0)
+	_refresh()
+
+
+func _buy_supplies() -> void:
+	if not visible or not at_counter.call():
+		close_modal()
+		return
+	var result := MineCamp.buy_supplies()
+	_status.text = result.msg
+	_status.add_theme_color_override("font_color",InventorySkin.SAFE if result.ok else InventorySkin.DANGER)
+	if result.ok: AudioManager.play_sfx("sfx_coin",-4.0)
+	_refresh()
+
+
+func close_modal() -> void:
+	if not visible: return
+	hide()
+	closed.emit()
+
+
+func _input(event: InputEvent) -> void:
+	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E,KEY_TAB]:
+		close_modal()
+		get_viewport().set_input_as_handled()

@@ -16,6 +16,10 @@ func setup(data: Dictionary) -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = str(offer.name)
 	accessibility_name = "%s，%s" % [offer.name, GameState.format_money(int(offer.price))]
+	if offer.type == "sell":
+		var item: ItemInstance = offer.instance
+		tooltip_text = "%s ×%d · 格位 %d,%d" % [offer.name, offer.qty, item.gx+1, item.gy+1]
+		accessibility_name = "%s，%s" % [tooltip_text, GameState.format_money(int(offer.price))]
 	if offer.type == "barter":
 		var inputs := PackedStringArray()
 		for id: String in offer.needs: inputs.append("%s ×%d" % [ItemDB.get_item(id).name, offer.needs[id]])
@@ -56,24 +60,28 @@ func _draw() -> void:
 	var edge := InventorySkin.GOLD if selected or is_hovered() or has_focus() else InventorySkin.LINE
 	InventorySkin.slot(self, rect, InventorySkin.WELL.lerp(accent, 0.12 if selected else 0.045), edge)
 	draw_rect(Rect2(2, 1, size.x - 4, 2), accent)
-	draw_goods(self, offer, Rect2(4, 4, size.x - 8, size.y - 19))
+	var art_area := Rect2(4, 4, size.x - 8, size.y - 19)
+	if offer.type == "sell" and ItemDB.get_item(offer.item).has("museum_source"):
+		InventorySkin.draw_icon(self, InventorySkin.item_icon(offer.item), art_area, false, Color.WHITE, 2.0, true)
+	else:
+		draw_goods(self, offer, art_area)
 	var y := size.y - 15
 	draw_rect(Rect2(1, y, size.x - 2, 14), Color("#201e2a"))
 	var unavailable: bool = offer.get("sold", false) or offer.get("locked", false)
-	var cant_afford: bool = (not unavailable and offer.type != "sell" and offer.price > GameState.gold)
+	var cant_afford: bool = (not unavailable and offer.type not in ["sell","cargo"] and offer.price > GameState.gold)
 	if offer.type == "barter":
 		var x := 4
 		for id: String in offer.needs:
 			InventorySkin.draw_item(self, id, Rect2(x, y, 14, 14))
-			draw_string(InventorySkin.FONT, Vector2(x + 15, y + 12), str(offer.needs[id]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, InventorySkin.SILVER)
+			draw_string(InventorySkin.FONT, Vector2(x + 15, y + 11), str(offer.needs[id]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, InventorySkin.SILVER)
 			x += 27
 	else:
-		InventorySkin.draw_money(self, Vector2(4, y + 1), int(offer.price), 12, unavailable, cant_afford)
+		InventorySkin.draw_money(self, Vector2(4, y + 1), int(offer.price), 9, unavailable, cant_afford, size.x-8)
 	if offer.qty > 1:
 		var qty := "×%d" % int(offer.qty)
-		var w := InventorySkin.FONT.get_string_size(qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		draw_rect(Rect2(size.x - w - 4, 4, w + 3, 12), InventorySkin.INK)
-		draw_string(InventorySkin.FONT, Vector2(size.x - w - 2, 14), qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, InventorySkin.PAPER)
+		var w := InventorySkin.FONT.get_string_size(qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		draw_rect(Rect2(size.x - w - 4, 4, w + 3, 10), InventorySkin.INK)
+		draw_string(InventorySkin.FONT, Vector2(size.x - w - 2, 12), qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, InventorySkin.PAPER)
 	if unavailable:
 		draw_rect(Rect2(2, 4, 14, 14), InventorySkin.INK)
 		if offer.get("sold", false):

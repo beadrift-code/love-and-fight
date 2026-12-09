@@ -150,6 +150,18 @@ static func _relief(host: Node, check: Callable) -> void:
 	SaveSystem.save_game()
 	SaveSystem.load_game()
 	check.call(not GameState.claim_miner_relief().ok and GameState.relief_day==GameState.day,"An on-disk reload cannot repeat the day's relief grant")
+	GameState.gold = 100
+	GameState.stash.clear()
+	GameState.backpack.clear()
+	GameState.rig_inv.clear()
+	GameState.safe_box.clear()
+	var report := GameState.fail_raid_death("矿道测试", 0, 0, 10)
+	check.call("巴林" not in str(report.subtitle) and GameState.count_carried_item("med_bandage") == 0 and not GameState.claim_miner_relief().ok, "A 100-copper estate gets neither an automatic second kit nor a relief referral")
+	GameState.gold = 0
+	GameState.stash.add_item_auto("item_torch", 5)
+	GameState.home_parcels.append(ItemInstance.create("med_bandage", 1))
+	var grant := GameState.claim_miner_relief()
+	check.call(grant.ok and GameState.count_carried_item("item_torch") == 8 and GameState.count_all_owned("item_torch") == 8 and GameState.count_carried_item("med_bandage") == 1, "Existing warehouse torches are packed first and a pending bandage counts toward the relief target")
 
 
 static func _routes(host: Node, check: Callable) -> void:

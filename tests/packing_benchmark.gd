@@ -17,7 +17,7 @@ func _stats() -> Dictionary:
 
 
 func _stack_value(item: ItemInstance) -> int:
-	return int(db.get_item(item.def_id).sell_value) * item.count
+	return item.unit_value() * item.count
 
 
 func _higher_value_per_cell(a: ItemInstance, b: ItemInstance) -> bool:
@@ -42,8 +42,8 @@ func _collect(source: GridInventory, pack: GridInventory, stats: Dictionary, cho
 		if moved < count:
 			moved += chest.transfer_to(item, pack)
 		stats.offered += 1
-		stats.value += int(def.sell_value) * count
-		stats.earned += int(def.sell_value) * moved
+		stats.value += item.unit_value() * count
+		stats.earned += item.unit_value() * moved
 		if moved == count:
 			stats.taken += 1
 		else:
@@ -75,8 +75,14 @@ func _run() -> void:
 			var secure: GridInventory = state.safe_box.copy_layout()
 			var rig: GridInventory = state.rig_inv.copy_layout()
 			var complete := [true, true, true]
-			for stop: Array in route:
-				raid._spawn_typed_container(rng, Vector2(-9999, -9999), stop[0], stop[1], false)
+			raid.raid_seed = rng.seed
+			for index in route.size():
+				var stop: Array = route[index]
+				var depth: int = stop[1]
+				var cell := Vector2i(30 + index*32,[28,84,144][depth-1])
+				var pos := Vector2(cell*int(raid.tile_world.TILE_SIZE))
+				assert(raid._depth_tier_for_ty(raid.tile_world.world_to_tile(pos-Vector2.DOWN).y)==depth)
+				raid._spawn_typed_container(rng, pos, stop[0], depth, false)
 				var chest: GridInventory = raid.chests.back().container
 				for policy in totals.size():
 					if not _collect(chest, packs[policy], totals[policy], policy > 0, secure if policy == 2 else null):

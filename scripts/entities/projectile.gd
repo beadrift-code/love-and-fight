@@ -41,7 +41,7 @@ var shooter: Node = null:
 	set(value):
 		shooter = value
 		if value is PlayerSide:
-			gear = GameState.equip_slots.primary
+			if gear == null: gear = GameState.equip_slots.primary
 			if gear != null and not value.is_on_floor() and ItemDB.get_item(gear.def_id).get("wtype") == "ranged":
 				damage = maxi(1,roundi(damage * (1 + gear.bonus("falcon") * 0.01)))
 var applies_mark: bool = false
@@ -84,6 +84,28 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 	pr.flight = Flight.CRESCENT if p_beam else (Flight.SPELL if p_bounces > 0 else Flight.ROUND)
 	parent.add_child(pr)
 	return pr
+
+
+## Skill projectiles have their own muzzle speed and critical chance. Apply the
+## equipped bowstring and sight to those values before adding grappling momentum.
+func apply_ranged_skill_gear(player: PlayerSide, momentum := Vector2.ZERO, cartridge := "", tether_crit := false) -> void:
+	shooter = player
+	var mods := GameState.get_accessory_modifiers()
+	var string_speed := gear.bonus("velocity") * 0.01 if gear != null else 0.0
+	var lens_crit := gear.bonus("crit") * 0.01 if gear != null else 0.0
+	vel = vel * (1.0 + string_speed) * (1.0 + float(mods.proj_speed_bonus)) + momentum
+	crit_chance = minf(1.0, crit_chance + lens_crit + float(mods.all_crit_bonus) + float(mods.ranged_crit_bonus))
+	if tether_crit: crit_chance = 1.0
+	crit_mult = minf(2.25, crit_mult + float(mods.crit_mult_bonus))
+	pierce_left += int(mods.pierce_bonus)
+	bounces_left += int(mods.bounce_bonus)
+	bounce_dmg_bonus += float(mods.bounce_dmg_bonus)
+	if not cartridge.is_empty() and gear != null:
+		var ammo := ItemDB.get_item(cartridge)
+		damage = maxi(1, roundi(damage * float(ammo.get("dmg_mult",1))))
+		armor_dmg *= float(ammo.get("armor_dmg_mult",1))
+		pen_level += gear.ammo_penetration_bonus(ammo)
+		spent_round = {"ammo":cartridge, "spent":true}
 
 
 func _ready() -> void:

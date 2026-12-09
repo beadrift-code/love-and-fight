@@ -107,9 +107,12 @@ func _present(item: ItemInstance,slot: EquipmentSlot) -> void:
 	if base_value > 0:
 		InventorySkin.set_money_box(_price_box, base_value)
 	_stats.populate(item.def_id, item, slot == null, width - 16)
-	if not item.sockets.is_empty():
+	if data.cat == "mod" and _tip_source is TarkovGridView and _tip_source.inventory in [GameState.backpack,GameState.stash,GameState.rig_inv,GameState.safe_box] and not _tip_source.storage_mode:
 		_context.visible = true
-		_context.text = "右键操作 · Shift＋右键直接全拆"
+		_context.text = "右键安装到武器"
+	elif not item.sockets.is_empty():
+		_context.visible = true
+		_context.text = "右键移装或拆卸 · Shift＋右键全拆"
 	elif slot != null: _context.text = "%s  ·  右键卸下" % slot.caption
 
 

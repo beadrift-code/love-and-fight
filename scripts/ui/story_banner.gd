@@ -63,13 +63,13 @@ func _ready() -> void:
 
 	_speaker_lbl = Label.new()
 	_speaker_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_speaker_lbl.add_theme_font_size_override("font_size", 11)
+	_speaker_lbl.add_theme_font_size_override("font_size", 9)
 	vb.add_child(_speaker_lbl)
 
 	_text_lbl = Label.new()
 	_text_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text_lbl.add_theme_font_size_override("font_size", 11)
+	_text_lbl.add_theme_font_size_override("font_size", 9)
 	_text_lbl.add_theme_color_override("font_color", Color("#eae2e8"))
 	vb.add_child(_text_lbl)
 

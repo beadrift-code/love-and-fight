@@ -19,6 +19,7 @@ var _box_view: TarkovGridView
 var _take_all: Button
 var _badge: TextureRect
 var _pointer: InventoryPointer
+var _transfer: WeaponTransferPanel
 var _chest_icon := AtlasTexture.new()
 var _search_total := 0
 var _searching_inst: ItemInstance
@@ -92,12 +93,16 @@ func _ready() -> void:
 	hint.tooltip_text = "指向或选中箱内物品按 E 直接收取　左键拖拽取放　R 旋转\n右键穿戴或使用　Shift 快移　Alt＋右键拆分　空处按 E / Esc 关闭"
 	_pointer = InventoryPointer.new()
 	root.add_child(_pointer)
+	_transfer = WeaponTransferPanel.new()
+	root.add_child(_transfer)
+	_transfer.applied.connect(func(message: String): _update_weight_label(); _announce(message,InventorySkin.SAFE))
 	get_viewport().size_changed.connect(_on_viewport_resized)
 
 
 func _grid(parent: Control) -> TarkovGridView:
 	var grid := TarkovGridView.new()
 	grid.equipment_changed.connect(_on_gear_equipped_in_raid)
+	grid.part_transfer_requested.connect(func(item: ItemInstance): _pointer.dismiss(); _transfer.open_for(item,false))
 	grid.carry_changed.connect(_refresh_status)
 	grid.operation_denied.connect(func(msg: String): _announce(msg,InventorySkin.GOLD))
 	grid.item_discarded.connect(func(it: ItemInstance): item_dropped_to_world.emit(it))
@@ -136,6 +141,7 @@ func _on_gear_equipped_in_raid() -> void:
 
 
 func open_container(inv: GridInventory, title: String, kind_column := 0) -> void:
+	_transfer.dismiss()
 	treasure_card.dismiss_from(_panel)
 	if visible: _disconnect_inventories()
 	TarkovGridView.cancel_drag_restore()
@@ -168,6 +174,7 @@ func _disconnect_inventories() -> void:
 
 
 func close_modal() -> void:
+	_transfer.dismiss()
 	treasure_card.dismiss_from(_panel)
 	_disconnect_inventories()
 	TarkovGridView.cancel_drag_restore()
@@ -332,7 +339,7 @@ func try_collect_selected_chest_item() -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or not (event is InputEventKey and event.pressed and not event.echo): return
+	if not visible or _transfer.visible or not (event is InputEventKey and event.pressed and not event.echo): return
 	match event.keycode:
 		KEY_ESCAPE,KEY_TAB: close_modal()
 		KEY_E:

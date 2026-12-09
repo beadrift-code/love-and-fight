@@ -33,10 +33,56 @@ static func accepts(id: String, case_id: String) -> bool:
 	return false
 
 
-static func storage_grids(warehouse: GridInventory) -> Array[GridInventory]:
+static func storage_grids(warehouse: GridInventory, attach_empty := true) -> Array[GridInventory]:
 	var grids: Array[GridInventory] = [warehouse]
 	for item in warehouse.items:
 		if TYPES.has(item.def_id):
-			grids.append(item.case_inventory())
+			grids.append(item.case_inventory(attach_empty))
 	return grids
+
+
+## Fill compatible partial stacks in every case before opening another stack.
+static func case_plan(warehouse: GridInventory, id: String, quantity: int, physical: ItemInstance = null) -> Array[Dictionary]:
+	var places: Array[Dictionary] = []
+	var cases: Array[ItemInstance] = []
+	for holder in warehouse.items:
+		if TYPES.has(holder.def_id) and accepts(id,holder.def_id): cases.append(holder)
+	var booked := {}
+	var left := quantity
+	var insured := physical != null and physical.insured
+	for existing_only in [true,false]:
+		for holder in cases:
+			if left <= 0: break
+			var grid := holder.case_inventory(false)
+			var previous := int(booked.get(holder,0))
+			var room := grid.stack_space(id,left,insured,physical) if existing_only else grid.capacity_for_stack(id,left+previous,insured,physical)-previous
+			if room > 0:
+				booked[holder] = previous + room
+				left -= room
+	for holder: ItemInstance in booked:
+		var label := "%s %d,%d" % [TYPES[holder.def_id].name,holder.gx+1,holder.gy+1]
+		places.append({"uid":holder.uid,"place":label,"count":booked[holder]})
+	return places
+
+
+static func delivery_plan(warehouse: GridInventory, item: ItemInstance, quantity: int) -> Array[Dictionary]:
+	var left := mini(quantity,item.count)
+	var places := case_plan(warehouse,item.def_id,left,item)
+	for place in places: left -= int(place.count)
+	if left > 0:
+		var room := warehouse.capacity_for_stack(item.def_id,left,item.insured,item)
+		if room > 0: places.append({"uid":0,"place":"宅邸仓库","count":room})
+	return places
+
+
+static func deliver(source: GridInventory, item: ItemInstance, warehouse: GridInventory, places: Array) -> int:
+	var moved := 0
+	for place: Dictionary in places:
+		var destination := warehouse
+		if place.uid != 0:
+			var holder := warehouse.get_by_uid(place.uid)
+			if holder == null: break
+			destination = holder.case_inventory()
+		moved += source.transfer_to(item,destination,place.count)
+	return moved
 

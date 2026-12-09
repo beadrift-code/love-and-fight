@@ -5,6 +5,7 @@ extends CanvasLayer
 signal closed
 var current_tab := 0
 var _loadout_id := "patrol"
+var _kit_quote := {}
 var _with_insurance := false
 var _gear_uid := -1
 var _tab_btns: Array[Button] = []
@@ -12,6 +13,7 @@ var _panel: PanelContainer
 var _list_box: VBoxContainer
 var _scroll: ScrollContainer
 var _status_lbl: Label
+var _transfer: WeaponTransferPanel
 var _restock_button: Button
 var _museum_page := 0
 var _museum_collected_only := false
@@ -63,9 +65,16 @@ func _ready() -> void:
 	_status_lbl = InventorySkin.label(body, "", InventorySkin.SAFE)
 	_status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	_transfer = WeaponTransferPanel.new()
+	root.add_child(_transfer)
+	_transfer.applied.connect(func(message: String):
+		_status_lbl.text = message
+		_status_lbl.tooltip_text = message
+		refresh_ui())
 
 
 func open_tab(idx := 0) -> void:
+	_transfer.dismiss()
 	current_tab = clampi(idx, 0, 4)
 	_scroll.scroll_vertical = 0
 	_status_lbl.text = ""
@@ -74,6 +83,7 @@ func open_tab(idx := 0) -> void:
 
 
 func close_modal() -> void:
+	_transfer.dismiss()
 	hide()
 	closed.emit()
 
@@ -87,7 +97,7 @@ func refresh_ui() -> void:
 	for n in _list_box.get_children():
 		_list_box.remove_child(n)
 		n.queue_free()
-	var half_height := 100 if current_tab == 4 else 153
+	var half_height := 133 if current_tab == 4 else 153
 	_panel.offset_top = -half_height
 	_panel.offset_bottom = half_height
 	InventorySkin.set_money_box(_balance_box, GameState.gold)
@@ -134,10 +144,7 @@ func _forge() -> void:
 		var selected := 0
 		for i in gear_list.size():
 			var gear := gear_list[i]
-			var place: String = {"primary":"主手","secondary":"副手","helmet":"头部","armor":"胸部","legs":"腿部"}.get(GameState.equip_slots.find_key(gear),"")
-			if place.is_empty():
-				var where := "仓库" if GameState.stash.items.has(gear) else ("安全箱" if GameState.safe_box.items.has(gear) else ("胸挂" if GameState.rig_inv.items.has(gear) else "背包"))
-				place = "%s %d,%d" % [where,gear.gx+1,gear.gy+1]
+			var place := GameState.gear_location(gear)
 			select.add_item("%s · %s · %s" % [place, ItemDB.get_item(gear.def_id).name,ItemDB.grade_name(gear.quality, ItemDB.get_item(gear.def_id).cat)])
 			if gear.uid == _gear_uid: selected = i
 		select.select(selected)
@@ -171,6 +178,8 @@ func _forge_gear(item: ItemInstance) -> void:
 		art.gui_input.connect(func(ev: InputEvent):
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
 				_result(GameState.strip_parts(item,GameState.stash),"sfx_reload"))
+		var transfer := InventorySkin.action(top,"移装配件",_transfer.open_for.bind(item,true))
+		transfer.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var strip := InventorySkin.action(top,"拆下全部",func(): _result(GameState.strip_parts(item,GameState.stash),"sfx_reload"))
 		strip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var slots := GearCraft.sockets_for(ItemDB.get_item(item.def_id))
@@ -291,12 +300,13 @@ func _trophies() -> void:
 		return
 	var ready := []
 	var others := []
+	var stock := GameState.exhibit_stock()
 	for id: String in EstateCollection.exhibit_ids():
-		if GameState.count_all_owned(id) > 0 and id not in GameState.displayed_trophies: ready.append(id)
+		if stock.has(id) and id not in GameState.displayed_trophies: ready.append(id)
 		else: others.append(id)
 	for id: String in ready + others:
 		var d := ItemDB.get_item(id)
-		var owned := GameState.count_all_owned(id)
+		var owned := int(stock.get(id, {}).get("count", 0))
 		var mounted := GameState.displayed_trophies.has(id)
 		var row := InventorySkin.row(_card(_list_box), 8)
 		var display := ItemDB.furnishing_for_relic(id)
@@ -451,6 +461,7 @@ func _loadouts() -> void:
 		name_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var preset: Dictionary = RaidLoadout.PRESETS[_loadout_id]
 	var quote := RaidLoadout.prepare(_loadout_id,_with_insurance)
+	_kit_quote = quote
 	var kit := InventorySkin.column(_card(_list_box),5)
 	var row := InventorySkin.row(kit,4)
 	for i in RaidLoadout.SLOTS.size():
@@ -463,18 +474,31 @@ func _loadouts() -> void:
 		else:
 			var data := ItemDB.get_item(id)
 			var origin := ""
-			if quote.has("bought_slots"):
-				origin = " · 商人补购" if quote.bought_slots.has(slot) else " · 已有装备"
+			if quote.has("pieces"):
+				var piece: Dictionary = quote.pieces[slot]
+				origin = " · 商人补购" if piece.uid == 0 else " · 已有装备"
+				if data.cat in GearCraft.ROLLABLE:
+					var tint: Color = ItemDB.get_rarity_info(piece.grade).color
+					well.add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE.lerp(tint,0.6),4,3))
+					origin += " · " + ItemDB.grade_name(piece.grade,data.cat)
+					if piece.parts > 0: origin += " · %d 件配件" % piece.parts
 			InventorySkin.picture(well,InventorySkin.item_preview(id),Vector2(32,38),data.name + origin)
 	var provisions := InventorySkin.row(kit,4)
 	for id: String in preset.supplies:
 		InventorySkin.picture(provisions,InventorySkin.item_icon(id),Vector2(21,21),ItemDB.get_item(id).name)
-		InventorySkin.label(provisions,"×%d" % int(preset.supplies[id]),InventorySkin.SILVER)
+		var amount := "×%d" % int(preset.supplies[id])
+		if quote.has("magazines") and ItemDB.get_item(id).cat == "ammo":
+			var loaded := 0
+			for mag: Dictionary in quote.magazines.values():
+				if mag.ammo_id == id: loaded += int(mag.count)
+			amount = "×%d（入膛 %d · 备用 %d）" % [loaded + int(quote.reserve_rounds),loaded,quote.reserve_rounds]
+		InventorySkin.label(provisions,amount,InventorySkin.SILVER)
+	if quote.ok: _loadout_routes(kit,quote.routes)
 	InventorySkin.rule(kit)
 	var footer := InventorySkin.row(kit,5)
 	var insurance := CheckBox.new()
 	insurance.text = "同时投保"
-	insurance.add_theme_font_size_override("font_size",12)
+	insurance.add_theme_font_size_override("font_size",9)
 	insurance.button_pressed = _with_insurance
 	footer.add_child(insurance)
 	insurance.toggled.connect(func(on: bool): _with_insurance = on; refresh_ui())
@@ -489,6 +513,20 @@ func _loadouts() -> void:
 		InventorySkin.label(kit,"含保费 %s" % GameState.format_money(quote.premium),InventorySkin.MUTED)
 
 
+func _loadout_routes(parent: Control, routes: Dictionary) -> void:
+	var row := InventorySkin.row(parent,4)
+	for id: String in RaidRoutes.ROUTES:
+		var route: Dictionary = RaidRoutes.ROUTES[id]
+		var fare: Dictionary = routes[id]
+		var card := _card(row)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var line := InventorySkin.row(card,4)
+		InventorySkin.picture(line,load("res://assets/sprites/ui/lift_%s.png" % id),Vector2(42,27))
+		var text := InventorySkin.column(line,0)
+		InventorySkin.label(text,route.name,route.color)
+		InventorySkin.label(text,fare.msg,InventorySkin.SAFE if fare.ok else InventorySkin.MUTED)
+
+
 func _select_loadout(id: String) -> void:
 	_loadout_id = id
 	_status_lbl.text = ""
@@ -496,7 +534,9 @@ func _select_loadout(id: String) -> void:
 
 
 func _apply_loadout() -> void:
-	_result(RaidLoadout.prepare(_loadout_id,_with_insurance,true),"sfx_reload")
+	var result := RaidLoadout.prepare(_loadout_id,_with_insurance,true,_kit_quote)
+	if result.ok and not SaveSystem.save_game(): result.msg += " · 本次存档写入失败"
+	_result(result,"sfx_reload")
 
 
 func _restock() -> void:
@@ -509,7 +549,7 @@ func _restock() -> void:
 	for entry in GameState.RESTOCK_TARGETS:
 		var id := GameState.restock_item_id(entry)
 		if id.is_empty(): continue
-		var have := GameState.count_carried_item(id)
+		var have := GameState.restock_carried(id,GameState.rig_inv,GameState.backpack)
 		var row := InventorySkin.row(_card(grid), 6)
 		row.custom_minimum_size = Vector2(161,54)
 		InventorySkin.picture(row, InventorySkin.item_preview(id), Vector2(42,45), ItemDB.get_item(id).desc)
@@ -524,7 +564,7 @@ func _restock() -> void:
 		target.value = GameState.restock_amount(entry)
 		target.custom_minimum_size.x = 54
 		target.get_line_edit().add_theme_font_override("font", InventorySkin.FONT)
-		target.get_line_edit().add_theme_font_size_override("font_size", 12)
+		target.get_line_edit().add_theme_font_size_override("font_size", 9)
 		target.tooltip_text = "随身目标数量（0 跳过）"
 		counts.add_child(target)
 		target.value_changed.connect(func(value: float):
@@ -543,6 +583,6 @@ func _refresh_restock_quote() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E]:
+	if visible and not _transfer.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E]:
 		close_modal()
 		get_viewport().set_input_as_handled()

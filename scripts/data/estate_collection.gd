@@ -52,7 +52,8 @@ static func exhibit_ids() -> Array:
 
 
 static func delivery(index: int) -> Dictionary:
-	var d: Dictionary = DELIVERIES[posmod(index, DELIVERIES.size())]
-	return {"id":"deliver_" + str(d.item), "qtype":"delivery", "item":d.item, "order":index,
+	var order := posmod(index, DELIVERIES.size())
+	var d: Dictionary = DELIVERIES[order]
+	return {"id":"deliver_" + str(d.item), "qtype":"delivery", "item":d.item, "order":order,
 		"merchant":d.merchant, "title":d.title, "target":d.qty, "progress":0,
 		"reward_gold":d.gold, "reward_item":d.reward, "claimed":false}

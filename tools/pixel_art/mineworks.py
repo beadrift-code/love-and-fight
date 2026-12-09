@@ -1,6 +1,6 @@
 """Mine fittings on the same half-resolution brush as the tile atlas."""
 from PIL import Image
-from .canvas import Canvas, strip, save, gem, flame, plank, INK, MID, IRON, SILVER, PARCH, GOLD, BRASS, OAK, WALNUT, WINE, ROSE, ICE
+from .canvas import Canvas, SPRITES, strip, save, gem, flame, plank, INK, MID, IRON, SILVER, PARCH, GOLD, BRASS, OAK, WALNUT, WINE, ROSE, ICE
 
 if "." in __package__:
     from ..build_hunter_art import wooden_chest
@@ -182,7 +182,31 @@ def cave_details(zone):
     return strip(frames)
 
 
+def build_survey_marks():
+    # Draw at the actual map size. Each silhouette must survive over stone or fog.
+    hatch, cart, vent, gate, altar, switch, closed, opened = frames = [Canvas(11, 11) for _ in range(8)]
+    hatch.poly("#a7dac1", (1,9),(1,4),(4,1),(7,1),(9,3),(9,9), edge=INK)
+    hatch.box(INK,(4,4,7,9)); hatch.line("#d5f1d8",(2,8),(2,4),(4,2),(7,2))
+    hatch.line("#8fae97",(1,9),(9,9))
+    cart.poly(BRASS,(0,2),(10,2),(8,7),(3,7), edge=INK)
+    cart.line(GOLD,(1,3),(9,3)); cart.dot(PARCH,(3,8),(7,8)); cart.line(INK,(1,9),(9,9))
+    vent.box("#4f6474",(1,1,9,9),INK)
+    for x in (3,6):
+        vent.line("#c1dcde",(x,3),(x+1,3)); vent.line("#c1dcde",(x,5),(x+1,5)); vent.line("#c1dcde",(x,7),(x+1,7))
+    gate.poly("#8ce9e4",(5,0),(9,0),(7,4),(10,4),(3,10),(4,6),(1,6), edge=INK)
+    gate.line("#d4fff0",(6,2),(4,5),(7,5),(4,8))
+    altar.poly("#af82ca",(5,0),(9,4),(5,8),(1,4), edge=INK)
+    altar.line("#efd4ef",(3,4),(5,2),(6,3)); altar.box("#ad98be",(1,8,9,9),INK)
+    switch.box(BRASS,(1,6,9,9),INK); switch.line(INK,(4,7),(8,2),width=3)
+    switch.line(PARCH,(4,7),(8,2)); switch.box(ROSE,(6,0,9,3),INK)
+    closed.box(BRASS,(2,4,8,8),INK); closed.line(GOLD,(3,5),(7,5)); closed.dot(PARCH,(5,6))
+    opened.poly(BRASS,(2,5),(3,2),(8,2),(7,5),edge=INK)
+    opened.line(PARCH,(4,3),(7,3)); opened.box("#977956",(2,6,8,8),INK); opened.dot(GOLD,(5,7))
+    strip([frame.im for frame in frames]).save(SPRITES / "ui" / "mine_survey_marks.png")
+
+
 def build():
+    build_survey_marks()
     atlas=Image.new("RGBA",(16*len(CHESTS),48))
     for y in range(3): atlas.paste(strip([chest(k,y) for k in CHESTS]),(0,16*y))
     save(atlas,"furniture/mine_containers.png")

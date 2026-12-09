@@ -16,6 +16,7 @@ var _variant_cache: Dictionary = {}   # sfx_name -> Array[AudioStream]
 var _last_variant: Dictionary = {}    # sfx_name -> int
 var _last_play_ms: Dictionary = {}    # sfx_name -> int
 var _active_voices: int = 0
+var _quitting := false
 
 var muted: bool = false
 var master_vol: float = 1.0           # 0.0 .. 1.0
@@ -28,6 +29,7 @@ func _ready() -> void:
 		muted = true
 	else:
 		_load_settings()
+		get_tree().auto_accept_quit = false
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_bgm_player)
@@ -35,6 +37,26 @@ func _ready() -> void:
 	_amb_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_amb_player)
 	_apply_channel_volumes()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		quit_game()
+
+
+func quit_game(exit_code := 0) -> void:
+	if _quitting: return
+	_quitting = true
+	muted = true
+	for player: AudioStreamPlayer in get_children():
+		player.stop()
+		player.stream = null
+	_variant_cache.clear()
+	var tree := get_tree()
+	if DisplayServer.get_name() != "headless":
+		# The mixer releases stopped playbacks on its next audio buffers.
+		await tree.create_timer(maxf(0.12,AudioServer.get_output_latency()*2),true,false,true).timeout
+	tree.quit(exit_code)
 
 
 func set_volumes(p_master: float, p_bgm: float, p_sfx: float) -> void:

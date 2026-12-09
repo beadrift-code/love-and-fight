@@ -62,7 +62,7 @@ func _build_ui() -> void:
 	_title_lbl = Label.new()
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_lbl.add_theme_color_override("font_color", Color("#c4a8ae"))
-	_title_lbl.add_theme_font_size_override("font_size", 11)
+	_title_lbl.add_theme_font_size_override("font_size", 9)
 	top_bar.add_child(_title_lbl)
 
 	var skip_btn := Button.new()
@@ -91,13 +91,13 @@ func _build_ui() -> void:
 	content_row.add_child(text_vb)
 
 	_speaker_lbl = Label.new()
-	_speaker_lbl.add_theme_font_size_override("font_size", 14)
+	_speaker_lbl.add_theme_font_size_override("font_size", 11)
 	text_vb.add_child(_speaker_lbl)
 
 	_body_lbl = Label.new()
 	_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body_lbl.add_theme_font_size_override("font_size", 12)
+	_body_lbl.add_theme_font_size_override("font_size", 9)
 	_body_lbl.add_theme_color_override("font_color", Color("#eee6ec"))
 	text_vb.add_child(_body_lbl)
 
@@ -107,7 +107,7 @@ func _build_ui() -> void:
 	_hint_lbl = Label.new()
 	_hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint_lbl.add_theme_color_override("font_color", Color("#9a8b9e"))
-	_hint_lbl.add_theme_font_size_override("font_size", 10)
+	_hint_lbl.add_theme_font_size_override("font_size", 8)
 	footer.add_child(_hint_lbl)
 
 	_next_btn = Button.new()

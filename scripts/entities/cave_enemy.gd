@@ -412,7 +412,7 @@ func _physics_process(delta: float) -> void:
 			CombatReadout.pop(self, &"trap")
 		return
 
-	if is_boss() and not _boss_intro_done and player != null and dist_to_p <= 260.0:
+	if is_boss() and not _boss_intro_done and player != null and dist_to_p <= 260.0 and EnemyAttackPattern.clear_segment(tile_world,global_position+Vector2(0,-14),player.global_position+Vector2(0,-16)):
 		_boss_intro_done = true
 		boss_event.emit(kind, "encounter")
 	_check_boss_phase_transitions(delta, player)
@@ -1178,6 +1178,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 
 
 func _die(dispersed := false) -> void:
+	if is_queued_for_deletion(): return
 	for nd in _active_boss_nodes:
 		if is_instance_valid(nd): nd.queue_free()
 	_active_boss_nodes.clear()

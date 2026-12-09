@@ -14,7 +14,7 @@ func _assert(cond: bool, label: String) -> void:
 
 
 func _ready() -> void:
-	SaveSystem.save_path = "user://love_and_fight_smoke_tmp.json"
+	SaveSystem.save_path = "user://love_and_fight_smoke_%d.json" % OS.get_process_id()
 	SaveSystem.delete_save()
 	await get_tree().process_frame
 
@@ -40,10 +40,18 @@ func _ready() -> void:
 	await _test_aerial_and_grapple_synergies()
 	_test_estate_supply_and_museum()
 	await _test_treasure_reveal_and_exits()
+	await _test_physical_landings()
+	await preload("res://tests/mine_survey_test.gd").run(self, _assert)
 	preload("res://tests/combat_readout_test.gd").run(self, _assert)
 	preload("res://tests/gear_workshop_test.gd").run(self,_assert)
+	preload("res://tests/weapon_part_transfer_test.gd").run(self,_assert)
+	preload("res://tests/field_equipment_test.gd").run(self,_assert)
 	preload("res://tests/estate_preparation_test.gd").run(self,_assert)
+	preload("res://tests/lift_loadout_test.gd").run(self,_assert)
+	preload("res://tests/raid_return_test.gd").run(self,_assert)
+	preload("res://tests/estate_buyback_test.gd").run(self,_assert)
 	await preload("res://tests/museum_catalog_test.gd").run(self, _assert)
+	preload("res://tests/collection_uses_test.gd").run(self, _assert)
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
@@ -752,7 +760,7 @@ func _test_10_master_numerical_balance() -> void:
 	var rep_t6: int = GameState.get_repair_all_cost()
 	_assert(rep_t6 > rep_t1 * 2, "T6 armor repair cost (%dG) scales steeply above T1 (%dG)" % [rep_t6, rep_t1])
 
-	# 5. Verify Bankruptcy Protection Bailout on death with < 150G assets
+	# 5. A broke hunter gets a referral on death and collects one kit at Balin's counter.
 	GameState.reset_new_game()
 	GameState.gold = 20
 	GameState.stash.clear()
@@ -760,9 +768,10 @@ func _test_10_master_numerical_balance() -> void:
 	GameState.backpack.clear()
 	GameState.rig_inv.clear()
 	var rep: Dictionary = GameState.fail_raid_death("测试破产保护", 0, 0, 10)
-	_assert(GameState.count_carried_item("item_lockpick") >= 2 and GameState.count_carried_item("med_bandage") >= 2,
-		"Bankruptcy protection grants free T1 bailout kit when dying broke")
-	_assert(str(rep.get("subtitle", "")).contains("破产保护"), "Death report displays Bankruptcy Protection notice")
+	_assert(GameState.count_carried_item("item_lockpick") == 0 and GameState.count_carried_item("med_bandage") == 0,
+		"Death settlement leaves consumable relief to the smith")
+	_assert("巴林" in str(rep.subtitle) and GameState.claim_miner_relief().ok and GameState.count_carried_item("med_bandage") == 2,
+		"The death report directs an eligible survivor to a payable-once rescue kit")
 
 	# 6. Verify Keystone Accessory search suspense duration (1.85s > T6 Red 1.35s)
 	var acc_sec: float = float(ItemDB.get_rarity_info(0)["search_sec"])
@@ -1189,14 +1198,16 @@ func _test_12_procedural_biomes_pois_and_camp() -> void:
 	GameState.backpack.clear()
 	GameState.stash.clear()
 	GameState.backpack.add_item_auto("relic_heart_of_moon", 1)
-	var c_res: Dictionary = raid.use_underground_camp()
-	_assert(bool(c_res.get("ok", false)) and str(c_res.get("mode", "")) == "courier",
-		"Underground camp express courier ships highest-value item to Manor Stash")
+	raid.player.position = raid.underground_camp.pos + Vector2(0,14)
+	raid._try_interact_in_raid()
+	_assert(raid.camp_modal.visible and GameState.gold == 500 and GameState.raid_shipment.is_empty(),
+		"The underground counter opens the cargo offer before collecting postage")
+	raid.camp_modal._send.pressed.emit()
 	_assert(GameState.stash.count_def("relic_heart_of_moon") == 1 and GameState.backpack.count_def("relic_heart_of_moon") == 0,
 		"T6 Heart of Moon safely transferred from Backpack to permanent Stash")
-	var s_res: Dictionary = raid.use_underground_camp()
-	_assert(bool(s_res.get("ok", false)) and str(s_res.get("mode", "")) == "supply",
-		"Second camp interaction sells Emergency Field Supply Kit (65G)")
+	raid.camp_modal._buy.pressed.emit()
+	_assert(GameState.gold == 255 and GameState.raid_shipment.id == "relic_heart_of_moon",
+		"The explicit emergency kit purchase costs 65 copper after one 180-copper shipment")
 
 	raid.queue_free()
 	await get_tree().process_frame
@@ -1807,6 +1818,51 @@ func _test_estate_supply_and_museum() -> void:
 	_assert(assets_ok, "Every shipped collectible has both art sizes, a base value and a findable source")
 
 
+func _test_physical_landings() -> void:
+	GameState.reset_new_game()
+	var arena := Node2D.new()
+	add_child(arena)
+	var world := TileWorld.new()
+	arena.add_child(world)
+	world.setup_world(24,24,true,false)
+	for x in range(2,22): world.set_tile(x,17,TileWorld.T_STONE)
+	var player := PlayerSide.new()
+	player.tile_world = world
+	var start := Vector2(128,32)
+	player.position = start
+	arena.add_child(player)
+	var readout := CombatReadout.new()
+	readout.viewer = player
+	arena.add_child(readout)
+	GameState.equip_item_by_id("primary","wpn_hcan_t1_pipe")
+	var health := GameState.hp
+	var fired := false
+	for frame in 180:
+		await get_tree().physics_frame
+		if not fired and player.velocity.y>455:
+			player.perform_secondary_action(player.global_position+Vector2(0,80))
+			fired = player._cushioned_fall
+		if fired and player.is_on_floor(): break
+	var impact: CombatReadout.Impact = readout._impacts.get(0)
+	_assert(fired and player.is_on_floor() and GameState.hp==health and player._landing_stagger==0 and impact!=null and impact.mark==&"landing","A downward cannon discharge physically arrests a dangerous fall and a cushioned landing shows its boot icon")
+	player.position = start
+	player.velocity = Vector2.ZERO
+	for frame in 150:
+		await get_tree().physics_frame
+		if GameState.hp < health: break
+	_assert(player.is_on_floor() and GameState.hp<health and player._landing_stagger>0,"The next unassisted descent onto the same floor costs health and triggers recovery")
+	for y in range(13,17): world.set_tile(11,y,TileWorld.T_STONE)
+	var boss := CaveEnemy.spawn(arena,world,Vector2(240,17*16),"mini_spider_queen")
+	var events: Array[String] = []
+	boss.boss_event.connect(func(_kind: String, stage: String): events.append(stage))
+	for frame in 3: await get_tree().physics_frame
+	var hidden := not boss._boss_intro_done and events.is_empty()
+	for y in range(13,17): world.set_tile(11,y,TileWorld.T_EMPTY)
+	for frame in 3: await get_tree().physics_frame
+	_assert(hidden and events.count("encounter")==1,"A nearby boss introduces itself only when hunter and boss can see one another across the gallery")
+	arena.free()
+
+
 func _test_treasure_reveal_and_exits() -> void:
 	GameState.reset_new_game()
 	GameState.prepare_night_raid(201)
@@ -1864,7 +1920,8 @@ func _test_treasure_reveal_and_exits() -> void:
 	raid.player.position = gate.pos
 	raid._try_interact_in_raid()
 	_assert(gate.active and raid._power_left == 90.0, "The real switch opens the opposite passage for ninety seconds")
-	raid._update_extractions_and_prompts(90.1)
+	raid._power_left = 0.5
+	raid._update_extractions_and_prompts(0.6)
 	_assert(not gate.active and not raid.raid_finished, "A power cut cancels a passage crossing")
 	var vent: Dictionary = exits.no_bag_hatch
 	raid.player.position = vent.pos

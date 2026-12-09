@@ -702,8 +702,7 @@ func calc_search_duration(inst: ItemInstance, museum_bonus := false, jitter := t
 	if jitter:
 		dur *= randf_range(0.92, 1.08)
 	if museum_bonus:
-		# 日常白~紫享受全额 15% 提速；传世/大红/奇物仅小幅缩短，保留足量心跳悬念
-		dur /= (1.06 if (grade == 0 or grade >= 5) else 1.15)
+		dur /= 1.15
 	return maxf(0.22, dur)
 
 

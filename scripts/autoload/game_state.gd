@@ -32,7 +32,7 @@ var equip_slots: Dictionary = {
 var phoenix_revive_used: bool = false
 
 # 当前远程武器弹匣状态：{mag_count: int, ammo_id: String}
-var primary_mag: Dictionary = {"count": 8, "ammo_id": "ammo_lead"}
+var primary_mag: Dictionary = {"count": 0, "ammo_id": "ammo_lead"}
 var secondary_mag: Dictionary = {"count": 8, "ammo_id": "ammo_lead"}
 
 # 兼容快捷读写属性
@@ -116,6 +116,8 @@ var secondary_partner_id: String = ""
 
 # 肉鸽夜晚战局参数：随机种子、夜象词条、局内临时肉鸽祝福
 var raid_route := "shallow"
+var raid_entry_fee := 0
+var raid_shipment := {}
 var relief_day := 0
 var current_raid_seed: int = 104729
 var current_raid_modifiers: Array[Dictionary] = []
@@ -130,6 +132,8 @@ func _ready() -> void:
 func reset_new_game() -> void:
 	day = 1
 	raid_route = "shallow"
+	raid_entry_fee = 0
+	raid_shipment = {}
 	relief_day = 0
 	gold = 450
 	feather_buff_time = 0.0
@@ -165,7 +169,7 @@ func reset_new_game() -> void:
 	divination_active_today = false
 	blood_feast_hp_bonus = 0
 
-	primary_mag = {"count": 8, "ammo_id": "ammo_lead"}
+	primary_mag = {"count": 0, "ammo_id": "ammo_lead"}
 	secondary_mag = {"count": 8, "ammo_id": "ammo_lead"}
 
 	backpack = GridInventory.new(6, 5)
@@ -244,17 +248,29 @@ func _seed_furniture(furn_id: String, room_idx: int, tx: int, ty: int) -> void:
 # 7 槽位装备管理、主副手切换、负重、维修与投保
 # ==============================================================================
 func equip_item_instance(slot_name: String, inst: ItemInstance) -> ItemInstance:
-	if not equip_slots.has(slot_name) or inst == null:
-		return inst
+	if inst == null: return null
+	var result := change_equipped(slot_name, inst)
+	return result.previous if result.ok else inst
+
+
+func change_equipped(slot_name: String, inst: ItemInstance, include_stash := false) -> Dictionary:
+	if not equip_slots.has(slot_name): return {"ok":false,"msg":"未知装备位"}
 	var prev: ItemInstance = equip_slots.get(slot_name)
-	equip_slots[slot_name] = inst
+	if prev == inst: return {"ok":true,"previous":prev}
+	var refund := {}
 	if slot_name in ["primary","secondary"]:
 		var magazine := primary_mag if slot_name == "primary" else secondary_mag
-		magazine.count = mini(int(magazine.get("count",0)), inst.magazine_capacity())
+		if prev != null and prev.magazine_capacity() > 0 and int(magazine.count) > 0:
+			refund = plan_ammo_return(magazine.ammo_id, magazine.count, include_stash)
+			if not refund.problem.is_empty(): return {"ok":false,"msg":refund.problem}
+		magazine.count = 0
+		magazine.ammo_id = "ammo_lead"
+	equip_slots[slot_name] = inst
+	if not refund.is_empty(): store_returned_rounds(refund.ammo_id, refund.returns)
 	_refresh_container_capacities()
 	hp = mini(hp, get_max_hp())
 	state_changed.emit()
-	return prev
+	return {"ok":true,"previous":prev}
 
 
 func equip_item_by_id(slot_name: String, def_id: String, insured: bool = false) -> ItemInstance:
@@ -402,18 +418,76 @@ func armor_bonus(key: String) -> int:
 	return total
 
 
-func owned_gear() -> Array[ItemInstance]:
+func owned_gear(include_stash := true) -> Array[ItemInstance]:
 	var out: Array[ItemInstance] = []
 	for item: ItemInstance in equip_slots.values():
 		if item != null and ItemDB.get_item(item.def_id).get("cat") in GearCraft.ROLLABLE: out.append(item)
-	for grid: GridInventory in [backpack,rig_inv,safe_box,stash]:
+	var grids := [backpack, rig_inv, safe_box]
+	if include_stash: grids.append(stash)
+	for grid: GridInventory in grids:
 		for item in grid.items:
 			if item.searched and ItemDB.get_item(item.def_id).get("cat") in GearCraft.ROLLABLE: out.append(item)
 	return out
 
 
-func fit_part(gear: ItemInstance, part: ItemInstance, origin: GridInventory) -> Dictionary:
-	if not owned_gear().has(gear) or part == null or origin not in owned_grids() or origin.get_by_uid(part.uid) != part or not part.searched:
+func gear_location(item: ItemInstance) -> String:
+	var worn := {"primary":"主手","secondary":"副手","helmet":"头部","armor":"胸部","legs":"腿部"}
+	var slot: Variant = equip_slots.find_key(item)
+	if worn.has(slot): return worn[slot]
+	for entry in [[backpack,"背包"], [rig_inv,"胸挂"], [safe_box,"安全箱"], [stash,"仓库"]]:
+		if entry[0].get_by_uid(item.uid) == item:
+			return "%s %d,%d" % [entry[1], item.gx + 1, item.gy + 1]
+	return ""
+
+
+func loaded_magazine(weapon: ItemInstance) -> Dictionary:
+	if weapon != null and weapon == equip_slots.primary: return primary_mag
+	if weapon != null and weapon == equip_slots.secondary: return secondary_mag
+	return {}
+
+
+func plan_ammo_return(ammo_id: String, count: int, include_stash: bool, part_dest: GridInventory = null, part_cells := 0) -> Dictionary:
+	var destinations: Array = []
+	var returns: Array[Dictionary] = []
+	var left := count
+	if include_stash:
+		for place in StashCases.case_plan(stash,ammo_id,count):
+			var holder := stash.get_by_uid(place.uid)
+			returns.append({"destination":holder,"place":"弹药箱 %d,%d" % [holder.gx+1,holder.gy+1],"count":place.count})
+			left -= int(place.count)
+		destinations.append([stash, "仓库"])
+	destinations.append([rig_inv, "胸挂"])
+	destinations.append([backpack, "背包"])
+	for entry: Array in destinations:
+		if left == 0: break
+		var grid: GridInventory = entry[0]
+		var space := grid.capacity_for_stack(ammo_id,left,false,null,part_cells if grid == part_dest else 0)
+		if space > 0:
+			returns.append({"destination":entry[0], "place":entry[1], "count":space})
+			left -= space
+	var problem := "还需腾出 %d 发%s的空间" % [left, ItemDB.get_item(ammo_id).name] if left > 0 else ""
+	return {"ammo_id":ammo_id, "returns":returns, "problem":problem}
+
+
+func store_returned_rounds(ammo_id: String, returns: Array) -> void:
+	var changed_grids: Array[GridInventory] = []
+	for entry: Dictionary in returns:
+		var grid: GridInventory = entry.destination.case_inventory() if entry.destination is ItemInstance else entry.destination
+		grid.add_item_auto(ammo_id, entry.count, false, true, false, false)
+		changed_grids.append(grid)
+	for grid in changed_grids: grid.changed.emit()
+
+
+func excess_rounds_after_removal(weapon: ItemInstance, slots: Array) -> int:
+	var mag := loaded_magazine(weapon)
+	if mag.is_empty(): return 0
+	var capacity := weapon.magazine_capacity(slots)
+	if capacity >= weapon.magazine_capacity(): return 0
+	return maxi(0, int(mag.get("count",0)) - capacity)
+
+
+func fit_part(gear: ItemInstance, part: ItemInstance, origin: GridInventory, include_stash := true) -> Dictionary:
+	if not owned_gear(include_stash).has(gear) or not gear.searched or part == null or origin not in owned_grids(include_stash) or origin.get_by_uid(part.uid) != part or not part.searched:
 		return {"ok":false,"msg":"请先收取这件配件"}
 	var def := ItemDB.get_item(part.def_id)
 	var slot: String = def.get("slot","")
@@ -426,33 +500,31 @@ func fit_part(gear: ItemInstance, part: ItemInstance, origin: GridInventory) -> 
 	return {"ok":true,"msg":"已装入" + str(def.name)}
 
 
-func strip_parts(gear: ItemInstance, dest: GridInventory, only_slot := "") -> Dictionary:
-	if not owned_gear().has(gear) or dest not in [stash,backpack,rig_inv,safe_box]:
+func strip_parts(gear: ItemInstance, dest: GridInventory, only_slot := "", at_home := false) -> Dictionary:
+	var include_stash := at_home or dest == stash
+	if not owned_gear(include_stash).has(gear) or dest not in [stash,backpack,rig_inv,safe_box]:
 		return {"ok":false,"msg":"请先收取武器"}
 	var slots: Array = gear.sockets.keys() if only_slot.is_empty() else [only_slot]
 	if slots.is_empty() or not gear.sockets.has(slots[0]): return {"ok":false,"msg":"插槽已空"}
-	var parts: Array[ItemInstance] = []
-	var remaining_mag_bonus := gear.bonus("mag")
+	if dest.free_cells() < slots.size(): return {"ok":false,"msg":"空间不足，配件仍在武器上"}
 	for slot in slots:
-		var part := ItemInstance.from_dict(gear.sockets[slot])
-		parts.append(part)
-		remaining_mag_bonus -= int(GearCraft.PARTS[part.def_id][6].get("mag",0))
-	var loaded := {}
-	if gear == equip_slots.primary: loaded = primary_mag
-	elif gear == equip_slots.secondary: loaded = secondary_mag
-	var cap := roundi(float(ItemDB.get_item(gear.def_id).get("mag_size",0)) * (1 + remaining_mag_bonus * 0.01))
-	var surplus := maxi(0, int(loaded.get("count",0)) - cap)
-	var test := dest.copy_layout()
-	for part in parts:
-		if not test.try_place_instance_auto(ItemInstance.from_dict(part.to_dict())): return {"ok":false,"msg":"空间不足，配件仍在武器上"}
-	if surplus > 0 and test.add_item_auto(loaded.ammo_id,surplus) > 0: return {"ok":false,"msg":"需要留出退弹空间"}
-	for slot in slots: gear.sockets.erase(slot)
+		if not dest.accepts_def(gear.sockets[slot].def_id): return {"ok":false,"msg":"这个容器无法收纳配件"}
+	var loaded := loaded_magazine(gear)
+	var surplus := excess_rounds_after_removal(gear,slots)
+	var refund := {}
 	if surplus > 0:
-		loaded.count = cap
-		dest.add_item_auto(loaded.ammo_id,surplus)
+		refund = plan_ammo_return(loaded.ammo_id,surplus,include_stash,dest,slots.size())
+		if not refund.problem.is_empty(): return {"ok":false,"msg":refund.problem}
+	var parts: Array[ItemInstance] = []
+	for slot in slots:
+		parts.append(ItemInstance.from_dict(gear.sockets[slot]))
+		gear.sockets.erase(slot)
+	if surplus > 0:
+		loaded.count -= surplus
+		store_returned_rounds(loaded.ammo_id,refund.returns)
 	for part in parts: dest.try_place_instance_auto(part)
 	state_changed.emit()
-	return {"ok":true,"msg":"已拆下 %d 件配件" % parts.size()}
+	return {"ok":true,"msg":"已拆下 %d 件配件" % slots.size() + (" · 退回 %d 发" % surplus if surplus > 0 else "")}
 
 
 func reforge_cost(item: ItemInstance, master: bool) -> int:
@@ -496,9 +568,9 @@ func _restore_legacy_parts(records: Dictionary) -> void:
 			else: store_at_home(part)
 
 
-func owned_grids() -> Array[GridInventory]:
+func owned_grids(include_stash := true, attach_empty_cases := true) -> Array[GridInventory]:
 	var grids: Array[GridInventory] = [backpack, rig_inv, safe_box]
-	grids.append_array(StashCases.storage_grids(stash))
+	if include_stash: grids.append_array(StashCases.storage_grids(stash, attach_empty_cases))
 	return grids
 
 
@@ -514,20 +586,27 @@ func claim_miner_relief() -> Dictionary:
 	var reason := relief_status()
 	if not reason.is_empty(): return {"ok":false,"msg":reason}
 	relief_day = day
+	var available := {}
+	var stock: Array = equip_slots.values() + home_parcels
+	for grid in owned_grids(): stock.append_array(grid.items)
+	for item: ItemInstance in stock:
+		if item != null and item.durability != 0:
+			available[item.def_id] = int(available.get(item.def_id, 0)) + item.count
 	for slot: String in ["primary","pickaxe"]:
 		var id := "wpn_shortsword" if slot == "primary" else "pick_relief_iron"
-		var equipped: ItemInstance = equip_slots.get(slot)
-		if equipped != null and equipped.def_id == id: continue
-		var other: ItemInstance = equip_slots.get("secondary")
-		if slot == "primary" and other != null and other.def_id == id: continue
-		if count_all_owned(id) > 0: continue
-		if equipped == null: equip_item_by_id(slot,id,true)
+		if available.has(id): continue
+		if equip_slots.get(slot) == null: equip_item_by_id(slot,id,true)
 		else: deliver_home_supply(id,1,backpack,true)
 	for entry in [["item_torch",8],["med_bandage",2]]:
-		var need := maxi(0,int(entry[1])-count_carried_item(entry[0]))
-		if need > 0: deliver_home_supply(entry[0],need,backpack)
+		var id: String = entry[0]
+		var target: int = entry[1]
+		_pack_stored_supply(id, target - count_carried_item(id), StashCases.storage_grids(stash), [backpack, rig_inv])
+		var need := maxi(0, target - int(available.get(id, 0)))
+		if need > 0: deliver_home_supply(id, need, backpack)
 	state_changed.emit()
-	return {"ok":true,"msg":"巴林已备好矿工救急装，随身放不下的物资寄回仓库。"}
+	var message := "巴林已按现有物资补齐救急装，随身放不下的物资寄回仓库。"
+	if not SaveSystem.save_game(): message += "　存档写入失败，请在菜单重新保存"
+	return {"ok":true,"msg":message}
 
 
 func buy_stash_case(id: String) -> Dictionary:
@@ -542,15 +621,15 @@ func buy_stash_case(id: String) -> Dictionary:
 
 func count_all_owned(def_id: String) -> int:
 	var amount := count_carried_item(def_id)
-	for grid in StashCases.storage_grids(stash): amount += grid.count_def(def_id)
+	for grid in StashCases.storage_grids(stash,false): amount += grid.count_def(def_id,true)
 	return amount
 
 
 func consume_any_owned(def_id: String, amount: int) -> int:
 	var got: int = consume_carried_item(def_id, amount)
-	for grid in StashCases.storage_grids(stash):
+	for grid in StashCases.storage_grids(stash,false):
 		if got >= amount: break
-		got += grid.consume_def(def_id, amount - got)
+		got += grid.consume_def(def_id, amount - got,true)
 	return got
 
 
@@ -578,9 +657,11 @@ func missing_material(needs: Dictionary) -> String:
 	return ""
 
 
-func collectible_uses(id: String) -> String:
+func collectible_uses(id: String, compact := false) -> String:
 	var uses := PackedStringArray()
-	if EstateCollection.AURAS.has(id): uses.append("主宅陈列 · " + str(EstateCollection.AURAS[id].label))
+	if EstateCollection.AURAS.has(id):
+		var aura: String = EstateCollection.AURAS[id].label
+		uses.append("陈列 · " + aura.get_slice(" · ", 1) if compact else "主宅陈列 · " + aura)
 	for recipe: Dictionary in ORE_RECIPES.values():
 		if recipe.ores.has(id): uses.append("制作" + str(ItemDB.get_item(recipe.out).name))
 	for trade: Dictionary in EstateCollection.BARTERS.values():
@@ -594,7 +675,7 @@ func collectible_uses(id: String) -> String:
 	var favorite: String = ItemDB.get_item(id).get("fav_girl", "")
 	if not favorite.is_empty() and favorite != "any":
 		uses.append(str(ItemDB.get_girl(favorite).name) + "喜爱")
-	return "　/　".join(uses)
+	return ("\n" if compact else "　/　").join(uses)
 
 
 func _take_materials(needs: Dictionary) -> void:
@@ -633,7 +714,7 @@ func _roll_daily_quests() -> void:
 	var delivery := EstateCollection.delivery(0)
 	for prior in active_quests:
 		if prior.get("qtype") == "delivery":
-			delivery = EstateCollection.delivery(int(prior.order) + 1) if prior.claimed else prior
+			delivery = EstateCollection.delivery(int(prior.get("order", 0)) + 1) if prior.claimed else prior
 			break
 	var pool: Array[Dictionary] = [
 		{"id": "q_kill", "merchant": "smith", "title": "清理地底怪物", "qtype": "kill_mobs", "target": 4, "progress": 0, "reward_gold": 180, "reward_item": "ammo_silver_ap", "claimed": false},
@@ -807,22 +888,49 @@ func has_partner_active(girl_id: String) -> bool:
 	return active_partner_id == girl_id or (secondary_partner_id == girl_id and can_use_dual_pact())
 
 
+func exhibit_stock() -> Dictionary:
+	var stock := {}
+	var exhibits := EstateCollection.exhibit_ids()
+	for grid in owned_grids(true, false):
+		for item in grid.items:
+			if not item.searched or item.count <= 0 or item.def_id not in exhibits: continue
+			var entry: Dictionary = stock.get_or_add(item.def_id, {"count":0, "item":item, "grid":grid})
+			entry.count += item.count
+			if entry.item.insured and not item.insured:
+				entry.item = item
+				entry.grid = grid
+	return stock
+
+
 func mount_trophy_to_pedestal(def_id: String) -> Dictionary:
 	if def_id not in EstateCollection.AURAS and def_id not in EstateCollection.OTHER_EXHIBITS:
 		return {"ok":false, "msg":"这件藏品不属于主宅陈列架"}
 	if displayed_trophies.has(def_id):
 		return {"ok": false, "msg": "该绝密珍品已在展示架陈列！"}
-	if count_all_owned(def_id) <= 0:
-		return {"ok": false, "msg": "你尚未拥有这件珍品（需先从深渊带回）"}
-	consume_any_owned(def_id, 1)
+	var entry: Dictionary = exhibit_stock().get(def_id, {})
+	if entry.is_empty(): return {"ok":false, "msg":"带回已鉴定的实物后即可上架"}
+	var item: ItemInstance = entry.item
+	var grid: GridInventory = entry.grid
+	var index := grid.items.find(item)
+	var found := item.take_units(1)
+	if item.count == 0: grid.items.remove_at(index)
+	var known: Variant = discovered_items.get(def_id)
 	displayed_trophies.append(def_id)
 	discovered_items[def_id] = true
+	if not SaveSystem.save_game():
+		displayed_trophies.erase(def_id)
+		if known == null: discovered_items.erase(def_id)
+		else: discovered_items[def_id] = known
+		if item.count == 0: grid.items.insert(index, item)
+		item.count += 1
+		item.raid_count += found
+		return {"ok":false, "msg":"存档写入失败，藏品已保留，可重新上架"}
+	grid.changed.emit()
 	state_changed.emit()
 	furniture_changed.emit()
 	var message := "已陈列 %s" % ItemDB.get_item(def_id).name
 	if EstateCollection.AURAS.has(def_id):
 		message += "　" + str(EstateCollection.AURAS[def_id].label)
-	if not SaveSystem.save_game(): message += "　存档写入失败，请在菜单重新保存"
 	return {"ok":true, "msg":message}
 
 
@@ -876,6 +984,23 @@ func restock_amount(entry: Dictionary) -> int:
 	return int(restock_targets.get(restock_item_id(entry), entry.want))
 
 
+func _pack_stored_supply(id: String, qty: int, stores: Array[GridInventory], bags: Array[GridInventory]) -> int:
+	var taken := 0
+	for store in stores:
+		for stock: ItemInstance in store.items.duplicate():
+			if stock.def_id != id or not stock.searched: continue
+			for bag in bags:
+				if taken >= qty: return taken
+				taken += store.transfer_to(stock, bag, qty - taken)
+	return taken
+
+
+func restock_carried(id: String, rig: GridInventory, pack: GridInventory) -> int:
+	var available := rig.count_def(id,true) + pack.count_def(id,true)
+	if ItemDB.get_item(id).get("cat") == "ammo": return available
+	return available + safe_box.count_def(id,true) + keychain.count_def(id,true)
+
+
 func _restock(storage: GridInventory, rig: GridInventory, pack: GridInventory) -> Dictionary:
 	var stock_grids := StashCases.storage_grids(storage)
 	var budget := gold
@@ -888,7 +1013,7 @@ func _restock(storage: GridInventory, rig: GridInventory, pack: GridInventory) -
 		for entry in RESTOCK_TARGETS:
 			var id := restock_item_id(entry)
 			if id.is_empty(): continue
-			var carried := rig.count_def(id) + pack.count_def(id) + safe_box.count_def(id) + keychain.count_def(id)
+			var carried := restock_carried(id,rig,pack)
 			var need := maxi(0, restock_amount(entry) - carried)
 			if need == 0: continue
 			var bags: Array[GridInventory] = [pack]
@@ -904,21 +1029,15 @@ func _restock(storage: GridInventory, rig: GridInventory, pack: GridInventory) -
 				purchased += bought
 				missing += need - bought
 			else:
-				for store in stock_grids:
-					for stock: ItemInstance in store.items.duplicate():
-						if stock.def_id != id or not stock.searched: continue
-						for bag in bags:
-							var taken := store.transfer_to(stock, bag, need)
-							need -= taken
-							stocked += taken
-							if need == 0: break
-						if need == 0: break
-					if need == 0: break
+				stocked += _pack_stored_supply(id, need, stock_grids, bags)
 	return {"ok": stocked + purchased > 0, "stored": stocked, "bought": purchased, "cost": gold - budget, "missing": missing}
 
 
 func restock_quote() -> Dictionary:
-	return _restock(stash.copy_layout(), rig_inv.copy_layout(), backpack.copy_layout())
+	var next_uid := ItemInstance._next_uid
+	var quote := _restock(stash.copy_layout(),rig_inv.copy_layout(),backpack.copy_layout())
+	ItemInstance._next_uid = next_uid
+	return quote
 
 
 func quick_restock_preset() -> Dictionary:
@@ -974,7 +1093,8 @@ func collect_home_parcels() -> int:
 	return collected
 
 
-func _refresh_container_capacities() -> void:
+func _refresh_container_capacities() -> Array[Dictionary]:
+	var recovered: Array[Dictionary] = []
 	var bag_inst: ItemInstance = equip_slots.get("bag")
 	var bc: int = 6
 	var br: int = 5
@@ -984,7 +1104,7 @@ func _refresh_container_capacities() -> void:
 		br = int(bd.get("grid_rows", 5))
 	var ov_b: Array[ItemInstance] = backpack.set_dimensions(bc, br)
 	for it in ov_b:
-		store_at_home(it)
+		_store_carrier_overflow(it,recovered)
 
 	var rig_inst: ItemInstance = equip_slots.get("rig")
 	var rc: int = 3
@@ -996,7 +1116,7 @@ func _refresh_container_capacities() -> void:
 	var ov_r: Array[ItemInstance] = rig_inv.set_dimensions(rc, rr)
 	for it2 in ov_r:
 		if not backpack.try_place_instance_auto(it2):
-			store_at_home(it2)
+			_store_carrier_overflow(it2,recovered)
 
 	stash.resize_grid(10, stash_rows())
 	if museum_collection.size() >= MUSEUM_SAFE:
@@ -1008,6 +1128,14 @@ func _refresh_container_capacities() -> void:
 		keychain.resize_grid(3, 3)
 	elif alc_lvl >= 2:
 		keychain.resize_grid(3, 2)
+	return recovered
+
+
+func _store_carrier_overflow(item: ItemInstance, recovered: Array[Dictionary]) -> void:
+	var find := _return_line(item,0)
+	if not find.is_empty(): recovered.append(find)
+	item.raid_count = 0
+	store_at_home(item)
 
 
 func get_total_weight_kg() -> float:
@@ -1110,21 +1238,21 @@ func apply_armor_wear(wear: float) -> void:
 
 ## 统计玩家钥匙串+胸挂+背包+安全箱中的某物品总量，并优先从钥匙串与胸挂消耗
 func count_carried_item(def_id: String) -> int:
-	return keychain.count_def(def_id) + rig_inv.count_def(def_id) + backpack.count_def(def_id) + safe_box.count_def(def_id)
+	return keychain.count_def(def_id,true) + rig_inv.count_def(def_id,true) + backpack.count_def(def_id,true) + safe_box.count_def(def_id,true)
 
 
 func consume_carried_item(def_id: String, amount: int = 1) -> int:
 	var need: int = amount
-	var got: int = keychain.consume_def(def_id, need)
+	var got: int = keychain.consume_def(def_id, need,true)
 	need -= got
 	if need > 0:
-		got += rig_inv.consume_def(def_id, need)
+		got += rig_inv.consume_def(def_id, need,true)
 		need = amount - got
 	if need > 0:
-		got += backpack.consume_def(def_id, need)
+		got += backpack.consume_def(def_id, need,true)
 		need = amount - got
 	if need > 0:
-		got += safe_box.consume_def(def_id, need)
+		got += safe_box.consume_def(def_id, need,true)
 	return got
 
 
@@ -1142,7 +1270,19 @@ func count_any_vault_keys() -> int:
 	return total
 
 
-## 为当前主武器从胸挂/背包寻找最高穿透或可用弹药装填！
+## Search the rig first, choosing the highest penetration available within each container.
+func reload_ammo_id() -> String:
+	for grid: GridInventory in [rig_inv,backpack]:
+		for id in ["ammo_abyss_tungsten","ammo_silver_ap","ammo_lead"]:
+			if grid.count_def(id,true) > 0: return id
+	return ""
+
+
+func _take_reload_rounds(rig: GridInventory, pack: GridInventory, id: String, count: int) -> int:
+	var from_rig := rig.consume_def(id,count,true)
+	return from_rig + pack.consume_def(id,count-from_rig,true)
+
+
 func reload_primary_weapon() -> Dictionary:
 	var w_inst: ItemInstance = equip_slots.get("primary")
 	if w_inst == null:
@@ -1155,37 +1295,28 @@ func reload_primary_weapon() -> Dictionary:
 	if need <= 0:
 		return {"ok": false, "msg": "弹匣已满"}
 
-	# Prefer highest-penetration ammo carried in rig first, then backpack!
-	var ammo_order: Array[String] = ["ammo_abyss_tungsten", "ammo_silver_ap", "ammo_lead"]
-	var chosen: String = ""
-	for aid in ammo_order:
-		if rig_inv.count_def(aid) > 0:
-			chosen = aid
-			break
+	var chosen := reload_ammo_id()
 	if chosen == "":
-		for aid2 in ammo_order:
-			if backpack.count_def(aid2) > 0:
-				chosen = aid2
-				break
-	if chosen == "":
-		return {"ok": false, "msg": "胸挂与背包内弹药耗尽！"}
+		return {"ok":false,"msg":"胸挂与背包内弹药耗尽！","mark":&"empty"}
 
 	# If switching ammo type in magazine, refund remaining old ammo back to rig/backpack
 	var old_aid: String = str(primary_mag.get("ammo_id", chosen))
 	if cur_cnt > 0 and old_aid != chosen:
+		var next_uid := ItemInstance._next_uid
 		var rig_trial := rig_inv.copy_layout()
 		var pack_trial := backpack.copy_layout()
-		var from_rig := rig_trial.consume_def(chosen, mag_sz)
-		pack_trial.consume_def(chosen, mag_sz - from_rig)
-		if pack_trial.add_item_auto(old_aid, rig_trial.add_item_auto(old_aid, cur_cnt)) > 0:
-			return {"ok": false, "msg": "请先腾出旧弹药的盒位"}
-		var loaded := consume_carried_item(chosen, mag_sz)
+		_take_reload_rounds(rig_trial,pack_trial,chosen,mag_sz)
+		var missing := pack_trial.add_item_auto(old_aid,rig_trial.add_item_auto(old_aid,cur_cnt))
+		ItemInstance._next_uid = next_uid
+		if missing > 0:
+			return {"ok":false,"msg":"请先腾出旧弹药的盒位","mark":&"ammo_space"}
+		var loaded := _take_reload_rounds(rig_inv,backpack,chosen,mag_sz)
 		backpack.add_item_auto(old_aid, rig_inv.add_item_auto(old_aid, cur_cnt))
 		primary_mag = {"ammo_id": chosen, "count": loaded}
 		state_changed.emit()
 		return {"ok": true, "loaded": loaded, "ammo_id": chosen, "mag_count": loaded}
 
-	var taken: int = consume_carried_item(chosen, need)
+	var taken := _take_reload_rounds(rig_inv,backpack,chosen,need)
 	primary_mag["ammo_id"] = chosen
 	primary_mag["count"] = cur_cnt + taken
 	state_changed.emit()
@@ -1420,7 +1551,7 @@ func buy_furniture(furn_id: String) -> Dictionary:
 
 
 func room_expansion_cost(room_idx: int, use_materials: bool) -> int:
-	var full_price := int(lair_rooms[room_idx].unlock_cost)
+	var full_price := int(lair_rooms[room_idx].get("unlock_cost", 300))
 	var kit: Dictionary = EstateCollection.ROOM_MATERIALS.get(room_idx, {})
 	return maxi(0, full_price - int(kit.get("credit", 0))) if use_materials else full_price
 
@@ -1731,16 +1862,108 @@ func _check_tier_reward(girl_id: String) -> String:
 # ==============================================================================
 # 肉鸽夜晚词条、出击、撤离结算、阵亡投保判定与收购
 # ==============================================================================
-func _settle_raid_finds(extracted: bool) -> Array[String]:
+func _return_line(item: ItemInstance, remaining: int) -> Dictionary:
+	if item.raid_count <= 0 or not item.searched or ItemDB.get_item(item.def_id).get("cat") != "loot": return {}
+	return {"id":item.def_id,"uid":item.uid,"qty":item.raid_count,"remaining":remaining,"value":item.unit_value()*item.raid_count}
+
+
+func _settle_raid_finds(extracted: bool, finds: Array = []) -> Array[String]:
 	var first_reds: Array[String] = []
 	for bag: GridInventory in [backpack, rig_inv, safe_box, keychain]:
 		for item in bag.items:
-			if extracted and item.raid_count > 0 and item.searched and ItemDB.get_item(item.def_id).get("cat") == "loot":
-				if not museum_collection.has(item.def_id) and ItemDB.get_item_rarity(item.def_id) == 6:
-					first_reds.append(item.def_id)
-				museum_collection[item.def_id] = int(museum_collection.get(item.def_id, 0)) + item.raid_count
+			var entry := _return_line(item,item.raid_count)
+			if not entry.is_empty():
+				finds.append(entry)
+				if extracted:
+					discover_item(item.def_id)
+					if not museum_collection.has(item.def_id) and ItemDB.get_item_rarity(item.def_id) == 6:
+						first_reds.append(item.def_id)
+					museum_collection[item.def_id] = int(museum_collection.get(item.def_id, 0)) + item.raid_count
 			item.raid_count = 0
 	return first_reds
+
+
+func _raid_receipt(extracted: bool, exit_fee: int, recovered: Array[Dictionary] = []) -> Dictionary:
+	var finds := recovered.duplicate()
+	var home_qty := 0
+	for entry in finds: home_qty += int(entry.qty)
+	var first_reds := _settle_raid_finds(extracted,finds)
+	var value := 0
+	for entry in finds: value += int(entry.value)
+	return {"extracted":extracted,"route":raid_route,"entry_fee":raid_entry_fee,"exit_fee":exit_fee,
+		"shipment":raid_shipment.duplicate(true),"finds":finds,"finds_value":value,"first_reds":first_reds,"home_recovered":home_qty}
+
+
+## Plan on copies. Commit the same physical moves only once the complete return slip is on disk.
+func handle_return_finds(sell: bool, apply := false, shown := {}) -> Dictionary:
+	var entries: Array = last_raid_report.get("finds", [])
+	var live := {"backpack":backpack, "rig_inv":rig_inv, "safe_box":safe_box, "keychain":keychain}
+	var preview := {}
+	var first_uid := ItemInstance._next_uid
+	var result := {"count":0, "coins":0, "left":0, "lines":[]}
+	var revised := entries.duplicate(true)
+	var warehouse: GridInventory
+	if entries.any(func(e: Dictionary): return int(e.get("remaining", 0)) > 0):
+		for source: String in live: preview[source] = live[source].copy_layout()
+		warehouse = stash if sell else stash.copy_layout()
+		ItemInstance._next_uid = first_uid
+		result = _move_return_finds(sell, preview, warehouse, revised)
+		ItemInstance._next_uid = first_uid
+	if apply and not shown.is_empty() and result != shown:
+		return {"count":0, "coins":0, "left":result.left + result.count, "changed":true}
+	if not apply or result.count == 0: return result
+	var state := to_save_dict()
+	for source: String in preview: state[source] = preview[source].to_array()
+	if not sell: state.stash = warehouse.to_array()
+	state.last_raid_report.finds = revised
+	state.gold += result.coins
+	if result.coins > 0: state.merchant_spent.smith = int(merchant_spent.get("smith", 0)) + int(result.coins)
+	if not SaveSystem.write_save(state):
+		return {"count":0, "coins":0, "left":result.left + result.count, "saved":false}
+	_move_return_finds(sell, live, stash, entries)
+	if result.coins > 0:
+		merchant_spent.smith = state.merchant_spent.smith
+		add_gold(result.coins)
+	result.saved = true
+	return result
+
+
+func _move_return_finds(sell: bool, grids: Dictionary, warehouse: GridInventory, entries: Array) -> Dictionary:
+	var handled := 0
+	var proceeds := 0
+	var pending := 0
+	var lines := []
+	for entry: Dictionary in entries:
+		var amount := int(entry.remaining)
+		if amount <= 0: continue
+		for source: String in grids:
+			var grid: GridInventory = grids[source]
+			var item := grid.get_by_uid(int(entry.uid))
+			if item == null or not item.searched or item.def_id != entry.id: continue
+			amount = mini(amount,item.count)
+			pending += amount
+			var moved := 0
+			var line := {"item":item.to_dict(), "source":source}
+			if sell:
+				var unit := loot_buyback_price(item.def_id,"smith")
+				if source != "backpack" or unit < 0: break
+				proceeds += unit * amount
+				line["unit"] = unit
+				moved = amount
+				item.take_units(moved)
+				if item.count == 0: grid.remove_by_uid(item.uid)
+				else: grid.changed.emit()
+			else:
+				var places := StashCases.delivery_plan(warehouse,item,amount)
+				line["places"] = places
+				moved = StashCases.deliver(grid,item,warehouse,places)
+			if moved > 0:
+				line["count"] = moved
+				lines.append(line)
+			handled += moved
+			entry.remaining = int(entry.remaining) - moved
+			break
+	return {"count":handled, "coins":proceeds, "left":pending-handled, "lines":lines}
 
 
 func departure_quote(route: String) -> Dictionary:
@@ -1752,11 +1975,14 @@ func begin_deployment(route: String, custom_seed := -1) -> Dictionary:
 	if not fare.ok: return fare
 	if fare.fee > 0: add_gold(-int(fare.fee))
 	prepare_night_raid(custom_seed, route)
+	raid_entry_fee = int(fare.fee)
 	return fare
 
 
 func prepare_night_raid(custom_seed: int = -1, route := "shallow") -> int:
 	raid_route = route if RaidRoutes.ROUTES.has(route) else "shallow"
+	raid_entry_fee = 0
+	raid_shipment = {}
 	ward_used = false
 	_settle_raid_finds(false)
 	if custom_seed > 0:
@@ -1807,14 +2033,15 @@ func has_raid_modifier(mod_id: String) -> bool:
 	return false
 
 
-func complete_raid_extraction(extract_name: String, kills: int, blocks_mined: int, max_depth_m: int) -> Dictionary:
+func complete_raid_extraction(extract_name: String, kills: int, blocks_mined: int, max_depth_m: int, exit_fee := 0) -> Dictionary:
 	var loot_val: int = backpack.total_sell_value() + rig_inv.total_sell_value() + safe_box.total_sell_value()
-	last_raid_report = {
-		"extracted": true, "title": "成功撤离深渊！", "first_reds": _settle_raid_finds(true),
+	last_raid_report = _raid_receipt(true,exit_fee)
+	last_raid_report.merge({
+		"title": "成功撤离深渊！",
 		"subtitle": "经由【%s】安全返回暗月领地" % extract_name,
 		"kills": kills, "blocks_mined": blocks_mined, "max_depth_m": max_depth_m,
 		"loot_value": loot_val, "lost_items": 0, "day_completed": day,
-	}
+	})
 	_refresh_container_capacities()
 	_advance_to_next_day()
 	SaveSystem.save_game()
@@ -1822,24 +2049,41 @@ func complete_raid_extraction(extract_name: String, kills: int, blocks_mined: in
 
 
 func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: int) -> Dictionary:
-	_settle_raid_finds(false)
+	var lost: Array[ItemInstance] = []
 	var lost_count: int = 0
+	var insured_fittings := 0
 	for inv_ref in [backpack, rig_inv]:
 		var surv: Array[ItemInstance] = []
 		for it in inv_ref.items:
 			if it.insured:
 				surv.append(it)
 			else:
-				lost_count += it.count
+				lost.append(it)
 		inv_ref.items = surv
 		inv_ref.changed.emit()
 
 	# Uninsured non-starter equipped gear drops; insured gear returns cleanly!
-	for slot_k in ["primary", "secondary", "helmet", "armor", "legs", "rig", "bag", "acc1", "acc2", "acc3"]:
+	for slot_k in equip_slots.keys():
 		var eq: ItemInstance = equip_slots.get(slot_k)
 		if eq != null and not eq.insured:
-			lost_count += 1
+			lost.append(eq)
 			equip_slots[slot_k] = null
+			if slot_k in ["primary","secondary"]:
+				var mag := primary_mag if slot_k == "primary" else secondary_mag
+				mag.count = 0
+	for item in lost:
+		lost_count += item.count
+		for slot: String in item.sockets.keys():
+			var record: Dictionary = item.sockets[slot]
+			if not record.get("insured",false):
+				lost_count += 1
+				continue
+			var fitting := ItemInstance.from_dict(record)
+			item.sockets.erase(slot)
+			var boxes := StashCases.case_plan(stash,fitting.def_id,1,fitting)
+			if boxes.is_empty(): store_at_home(fitting)
+			else: stash.get_by_uid(boxes[0].uid).case_inventory().try_place_instance_auto(fitting)
+			insured_fittings += 1
 	# Guarantee starter fallback tools so player is never soft-locked
 	if equip_slots["primary"] == null:
 		equip_slots["primary"] = ItemInstance.create("wpn_shortsword", 1, true)
@@ -1849,27 +2093,19 @@ func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: 
 		equip_slots["bag"] = ItemInstance.create("bag_delver", 1, true)
 	if equip_slots["rig"] == null:
 		equip_slots["rig"] = ItemInstance.create("rig_scout", 1, true)
-	_refresh_container_capacities()
-
-	# 破产保护机制：阵亡后若金币 + 仓库总资产 < 150G，自动发放免费 T1 跑刀救急包，永不卡死！
-	var total_assets: int = gold + stash.total_sell_value() + safe_box.total_sell_value()
-	var bailout_txt: String = ""
-	if total_assets < 150:
-		if count_carried_item("item_lockpick") < 2:
-			rig_inv.add_item_auto("item_lockpick", 2, true)
-		if count_carried_item("med_bandage") < 2:
-			rig_inv.add_item_auto("med_bandage", 2)
-		if count_carried_item("item_torch") < 6:
-			backpack.add_item_auto("item_torch", 6)
-		bailout_txt = " | 触发领地破产保护：已补发免费跑刀救急包！"
-
-	last_raid_report = {
-		"extracted": false, "title": "深渊失陷 · 紧急救回",
-		"subtitle": "%s（安全箱与已投保装备已保全，遗失 %d 件未投保物资%s）" % [cause, lost_count, bailout_txt],
+	var recovered := _refresh_container_capacities()
+	last_raid_report = _raid_receipt(false,0,recovered)
+	last_raid_report.merge({
+		"title": "深渊失陷 · 紧急救回",
+		"subtitle": "%s（安全箱与已投保装备已保全，遗失 %d 件未投保物资）" % [cause, lost_count],
 		"kills": kills, "blocks_mined": blocks_mined, "max_depth_m": max_depth_m,
 		"loot_value": safe_box.total_sell_value(), "lost_items": lost_count, "day_completed": day,
-	}
+	})
 	_advance_to_next_day()
+	if insured_fittings > 0:
+		last_raid_report.subtitle += "　领地收回了 %d 件单独投保的配件，可从仓库或待领取包裹取回。" % insured_fittings
+	if relief_status().is_empty():
+		last_raid_report.subtitle += "　可前往巴林的整备柜台领取矿工救急装。"
 	SaveSystem.save_game()
 	return last_raid_report
 
@@ -1879,7 +2115,8 @@ const GEAR_BUYBACK_CATS := ["weapon", "pickaxe", "helmet", "armor", "legs", "bag
 
 func loot_buyback_price(def_id: String, merchant_kind: String, individual := false) -> int:
 	var d := ItemDB.get_item(def_id)
-	if d.get("cat", "") != "loot" or (not individual and int(d.get("gift_affection", 0)) != 0): return -1
+	if d.get("cat", "") != "loot": return -1
+	if not individual and (int(d.get("rarity", 1)) >= 5 or int(d.get("gift_affection", 0)) != 0): return -1
 	var unit := float(d.get("sell_value", 10))
 	var tag: String = d.get("buyback_tag", "")
 	if (merchant_kind == "furniture" and tag == "antique") or (merchant_kind == "alchemy" and tag == "ore"):
@@ -1889,7 +2126,7 @@ func loot_buyback_price(def_id: String, merchant_kind: String, individual := fal
 
 func merchant_buyback_price(def_id: String, merchant_kind: String, instance: ItemInstance = null) -> int:
 	var d := ItemDB.get_item(def_id)
-	if d.is_empty(): return -1
+	if d.is_empty() or (instance != null and not instance.searched): return -1
 	var cat: String = str(d.get("cat", ""))
 	if cat == "loot":
 		return loot_buyback_price(def_id, merchant_kind, true)
@@ -1912,21 +2149,8 @@ func sell_all_backpack_loot(merchant_kind: String = "smith") -> Dictionary:
 
 
 func sell_backpack_loot(merchant_kind: String, only: ItemInstance = null) -> Dictionary:
-	var sold_gold := 0
-	var sold_cnt := 0
-	for i in range(backpack.items.size() - 1, -1, -1):
-		var it: ItemInstance = backpack.items[i]
-		if only != null and it != only: continue
-		var unit := merchant_buyback_price(it.def_id, merchant_kind, it) if only != null else loot_buyback_price(it.def_id, merchant_kind)
-		if unit < 0: continue
-		sold_gold += unit * it.count
-		sold_cnt += it.count
-		backpack.items.remove_at(i)
-	if sold_cnt > 0:
-		backpack.changed.emit()
-		add_gold(sold_gold)
-		add_merchant_spent(merchant_kind, sold_gold)
-	return {"count": sold_cnt, "gold": sold_gold}
+	if only != null and backpack.get_by_uid(only.uid) != only: return EstateBuyback.settle({})
+	return EstateBuyback.settle(EstateBuyback.quote(merchant_kind, EstateBuyback.BACKPACK, only.uid if only != null else 0))
 
 
 func _advance_to_next_day() -> void:
@@ -1980,6 +2204,7 @@ func to_save_dict() -> Dictionary:
 		parcels_out.append(item.to_dict())
 	return {
 		"version": 5, "relief_day": relief_day, "raid_route": raid_route, "home_parcels": parcels_out, "day": day, "gold": gold,
+		"ward_used": ward_used, "raid_entry_fee":raid_entry_fee, "raid_shipment":raid_shipment.duplicate(true),
 		"equip_slots": eq_out,
 		"primary_mag": primary_mag.duplicate(),
 		"secondary_mag": secondary_mag.duplicate(),
@@ -2017,10 +2242,13 @@ func to_save_dict() -> Dictionary:
 
 func load_save_dict(d: Dictionary) -> void:
 	last_raid_report = d.last_raid_report.duplicate(true) if d.get("last_raid_report") is Dictionary else {}
+	raid_entry_fee = maxi(0,int(d.get("raid_entry_fee",0)))
+	raid_shipment = d.raid_shipment.duplicate(true) if d.get("raid_shipment") is Dictionary else {}
 	museum_collection = d.museum_collection.duplicate() if d.get("museum_collection") is Dictionary else {}
 	day = maxi(1, int(d.get("day", 1)))
 	relief_day = clampi(int(d.get("relief_day",0)),0,day)
 	raid_route = str(d.get("raid_route","shallow")) if RaidRoutes.ROUTES.has(d.get("raid_route","shallow")) else "shallow"
+	ward_used = bool(d.get("ward_used",false))
 	gold = maxi(0, int(d.get("gold", 450)))
 	active_partner_id = str(d.get("active_partner_id", "vivian"))
 	secondary_partner_id = str(d.get("secondary_partner_id", ""))
@@ -2098,8 +2326,9 @@ func load_save_dict(d: Dictionary) -> void:
 	if d.get("displayed_trophies") is Array:
 		for tr in d.displayed_trophies:
 			if not displayed_trophies.has(str(tr)): displayed_trophies.append(str(tr))
-	if d.has("discovered_items") and d["discovered_items"] is Dictionary:
-		discovered_items = (d["discovered_items"] as Dictionary).duplicate(true)
+	discovered_items = d.discovered_items.duplicate(true) if d.get("discovered_items") is Dictionary else {}
+	for id: String in museum_collection:
+		if int(museum_collection[id]) > 0: discover_item(id)
 	if d.has("discovered_mobs") and d["discovered_mobs"] is Dictionary:
 		discovered_mobs = (d["discovered_mobs"] as Dictionary).duplicate(true)
 	if d.has("discovered_lore") and d["discovered_lore"] is Dictionary:

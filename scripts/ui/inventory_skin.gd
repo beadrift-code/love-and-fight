@@ -59,7 +59,7 @@ static func row(parent: Control, gap := 4) -> HBoxContainer:
 static func label(parent: Control, words: String, color := PAPER) -> Label:
 	var result := Label.new()
 	result.text = words
-	result.add_theme_font_size_override("font_size",12)
+	result.add_theme_font_size_override("font_size",9)
 	result.add_theme_color_override("font_color",color)
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(result)
@@ -93,7 +93,7 @@ static func rule(parent: Control) -> void:
 	parent.add_child(line)
 
 
-static func action(parent: Control, words: String, pressed: Callable, primary := false) -> Button:
+static func action(parent: Control, words: String, pressed := Callable(), primary := false) -> Button:
 	var b := Button.new()
 	b.text = words
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -107,9 +107,28 @@ static func action(parent: Control, words: String, pressed: Callable, primary :=
 	b.add_theme_color_override("font_color",GOLD if primary else SILVER)
 	b.add_theme_color_override("font_hover_color",PAPER)
 	b.add_theme_color_override("font_disabled_color",MUTED)
-	b.pressed.connect(pressed)
+	if pressed.is_valid(): b.pressed.connect(pressed)
 	parent.add_child(b)
 	return b
+
+
+static func disclosure(parent: Control, caption: String, target: Control, hint: String) -> Button:
+	var button := action(parent, caption)
+	button.toggle_mode = true
+	button.tooltip_text = hint
+	button.accessibility_name = hint
+	button.toggled.connect(target.set_visible)
+	target.hide()
+	return button
+
+
+static func close_button(parent: Control, callback: Callable, hint: String) -> Button:
+	var button := action(parent, "×", callback)
+	button.custom_minimum_size.x = 20
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.tooltip_text = hint
+	button.accessibility_name = hint
+	return button
 
 
 static func slot(canvas: Control, rect: Rect2, fill := TILE, edge := LINE) -> void:
@@ -194,15 +213,20 @@ static func item_icon(id: String) -> Texture2D:
 	return _icons[id]
 
 
-static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable) -> void:
+static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable, transfer := Callable(), at_home := false) -> void:
 	var menu := PopupMenu.new()
 	owner.add_child(menu)
+	var loose := GearCraft.PARTS.has(item.def_id)
+	if loose and transfer.is_valid(): menu.add_item("安装到武器…",2)
 	menu.add_item(primary_label,0)
-	menu.add_item("拆下全部配件",1)
+	if not loose:
+		if transfer.is_valid(): menu.add_item("移装到另一把武器…",2)
+		menu.add_item("拆下全部配件",1)
 	menu.id_pressed.connect(func(id: int):
 		if id == 0: primary.call()
-		else:
-			var result := GameState.strip_parts(item,dest)
+		elif id == 2: transfer.call()
+		elif id == 1:
+			var result := GameState.strip_parts(item,dest,"",at_home)
 			owner.tooltip_text = result.msg
 			AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
 		owner.queue_redraw())
@@ -259,10 +283,16 @@ static func split_coins(copper: int) -> Array[Dictionary]:
 
 
 ## 在 _draw() 画布中直接绘制「金/银/铜像素货币图标 + 数字」（零文字）
-static func draw_money(canvas: Control, pos: Vector2, copper: int, font_size: int = 12, muted: bool = false, danger: bool = false) -> float:
+static func draw_money(canvas: Control, pos: Vector2, copper: int, font_size: int = 9, muted: bool = false, danger: bool = false, max_width := INF) -> float:
 	var x: float = pos.x
 	var tex: Texture2D = symbol("coin")
 	var coins: Array[Dictionary] = split_coins(copper)
+	var digit_width := 6.0 if copper < 0 else 0.0
+	for item in coins:
+		digit_width += FONT.get_string_size(str(item.n),HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+	var compact := digit_width + 16.0*coins.size()-4.0 > max_width
+	var icon_size := 8.0 if compact else 11.0
+	var gap := 1.0 if compact else 4.0
 	if copper < 0:
 		canvas.draw_string(FONT, Vector2(x, pos.y + 10.0), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, DANGER)
 		x += 6.0
@@ -270,12 +300,12 @@ static func draw_money(canvas: Control, pos: Vector2, copper: int, font_size: in
 		var col: Color = item["col"]
 		var ic_col: Color = MUTED if muted else col
 		var txt_col: Color = MUTED if muted else (DANGER if danger else col)
-		canvas.draw_texture_rect(tex, Rect2(x, pos.y, 11, 11), false, ic_col)
-		x += 12.0
+		canvas.draw_texture_rect(tex, Rect2(x, pos.y+floorf((11.0-icon_size)/2), icon_size, icon_size), false, ic_col)
+		x += icon_size + 1.0
 		var num_s: String = str(int(item["n"]))
 		canvas.draw_string(FONT, Vector2(x, pos.y + 10.0), num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, txt_col)
-		x += FONT.get_string_size(num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 4.0
-	return x - pos.x
+		x += FONT.get_string_size(num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + gap
+	return x - pos.x - gap
 
 
 ## 在容器里创建一个「金/银/铜像素货币图标 + 数字」横排控件

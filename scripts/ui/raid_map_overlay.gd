@@ -4,15 +4,33 @@ extends CanvasLayer
 
 const FOG := Color("#201c2a")
 const PLAYER := Color("#ff6778")
-const EXIT := Color("#71deaf")
 const SPECIAL_EXIT := Color("#8ce6eb")
 const CHEST := Color("#f6cf71")
+const SURVEY_MARKS := preload("res://assets/sprites/ui/mine_survey_marks.png")
+const MARK_KINDS := ["free_hatch", "paid_cart", "no_bag_hatch", "power_gate", "abyss_altar", "power_switch", "chest", "opened"]
+const MARK_SIZE := Vector2(11, 11)
+
+class Bearing extends Control:
+	var direction := Vector2.ZERO
+
+	func _draw() -> void:
+		var at := (size * 0.5).floor()
+		if direction.is_zero_approx():
+			draw_rect(Rect2(at - Vector2(2, 2), Vector2(5, 5)), InventorySkin.GOLD, false)
+			return
+		var unit := Vector2.RIGHT.rotated(snappedf(direction.angle(), PI / 4.0))
+		var tip := (at + unit * 5).round()
+		draw_line((at - unit * 4).round(), tip, InventorySkin.GOLD, 2)
+		for side: int in [-1, 1]:
+			draw_line(tip, (tip - unit * 4 + unit.orthogonal() * 3 * side).round(), InventorySkin.GOLD, 2)
 
 class MapView extends Control:
 	var region := Rect2i(0, 0, 1, 1)
 	var texture: ImageTexture
 	var pins: Array[Dictionary] = []
 	var player_tile: Vector2i
+	var guide_id := ""
+	var goal_id := ""
 
 	func map_rect() -> Rect2:
 		var factor := minf(size.x / region.size.x, size.y / region.size.y)
@@ -30,23 +48,38 @@ class MapView extends Control:
 		draw_texture_rect_region(texture, rect, Rect2(region))
 		for pin in pins:
 			var at := view_point(pin.tile).floor()
-			if rect.grow(-2).has_point(at):
-				if pin.get("site", false):
-					draw_rect(Rect2(at - Vector2(2, 0), Vector2(5, 2)), pin.color)
-					draw_rect(Rect2(at - Vector2(1, 2), Vector2(3, 2)), pin.color)
-				else:
-					draw_rect(Rect2(at - Vector2(2, 1), Vector2(4, 3)), pin.color)
-					draw_rect(Rect2(at, Vector2(1, 1)), Color("#4b394a"))
+			if not rect.has_point(at): continue
+			if pin.get("icon") != null:
+				draw_texture(pin.icon, at - Vector2(5, 5), pin.get("tint", Color.WHITE))
+				if pin.get("sensed", false): draw_rect(Rect2(at + Vector2(2, -4), Vector2(2, 2)), PLAYER)
+				if not guide_id.is_empty() and guide_id == pin.get("id", ""):
+					InventorySkin.corners(self, Rect2(at - Vector2(7, 7), Vector2(15, 15)), InventorySkin.GOLD)
+				elif not goal_id.is_empty() and goal_id == pin.get("id", ""):
+					draw_rect(Rect2(at - Vector2(6, 6), Vector2(13, 13)), SPECIAL_EXIT, false)
+			else:
+				draw_rect(Rect2(at - Vector2(2, 0), Vector2(5, 2)), pin.color)
+				draw_rect(Rect2(at - Vector2(1, 2), Vector2(3, 2)), pin.color)
 		var at := view_point(player_tile).floor()
 		if rect.grow(-2).has_point(at):
 			draw_rect(Rect2(at - Vector2(2, 2), Vector2(5, 5)), Color("#2d1727"))
 			draw_rect(Rect2(at - Vector2.ONE, Vector2(3, 3)), PLAYER)
 
+	func pin_at(at: Vector2, routes_only := false) -> Dictionary:
+		if not map_rect().has_point(at): return {}
+		var nearest := {}
+		var best := 36.0
+		for i in range(pins.size() - 1, -1, -1):
+			var pin := pins[i]
+			if routes_only and str(pin.get("route", "")).is_empty(): continue
+			var point := view_point(pin.tile)
+			var distance := at.distance_squared_to(point)
+			if distance < best and map_rect().has_point(point):
+				best = distance
+				nearest = pin
+		return nearest
+
 	func _get_tooltip(at: Vector2) -> String:
-		for pin in pins:
-			if at.distance_to(view_point(pin.tile)) <= 5:
-				return pin.label
-		return ""
+		return pin_at(at).get("label", "")
 
 var tile_world: TileWorld
 var explored := PackedByteArray()
@@ -62,11 +95,26 @@ var _full: MapView
 var _mini_frame: PanelContainer
 var _panel: PanelContainer
 var _info: Label
-var _sites: Label
+var _icons := {}
+var _routes := {}
+var _route_list: VBoxContainer
+var _route_widgets := {}
+var _auto: Button
+var _route_note: Label
+var _night: Label
+var _compass: PanelContainer
+var _bearing: Bearing
+var _guide_icon: TextureRect
+var _guide_label: Label
+var tracked_exit := ""
+var _guide_id := ""
 var _player := Vector2i.ZERO
 var _center := Vector2i.ZERO
 var _zoom := 1
 var _dragging := false
+var _drag_origin := Vector2.ZERO
+var _drag_center := Vector2i.ZERO
+var _panned := false
 
 func setup(world: TileWorld, is_raid: bool = true) -> void:
 	tile_world = world
@@ -78,6 +126,14 @@ func setup(world: TileWorld, is_raid: bool = true) -> void:
 	_texture = ImageTexture.create_from_image(_image)
 	for tile in range(TileWorld.T_WEB + 1):
 		_colors.append(_color_for_tile(tile))
+	if _raid:
+		for i in MARK_KINDS.size():
+			var icon := AtlasTexture.new()
+			icon.atlas = SURVEY_MARKS
+			icon.region = Rect2(Vector2(i * MARK_SIZE.x, 0), MARK_SIZE)
+			icon.filter_clip = true
+			_icons[MARK_KINDS[i]] = icon
+		_icons["mine_camp"] = InventorySkin.symbol("stash")
 	layer = 22
 	_build_ui()
 
@@ -86,7 +142,7 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_mini_frame = PanelContainer.new()
+	_mini_frame = InventorySkin.panel()
 	root.add_child(_mini_frame)
 	_mini_frame.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_mini_frame.offset_left = -100
@@ -96,60 +152,99 @@ func _build_ui() -> void:
 	_mini_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mini_frame.visible = _raid
 	_mini = MapView.new()
+	_mini.clip_contents = true
 	_mini.texture = _texture
 	_mini.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mini_frame.add_child(_mini)
 
-	_panel = PanelContainer.new()
+	if _raid:
+		_compass = PanelContainer.new()
+		root.add_child(_compass)
+		_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_compass.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.INK, InventorySkin.LINE, 4, 1))
+		_compass.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_compass.offset_right = -6
+		_compass.offset_left = -6
+		_compass.offset_top = 73
+		_compass.offset_bottom = 73
+		_compass.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		var compass_row := InventorySkin.row(_compass, 3)
+		compass_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bearing = Bearing.new()
+		_bearing.custom_minimum_size = Vector2(13, 13)
+		_bearing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		compass_row.add_child(_bearing)
+		_guide_icon = InventorySkin.picture(compass_row, null, MARK_SIZE)
+		_guide_label = InventorySkin.label(compass_row, "", InventorySkin.PAPER)
+
+	_panel = InventorySkin.panel()
 	root.add_child(_panel)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_panel.offset_left = -249
-	_panel.offset_right = 249
-	_panel.offset_top = -139
-	_panel.offset_bottom = 139
+	_panel.offset_left = -278 if _raid else -249
+	_panel.offset_right = 278 if _raid else 249
+	_panel.offset_top = -143
+	_panel.offset_bottom = 143
 	_panel.hide()
 	var stack := VBoxContainer.new()
 	_panel.add_child(stack)
 	var bar := HBoxContainer.new()
 	stack.add_child(bar)
-	var title := Label.new()
-	title.text = "深渊地图  #%d" % GameState.current_raid_seed if _raid else "领地地图"
-	title.add_theme_color_override("font_color", Color("#edc586"))
+	var title := InventorySkin.label(bar, "矿道勘测图" if _raid else "领地地图", InventorySkin.GOLD)
+	if _raid:
+		title.tooltip_text = "%s · 种子 %d" % [RaidRoutes.ROUTES[GameState.raid_route].name, GameState.current_raid_seed]
+		title.mouse_filter = Control.MOUSE_FILTER_PASS
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(title)
 	for spec in [["−", -1], ["＋", 1], ["定位", 2], ["全图", 3], ["关闭 [M]", 4]]:
-		var btn := Button.new()
-		btn.text = spec[0]
+		var btn := InventorySkin.action(bar, spec[0], _map_action.bind(int(spec[1])))
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.pressed.connect(_map_action.bind(int(spec[1])))
-		bar.add_child(btn)
+	InventorySkin.rule(stack)
 	var main := HBoxContainer.new()
 	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(main)
 	_full = MapView.new()
+	_full.clip_contents = true
 	_full.texture = _texture
 	_full.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_full.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_full.gui_input.connect(_map_input)
 	main.add_child(_full)
-	_sites = Label.new()
-	_sites.add_theme_font_size_override("font_size", 11)
-	_sites.custom_minimum_size.x = 174
-	_sites.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	main.add_child(_sites)
-	_sites.visible = _raid
-	_info = Label.new()
-	_info.add_theme_font_size_override("font_size", 10)
-	stack.add_child(_info)
+	if _raid:
+		var rail := InventorySkin.column(main, 3)
+		rail.custom_minimum_size.x = 211
+		var heading := InventorySkin.row(rail)
+		InventorySkin.label(heading, "撤离路线", InventorySkin.GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_auto = InventorySkin.action(heading, "自动", _track.bind(""))
+		_auto.toggle_mode = true
+		_auto.tooltip_text = "按直线距离推荐当前可用的出口"
+		_route_list = InventorySkin.column(rail, 2)
+		InventorySkin.rule(rail)
+		_route_note = InventorySkin.label(rail, "", InventorySkin.PAPER)
+		_route_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_night = InventorySkin.label(rail, "", InventorySkin.MUTED)
+		_night.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_night.add_theme_font_size_override("font_size", 9)
+	InventorySkin.rule(stack)
+	var foot := InventorySkin.row(stack, 4)
+	_info = InventorySkin.label(foot, "", InventorySkin.SILVER)
+	_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _raid:
+		InventorySkin.picture(foot, _icons.chest, MARK_SIZE)
+		InventorySkin.label(foot, "未搜", InventorySkin.SILVER)
+		InventorySkin.picture(foot, _icons.opened, MARK_SIZE)
+		InventorySkin.label(foot, "有余货", InventorySkin.SILVER)
+		InventorySkin.picture(foot, _icons.mine_camp, MARK_SIZE)
+		InventorySkin.label(foot, "营地", InventorySkin.SILVER)
 
 func toggle_full_map() -> void:
 	full_map_open = not full_map_open
 	_panel.visible = full_map_open
 	_mini_frame.visible = _raid and not full_map_open
+	if _raid: _compass.visible = not full_map_open and not _guide_id.is_empty()
 	_dragging = false
 	if full_map_open:
 		if not _raid: _survey_estate()
+		else: _update_guidance()
 		_map_action(3)
 
 func _survey_estate() -> void:
@@ -177,6 +272,13 @@ func _map_action(action: int) -> void:
 func _map_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_drag_origin = event.position
+				_drag_center = _center
+				_panned = false
+			elif _raid and _dragging and not _panned:
+				var pin := _full.pin_at(event.position, true)
+				if not pin.is_empty(): _track(pin.route)
 			_dragging = event.pressed
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var rect := _full.map_rect()
@@ -189,8 +291,11 @@ func _map_input(event: InputEvent) -> void:
 			_center = _full.region.get_center()
 		_full.accept_event()
 	elif event is InputEventMouseMotion and _dragging:
+		var movement: Vector2 = event.position - _drag_origin
+		if movement.length_squared() < 9 and not _panned: return
+		_panned = true
 		var span := _full.region.size
-		_center -= Vector2i((event.relative * Vector2(span) / _full.map_rect().size).round())
+		_center = _drag_center - Vector2i((movement * Vector2(span) / _full.map_rect().size).round())
 		_frame(_full, _center, span)
 		_center = _full.region.get_center()
 		_full.accept_event()
@@ -220,41 +325,138 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 				changed = true
 	if changed: _texture.update(_image)
 	var pins: Array[Dictionary] = []
-	var names := PackedStringArray()
-	for ext in extractions:
-		var color := EXIT if ext.get("kind", "") == "lockpick_hatch" else SPECIAL_EXIT
-		if not _raid and ext.get("kind", "") in ["shop", "coach", "gate"]:
-			color = CHEST
-		var label := str(ext.get("name", ext.get("label", "")))
-		if _raid:
-			match ext.get("kind", ""):
-				"free_hatch": label += " · 免费 6 秒"
-				"paid_cart": label += " · 2 秒"
-				"no_bag_hatch": label += " · 4 秒"
-				"power_gate": label += " · %s" % ("供电 %d 秒" % ceili(ext.power_left) if ext.get("power_left", 0.0) > 0 else "需合闸")
-		if ext.get("active", false): label += "  撤离中"
-		pins.append({"tile": tile_world.world_to_tile(ext.pos), "color": color, "label": label, "site": true})
-		names.append(label)
 	var sonar := _raid and GameState.has_chest_sonar_blessing()
 	for chest in chests:
-		if chest.opened: continue
 		var pt := tile_world.world_to_tile(chest.pos)
 		if not tile_world.in_bounds(pt.x, pt.y): continue
-		var sensed: bool = GameState.divination_active_today and chest.cat in ["high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]
-		if explored[pt.y * _bounds.x + pt.x] != 0 or sonar or sensed:
-			pins.append({"tile": pt, "color": PLAYER if sensed else CHEST, "label": str(chest.get("title", "宝箱"))})
+		var known: bool = chest.opened
+		var remaining := 0
+		if known:
+			var stock: GridInventory = chest.container
+			remaining = stock.items.size()
+			if remaining == 0: continue
+		var sensed: bool = not known and GameState.divination_active_today and chest.cat in ["high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]
+		if not known and explored[pt.y * _bounds.x + pt.x] == 0 and not sonar and not sensed: continue
+		var label := str(chest.get("title", "宝箱"))
+		if known: label += " · 余 %d 组" % remaining
+		pins.append({"tile": pt, "label": label, "icon": _icons.get("opened" if known else "chest"), "sensed": sensed})
+	_routes.clear()
+	for ext in extractions:
+		var tile := tile_world.world_to_tile(ext.pos)
+		var label := str(ext.get("name", ext.get("label", "")))
+		var kind: String = ext.get("kind", "")
+		if not _raid:
+			pins.append({"tile":tile, "label":label, "color":CHEST if kind in ["shop","coach","gate"] else SPECIAL_EXIT})
+			continue
+		var id: String = ext.get("id", "")
+		if id.is_empty() or not _icons.has(kind): continue
+		if kind == "mine_camp" and (not tile_world.in_bounds(tile.x,tile.y) or explored[tile.y * _bounds.x + tile.x] == 0): continue
+		var route: Dictionary = ext.duplicate()
+		route.tile = tile
+		_routes[id] = route
+		var ready: bool = route.get("ready", true)
+		var detail: String = route.get("detail", "")
+		var tooltip := label if detail.is_empty() else label + "\n" + detail
+		pins.append({"tile":tile, "label":tooltip, "icon":_icons[kind], "id":id,
+			"route":route.get("route", id), "tint":Color.WHITE if ready else Color("#b3a7ad")})
 	for view: MapView in [_mini, _full]:
 		view.pins = pins
 		view.player_tile = _player
 		view.queue_redraw()
 	_frame(_mini, _player, Vector2i(88, 58))
 	if _raid:
-		var effects := PackedStringArray()
-		for effect in GameState.current_raid_modifiers: effects.append(effect.name)
-		_sites.text = "撤离点\n" + "\n".join(names) + "\n\n今晚夜象\n" + " · ".join(effects)
-		_info.text = "已探 %.1f%%  ·  红 人物    青 撤离点    金 宝箱" % (100.0 * explored_count / (_bounds.x * _bounds.y))
+		_update_guidance()
+		_info.text = "已探 %.1f%%　·　点标记追踪" % (100.0 * explored_count / (_bounds.x * _bounds.y))
 	else:
 		_info.text = "红 人物    金 西门、商铺与驿站    青 工坊、仓库与升降井"
+
+
+func _track(id: String) -> void:
+	if not id.is_empty() and not _routes.has(id): return
+	tracked_exit = "" if id == tracked_exit else id
+	_update_guidance()
+
+
+func _update_guidance() -> void:
+	if not _routes.has(tracked_exit): tracked_exit = ""
+	var choice: Dictionary = _routes.get(tracked_exit, {})
+	if choice.is_empty():
+		var best := INF
+		var fallback: Dictionary = {}
+		for route: Dictionary in _routes.values():
+			if route.kind in ["power_switch","mine_camp"]: continue
+			if not route.get("ready", true):
+				if route.kind == "no_bag_hatch" and (fallback.is_empty() or _player.distance_squared_to(route.tile) < _player.distance_squared_to(fallback.tile)):
+					fallback = route
+				continue
+			var distance := _player.distance_squared_to(route.tile)
+			if distance < best:
+				best = distance
+				choice = route
+		if choice.is_empty(): choice = fallback
+	var target: Dictionary = _routes.get(choice.get("via", ""), choice)
+	_guide_id = target.get("id", "")
+	for view: MapView in [_mini, _full]:
+		view.guide_id = _guide_id
+		view.goal_id = tracked_exit
+		view.queue_redraw()
+	_compass.visible = not full_map_open and not target.is_empty()
+	if not target.is_empty():
+		var offset := Vector2(Vector2i(target.tile) - _player)
+		_bearing.direction = offset
+		_bearing.queue_redraw()
+		_guide_icon.texture = _icons[target.kind]
+		var hint: String = target.get("short_name", target.name)
+		if not target.get("ready", true): hint += " · " + str(target.detail)
+		_guide_label.text = "%s  %d m" % [hint, roundi(offset.length())]
+	if full_map_open:
+		_route_note.text = choice.get("hint", "")
+		_update_route_list()
+
+
+func _update_route_list() -> void:
+	for id: String in _route_widgets.keys():
+		if _routes.has(id): continue
+		var old: Button = _route_widgets[id].button
+		_route_list.remove_child(old)
+		old.queue_free()
+		_route_widgets.erase(id)
+	var routes := _routes.values()
+	routes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("depth", 0)) < int(b.get("depth", 0)))
+	for route: Dictionary in routes:
+		if route.kind in ["power_switch","mine_camp"]: continue
+		var id: String = route.id
+		if not _route_widgets.has(id):
+			var button := InventorySkin.action(_route_list, "", _track.bind(id))
+			button.toggle_mode = true
+			button.custom_minimum_size.y = 20
+			var row := InventorySkin.row(button, 4)
+			row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			row.offset_left = 5
+			row.offset_right = -5
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			InventorySkin.picture(row, _icons[route.kind], MARK_SIZE)
+			var name_label := InventorySkin.label(row, "")
+			name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			var detail := InventorySkin.label(row, "")
+			detail.add_theme_font_size_override("font_size", 9)
+			_route_widgets[id] = {"button":button, "name_label":name_label, "detail":detail}
+		var widgets: Dictionary = _route_widgets[id]
+		widgets.button.set_pressed_no_signal(id == tracked_exit)
+		var name_text := "%d m  %s" % [int(route.get("depth", 0)), route.get("short_name", route.name)]
+		widgets.name_label.text = name_text
+		widgets.name_label.add_theme_color_override("font_color", InventorySkin.GOLD if id == tracked_exit else InventorySkin.PAPER)
+		widgets.detail.text = route.get("detail", "")
+		widgets.detail.add_theme_color_override("font_color", InventorySkin.SAFE if route.get("ready", true) else InventorySkin.MUTED)
+		widgets.button.tooltip_text = str(route.name) + " · " + str(widgets.detail.text)
+		widgets.button.accessibility_name = name_text + " · " + str(widgets.detail.text)
+	_auto.set_pressed_no_signal(tracked_exit.is_empty())
+	var effects := PackedStringArray()
+	for effect in GameState.current_raid_modifiers: effects.append(effect.name)
+	_night.visible = not effects.is_empty()
+	_night.text = "夜象　" + " · ".join(effects)
+
 
 func _color_for_tile(tid: int) -> Color:
 	match tid:

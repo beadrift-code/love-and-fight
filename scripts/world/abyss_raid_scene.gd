@@ -21,6 +21,11 @@ const GATE_SHEET := preload("res://assets/sprites/furniture/vault_gates.png")
 const HATCH_DEPTHS := [35, 70, 105, 140]
 const NIGHT_SECONDS := 720.0
 const SAFE_ZONE_TILES: int = 16
+enum ExitAccess { READY, NEED_FARE, LEAVE_PACK, NEED_POWER, POWER_EXPIRING, NEED_WARDEN, NEED_CORE }
+const EXIT_NAMES := {
+	"free_hatch":"竖井闸门", "paid_cart":"矿车", "no_bag_hatch":"通风井",
+	"power_gate":"供电秘道", "abyss_altar":"深渊圣坛",
+}
 
 var tile_world: TileWorld = null
 var player: PlayerSide = null
@@ -29,6 +34,7 @@ var hud: HudBar = null
 var inv_modal: InventoryModal = null
 var _field_treasure: TreasureRevealCard
 var loot_modal: LootContainerModal = null
+var camp_modal: MineCampModal
 var map_overlay: RaidMapOverlay = null
 var story_banner: StoryBanner = null
 var pause_modal: PauseMenuModal = null
@@ -43,6 +49,7 @@ var kills_count: int = 0
 var max_depth_m: int = 0
 var boss_defeated: bool = false
 var raid_finished: bool = false
+var _exit_fare_paid := 0
 
 # 7 大类可搜索容器：{pos, cat, tier, title, locked, lock_progress, lock_dur, opened, spr, label, container: GridInventory}
 var chests: Array[Dictionary] = []
@@ -99,6 +106,7 @@ func _ready() -> void:
 
 	entity_layer = Node2D.new()
 	entity_layer.z_index = 4
+	entity_layer.child_entered_tree.connect(_register_enemy)
 	add_child(entity_layer)
 
 	generate_underground(raid_seed)
@@ -150,6 +158,11 @@ func _ready() -> void:
 	loot_modal.item_dropped_to_world.connect(_on_item_dropped)
 	add_child(loot_modal)
 
+	camp_modal = MineCampModal.new()
+	camp_modal.at_counter = _at_camp
+	camp_modal.closed.connect(_sync_locks)
+	add_child(camp_modal)
+
 	story_banner = StoryBanner.new()
 	add_child(story_banner)
 
@@ -157,7 +170,7 @@ func _ready() -> void:
 	pause_modal.closed.connect(_sync_locks)
 	add_child(pause_modal)
 
-	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), extractions, chests, 14)
+	_refresh_survey(14)
 	_update_terraria_cave_lighting()
 	_show_raid_intro_banner()
 
@@ -426,22 +439,22 @@ func generate_underground(seed_val: int) -> void:
 
 	# 5b. 1层 & 2层区域小 Boss（矿道蛛母 / 菌窟腐化巨像）+ 爆裂火药桶与压板毒箭机关！
 	_carve_chamber_with_floor(28, 38, 14, 7, TileWorld.T_MOSS_COBBLE, TileWorld.BG_CAVE_ROCK)
-	var mb1: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(36.0 * 16.0, 44.0 * 16.0), "mini_spider_queen", 1)
-	mb1.killed.connect(_on_enemy_killed)
-	mb1.boss_event.connect(_on_boss_event)
+	CaveEnemy.spawn(entity_layer, tile_world, Vector2(36.0 * 16.0, 44.0 * 16.0), "mini_spider_queen", 1)
+
+
 	_spawn_explosive_barrel(Vector2(32.0 * 16.0, 44.0 * 16.0))
 
 	_carve_chamber_with_floor(110, 74, 14, 7, TileWorld.T_FUNGAL_ROCK, TileWorld.BG_DUNGEON_WALL)
-	var mb2: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(118.0 * 16.0, 80.0 * 16.0), "mini_fungal_colossus", 2)
-	mb2.killed.connect(_on_enemy_killed)
-	mb2.boss_event.connect(_on_boss_event)
+	CaveEnemy.spawn(entity_layer, tile_world, Vector2(118.0 * 16.0, 80.0 * 16.0), "mini_fungal_colossus", 2)
+
+
 	_spawn_explosive_barrel(Vector2(114.0 * 16.0, 80.0 * 16.0))
 
 	# 3层前哨 Boss：猩红大公爵（血族祭廊 ~128m）
 	_carve_chamber_with_floor(36, 122, 16, 8, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_CRIMSON_VELVET)
-	var mb3: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(44.0 * 16.0, 129.0 * 16.0), "mini_crimson_duke", 3)
-	mb3.killed.connect(_on_enemy_killed)
-	mb3.boss_event.connect(_on_boss_event)
+	CaveEnemy.spawn(entity_layer, tile_world, Vector2(44.0 * 16.0, 129.0 * 16.0), "mini_crimson_duke", 3)
+
+
 	_spawn_typed_container(rng, Vector2(40.0 * 16.0, 129.0 * 16.0), "high", 3, false)
 
 	var barrels_placed: int = 0
@@ -479,9 +492,9 @@ func generate_underground(seed_val: int) -> void:
 		tile_world.set_tile(px_col + 1, 160, TileWorld.T_PLATFORM)
 	_register_extraction("ext_altar", "底层深渊传送圣坛", Vector2(80.0 * 16.0, 165.0 * 16.0),
 		"abyss_altar", 4.5)
-	var boss: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(86.0 * 16.0, 165.0 * 16.0), "boss_warden", 3)
-	boss.killed.connect(_on_enemy_killed)
-	boss.boss_event.connect(_on_boss_event)
+	CaveEnemy.spawn(entity_layer, tile_world, Vector2(86.0 * 16.0, 165.0 * 16.0), "boss_warden", 3)
+
+
 	_spawn_typed_container(rng, Vector2(72.0 * 16.0, 165.0 * 16.0), "boss_room", 3, false)
 
 	# Join the final doors to the main galleries after the rooms have stamped their walls.
@@ -664,54 +677,18 @@ func _build_underground_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> vo
 	spr.modulate = Color("#6ee08a")
 	spr.position = cpos + Vector2(0, -14)
 	prop_layer.add_child(spr)
-	underground_camp = {"pos": cpos, "courier_used": false, "spr": spr, "lbl": null}
+	underground_camp = {"pos": cpos, "spr": spr, "lbl": null}
 	generated_pois.append("underground_camp")
 
 
-func _place_camp_supplies(rig: GridInventory, pack: GridInventory) -> bool:
-	var bandages := rig.add_item_auto("med_bandage", 2)
-	var picks := rig.add_item_auto("item_lockpick", 1, true)
-	return pack.add_item_auto("med_bandage", bandages) == 0 and pack.add_item_auto("item_lockpick", picks, true) == 0
+func _at_camp() -> bool:
+	return not raid_finished and not underground_camp.is_empty() and (player.global_position + Vector2(0,-14)).distance_to(underground_camp.pos) < 42.0
 
 
-func use_underground_camp() -> Dictionary:
-	if underground_camp.is_empty():
-		return {"ok": false, "msg": "未发现地底营地"}
-	# Priority 1: Express Stash Courier (180G -> ships highest-value backpack item straight to Manor Stash!)
-	if not bool(underground_camp.get("courier_used", false)) and GameState.gold >= 180 and not GameState.backpack.items.is_empty():
-		var best_it: ItemInstance = null
-		var best_v: int = -1
-		for it in GameState.backpack.items:
-			var v: int = it.unit_value() * it.count
-			if v > best_v:
-				best_v = v
-				best_it = it
-		if best_it != null and best_v >= 80:
-			if GameState.stash.copy_layout().try_place_instance_auto(ItemInstance.from_dict(best_it.to_dict())):
-				GameState.backpack.transfer_to(best_it, GameState.stash)
-				GameState.add_gold(-180)
-				underground_camp["courier_used"] = true
-				AudioManager.play_sfx("sfx_bell", -3.0, 0.08)
-				var nm: String = str(ItemDB.get_item(best_it.def_id).get("name", ""))
-				Fx.float_text(self, underground_camp["pos"], "★ 索道快递成功！【%s】已直达主宅仓库！" % nm, ItemDB.get_rarity_info(best_it.display_grade()).color)
-				if story_banner != null:
-					story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["courier_ok"], "#6ee08a", 4.5, "", true)
-				return {"ok": true, "mode": "courier", "item": best_it.def_id}
-	# Priority 2: Emergency Field Supply Kit (65G -> 2 Bandages + 1 Lockpick)
-	if GameState.gold >= 65:
-		if not _place_camp_supplies(GameState.rig_inv.copy_layout(), GameState.backpack.copy_layout()):
-			return {"ok": false, "msg": "腾出绷带和开锁器的空间再购买"}
-		_place_camp_supplies(GameState.rig_inv, GameState.backpack)
-		GameState.add_gold(-65)
-		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
-		Fx.float_text(self, underground_camp["pos"], "购入地底应急包(绷带×2+开锁器×1) -65G", Color("#fae078"))
-		if story_banner != null:
-			story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["supply_ok"], "#fae078", 4.5, "", true)
-		return {"ok": true, "mode": "supply"}
-	Fx.float_text(self, underground_camp["pos"], "金币不足（应急补给需65G / 索道快递需180G）", Color("#e85d68"))
-	if story_banner != null:
-		story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["no_gold"], "#e85d68", 3.8, "", true)
-	return {"ok": false, "msg": "金币不足"}
+func use_underground_camp() -> void:
+	if not _at_camp(): return
+	camp_modal.open_modal()
+	_sync_locks()
 
 
 func _carve_chamber_with_floor(rx: int, ry: int, rw: int, rh: int, wall_tile: int, bg_id: int) -> void:
@@ -786,8 +763,8 @@ func _build_locked_vault(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
 
 	# Guard outside locked vault (if outside spawn safe zone)
 	if not _is_in_safe_zone(vx - 2, vy + vh - 2):
-		var g: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, Vector2(float((vx - 2) * 16), float((vy + vh - 1) * 16)), "skeleton", d_tier)
-		g.killed.connect(_on_enemy_killed)
+		CaveEnemy.spawn(entity_layer, tile_world, Vector2(float((vx - 2) * 16), float((vy + vh - 1) * 16)), "skeleton", d_tier)
+
 
 
 ## 符文拉杆解谜密室：密室外 3 根符文柱，按石碑铭文顺序拉动全部共鸣后轰然开启石门，零消耗拿绝密宝匣！
@@ -922,8 +899,8 @@ func _populate_rich_containers_and_enemies(rng: RandomNumberGenerator) -> void:
 				# Guard high/locked containers with an enemy outside safe zone!
 				if cat in ["high", "locked_safe"] and not _is_in_safe_zone(tx, ty):
 					var gk: String = "mimic" if (d_tier >= 2 and rng.randf() < 0.25) else ("skeleton" if d_tier >= 2 else "slime")
-					var g: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, wpos + Vector2(22.0, 0), gk, d_tier)
-					g.killed.connect(_on_enemy_killed)
+					CaveEnemy.spawn(entity_layer, tile_world, wpos + Vector2(22.0, 0), gk, d_tier)
+
 				continue
 
 		# Spawn 12 ecological enemies STRICTLY outside the 16-tile spawn safe zone, scaled by depth!
@@ -938,8 +915,8 @@ func _populate_rich_containers_and_enemies(rng: RandomNumberGenerator) -> void:
 			else:
 				var l3_pool: Array[String] = ["shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"]
 				mkind = l3_pool[rng.randi_range(0, l3_pool.size() - 1)]
-			var enemy: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, wpos, mkind, d_tier)
-			enemy.killed.connect(_on_enemy_killed)
+			CaveEnemy.spawn(entity_layer, tile_world, wpos, mkind, d_tier)
+
 			mob_counts[d_tier] = int(mob_counts[d_tier]) + 1
 
 
@@ -1299,6 +1276,12 @@ func _drop_boss_treasure(pos: Vector2, id: String) -> void:
 	drop.treasure_landed.connect(_field_treasure.reveal)
 
 
+func _register_enemy(node: Node) -> void:
+	if node is CaveEnemy:
+		node.killed.connect(_on_enemy_killed)
+		if node.is_boss(): node.boss_event.connect(_on_boss_event)
+
+
 func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 	kills_count += 1
 	if kind == "boss_warden":
@@ -1386,39 +1369,43 @@ func _on_player_died(cause: String) -> void:
 	if raid_finished: return
 	raid_finished = true
 	GameState.fail_raid_death(cause, kills_count, tile_world.blocks_mined_count, max_depth_m)
-	var tree: SceneTree = get_tree()
-	if tree != null:
-		tree.call_deferred("change_scene_to_file", "res://scenes/world/homestead.tscn")
+	_return_to_estate()
 
 
 func trigger_extraction_success(ext_name: String) -> void:
 	if raid_finished: return
 	raid_finished = true
 	AudioManager.play_sfx("sfx_bell", -2.0, 0.05)
-	GameState.complete_raid_extraction(ext_name, kills_count, tile_world.blocks_mined_count, max_depth_m)
+	GameState.complete_raid_extraction(ext_name, kills_count, tile_world.blocks_mined_count, max_depth_m, _exit_fare_paid)
+	_return_to_estate()
+
+
+func _return_to_estate() -> void:
 	var tree: SceneTree = get_tree()
 	if tree != null:
 		tree.call_deferred("change_scene_to_file", "res://scenes/world/homestead.tscn")
 
 
 func _on_hud_menu_requested() -> void:
-	if raid_finished or inv_modal.visible or loot_modal.visible or map_overlay.full_map_open or pause_modal.visible:
+	if raid_finished or inv_modal.visible or loot_modal.visible or camp_modal.visible or map_overlay.full_map_open or pause_modal.visible:
 		return
 	pause_modal.open_modal(true)
 	_sync_locks()
 
 
 func _sync_locks() -> void:
-	var sorting_items := inv_modal.visible or loot_modal.visible or (pause_modal != null and pause_modal.visible)
+	var sorting_items := inv_modal.visible or loot_modal.visible or camp_modal.visible or (pause_modal != null and pause_modal.visible)
+	var reading_map := map_overlay != null and map_overlay.full_map_open
 	if player != null:
-		player.controls_locked = sorting_items or (map_overlay != null and map_overlay.full_map_open)
+		player.controls_locked = sorting_items or reading_map
 	if story_banner != null:
-		story_banner.visible = not sorting_items
+		story_banner.visible = not sorting_items and not reading_map
 
 
 func _process(delta: float) -> void:
 	if raid_finished or player == null:
 		return
+	if camp_modal.visible and not _at_camp(): camp_modal.close_modal()
 	_sync_locks()
 
 	raid_time_left -= delta
@@ -1467,16 +1454,13 @@ func _process(delta: float) -> void:
 	_update_active_lockpicking(delta)
 	_update_terraria_cave_lighting()
 
+	_update_extractions_and_prompts(delta)
 	_map_refresh_t += delta
 	if _map_refresh_t >= 0.25 and map_overlay != null:
 		_map_refresh_t = 0.0
 		_refresh_fittings()
-		var fog_r: int = int(round(12.0 * (1.0 + float(GameState.get_accessory_modifiers()["fog_radius_bonus"]))))
-		var sites := extractions.duplicate()
-		sites.append({"name": "矿道总电闸", "pos": _power_pos})
-		map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), sites, chests, fog_r)
+		_refresh_survey()
 
-	_update_extractions_and_prompts(delta)
 	ui_overlay.queue_redraw()
 
 
@@ -1529,7 +1513,7 @@ func _update_dynamic_pressure_spawner(delta: float, cur_depth: int) -> void:
 			continue
 		var e: CaveEnemy = CaveEnemy.spawn(entity_layer, tile_world, tile_world.tile_to_world_center(sp_x, sp_y), mkind, d_tier)
 		e.alert_timer = 12.0
-		e.killed.connect(_on_enemy_killed)
+
 	if cur_depth >= 50:
 		CombatReadout.pop(player, &"patrol")
 
@@ -1565,119 +1549,181 @@ func _update_active_lockpicking(delta: float) -> void:
 			Fx.float_text(self, tpos, "密室铁门已撬开！", Color("#6ee08a"))
 
 
+func _exit_access(ext: Dictionary, speed_mult: float) -> ExitAccess:
+	match ext.kind:
+		"paid_cart":
+			if GameState.gold < int(ext.fare): return ExitAccess.NEED_FARE
+		"no_bag_hatch":
+			if _has_pack(): return ExitAccess.LEAVE_PACK
+		"power_gate":
+			if _power_left <= 0.0: return ExitAccess.NEED_POWER
+			if not ext.active and _power_left < float(ext.duration) / _exit_speed(ext, speed_mult):
+				return ExitAccess.POWER_EXPIRING
+		"abyss_altar":
+			if not boss_defeated:
+				if GameState.raid_route == "abyss": return ExitAccess.NEED_WARDEN
+				if GameState.count_carried_item("relic_abyss_core") == 0: return ExitAccess.NEED_CORE
+	return ExitAccess.READY
+
+
+func _exit_speed(ext: Dictionary, speed_mult: float) -> float:
+	return 1.0 if ext.kind in ["paid_cart", "free_hatch"] else speed_mult
+
+
+func _exit_detail(ext: Dictionary, access: ExitAccess, speed_mult: float) -> String:
+	match access:
+		ExitAccess.NEED_FARE: return "缺 %s" % GameState.format_money(int(ext.fare) - GameState.gold)
+		ExitAccess.LEAVE_PACK: return "须卸背包"
+		ExitAccess.NEED_POWER: return "先合总闸"
+		ExitAccess.POWER_EXPIRING: return "即将断电"
+		ExitAccess.NEED_WARDEN: return "须击败守卫"
+		ExitAccess.NEED_CORE: return "献祭或讨伐"
+	var seconds := String.num(maxf(0.0, float(ext.duration) - float(ext.progress)) / _exit_speed(ext, speed_mult), 1).trim_suffix(".0") + " 秒"
+	if ext.active: return "撤离中 " + seconds
+	match ext.kind:
+		"free_hatch": return "免费 · " + seconds
+		"paid_cart": return GameState.format_money(int(ext.fare)) + " · " + seconds
+		"power_gate": return "供电 %d 秒" % ceili(_power_left)
+		"abyss_altar":
+			if not boss_defeated: return "献晶核 · " + seconds
+	return seconds
+
+
+func _exit_hint(ext: Dictionary) -> String:
+	match ext.kind:
+		"free_hatch": return "拉闸会引来附近的敌人。"
+		"paid_cart": return "票价 %s，发车时扣款。" % GameState.format_money(int(ext.fare))
+		"no_bag_hatch": return "背包留在井口，胸挂和安全箱可带出。"
+		"power_gate": return "合闸后，90 秒内穿过秘道。"
+		"abyss_altar":
+			if boss_defeated: return "守坛骑士已倒下，可直接使用圣坛。"
+			if GameState.raid_route == "abyss": return "击败本局的守坛骑士即可解封。"
+			return "击败守坛骑士，或献一枚深渊晶核。"
+	return ""
+
+
+func _refresh_survey(radius := -1) -> void:
+	var sites: Array[Dictionary] = []
+	var extraction_speed := GameState.get_extract_speed_mult()
+	var power_gate_id := ""
+	for ext in extractions:
+		var access := _exit_access(ext, extraction_speed)
+		var tile := tile_world.world_to_tile(ext.pos)
+		var site := {"id": ext.id, "kind": ext.kind, "name": ext.name, "short_name": EXIT_NAMES[ext.kind],
+			"pos": ext.pos, "depth": maxi(0, tile.y - SURFACE_Y), "ready": access == ExitAccess.READY,
+			"detail": _exit_detail(ext, access, extraction_speed), "hint": _exit_hint(ext), "via": ""}
+		if ext.kind == "power_gate":
+			power_gate_id = ext.id
+			if access in [ExitAccess.NEED_POWER, ExitAccess.POWER_EXPIRING]: site.via = "power_switch"
+		sites.append(site)
+	sites.append({"id":"power_switch", "kind":"power_switch", "pos":_power_pos, "name":"矿道总电闸",
+		"short_name":"总电闸", "route":power_gate_id, "detail":"供电 %d 秒" % ceili(_power_left) if _power_left > 0 else "合闸供电 90 秒"})
+	if not underground_camp.is_empty():
+		var berth := "本趟货位可用" if GameState.raid_shipment.is_empty() else "本趟货物已寄出"
+		sites.append({"id":"mine_camp","kind":"mine_camp","pos":underground_camp.pos,"name":"铜牙索道营地",
+			"short_name":"索道营地","detail":berth,"hint":berth + "。可在此补给，撤离请前往出口。"})
+	if radius < 0:
+		radius = roundi(12.0 * (1.0 + float(GameState.get_accessory_modifiers().fog_radius_bonus)))
+	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), sites, chests, radius)
+
+
+# The same nearest fixture supplies the HUD prompt and the E-key action.
+func _consider_interaction(best: Dictionary, from: Vector2, at: Vector2, reach: float, kind: String,
+		data: Dictionary = {}, puzzle: Dictionary = {}) -> void:
+	var distance := from.distance_squared_to(at)
+	if distance >= reach*reach or distance >= float(best.distance): return
+	best.merge({"distance":distance,"kind":kind,"data":data,"puzzle":puzzle},true)
+
+
+func _nearby_interaction(at: Vector2) -> Dictionary:
+	var best := {"kind":"","distance":INF}
+	_consider_interaction(best,at,_power_pos,32,"power")
+	for exit in extractions:
+		_consider_interaction(best,at,exit.pos,48,"exit",exit)
+	if not underground_camp.is_empty():
+		_consider_interaction(best,at,underground_camp.pos,42,"camp")
+	for door in red_card_doors:
+		if not door.unlocked: _consider_interaction(best,at,door.pos,42,"red_door",door)
+	for door in locked_doors:
+		if not door.unlocked: _consider_interaction(best,at,door.pos,42,"door",door)
+	for vault in puzzle_vaults:
+		if vault.solved: continue
+		for pillar in vault.pillars: _consider_interaction(best,at,pillar.pos,30,"pillar",pillar,vault)
+	for chest in chests:
+		_consider_interaction(best,at,chest.pos,36,"chest",chest)
+	for altar in blessing_altars:
+		if not altar.used: _consider_interaction(best,at,altar.pos,38,"blessing",altar)
+	return best
+
+
+func _interaction_hint(target: Dictionary, speed_mult: float) -> String:
+	var data: Dictionary = target.get("data",{})
+	match target.kind:
+		"power": return "E  拉下总电闸 · 秘道开放 90 秒" if _power_left <= 0.0 else "秘道供电中 · %d 秒" % ceili(_power_left)
+		"camp": return "E  铜牙索道营地 · 托运与补给"
+		"red_door": return "E  刷红卡开门 · 持有 %d" % GameState.count_carried_item("key_crimson_red")
+		"door", "chest":
+			if target.kind == "chest" and not data.locked: return "E  搜索%s · %d 组" % [data.title,data.container.items.size()]
+			var name_tag := "矿道铁门" if target.kind == "door" else str(data.title)
+			if GameState.count_any_vault_keys() > 0: return "E  钥匙开启 · " + name_tag
+			return "E  撬开%s · 开锁器 %d" % [name_tag,GameState.count_carried_item("item_lockpick")]
+		"pillar": return "E  拨动符文柱 · " + str(data.sym)
+		"blessing": return "E  献祭 20 生命 · " + str(data.name)
+		"exit":
+			var access := _exit_access(data,speed_mult)
+			if access == ExitAccess.LEAVE_PACK: return "E  卸下背包和包内物品"
+			var prefix := "E  " if access == ExitAccess.READY else ""
+			return prefix + str(EXIT_NAMES[data.kind]) + " · " + _exit_detail(data,access,speed_mult)
+	return ""
+
+
 func _update_extractions_and_prompts(delta: float) -> void:
-	var ppos: Vector2 = player.global_position + Vector2(0, -14)
-	var prompt: String = ""
-	var speed_mult: float = GameState.get_extract_speed_mult()
-	var lp_cnt: int = GameState.count_carried_item("item_lockpick")
-
-	_power_left = maxf(0.0, _power_left - delta)
+	var ppos := player.global_position + Vector2(0,-14)
+	var speed_mult := GameState.get_extract_speed_mult()
+	var powered_seconds := minf(delta,_power_left)
+	_power_left = maxf(0.0,_power_left-delta)
 	_power_switch.frame = 1 if _power_left > 0.0 else 0
-	if ppos.distance_to(_power_pos) < 32.0:
-		prompt = "E  拉下总电闸 · 秘道开放 90 秒" if _power_left <= 0.0 else "秘道供电中 · %d 秒" % ceili(_power_left)
-
+	var prompt := _interaction_hint(_nearby_interaction(ppos),speed_mult)
 	if not _active_lock_target.is_empty():
-		var rem_s: float = maxf(0.0, float(_active_lock_target["dur"]) - float(_active_lock_target["progress"]))
-		prompt = "🔓 正在使用开锁器具撬锁... %.1fs（请勿远离！）" % rem_s
-
-	# 1. Check nearby Red-Card Vault Door or Locked Vault Door
-	if prompt == "":
-		for rd in red_card_doors:
-			if not bool(rd["unlocked"]) and ppos.distance_to(rd["pos"]) < 40.0:
-				prompt = "按 [E] 刷【血族红卡门禁】开启红卡宝库！(持有:%d)" % GameState.count_carried_item("key_crimson_red")
-				break
-	if prompt == "":
-		for ld in locked_doors:
-			if not bool(ld["unlocked"]) and ppos.distance_to(ld["pos"]) < 40.0:
-				var gk: int = GameState.count_any_vault_keys()
-				prompt = "按 [E] 用钥匙串钥匙秒开铁门(持有:%d) 或用开锁器具撬锁(剩余:%d)！" % [gk, lp_cnt]
-				break
-
-	# 2. Check nearby Puzzle Pillars
-	if prompt == "":
-		for pv in puzzle_vaults:
-			if bool(pv["solved"]): continue
-			for pil in pv["pillars"]:
-				if ppos.distance_to(pil["pos"]) < 28.0:
-					prompt = "按 [E] 拨动符文柱【%s】解开密室机关" % str(pil["sym"])
-					break
-
-	# 3. Check nearby Containers
-	if prompt == "":
-		for ch in chests:
-			if ppos.distance_to(ch["pos"]) < 34.0:
-				if bool(ch["locked"]):
-					prompt = "按 [E] 撬开【%s】(消耗1把开锁器，当前:%d)" % [str(ch["title"]), lp_cnt]
-				else:
-					var cinv: GridInventory = ch["container"]
-					prompt = "E  搜索%s · %d件" % [str(ch["title"]), cinv.items.size()]
-				break
-
-	# 4. Check Underground Black-Market Camp & Blessing Altars
-	if prompt == "" and not underground_camp.is_empty():
-		if ppos.distance_to(underground_camp["pos"]) < 40.0:
-			var c_used: bool = bool(underground_camp.get("courier_used", false))
-			prompt = "按 [E] 地底黑市营地：%s" % ("购买应急包(65G:绷带×2+开锁器)" if c_used else "矿井索道快递最高价物品回仓(180G) / 买应急包(65G)")
-	if prompt == "":
-		for alt in blessing_altars:
-			if not bool(alt["used"]) and ppos.distance_to(alt["pos"]) < 36.0:
-				prompt = "按 [E] 献祭 20HP 激活肉鸽祝福 — 【%s】" % str(alt["name"])
-				break
+		prompt = "开锁中 · %.1f 秒" % maxf(0.0,float(_active_lock_target.dur)-float(_active_lock_target.progress))
 
 	# 5. Update Fixed Extractions
-	var nearest_ext_txt: String = ""
-	var best_ext_d: float = 999999.0
 	for ext in extractions:
 		var fitting: Sprite2D = ext["spr"]
 		var stage := (2 if float(ext.progress) >= float(ext.duration) * 0.65 else 1) if ext.active else 0
-		if ext.kind == "power_gate":
-			ext["power_left"] = _power_left
-			if _power_left > 0: stage = 2
+		if ext.kind == "power_gate" and _power_left > 0: stage = 2
 		if fitting.frame != stage:
 			fitting.frame = stage
 			var hue: Color = ext.hue
 			tile_world.set_fixture_light(ext.lamp_tile, hue * (1.0 + stage * 0.24))
 		var epos: Vector2 = ext["pos"]
 		var d: float = ppos.distance_to(epos)
-		if d < best_ext_d:
-			best_ext_d = d
-			var dv: Vector2 = epos - ppos
-			var arrow := ("左" if dv.x < 0 else "右") if absf(dv.x) > absf(dv.y) else ("上" if dv.y < 0 else "下")
-			nearest_ext_txt = "%s %s · %dm" % [arrow, str(ext.name), int(d / 16.0)]
-
 		var kind: String = str(ext["kind"])
-		var speed := 1.0 if kind in ["paid_cart", "free_hatch"] else speed_mult
 		if ext.active:
-			if d > 72.0 or (kind == "power_gate" and _power_left <= 0.0) or (kind == "no_bag_hatch" and _has_pack()):
+			var speed := _exit_speed(ext, speed_mult)
+			var elapsed := powered_seconds if kind == "power_gate" else delta
+			var progress := float(ext.progress) + elapsed * speed
+			var finished := progress >= float(ext.duration) or is_equal_approx(progress, float(ext.duration))
+			var access := _exit_access(ext, speed_mult)
+			# The last powered fraction of a frame can finish a crossing before the relay cuts.
+			var crossed_at_cutoff := access == ExitAccess.NEED_POWER and finished
+			if d > 72.0 or (access != ExitAccess.READY and not crossed_at_cutoff):
 				ext.active = false
 				ext.progress = 0.0
 				continue
-			ext.progress += delta * speed
+			ext.progress = progress
 			prompt = "%s · %.1f 秒" % [ext.name, maxf(0.0, ext.duration - ext.progress) / speed]
-			if ext.progress >= ext.duration:
+			if finished:
 				if kind == "paid_cart":
-					if GameState.gold < int(ext.fare):
-						ext.active = false
-						ext.progress = 0.0
-						continue
-					GameState.add_gold(-int(ext.fare))
+					_exit_fare_paid = int(ext.fare)
+					GameState.add_gold(-_exit_fare_paid)
+				elif kind == "abyss_altar" and not boss_defeated:
+					GameState.consume_carried_item("relic_abyss_core", 1)
 				trigger_extraction_success(str(ext.name))
 				return
-		elif d < 46.0 and prompt.is_empty():
-			match kind:
-				"no_bag_hatch":
-					prompt = "E  卸下背包和包内物品" if _has_pack() else "E  钻入通风井 · 4 秒"
-				"paid_cart":
-					prompt = "E  乘车 · %s · 2 秒" % GameState.format_money(int(ext.fare)) if GameState.gold >= int(ext.fare) else "车资不足 · 需 %s" % GameState.format_money(int(ext.fare))
-				"power_gate":
-					prompt = "E  从秘道撤离 · 供电剩余 %d 秒" % ceili(_power_left) if _power_left > 0 else "秘道断电 · 先拉下对侧总电闸"
-				"free_hatch": prompt = "E  免费开闸 · 守住 6 秒"
-				"abyss_altar":
-					if GameState.raid_route == "abyss": prompt = "E  启动深渊圣坛" if boss_defeated else "击败本局守坛骑士后开启"
-					else: prompt = "E  启动深渊圣坛" if boss_defeated or GameState.count_carried_item("relic_abyss_core") > 0 else "需讨伐守坛骑士或献祭晶核"
 
 	if hud != null:
-		hud.context_prompt = "" if loot_modal.visible or inv_modal.visible else (prompt if prompt != "" else nearest_ext_txt)
+		hud.context_prompt = "" if loot_modal.visible or inv_modal.visible or camp_modal.visible or map_overlay.full_map_open else prompt
 
 
 func _has_pack() -> bool:
@@ -1709,10 +1755,11 @@ func _draw_world_overlays() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if raid_finished or inv_modal.visible or loot_modal.visible or (pause_modal != null and pause_modal.visible):
+	if raid_finished or inv_modal.visible or loot_modal.visible or camp_modal.visible or (pause_modal != null and pause_modal.visible):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_M:
+			if not map_overlay.full_map_open: _refresh_survey()
 			map_overlay.toggle_full_map()
 			_sync_locks()
 			var vp1: Viewport = get_viewport()
@@ -1815,21 +1862,20 @@ func _on_loot_closed() -> void:
 
 
 func _try_interact_in_raid() -> void:
-	var ppos: Vector2 = player.global_position + Vector2(0, -14)
-	if ppos.distance_to(_power_pos) < 32.0:
-		if _power_left <= 0.0:
-			_power_left = 90.0
-			AudioManager.play_sfx("sfx_bell")
-			story_banner.show_line("矿道广播", "对侧秘道已通电，九十秒后断闸。", "#a8d4ff", 3.0)
-		return
-	# 0. Underground Black-Market Camp (Express Stash Courier / Emergency Supply)
-	if not underground_camp.is_empty() and ppos.distance_to(underground_camp["pos"]) < 42.0:
-		use_underground_camp()
-		return
-
-	# 0b. Red-Card Secret Vault Door
-	for rd in red_card_doors:
-		if not bool(rd["unlocked"]) and ppos.distance_to(rd["pos"]) < 42.0:
+	if raid_finished or not _active_lock_target.is_empty(): return
+	var target := _nearby_interaction(player.global_position + Vector2(0,-14))
+	var data: Dictionary = target.get("data",{})
+	match target.kind:
+		"power":
+			if _power_left <= 0.0:
+				_power_left = 90.0
+				AudioManager.play_sfx("sfx_bell")
+				story_banner.show_line("矿道广播", "对侧秘道已通电，九十秒后断闸。", "#a8d4ff", 3.0)
+			return
+		"camp":
+			use_underground_camp()
+		"red_door":
+			var rd := data
 			if GameState.consume_carried_item("key_crimson_red", 1) <= 0:
 				Fx.float_text(self, rd["pos"], "需要【血族红卡门禁】！", ItemDB.get_item_color("key_crimson_red"))
 				return
@@ -1840,10 +1886,8 @@ func _try_interact_in_raid() -> void:
 			AudioManager.play_sfx("sfx_reveal_high", -2.0, 0.05)
 			Fx.play_vfx(self, "collect-burst", rd["pos"] + Vector2(0, -20), 0.55)
 			return
-
-	# 1. Locked Vault Door (instant with any Vault Key from Keychain, or 2.0s with Lockpick!)
-	for ld in locked_doors:
-		if not bool(ld["unlocked"]) and ppos.distance_to(ld["pos"]) < 42.0:
+		"door":
+			var ld := data
 			var used_k: String = GameState.consume_any_vault_key()
 			if used_k != "":
 				ld["unlocked"] = true
@@ -1860,18 +1904,10 @@ func _try_interact_in_raid() -> void:
 			AudioManager.play_sfx("sfx_rummage", -5.0, 0.1)
 			_active_lock_target = {"kind": "door", "ref": ld, "pos": ld["pos"], "progress": 0.0, "dur": 2.0}
 			return
-
-	# 2. Rune Puzzle Pillars
-	for pv in puzzle_vaults:
-		if bool(pv["solved"]): continue
-		for pil in pv["pillars"]:
-			if ppos.distance_to(pil["pos"]) < 30.0:
-				pull_puzzle_pillar(pv, int(pil["idx"]))
-				return
-
-	# 3. Searchable / Locked Containers
-	for ch in chests:
-		if ppos.distance_to(ch["pos"]) < 36.0:
+		"pillar":
+			pull_puzzle_pillar(target.puzzle,int(data.idx))
+		"chest":
+			var ch := data
 			if bool(ch["locked"]):
 				var used_ck: String = GameState.consume_any_vault_key()
 				if used_ck != "":
@@ -1888,10 +1924,8 @@ func _try_interact_in_raid() -> void:
 					return
 			_open_container(ch)
 			return
-
-	# 4. Blessing Altars
-	for alt in blessing_altars:
-		if not bool(alt["used"]) and ppos.distance_to(alt["pos"]) < 38.0:
+		"blessing":
+			var alt := data
 			if GameState.hp <= 22:
 				Fx.float_text(self, alt["pos"], "生命不足，无法献祭！", Color("#e85d68"))
 				return
@@ -1912,24 +1946,18 @@ func _try_interact_in_raid() -> void:
 			var s: Sprite2D = alt["spr"]
 			if is_instance_valid(s): s.modulate = Color(0.45, 0.45, 0.5, 0.7)
 			return
-
-	# 5. Fixed Extractions
-	for ext in extractions:
-		if not bool(ext["active"]) and ppos.distance_to(ext["pos"]) < 48.0:
+		"exit":
+			var ext := data
+			if ext.active: return
 			var kind: String = str(ext["kind"])
-			if kind == "paid_cart" and GameState.gold < int(ext.fare): return
-			if kind == "power_gate" and _power_left <= 0.0: return
-			if kind == "no_bag_hatch" and _has_pack():
+			var access := _exit_access(ext, GameState.get_extract_speed_mult())
+			if access == ExitAccess.LEAVE_PACK:
 				_leave_backpack(ext.pos)
 				AudioManager.play_sfx("sfx_rummage")
 				return
+			if access != ExitAccess.READY: return
 			if kind == "free_hatch":
 				_on_noise_emitted(ext.pos, 360.0)
-			elif kind == "abyss_altar" and not boss_defeated:
-				if GameState.raid_route == "abyss": return
-				if GameState.consume_carried_item("relic_abyss_core", 1) == 0:
-					Fx.float_text(self, ext["pos"], "需讨伐守坛骑士或献祭深渊晶核！", Color("#e85d68"))
-					return
 			ext["active"] = true
 			ext["progress"] = 0.0
 			AudioManager.play_sfx("sfx_bell", -4.0, 0.06)

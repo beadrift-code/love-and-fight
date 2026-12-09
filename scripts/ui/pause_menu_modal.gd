@@ -170,7 +170,7 @@ func _on_quit_game() -> void:
 		SaveSystem.save_game()
 	if get_tree() != null:
 		get_tree().paused = false
-		get_tree().quit(0)
+		AudioManager.quit_game()
 
 
 func _unhandled_input(event: InputEvent) -> void:

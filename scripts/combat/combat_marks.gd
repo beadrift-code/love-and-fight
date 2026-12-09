@@ -13,7 +13,7 @@ const KEYS := [
 	&"powder", &"hunt", &"stun", &"burn", &"poison", &"fracture", &"slow", &"parry",
 	&"phoenix", &"ward", &"heal", &"jam", &"reload", &"empty", &"feather", &"core",
 	&"totem", &"blast", &"hemorrhage", &"combo", &"hook", &"swap", &"fall", &"trap",
-	&"patrol",
+	&"patrol", &"landing", &"ammo_space",
 ]
 const GUIDE := {
 	&"block": "格挡", &"shatter": "护甲碎裂", &"opening": "破绽 · 近战命中可处决",
@@ -24,7 +24,8 @@ const GUIDE := {
 	&"heal": "回复生命", &"jam": "卡壳", &"reload": "完美装填 · 首弹增强", &"empty": "弹药耗尽",
 	&"feather": "羽落疾行", &"core": "击破两侧菌核", &"totem": "击破守护图腾", &"blast": "火药引爆",
 	&"hemorrhage": "放血", &"combo": "连携出招", &"hook": "飞索牵引", &"swap": "瞬切连携",
-	&"fall": "跌伤", &"trap": "伏击", &"patrol": "巡逻队接近",
+	&"fall": "跌伤", &"trap": "伏击", &"patrol": "巡逻队接近", &"landing": "缓冲着陆 · 化解高处坠落",
+	&"ammo_space": "退弹位不足 · 整理胸挂或背包",
 }
 
 

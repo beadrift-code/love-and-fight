@@ -62,7 +62,7 @@ func _ready() -> void:
 	raid.player.global_position = raid.extractions[0].pos + Vector2(-32, -6)
 	raid.player.set_hotbar_slot(2)
 	raid._update_terraria_cave_lighting()
-	raid.map_overlay.reveal_around(raid.tile_world.world_to_tile(raid.player.global_position), raid.extractions, raid.chests, 22)
+	raid._refresh_survey(22)
 	await get_tree().create_timer(0.10).timeout
 	await _snap("lf_v2_terraria_light.png")
 

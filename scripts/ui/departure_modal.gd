@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal closed
 signal chosen(route: String)
+signal loadout_requested
 
 var _balance: HBoxContainer
 var _readiness: Label
@@ -28,6 +29,7 @@ func _ready() -> void:
 	_readiness.tooltip_text = "战备按穿戴装备的估值合计，含词条与配件。损毁装备不计入。"
 	_readiness.mouse_filter = Control.MOUSE_FILTER_PASS
 	_balance = InventorySkin.money_box(head)
+	InventorySkin.action(head,"战前配装",_open_loadout).tooltip_text = "查看三套预设、补购费用和配后可去的矿层"
 	InventorySkin.action(head,"×",close_modal).tooltip_text = "返回庄园 · Esc"
 	InventorySkin.rule(body)
 	var cards := InventorySkin.row(body,6)
@@ -62,9 +64,14 @@ func open_modal() -> void:
 		var fare := GameState.departure_quote(id)
 		var button: Button = _buttons[id]
 		button.text = "付 %s 入井" % GameState.format_money(fare.fee) if fare.fee > 0 and fare.ok else fare.msg
-		if not fare.ok and fare.fee > 0: button.text = "维护费不足"
 		button.disabled = not fare.ok
 	show()
+
+
+func _open_loadout() -> void:
+	if not visible: return
+	hide()
+	loadout_requested.emit()
 
 
 func _choose(id: String) -> void:

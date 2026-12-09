@@ -247,7 +247,7 @@ func _find_empty_rectangle(occupied: PackedByteArray, span: Vector2i) -> Vector2
 	return Vector2i(-1, -1)
 
 
-func add_item_auto(def_id: String, count: int = 1, insured: bool = false, searched: bool = true, found_in_raid := false) -> int:
+func add_item_auto(def_id: String, count: int = 1, insured: bool = false, searched: bool = true, found_in_raid := false, notify := true) -> int:
 	var rem: int = maxi(0, count)
 	if rem == 0 or not accepts_def(def_id):
 		return rem
@@ -262,7 +262,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 				rem -= take
 				modified = true
 				if rem <= 0:
-					changed.emit()
+					if notify: changed.emit()
 					return 0
 	while rem > 0:
 		var chunk: int = mini(max_st, rem)
@@ -277,7 +277,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 		items.append(inst)
 		rem -= chunk
 		modified = true
-	if modified:
+	if modified and notify:
 		changed.emit()
 	return rem
 
@@ -330,16 +330,47 @@ func copy_layout() -> GridInventory:
 
 
 func has_space_for(def_id: String, count: int = 1, insured := false) -> bool:
-	if not accepts_def(def_id): return false
-	var remaining := count
+	return accepts_def(def_id) and capacity_for_stack(def_id, count, insured) >= count
+
+
+func stack_space(def_id: String, count: int, insured := false, physical: ItemInstance = null) -> int:
+	if count <= 0 or not accepts_def(def_id): return 0
 	var limit := _get_max_stack(def_id)
-	for item in items:
-		if item.def_id == def_id and item.searched and item.insured == insured:
-			remaining -= limit - item.count
-	if remaining <= 0: return true
-	if remaining <= limit:
-		return find_spot_for(ItemInstance.create(def_id, 1, insured)).get("ok", false)
-	return copy_layout().add_item_auto(def_id, count, insured) == 0
+	var room := 0
+	if limit > 1:
+		for item in items:
+			if item.def_id == def_id and (item.can_stack_with(physical) if physical != null else item.searched and item.insured == insured):
+				room += maxi(0, limit - item.count)
+				if room >= count: return count
+	return room
+
+
+## Simulated stacks have no persistent UIDs. Keep room for any separately returned 1×1 parts.
+func capacity_for_stack(def_id: String, count: int, insured := false, physical: ItemInstance = null, reserved_cells := 0) -> int:
+	if count <= 0 or not accepts_def(def_id): return 0
+	var room := stack_space(def_id, count, insured, physical)
+	if room >= count: return count
+	var limit := _get_max_stack(def_id)
+	var unreserved := free_cells() - reserved_cells if reserved_cells > 0 else cols * rows
+	var layout := GridInventory.new(cols, rows, allows_storage_cases)
+	layout.accepts_filter = accepts_filter
+	layout.items.assign(items)
+	while room < count:
+		var footprint := ItemInstance.new()
+		footprint.def_id = def_id
+		var size := footprint.get_base_size()
+		if size.x * size.y > unreserved: break
+		footprint.rotated = physical.rotated if physical != null else false
+		footprint.uid = -2 - layout.items.size()
+		var spot := layout.find_spot_for(footprint)
+		if not spot.ok: break
+		footprint.gx = spot.x
+		footprint.gy = spot.y
+		footprint.rotated = spot.rot
+		layout.items.append(footprint)
+		unreserved -= size.x * size.y
+		room += limit
+	return mini(room, count)
 
 
 func remove_by_uid(uid: int) -> ItemInstance:
@@ -352,22 +383,22 @@ func remove_by_uid(uid: int) -> ItemInstance:
 	return null
 
 
-func count_def(def_id: String) -> int:
+func count_def(def_id: String, identified_only := false) -> int:
 	var total: int = 0
 	for it in items:
-		if it.def_id == def_id:
+		if it.def_id == def_id and (it.searched or not identified_only):
 			total += it.count
 	return total
 
 
-func consume_def(def_id: String, amount: int = 1) -> int:
+func consume_def(def_id: String, amount: int = 1, identified_only := false) -> int:
 	var need: int = maxi(0, amount)
 	var taken: int = 0
 	for i in range(items.size() - 1, -1, -1):
 		if need <= 0:
 			break
 		var it: ItemInstance = items[i]
-		if it.def_id == def_id:
+		if it.def_id == def_id and (it.searched or not identified_only):
 			var take: int = mini(it.count, need)
 			it.take_units(take)
 			need -= take

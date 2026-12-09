@@ -38,10 +38,11 @@ func _ready() -> void:
 
 
 func reveal(item: ItemInstance, panel: Control = null, source := Vector2.INF) -> void:
-	if item == null or item.treasure_revealed: return
+	if item == null or not item.searched or item.treasure_revealed: return
 	var data := ItemDB.get_item(item.def_id)
 	if data.get("cat") != "loot" or data.get("rarity") != 6: return
 	item.treasure_revealed = true
+	GameState.discover_item(item.def_id)
 	item_id = item.def_id
 	_data = data
 	_art = InventorySkin.item_preview(item_id)
@@ -114,12 +115,12 @@ func _draw() -> void:
 	draw_texture(FACE, Vector2.ZERO)
 	_draw_treasure(Rect2(22, 39, 109, 91), intro)
 	_draw_foil()
-	draw_string(InventorySkin.FONT, Vector2(0, 28), "发现珍宝", HORIZONTAL_ALIGNMENT_CENTER, CARD_SIZE.x, 12, GILT)
+	draw_string(InventorySkin.FONT, Vector2(0, 28), "发现珍宝", HORIZONTAL_ALIGNMENT_CENTER, CARD_SIZE.x, 9, GILT)
 	var title: String = _data.name
-	var title_size := 16 if InventorySkin.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= 132 else 12
+	var title_size := 12 if InventorySkin.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 132 else 9
 	draw_string(InventorySkin.FONT, Vector2(0, 153), title, HORIZONTAL_ALIGNMENT_CENTER, CARD_SIZE.x, title_size, InventorySkin.PAPER)
 	InventorySkin.draw_money(self, Vector2(21, 163), _data.sell_value, 12)
-	draw_string(InventorySkin.FONT, Vector2(87, 173), "%d×%d 格" % [_data.w, _data.h], HORIZONTAL_ALIGNMENT_RIGHT, 47, 12, InventorySkin.SILVER)
+	draw_string(InventorySkin.FONT, Vector2(87, 173), "%d×%d 格" % [_data.w, _data.h], HORIZONTAL_ALIGNMENT_RIGHT, 47, 9, InventorySkin.SILVER)
 
 
 func _draw_trail(from: Vector2, to: Vector2) -> void:

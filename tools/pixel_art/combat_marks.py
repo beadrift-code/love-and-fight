@@ -190,6 +190,21 @@ def make_atlas():
     line([(4,6),(5,8)], "#68485e")
     line([(11,6),(10,8)], "#68485e")
     stamp()
+    # A braced boot touches a pair of soft, outward-spreading impact lines.
+    poly([(5,1),(9,1),(8,6),(12,7),(13,9),(4,9),(4,7)], green)
+    line([(6,2),(6,5)], mint)
+    line([(4,9),(12,9)], chalk)
+    line([(1,10),(4,12),(11,12),(14,10)], mint)
+    line([(6,14),(9,14)], green)
+    stamp()
+    # A cartridge over a closed box distinguishes missing storage from an empty magazine.
+    poly([(4,1),(6,3),(6,8),(2,8),(2,3)], gold)
+    line([(3,4),(3,7)], cream)
+    line([(2,9),(7,9)], bronze, 2)
+    line([(1,10),(1,13),(12,13),(12,11)], ice, 2)
+    line([(9,3),(14,8)], rose, 2)
+    line([(14,3),(9,8)], blush, 2)
+    stamp()
     return atlas
 
 

@@ -27,13 +27,13 @@ func _build_menu() -> void:
 	margin.add_child(actions)
 	var title := Label.new()
 	title.text = "LOVE AND FIGHT"
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", Color("#edc586"))
 	actions.add_child(title)
 	if SaveSystem.has_save():
 		_menu_button(actions, "继续游戏", _on_continue)
 	_menu_button(actions, "新的领地", _on_new_game)
-	_menu_button(actions, "退出", get_tree().quit)
+	_menu_button(actions, "退出", AudioManager.quit_game)
 
 
 func _menu_button(parent: Control, caption: String, action: Callable) -> void:

@@ -6,12 +6,12 @@
 [sub_resource type="FontVariation" id="FontVariation_zh"]
 base_font = ExtResource("2_zh")
 spacing_top = -1
-spacing_bottom = -2
+spacing_bottom = -1
 
 [resource]
 base_font = ExtResource("1_en")
 fallbacks = Array[Font]([SubResource("FontVariation_zh")])
 variation_transform = Transform2D(0.76, 0, 0, 0.76, 0, 0)
-baseline_offset = -0.05
+baseline_offset = -0.04
 spacing_top = -1
-spacing_bottom = -2
+spacing_bottom = -1

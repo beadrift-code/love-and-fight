@@ -116,7 +116,8 @@ func combat_definition() -> Dictionary:
 	if base.get("cat") != "weapon" or (affixes.is_empty() and sockets.is_empty()): return base
 	var d := base.duplicate()
 	d.damage = maxi(1, roundi(float(base.damage) * (1 + bonus("polish") * 0.01)))
-	d.armor_dmg = float(base.get("armor_dmg",10)) * (1 + bonus("breaker") * 0.01)
+	d.skill_armor_mult = 1 + bonus("breaker") * 0.01
+	d.armor_dmg = float(base.get("armor_dmg",10)) * float(d.skill_armor_mult)
 	d.pen_level = int(base.get("pen_level",1)) + bonus("pen")
 	d.crit_chance = float(base.get("crit_chance",0.12)) + bonus("crit") * 0.01
 	d.cooldown = float(base.get("cooldown",0.35)) / (1 + bonus("speed") * 0.01)
@@ -130,8 +131,16 @@ func noise_factor() -> float:
 	return (1 - bonus("hush") * 0.01) * (1 - bonus("quiet") * 0.01)
 
 
-func magazine_capacity() -> int:
-	return roundi(float(_lookup_def(def_id).get("mag_size",0)) * (1 + bonus("mag") * 0.01))
+func ammo_penetration_bonus(ammunition: Dictionary) -> int:
+	return maxi(0, int(ammunition.get("pen_level",1)) - int(_lookup_def(def_id).get("pen_level",1)))
+
+
+func magazine_capacity(excluding_slots: Array = []) -> int:
+	var extra := bonus("mag")
+	for slot in excluding_slots:
+		var part: Dictionary = sockets[slot]
+		extra -= int(GearCraft.PARTS[part.def_id][6].get("mag", 0))
+	return roundi(float(_lookup_def(def_id).get("mag_size",0)) * (1 + extra * 0.01))
 
 
 
@@ -161,13 +170,14 @@ func get_max_durability() -> float:
 	return roundf(float(d.get("max_durability", 0.0)) * (1.0 + bonus("reinforce") * 0.01))
 
 
-func case_inventory() -> GridInventory:
+func case_inventory(attach := true) -> GridInventory:
 	if not StashCases.TYPES.has(def_id): return null
-	if _case_grid == null:
-		var span: Vector2i = StashCases.TYPES[def_id].inner
-		_case_grid = GridInventory.new(span.x, span.y)
-		_case_grid.accepts_filter = StashCases.accepts.bind(def_id)
-	return _case_grid
+	if _case_grid != null: return _case_grid
+	var span: Vector2i = StashCases.TYPES[def_id].inner
+	var grid := GridInventory.new(span.x, span.y)
+	grid.accepts_filter = StashCases.accepts.bind(def_id)
+	if attach: _case_grid = grid
+	return grid
 
 
 func to_dict() -> Dictionary:

@@ -44,7 +44,9 @@ func _ready() -> void:
 	_spr = Sprite2D.new()
 	var idef: Dictionary = ItemDB.get_item(item_id)
 	var icon_path: String = str(idef.get("icon", ""))
-	if icon_path != "" and ResourceLoader.exists(icon_path):
+	if _original != null and not _original.searched:
+		_spr.texture = InventorySkin.symbol("search")
+	elif icon_path != "" and ResourceLoader.exists(icon_path):
 		_spr.texture = load(icon_path) as Texture2D
 		var texture_size := _spr.texture.get_size()
 		var factor := minf(1.0, 20.0 / maxf(texture_size.x, texture_size.y))
@@ -76,12 +78,14 @@ func _physics_process(delta: float) -> void:
 			var idef_chk: Dictionary = ItemDB.get_item(item_id)
 			var grade := _original.display_grade() if _original != null else (1 if idef_chk.get("cat") in GearCraft.ROLLABLE else ItemDB.get_item_rarity(item_id))
 			var eq_slot: String = GameState.slot_for_item_cat(str(idef_chk.get("cat", "")))
-			var can_auto_equip := eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null and GameState.carrier_contents_fit(eq_slot, item_id)
-			if can_auto_equip or GameState.backpack.has_space_for(item_id, 1, _original != null and _original.insured):
+			var identified := _original == null or _original.searched
+			var can_auto_equip := identified and eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null and GameState.carrier_contents_fit(eq_slot, item_id)
+			if can_auto_equip or GameState.backpack.capacity_for_stack(item_id,1,_original != null and _original.insured,_original) > 0:
 				position += to_p.normalized() * 230.0 * delta
 				if dist < 14.0:
 					if can_auto_equip:
 						GameState.equip_item_instance(eq_slot, _original if _original != null else ItemInstance.create(item_id))
+						GameState.discover_item(item_id)
 						Fx.play_vfx(get_parent(), "hunter-pickup", global_position, 0.40)
 						AudioManager.play_sfx("sfx_reload", -5.0, 0.1)
 						Fx.float_text(get_parent(), global_position, "★ 直接装备 %s!" % str(idef_chk.get("name", item_id)), ItemDB.get_rarity_info(grade).color)
@@ -94,9 +98,11 @@ func _physics_process(delta: float) -> void:
 						rem = _original.count
 					var picked: int = count - rem
 					if picked > 0:
+						if identified: GameState.discover_item(item_id)
 						Fx.play_vfx(get_parent(), "hunter-pickup", global_position, 0.40)
 						AudioManager.play_sfx("sfx_coin", -7.0, 0.12)
-						Fx.float_text(get_parent(), global_position, "+%d %s" % [picked, str(idef_chk.get("name", item_id))], ItemDB.get_rarity_info(grade).color)
+						var label := str(idef_chk.get("name",item_id)) if identified else "未鉴定物品"
+						Fx.float_text(get_parent(), global_position, "+%d %s" % [picked,label], ItemDB.get_rarity_info(grade if identified else 1).color)
 					if rem <= 0:
 						queue_free()
 						return

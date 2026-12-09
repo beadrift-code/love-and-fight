@@ -10,13 +10,21 @@ func has_save() -> bool:
 
 
 func save_game() -> bool:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f == null:
-		return false
-	var payload: String = JSON.stringify(GameState.to_save_dict(), "\t")
-	f.store_string(payload)
-	f.close()
-	return true
+	return write_save(GameState.to_save_dict())
+
+
+func write_save(state: Dictionary) -> bool:
+	var destination := ProjectSettings.globalize_path(save_path)
+	var pending := destination + ".%d.tmp" % OS.get_process_id()
+	var file := FileAccess.open(pending, FileAccess.WRITE)
+	if file == null: return false
+	file.store_string(JSON.stringify(state, "\t"))
+	file.flush()
+	var written := file.get_error() == OK
+	file.close()
+	if written and DirAccess.rename_absolute(pending,destination) == OK: return true
+	DirAccess.remove_absolute(pending)
+	return false
 
 
 func load_game() -> bool:

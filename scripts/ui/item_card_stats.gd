@@ -36,7 +36,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = true, max_w: int = 216) -> void:
+func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = true, max_w: int = 216, compact_uses := false) -> void:
 	for ch in get_children():
 		remove_child(ch)
 		ch.queue_free()
@@ -171,7 +171,7 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		strip.custom_minimum_size.x = max_w
 	if cat == "mod": InventorySkin.label(self,"装配部位　" + GearCraft.SLOT_NAMES[d.slot],InventorySkin.SILVER)
 	if cat == "loot":
-		var use_text := GameState.collectible_uses(def_id)
+		var use_text := GameState.collectible_uses(def_id, compact_uses)
 		if not use_text.is_empty():
 			var uses := InventorySkin.label(self, use_text, InventorySkin.SAFE)
 			uses.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

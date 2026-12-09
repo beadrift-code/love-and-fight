@@ -22,6 +22,7 @@ var _slot_widgets: Dictionary = {}
 var _doll: CharacterRig
 var _cases: StashCasesPanel
 var _pointer: InventoryPointer
+var _transfer: WeaponTransferPanel
 var _bp_dims: Label
 var _stash_scroll: ScrollContainer
 var _expand_button: Button
@@ -35,6 +36,7 @@ var _info_lbl: Label
 var _insure_btn: Button
 var _parcels_btn: Button
 var _sell_btn: Button
+var _sale_quote := {}
 var _watched: Array[GridInventory] = []
 var _notice_left := 0.0
 const PACK_HINT := "Shift 快移　R 旋转"
@@ -66,12 +68,16 @@ func _ready() -> void:
 	_pointer.pack_panel = _pack
 	_pointer.equipment_panel = _equipment
 	_root.add_child(_pointer)
+	_transfer = WeaponTransferPanel.new()
+	_root.add_child(_transfer)
+	_transfer.applied.connect(func(message: String): refresh_ui(); _show_notice(message))
 	get_viewport().size_changed.connect(_position_panels)
 
 
 func _grid(parent: Control) -> TarkovGridView:
 	var grid := TarkovGridView.new()
 	grid.equipment_changed.connect(refresh_ui)
+	grid.part_transfer_requested.connect(_open_transfer)
 	grid.operation_denied.connect(_show_notice)
 	grid.item_discarded.connect(func(it: ItemInstance): item_dropped_to_world.emit(it))
 	parent.add_child(grid)
@@ -128,7 +134,7 @@ func _build_stash() -> void:
 	var category := OptionButton.new()
 	category.fit_to_longest_item = true
 	category.add_theme_font_override("font", InventorySkin.FONT)
-	category.add_theme_font_size_override("font_size", 12)
+	category.add_theme_font_size_override("font_size", 9)
 	category.add_theme_stylebox_override("normal", InventorySkin.flat(InventorySkin.TILE, InventorySkin.LINE))
 	for title in ["全部", "装备", "弹药补给", "矿石藏品", "配件"]:
 		category.add_item(title)
@@ -149,7 +155,8 @@ func _build_stash() -> void:
 	var actions := InventorySkin.row(content,4)
 	_insure_btn = InventorySkin.action(actions,"投保",_on_insure_all)
 	_insure_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sell_btn = InventorySkin.action(actions,"售矿",_on_sell_loot)
+	_sell_btn = InventorySkin.action(actions,"售背包散货",_on_sell_loot)
+	_sell_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_parcels_btn = InventorySkin.action(content, "", _collect_parcels)
 
@@ -198,6 +205,7 @@ func _slot(parent: Control, key: String, title: String) -> void:
 	var slot := EquipmentSlot.new()
 	slot.configure(key,title)
 	slot.unequip_requested.connect(_unequip_slot)
+	slot.part_transfer_requested.connect(_open_transfer)
 	parent.add_child(slot)
 	_slot_widgets[key] = slot
 
@@ -256,8 +264,17 @@ func _position_panels() -> void:
 	_stash_box.position = Vector2(gap_left + maxf(4.0, (gap_right - gap_left - _stash_box.size.x) * 0.5), y).round()
 
 
+func _open_transfer(item: ItemInstance) -> void:
+	_pointer.dismiss()
+	_transfer.open_for(item,show_stash)
+
+
 func open_modal(include_stash: bool) -> void:
+	_transfer.dismiss()
 	show_stash = include_stash
+	for slot: EquipmentSlot in _slot_widgets.values(): slot.stash_access = show_stash
+	for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:
+		view.stash_access = show_stash
 	_shade.color = Color(0.07,0.065,0.10,0.43 if show_stash else 0.20)
 	_notice_left = 0
 	_restore_hint()
@@ -270,6 +287,7 @@ func open_modal(include_stash: bool) -> void:
 
 
 func close_modal() -> void:
+	_transfer.dismiss()
 	if _cases.visible: _cases.close_panel()
 	TarkovGridView.cancel_drag_restore()
 	_pointer.dismiss()
@@ -321,6 +339,12 @@ func refresh_ui() -> void:
 
 func _refresh_totals() -> void:
 	if not visible: return
+	if show_stash:
+		_sale_quote = EstateBuyback.quote("smith", EstateBuyback.BACKPACK)
+		_sell_btn.disabled = _sale_quote.count == 0
+		_sell_btn.text = "售背包散货" if _sell_btn.disabled else "散货　%s" % GameState.format_money(_sale_quote.gold)
+		_sell_btn.tooltip_text = "出售背包散货 %d 件 · %s\n%s" % [_sale_quote.count, GameState.format_money(_sale_quote.gold), EstateBuyback.BULK_HINT]
+		_sell_btn.accessibility_name = _sell_btn.tooltip_text
 	_bp_dims.text = "%d×%d · 余%d格" % [GameState.backpack.cols, GameState.backpack.rows, GameState.backpack.free_cells()]
 	var wt := GameState.get_total_weight_kg()
 	var cap := GameState.get_max_carry_kg()
@@ -360,21 +384,23 @@ func _unequip_slot(key: String) -> void:
 	if it == null: return
 	var destinations: Array[GridInventory] = [GameState.backpack]
 	if show_stash: destinations.append(GameState.stash)
-	var fits := false
+	var original_cell := Vector2i(it.gx,it.gy)
+	var original_rotation := it.rotated
+	var msg := "空间不足，请先整理携具"
 	for destination in destinations:
 		if not destination.try_place_instance_auto(it): continue
-		fits = GameState.carrier_contents_fit(key)
-		if fits: break
+		if GameState.carrier_contents_fit(key):
+			var result := GameState.change_equipped(key,null,show_stash)
+			if result.ok:
+				AudioManager.play_sfx("sfx_rummage",-6.0,0.12)
+				refresh_ui()
+				return
+			msg = result.msg
 		destination.remove_by_uid(it.uid)
-	if not fits:
-		_show_notice("空间不足，请先整理携具")
-		return
-	GameState.equip_slots[key] = null
-	GameState._refresh_container_capacities()
-	GameState.hp = mini(GameState.hp,GameState.get_max_hp())
-	GameState.state_changed.emit()
-	AudioManager.play_sfx("sfx_rummage",-6.0,0.12)
-	refresh_ui()
+	it.gx = original_cell.x
+	it.gy = original_cell.y
+	it.rotated = original_rotation
+	_show_notice(msg)
 
 
 func _on_insure_all() -> void:
@@ -391,16 +417,16 @@ func _collect_parcels() -> void:
 
 
 func _on_sell_loot() -> void:
+	var shown := _sale_quote
 	TarkovGridView.cancel_drag_restore()
-	var result := GameState.sell_all_backpack_loot("smith")
-	var count := int(result.get("count",0))
-	_show_notice("售出 %d 件，收入 %s" % [count, GameState.format_money(int(result.get("gold",0)))] if count>0 else "背包中没有可售矿石")
-	if count>0: AudioManager.play_sfx("sfx_coin",-4.0,0.12)
+	var result := EstateBuyback.settle(shown)
+	_show_notice(result.msg)
+	if result.count > 0: AudioManager.play_sfx("sfx_coin",-4.0,0.12)
 	refresh_ui()
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or not (event is InputEventKey and event.pressed and not event.echo): return
+	if not visible or _transfer.visible or not (event is InputEventKey and event.pressed and not event.echo): return
 	if _cases.visible:
 		if event.keycode in [KEY_TAB,KEY_I,KEY_ESCAPE]: _cases.close_panel()
 		elif event.keycode == KEY_R: TarkovGridView.rotate_active_drag()

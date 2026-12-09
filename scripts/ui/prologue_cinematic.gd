@@ -19,6 +19,14 @@ const CG_PATHS := {
 	"vivian_door": "res://assets/sprites/cutscenes/prologue_04_vivian_door.png",
 }
 
+const ANIM_CLIPS := {
+	"pale_moon": {"path": "res://assets/sprites/cutscenes/anim_01_pale_moon.png", "cols": 8, "frames": 95, "fps": 12.0, "tail_loop": 24},
+	"ignite_torch": {"path": "res://assets/sprites/cutscenes/anim_03_ignite_torch.png", "cols": 8, "frames": 95, "fps": 12.0, "tail_loop": 36},
+	"vivian_door": {"path": "res://assets/sprites/cutscenes/anim_04_vivian_door.png", "cols": 8, "frames": 94, "fps": 12.0, "tail_loop": 36},
+}
+const ANIM_FRAME_W := 320.0
+const ANIM_FRAME_H := 180.0
+
 const GOLD := Color("#edc586")
 const GOLD_DIM := Color(0.93, 0.77, 0.53, 0.42)
 const INK := Color(0.035, 0.028, 0.055, 0.97)
@@ -45,6 +53,8 @@ var _root: Control
 var _stage: Control
 var _cg_prev: TextureRect
 var _cg_curr: TextureRect
+var _curr_anim: Dictionary = {}
+var _curr_atlas: AtlasTexture
 var _glow_layer: Control
 var _glow_tex: Texture2D
 var _vfx_layer: Control
@@ -125,7 +135,7 @@ func _init_particles() -> void:
 func _label(parent: Node, text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", maxi(8, int(roundf(float(size) * 0.78))))
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
@@ -223,7 +233,7 @@ func _build_ui() -> void:
 	skip.text = "跳过 [Esc]"
 	skip.position = Vector2(VIEW_W - 82, 2)
 	skip.custom_minimum_size = Vector2(72, 19)
-	skip.add_theme_font_size_override("font_size", 10)
+	skip.add_theme_font_size_override("font_size", 8)
 	skip.pressed.connect(_request_finish)
 	_root.add_child(skip)
 
@@ -433,17 +443,36 @@ func _enter_beat(index: int, first: bool = false) -> void:
 	_vo_done_t = -1.0
 
 	var beat: Dictionary = _beats[_idx]
-	var path: String = str(CG_PATHS.get(str(beat.get("cg", "")), ""))
-	var tex: Texture2D = load(path) as Texture2D if path != "" and ResourceLoader.exists(path) else null
+	var cg_key := str(beat.get("cg", ""))
 	if not first and _cg_curr.texture != null:
-		_cg_prev.texture = _cg_curr.texture
+		if _cg_curr.texture is AtlasTexture:
+			var snap := AtlasTexture.new()
+			snap.atlas = (_cg_curr.texture as AtlasTexture).atlas
+			snap.region = (_cg_curr.texture as AtlasTexture).region
+			_cg_prev.texture = snap
+		else:
+			_cg_prev.texture = _cg_curr.texture
 		_cg_prev.position = _cg_curr.position
 		_cg_prev.size = _cg_curr.size
 		_cg_prev.modulate = Color(_cg_curr.modulate.r, _cg_curr.modulate.g, _cg_curr.modulate.b, 1.0)
 		_crossfade_t = 0.0
 	else:
 		_crossfade_t = 1.0
-	_cg_curr.texture = tex
+
+	_curr_anim = {}
+	var anim_cfg: Dictionary = ANIM_CLIPS.get(cg_key, {})
+	if not anim_cfg.is_empty() and ResourceLoader.exists(str(anim_cfg.path)):
+		var sheet := load(str(anim_cfg.path)) as Texture2D
+		if sheet != null:
+			_curr_anim = anim_cfg
+			_curr_atlas = AtlasTexture.new()
+			_curr_atlas.atlas = sheet
+			_curr_atlas.region = Rect2(0.0, 0.0, ANIM_FRAME_W, ANIM_FRAME_H)
+			_cg_curr.texture = _curr_atlas
+	if _curr_anim.is_empty():
+		var path: String = str(CG_PATHS.get(cg_key, ""))
+		var tex: Texture2D = load(path) as Texture2D if path != "" and ResourceLoader.exists(path) else null
+		_cg_curr.texture = tex
 	_cg_curr.modulate = Color(1, 1, 1, 0.0 if _crossfade_t < 1.0 else 1.0)
 	_apply_ken_burns(0.0)
 
@@ -486,11 +515,29 @@ func _apply_ken_burns(progress: float) -> void:
 	var beat: Dictionary = _beats[_idx]
 	var t := clampf(progress, 0.0, 1.0)
 	var e := t * t * (3.0 - 2.0 * t)
-	var z := lerpf(float(beat.get("zoom_from", 1.02)), float(beat.get("zoom_to", 1.09)), e)
-	var pan: Vector2 = (beat.get("pan_from", Vector2.ZERO) as Vector2).lerp(beat.get("pan_to", Vector2.ZERO) as Vector2, e)
+	var has_anim := not _curr_anim.is_empty()
+	var z := lerpf(1.01, 1.04, e) if has_anim else lerpf(float(beat.get("zoom_from", 1.02)), float(beat.get("zoom_to", 1.09)), e)
+	var pan: Vector2 = Vector2.ZERO if has_anim else (beat.get("pan_from", Vector2.ZERO) as Vector2).lerp(beat.get("pan_to", Vector2.ZERO) as Vector2, e)
 	var sz := Vector2(VIEW_W * z, VIEW_H * z)
 	_cg_curr.size = sz
 	_cg_curr.position = (Vector2(VIEW_W, VIEW_H) - sz) * 0.5 + pan
+
+
+func _step_anim_clip() -> void:
+	if _curr_anim.is_empty() or _curr_atlas == null:
+		return
+	var total := int(_curr_anim.frames)
+	var cols := int(_curr_anim.cols)
+	var fps := float(_curr_anim.fps)
+	var raw_f := int(floor(_beat_time * fps))
+	var f_idx := raw_f
+	if raw_f >= total:
+		var tail := mini(int(_curr_anim.get("tail_loop", 24)), total - 1)
+		var span := maxi(1, tail - 1)
+		var over := (raw_f - (total - 1)) % (span * 2)
+		var offset := over if over <= span else (span * 2 - over)
+		f_idx = clampi((total - 1) - offset, 0, total - 1)
+	_curr_atlas.region = Rect2(float(f_idx % cols) * ANIM_FRAME_W, float(f_idx / cols) * ANIM_FRAME_H, ANIM_FRAME_W, ANIM_FRAME_H)
 
 
 # ------------------------------------------------------------------ frame
@@ -511,6 +558,7 @@ func _process(delta: float) -> void:
 		_cg_curr.modulate.a = ce
 		_cg_prev.modulate.a = 1.0 - ce
 	_apply_ken_burns(_beat_time / KB_SECONDS)
+	_step_anim_clip()
 
 	# 事件时间轴
 	var events: Array = beat.get("events", [])
