@@ -12,6 +12,9 @@ signal boss_event(kind: String, stage: String)
 enum Condition { OPENING, PIN, AIRBORNE, POWDER, HUNT, BLEED }
 enum Pose { REST, WALK_A, WALK_B, WALK_C, PREPARE, STRIKE, HURT, CHANNEL, COIL, LOCK, FOLLOW, SETTLE }
 const STRIKE_TIME := 0.24
+const SECOND_PHASE_HP := 0.50
+const WARDEN_SECOND_HP := 0.65
+const WARDEN_THIRD_HP := 0.30
 const CONDITION_ART := preload("res://assets/vfx/combat_conditions.png")
 const CONDITION_SIZE := Vector2(22, 22)
 
@@ -59,6 +62,7 @@ var marked_t: float = 0.0
 var _bat_windup := 0.0
 var _bat_dive := 0.0
 var _bat_heading := Vector2.RIGHT
+var _hop_attacking := false
 var _strike_pose := 0.0
 var _spr: Sprite2D = null
 var _rest_scale := Vector2.ONE
@@ -80,7 +84,9 @@ var _hurt_flash: float = 0.0
 var _stun_t: float = 0.0
 var _patrol_dir: int = 1
 var _fuse_t: float = 0.0
+var _rupturing := false
 var _shell_heal_t: float = 0.0
+var _shell_heal_remainder := 0.0
 var _active_boss_nodes: Array[Node] = []
 var _lightning_t: float = 0.0
 var _lightning_target: Vector2 = Vector2.ZERO
@@ -113,11 +119,9 @@ func on_boss_node_destroyed(node_ref: Node) -> void:
 		_shell_heal_t = 0.0
 		apply_stun(3.0)
 		boss_event.emit(kind, "phase2_break")
-		Fx.float_text(get_parent(), global_position + Vector2(0, -34), "★ 菌核全毁！打断回血进入虚弱！", Color("#6ee08a"))
 	elif kind == "boss_warden" and _active_boss_nodes.is_empty():
 		apply_stun(2.2)
 		boss_event.emit(kind, "phase2_break")
-		Fx.float_text(get_parent(), global_position + Vector2(0, -40), "★ 暗影图腾已破！减伤解除！", Color("#6ee08a"))
 
 
 func _ready() -> void:
@@ -261,6 +265,13 @@ func on_noise_heard(noise_pos: Vector2, radius: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _rupturing:
+		_fuse_t = maxf(0.0, _fuse_t - delta)
+		if _fuse_t == 0.0:
+			_trigger_spore_self_destruct()
+		else:
+			_combat_art(Pose.CHANNEL)
+		return
 	# Clean dead references in _active_boss_nodes
 	for i in range(_active_boss_nodes.size() - 1, -1, -1):
 		if not is_instance_valid(_active_boss_nodes[i]):
@@ -389,9 +400,12 @@ func _physics_process(delta: float) -> void:
 
 	# Fungal Colossus P2 Shell Heal channel
 	if _shell_heal_t > 0.0:
-		_combat_art(7)
-		_shell_heal_t -= delta
-		hp = mini(max_hp, hp + int(round(22.0 * delta)))
+		_shell_heal_remainder += 22.0 * minf(delta, _shell_heal_t)
+		var healed := floori(_shell_heal_remainder + 0.00001)
+		hp = mini(max_hp, hp + healed)
+		_shell_heal_remainder -= healed
+		_shell_heal_t = maxf(0.0, _shell_heal_t - delta)
+		_combat_art(Pose.CHANNEL)
 		velocity.x = 0.0
 		velocity.y = minf(velocity.y + 700.0 * delta, 350.0)
 		move_and_slide()
@@ -417,7 +431,8 @@ func _physics_process(delta: float) -> void:
 			var desired: Vector2 = to_p.normalized() * (98.0 if dist_to_p > want_dist else -55.0)
 			desired.y += sin(_anim_t * 1.3) * 26.0 - (24.0 if kind == "crimson_warlock" else 0.0)
 			velocity = velocity.move_toward(desired, 240.0 * delta)
-			_spr.flip_h = (to_p.x < 0.0)
+			if _telegraph_t <= 0.0 and _strike_pose <= 0.0:
+				_spr.flip_h = to_p.x < 0.0
 			if _telegraph_t > 0.0:
 				if _advance_windup(delta, player):
 					_fire_ranged_pattern(_attack_dir, player, _shot_velocities)
@@ -439,6 +454,7 @@ func _physics_process(delta: float) -> void:
 						velocity.y = -240.0 if kind == "mimic" else -195.0
 						velocity.x = side * (145.0 if kind == "spore_bomber" else (132.0 if kind == "mimic" else 94.0))
 						_act_cd = 0.75 if kind == "spore_bomber" else (0.85 if kind == "mimic" else 1.25)
+						_hop_attacking = true
 						_strike_pose = STRIKE_TIME
 				elif _act_cd <= EnemyAttackPattern.windup(kind) and dist_to_p < aggro_range and player != null:
 					_begin_windup(player, EnemyAttackPattern.windup(kind))
@@ -447,7 +463,6 @@ func _physics_process(delta: float) -> void:
 				_spr.frame = Pose.STRIKE if velocity.y < 0.0 else Pose.FOLLOW
 			if kind == "spore_bomber" and dist_to_p < 42.0 and _fuse_t <= 0.0:
 				_fuse_t = EnemyAttackPattern.FUSE_TIME
-				Fx.float_text(get_parent(), global_position + Vector2(0, -24), "自爆倒计时!", Color("#b980f0"))
 		else:
 			_anim_t += delta * 6.5
 			_spr.frame = int(_anim_t) % 4
@@ -457,7 +472,7 @@ func _physics_process(delta: float) -> void:
 					_fire_ranged_pattern(_attack_dir, player, _shot_velocities)
 			elif dist_to_p < aggro_range and player != null:
 				var dir_x2: float = signf(to_p.x)
-				_spr.flip_h = (dir_x2 < 0.0)
+				if _strike_pose <= 0.0: _spr.flip_h = dir_x2 < 0.0
 				var move_spd: float = _get_chase_speed()
 				if kind in ["sniper_skeleton", "goblin_bomber"] and dist_to_p < 110.0:
 					velocity.x = move_toward(velocity.x, -dir_x2 * move_spd * 0.7, 300.0 * delta)
@@ -480,13 +495,21 @@ func _physics_process(delta: float) -> void:
 			else:
 				velocity.x = float(_patrol_dir) * 34.0
 				if is_on_wall(): _patrol_dir = -_patrol_dir
-				_spr.flip_h = (_patrol_dir < 0)
+				if _strike_pose <= 0.0: _spr.flip_h = _patrol_dir < 0
 
 	move_and_slide()
 
-	var coiling := _telegraph_t > 0.0 and (kind in EnemyAttackPattern.HOPPERS or kind in ["shadow_assassin", "mini_crimson_duke"])
-	if player != null and not coiling and dist_to_p <= hit_radius + 9.0 and (kind != "bat" or _bat_dive > 0.0):
-		var kb_dir: Vector2 = Vector2(signf(to_p.x) if absf(to_p.x) > 1.0 else 1.0, -0.75).normalized()
+	var can_touch := true
+	if kind in EnemyAttackPattern.HOPPERS:
+		_hop_attacking = _hop_attacking and not is_on_floor()
+		can_touch = _hop_attacking
+	elif kind == "bat":
+		can_touch = _bat_dive > 0.0
+	elif kind in ["shadow_assassin", "mini_crimson_duke"]:
+		can_touch = _telegraph_t <= 0.0
+	var contact_offset := player.global_position - global_position + Vector2(0, -2) if player != null else Vector2.INF
+	if can_touch and contact_offset.length() <= hit_radius + 9.0:
+		var kb_dir := Vector2(signf(contact_offset.x) if absf(contact_offset.x) > 1.0 else 1.0, -0.75).normalized()
 		player.take_ballistic_damage(contact_dmg, float(contact_dmg) * 0.55, attack_pen, kb_dir * 185.0, _display_name(), self)
 		if kind in ["slime", "mini_fungal_colossus", "spore_bomber"] and randf() < 0.45:
 			GameState.poison_time = maxf(GameState.poison_time, 14.0)
@@ -560,9 +583,11 @@ func _interrupt_attack() -> void:
 	_blink_pending = false
 	_bat_windup = 0.0
 	_bat_dive = 0.0
+	_hop_attacking = false
+	_strike_pose = 0.0
 	_lightning_t = 0.0
 	_shot_velocities.clear()
-	if _cue != null: _cue.queue_redraw()
+	if _cue != null: _cue.refresh(self)
 
 
 func _combat_art(pose: int) -> void:
@@ -635,47 +660,48 @@ func _get_attack_cd() -> float:
 
 func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 	var hp_ratio: float = float(hp) / maxf(1.0, float(max_hp))
-	if kind == "mini_spider_queen" and boss_phase == 1 and hp_ratio <= 0.50:
+	if kind == "mini_spider_queen" and boss_phase == 1 and hp_ratio <= SECOND_PHASE_HP:
 		_interrupt_attack()
 		boss_phase = 2
 		boss_event.emit(kind, "phase2")
 		Fx.camera_shake(get_tree(), 4.5, 0.2)
-		Fx.float_text(get_parent(), global_position, "★ 织影蛛后进入狂暴二阶段！", Color("#cfa8f5"))
-	elif kind == "mini_fungal_colossus" and boss_phase == 1 and hp_ratio <= 0.50:
+		Fx.float_text(get_parent(), global_position + Vector2(-16, -44), "六向蛛网", Color("#cfa8f5"))
+	elif kind == "mini_fungal_colossus" and boss_phase == 1 and hp_ratio <= SECOND_PHASE_HP:
 		_interrupt_attack()
 		boss_phase = 2
 		boss_event.emit(kind, "phase2")
 		_shell_heal_t = 7.0
+		_shell_heal_remainder = 0.0
 		Fx.camera_shake(get_tree(), 5.0, 0.2)
-		Fx.float_text(get_parent(), global_position + Vector2(0, -34), "★ 腐菌巨像缩壳回血！快打爆两侧菌核！", Color("#6ee08a"))
+		Fx.float_text(get_parent(), global_position + Vector2(-24, -54), "击破两侧菌核", Color("#a6ca99"))
 		for ox in [-52.0, 52.0]:
 			var core := ShootableProp.spawn_boss_node(get_parent(), global_position + Vector2(ox, -6), "fungal_core", self, 3)
 			_active_boss_nodes.append(core)
-	elif kind == "mini_crimson_duke" and boss_phase == 1 and hp_ratio <= 0.50:
+	elif kind == "mini_crimson_duke" and boss_phase == 1 and hp_ratio <= SECOND_PHASE_HP:
 		_interrupt_attack()
 		boss_phase = 2
 		boss_event.emit(kind, "phase2")
 		Fx.camera_shake(get_tree(), 5.0, 0.22)
-		Fx.float_text(get_parent(), global_position, "★ 猩红大公爵血雾升空！二阶段！", Color("#ff5c6c"))
+		Fx.float_text(get_parent(), global_position + Vector2(-16, -60), "十字剑气", Color("#e2a0aa"))
 	elif kind == "boss_warden":
-		if boss_phase == 1 and hp_ratio <= 0.65:
+		if boss_phase == 1 and hp_ratio <= WARDEN_SECOND_HP:
 			_interrupt_attack()
 			boss_phase = 2
 			boss_event.emit(kind, "phase2")
 			AudioManager.play_sfx("sfx_explosion", -3.0, 0.05)
 			Fx.play_vfx(get_parent(), "fire-ring", global_position + Vector2(0, -24), 0.55)
 			Fx.camera_shake(get_tree(), 5.5, 0.25)
-			Fx.float_text(get_parent(), global_position, "★ 守坛骑士二阶段！召唤暗影减伤图腾！", Color("#ff5c6c"))
+			Fx.float_text(get_parent(), global_position + Vector2(-16, -65), "击破图腾", Color("#c7aad9"))
 			for ox2 in [-64.0, 64.0]:
 				var tot := ShootableProp.spawn_boss_node(get_parent(), global_position + Vector2(ox2, 0), "shadow_totem", self, 4)
 				_active_boss_nodes.append(tot)
-		elif boss_phase == 2 and hp_ratio <= 0.30:
+		elif boss_phase == 2 and hp_ratio <= WARDEN_THIRD_HP:
 			_interrupt_attack()
 			boss_phase = 3
 			boss_event.emit(kind, "phase3")
 			AudioManager.play_sfx("sfx_explosion", -2.0, 0.05)
 			Fx.camera_shake(get_tree(), 6.5, 0.30)
-			Fx.float_text(get_parent(), global_position, "★★★ 守坛骑士三阶段狂暴！注意落雷！", Color("#ff5c6c"))
+			Fx.float_text(get_parent(), global_position + Vector2(-16, -65), "当心落雷", Color("#efc982"))
 		# Phase 3 Warning Lightning Strike!
 		if boss_phase == 3 and player != null:
 			if _lightning_t > 0.0:
@@ -753,6 +779,7 @@ func _heal_nearby_ally() -> void:
 
 
 func _trigger_spore_self_destruct() -> void:
+	hp = 0
 	EnemyAttackCue.impact(get_parent(), global_position, false)
 	AudioManager.play_sfx("sfx_explosion", -4.0, 0.1)
 	Fx.camera_shake(get_tree(), 4.2, 0.14)
@@ -764,12 +791,11 @@ func _trigger_spore_self_destruct() -> void:
 		if e != self and is_instance_valid(e) and (e as Node2D).global_position.distance_to(global_position) <= 58.0:
 			if e.has_method("take_ballistic_hit"):
 				e.call("take_ballistic_hit", 42, 18.0, 3, Vector2(0, -120), false, false)
-	hp = 0
-	_die()
+	_die(true)
 
 
 func _draw() -> void:
-	if dormant_mimic:
+	if dormant_mimic or _rupturing:
 		return
 	var bw: float = 34.0 if is_boss() else 18.0
 	var y_off := _spr.position.y - _spr.get_rect().size.y * _spr.scale.y * 0.5 - 4.0
@@ -1013,6 +1039,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		if armor_dur <= 0.0:
 			armor_broken = true
 			_stun_t = maxf(_stun_t, 0.85)
+			_interrupt_attack()
 			poise = 0.0
 
 	# 韧性削减与体型硬直判定（被护甲完全弹开时韧性削减减半）
@@ -1068,20 +1095,30 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 
 	if will_die:
 		if kind == "spore_bomber" and _fuse_t <= 0.0:
-			_trigger_spore_self_destruct()
-			return {"outcome": out_str, "killed": true, "executed": is_execution}
-		_die()
+			# An unlit sac still bursts on death. Hold the ruptured shell at the marked blast centre.
+			_rupturing = true
+			remove_from_group("enemy")
+			velocity = Vector2.ZERO
+			collision_layer = 0
+			collision_mask = 0
+			_observer = get_tree().get_first_node_in_group("player") as PlayerSide
+			_interrupt_attack()
+			_fuse_t = EnemyAttackPattern.RUPTURE_TIME
+			_combat_art(Pose.CHANNEL)
+		else:
+			_die()
 	return {"outcome": out_str, "killed": will_die, "executed": is_execution}
 
 
-func _die() -> void:
+func _die(dispersed := false) -> void:
 	for nd in _active_boss_nodes:
 		if is_instance_valid(nd): nd.queue_free()
 	_active_boss_nodes.clear()
 	var is_big: bool = is_boss()
-	AudioManager.play_sfx("sfx_explosion" if is_big else ("sfx_crate_smash" if kind in ["skeleton", "sniper_skeleton", "lava_golem", "abyss_shieldbearer"] else "sfx_hit"), -4.5, 0.12)
-	Fx.play_vfx(get_parent(), "dark-explosion" if is_big else "poof", global_position + Vector2(0, -16), 0.52 if is_big else 0.42)
-	_spawn_death_ragdoll_fx()
+	if not dispersed:
+		AudioManager.play_sfx("sfx_explosion" if is_big else ("sfx_crate_smash" if kind in ["skeleton", "sniper_skeleton", "lava_golem", "abyss_shieldbearer"] else "sfx_hit"), -4.5, 0.12)
+		Fx.play_vfx(get_parent(), "dark-explosion" if is_big else "poof", global_position + Vector2(0, -16), 0.52 if is_big else 0.42)
+		_spawn_death_ragdoll_fx()
 	GameState.discover_mob(kind)
 	GameState.record_quest_progress("kill_mobs", 1)
 	if is_big:

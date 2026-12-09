@@ -14,7 +14,10 @@ const WEAPON_SAMPLES := [
 	"wpn_crossbow", "wpn_musket", "wpn_scattergun", "wpn_sbow_t1_oak",
 ]
 const SLOTS := ["helmet", "armor", "legs", "primary", "bag", "rig"]
-const ENCOUNTERS := ["mimic", "spore_bomber", "sniper_skeleton", "lava_golem", "mini_fungal_colossus"]
+const ENCOUNTERS := [
+	"mimic", "spore_bomber", "sniper_skeleton", "lava_golem", "goblin_bomber", "cave_spider",
+	"bat", "slime", "skeleton", "abyss_shieldbearer", "shadow_assassin", "crimson_warlock",
+]
 const FINDS := [
 	"pot_heal", "ammo_lead", "med_antidote", "gift_blood_wine", "pot_crimson_elixir",
 	"ore_copper", "ammo_silver_ap", "ore_gold", "ore_mithril", "ammo_abyss_tungsten",
@@ -23,7 +26,9 @@ const FINDS := [
 
 var _kit_index := 0
 var _encounter_index := 0
+var _boss_index := 0
 var _encounter_layer: Node2D
+var _preview_enemy: CaveEnemy
 var _hint := Label.new()
 
 
@@ -74,18 +79,47 @@ func _next_weapon() -> void:
 
 func _update_hint() -> void:
 	var weapon := ItemDB.get_item(GameState.equipped_weapon)
-	_hint.text = "%s · %s　 J 换武器　 V 换装　 E 搜箱　 N 遇敌　 Z 镜头" % [KITS[_kit_index][0], weapon.get("name", "空手")]
+	var enemy_name := ""
+	if is_instance_valid(_preview_enemy) and _preview_enemy.hp > 0:
+		enemy_name = "　·　" + _preview_enemy._display_name()
+		if _preview_enemy.is_boss(): enemy_name += "　阶段 %d" % _preview_enemy.boss_phase
+	_hint.text = "%s · %s　 J 换武器　 V 换装　 E 搜箱　 Z 镜头\nN 换怪物　 B 换首领　 P 下一阶段%s" % [KITS[_kit_index][0], weapon.get("name", "空手"), enemy_name]
 
 
-func _start_encounter() -> void:
+func _start_encounter(boss := false) -> void:
 	if is_instance_valid(_encounter_layer):
 		_encounter_layer.queue_free()
 	_encounter_layer = Node2D.new()
 	entity_layer.add_child(_encounter_layer)
-	var at := Vector2((FIRST_MINE_CHEST + Vector2i(5, 0)) * TileWorld.TILE_SIZE)
-	var enemy := CaveEnemy.spawn(_encounter_layer, tile_world, at, ENCOUNTERS[_encounter_index])
-	enemy.killed.connect(_on_enemy_killed)
-	_encounter_index = (_encounter_index + 1) % ENCOUNTERS.size()
+	var at := Vector2((FIRST_MINE_CHEST + Vector2i(6, 0)) * TileWorld.TILE_SIZE)
+	var kind: String
+	if boss:
+		kind = CaveEnemy.BOSS_KINDS[_boss_index]
+		_boss_index = (_boss_index + 1) % CaveEnemy.BOSS_KINDS.size()
+	else:
+		kind = ENCOUNTERS[_encounter_index]
+		_encounter_index = (_encounter_index + 1) % ENCOUNTERS.size()
+	_preview_enemy = CaveEnemy.spawn(_encounter_layer, tile_world, at, kind)
+	_preview_enemy.killed.connect(_on_preview_enemy_killed)
+	_preview_enemy.boss_event.connect(func(_kind: String, _stage: String): _update_hint())
+	_update_hint()
+
+
+func _on_preview_enemy_killed(kind: String, pos: Vector2) -> void:
+	_on_enemy_killed(kind, pos)
+	_update_hint()
+
+
+func _advance_preview_phase() -> void:
+	if not is_instance_valid(_preview_enemy) or _preview_enemy.hp <= 0 or not _preview_enemy.is_boss(): return
+	var threshold := CaveEnemy.SECOND_PHASE_HP
+	if _preview_enemy.kind == "boss_warden":
+		if _preview_enemy.boss_phase >= 3: return
+		threshold = CaveEnemy.WARDEN_SECOND_HP if _preview_enemy.boss_phase == 1 else CaveEnemy.WARDEN_THIRD_HP
+	elif _preview_enemy.boss_phase >= 2:
+		return
+	_preview_enemy.hp = mini(_preview_enemy.hp, floori(_preview_enemy.max_hp * threshold))
+	_preview_enemy._check_boss_phase_transitions(0.0, player)
 
 
 func _sync_locks() -> void:
@@ -104,8 +138,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_next_weapon()
 			get_viewport().set_input_as_handled()
 			return
-		if event.keycode == KEY_N:
-			_start_encounter()
+		if event.keycode in [KEY_N, KEY_B]:
+			_start_encounter(event.keycode == KEY_B)
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_P:
+			_advance_preview_phase()
 			get_viewport().set_input_as_handled()
 			return
 	super._unhandled_input(event)

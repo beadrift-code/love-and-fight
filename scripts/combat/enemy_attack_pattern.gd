@@ -4,6 +4,7 @@ extends RefCounted
 
 const GRAVITY := 520.0
 const FUSE_TIME := 0.95
+const RUPTURE_TIME := 0.60
 const FUSE_RADIUS := 54.0
 const LIGHTNING_TIME := 0.85
 const LIGHTNING_RADIUS := 34.0

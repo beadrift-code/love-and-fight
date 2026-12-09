@@ -770,6 +770,9 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	fc._physics_process(0.016)
 	_assert(fc.boss_phase == 2 and fc._shell_heal_t > 0.0 and fc._active_boss_nodes.size() == 2,
 		"Layer 2 Boss Fungal Colossus enters P2 Shell Heal and spawns 2 destructible Fungal Cores")
+	var shell_hp := fc.hp
+	for _tick in 60: fc._physics_process(1.0 / 60.0)
+	_assert(fc.hp == shell_hp + 22, "An uninterrupted second of the fungal core channel restores 22 HP at 60 Hz")
 	var cores_copy: Array[Node] = fc._active_boss_nodes.duplicate()
 	for cnode in cores_copy:
 		for _h in range(3): (cnode as ShootableProp).on_shot_hit()
@@ -792,8 +795,135 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	_assert(warden._spr.frame_coords.y == 2, "Warden exposes a third silhouette in the lightning phase")
 	_assert(warden.boss_phase == 3, "Final Boss Warden transitions to Phase 3 Enrage (<30% HP)")
 
+	_test_enemy_attack_cues(raid)
 	raid.queue_free()
 	await get_tree().process_frame
+
+
+func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
+	var arena := Node2D.new()
+	raid.entity_layer.add_child(arena)
+	var world := TileWorld.new()
+	arena.add_child(world)
+	world.setup_world(28, 16, true, false, true)
+	var player := raid.player
+	var saved_position := player.global_position
+	var target := Vector2(96, 144)
+	var nest := Vector2(208, 144)
+	var sniper := CaveEnemy.spawn(arena, world, nest, "sniper_skeleton")
+	for dodge: bool in [false, true]:
+		player.global_position = target
+		player.velocity = Vector2.ZERO
+		player._parry_window = 0.0
+		player._invuln_timer = 0.0
+		GameState.hp = GameState.get_max_hp()
+		var before := GameState.hp
+		sniper.global_position = nest
+		sniper.velocity = Vector2.ZERO
+		sniper._begin_windup(player, EnemyAttackPattern.windup(sniper.kind))
+		sniper._advance_windup(0.57, player)
+		var shown := sniper._shot_velocities[0]
+		_assert(sniper._aim_locked and sniper._telegraph_t > 0.22, "The sniper commits its aim before firing")
+		if dodge: player.global_position.y -= 36.0
+		sniper._physics_process(0.24)
+		var bolt := arena.get_child(-1) as Projectile
+		_assert(bolt != null and bolt.vel.is_equal_approx(shown) and bolt.spawn_origin.is_equal_approx(nest + EnemyAttackPattern.origin(sniper.kind)), "The real bolt leaves its indicated muzzle along the locked line")
+		if bolt != null:
+			for _tick in 26:
+				if not bolt.is_queued_for_deletion(): bolt._physics_process(1.0 / 60.0)
+			bolt.free()
+		_assert((GameState.hp == before) == dodge, "The bolt hits a stationary hunter and misses a hunter who jumps after aim lock")
+	player.global_position = target
+	sniper._begin_windup(player, 0.80)
+	sniper._combat_art(CaveEnemy.Pose.PREPARE)
+	sniper._hitstop_t = 0.04
+	sniper._physics_process(0.02)
+	_assert(sniper._cue.visible and is_equal_approx(sniper._telegraph_t, 0.80), "Hitstop holds both the cue and the underlying attack clock")
+	sniper.apply_stun(0.5)
+	_assert(not sniper._cue.visible and sniper._telegraph_t == 0 and sniper._shot_velocities.is_empty(), "Stun removes the cue and the pending shot on the same tick")
+	var hopper := CaveEnemy.spawn(arena, world, target + Vector2(12, 0), "slime")
+	player._invuln_timer = 0.0
+	hopper.collision_mask = 0
+	var resting_hp := GameState.hp
+	hopper._physics_process(1.0 / 60.0)
+	_assert(GameState.hp == resting_hp, "Brushing a resting hopper is safe before its jump")
+	hopper._hop_attacking = true
+	hopper._physics_process(1.0 / 60.0)
+	_assert(GameState.hp < resting_hp, "A committed pounce has contact damage in flight")
+	hopper.free()
+
+	var wall_cell := world.world_to_tile(nest.lerp(target, 0.5) + Vector2(0, -16))
+	world.set_tile(wall_cell.x, wall_cell.y, TileWorld.T_STONE)
+	_assert(not EnemyAttackPattern.clear_segment(world, nest + Vector2(0,-16), target + Vector2(0,-16)), "A solid mine tile cuts off the projected attack path")
+	world.set_tile(wall_cell.x, wall_cell.y, TileWorld.T_EMPTY)
+	_assert(EnemyAttackPattern.clear_segment(world, nest + Vector2(0,-16), target + Vector2(0,-16)), "Digging the tile restores the projected path")
+
+	var assassin := CaveEnemy.spawn(arena, world, nest, "shadow_assassin")
+	var entry := target - Vector2(34, 4)
+	for blocked: bool in [true, false]:
+		assassin._blink_destination = entry
+		assassin._blink_pending = true
+		assassin._begin_windup(player, EnemyAttackPattern.BLINK_TRAVEL + EnemyAttackPattern.BLINK_STRIKE)
+		assassin._advance_windup(0.21, player)
+		_assert(assassin.global_position == nest and assassin._blink_pending, "The rift appears while the assassin is still at the departure point")
+		var cell := world.world_to_tile(entry + Vector2(0, -12))
+		if blocked: world.set_tile(cell.x, cell.y, TileWorld.T_STONE)
+		var released := assassin._advance_windup(0.02, player)
+		_assert(not released and (assassin.global_position == nest if blocked else assassin.global_position == entry and assassin._telegraph_t > 0.24), "A blink rechecks the destination and preserves the draw-back after arrival")
+		world.set_tile(cell.x, cell.y, TileWorld.T_EMPTY)
+
+	var counts := {"mini_spider_queen":[3,6], "mini_fungal_colossus":[3,3], "mini_crimson_duke":[2,4], "boss_warden":[3,5,7], "lava_golem":[2]}
+	for species: String in counts:
+		var volley := Node2D.new()
+		arena.add_child(volley)
+		var foe := CaveEnemy.spawn(volley, world, nest, species)
+		for phase: int in counts[species].size():
+			foe.boss_phase = phase + 1
+			foe._begin_windup(player, EnemyAttackPattern.windup(species))
+			foe._advance_windup(0.25, player)
+			var preview := foe._shot_velocities.duplicate()
+			var body := foe.global_position
+			player.global_position.y -= 28.0
+			foe._physics_process(0.30)
+			player.global_position = target
+			var i := 0
+			var aligned := true
+			for child in volley.get_children():
+				var shot := child as Projectile
+				if shot == null: continue
+				aligned = aligned and i < preview.size() and shot.vel.is_equal_approx(preview[i]) and shot.spawn_origin.is_equal_approx(body + EnemyAttackPattern.origin(species, shot.vel))
+				i += 1
+				shot.free()
+			_assert(aligned and i == counts[species][phase], "%s phase %d releases each indicated shot with its sampled trajectory" % [species, phase + 1])
+		volley.free()
+
+	var storm := CaveEnemy.spawn(arena, world, nest, "boss_warden")
+	storm.boss_phase = 3
+	for gap: float in [35.0, 33.0]:
+		storm._lightning_target = target
+		storm._lightning_t = 0.01
+		player.global_position = target + Vector2.RIGHT * gap
+		player._invuln_timer = 0.0
+		var before := GameState.hp
+		storm._check_boss_phase_transitions(0.02, player)
+		_assert((GameState.hp < before) == (gap < EnemyAttackPattern.LIGHTNING_RADIUS), "Lightning hits just inside the drawn circle and misses just outside")
+	for gap: float in [55.0, 53.0]:
+		var spore := CaveEnemy.spawn(arena, world, Vector2(320, 180), "spore_bomber")
+		player.global_position = spore.global_position + Vector2.RIGHT * gap
+		GameState.poison_time = 0.0
+		spore._trigger_spore_self_destruct()
+		_assert((GameState.poison_time > 0) == (gap <= EnemyAttackPattern.FUSE_RADIUS), "The moving spore warning uses the player's actual poison blast radius")
+	var sac := CaveEnemy.spawn(arena, world, Vector2(320, 180), "spore_bomber")
+	player.global_position = sac.global_position + Vector2(48, 0)
+	GameState.poison_time = 0.0
+	sac.take_ballistic_hit(500, 80, 6, Vector2.RIGHT * 120, false, false)
+	sac._physics_process(EnemyAttackPattern.RUPTURE_TIME - 0.05)
+	_assert(sac._rupturing and sac._cue.visible and not sac.is_in_group("enemy") and GameState.poison_time == 0, "A dead unlit sac warns at its final position before bursting")
+	player.global_position.x += 24.0
+	sac._physics_process(0.06)
+	_assert(sac.is_queued_for_deletion() and GameState.poison_time == 0, "A hunter can leave the marked area before the ruptured sac explodes")
+	player.global_position = saved_position
+	arena.free()
 
 
 func _test_12_procedural_biomes_pois_and_camp() -> void:

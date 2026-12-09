@@ -36,6 +36,7 @@ func setup(source: Sprite2D) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = GLINT
 	mat.set_shader_parameter("glint", COLORS[_mark])
+	mat.set_shader_parameter("midtone", 0.23)
 	_rim.material = mat
 	add_child(_rim)
 	set_physics_process(false)
@@ -59,7 +60,7 @@ static func _mark_for(kind: String) -> Mark:
 func refresh(enemy: CaveEnemy) -> void:
 	var charging := enemy._telegraph_t > 0.0 or enemy._bat_windup > 0.0
 	var striking := enemy._strike_pose > 0.0 or enemy._bat_dive > 0.0
-	var channel := enemy._shell_heal_t > 0.0 or not enemy._active_boss_nodes.is_empty()
+	var channel := enemy._shell_heal_t > 0.0 or (enemy.kind == "boss_warden" and not enemy._active_boss_nodes.is_empty())
 	var field := enemy._fuse_t > 0.0 or enemy._lightning_t > 0.0
 	visible = (charging or striking or channel or field) and not enemy.dormant_mimic and is_instance_valid(enemy._observer)
 	if not visible: return
@@ -111,8 +112,7 @@ func _draw() -> void:
 		var start := Vector2(0, _enemy._rest_y)
 		_trace(start, dir * 155.0, 0.0, 0.36, progress, progress > 0.52)
 	elif _enemy._strike_pose > 0.14 and _enemy.kind not in EnemyAttackPattern.HOPPERS:
-		var at := EnemyAttackPattern.origin(_enemy.kind, _enemy._attack_dir)
-		_stamp(_mark, at + _enemy._attack_dir * 9.0, 0.6, _enemy._attack_dir.angle())
+		_draw_muzzle(0.75, 8.0)
 
 
 func _draw_paths(progress: float) -> void:
@@ -124,8 +124,17 @@ func _draw_paths(progress: float) -> void:
 	for vel in _enemy._shot_velocities:
 		var start := EnemyAttackPattern.origin(_enemy.kind, vel)
 		_trace(start, vel, EnemyAttackPattern.gravity_scale(_enemy.kind), horizon, progress, _enemy._aim_locked)
-	var muzzle := EnemyAttackPattern.origin(_enemy.kind)
-	_stamp(_mark, muzzle, progress, _enemy._attack_dir.angle())
+	_draw_muzzle(progress, 0.0)
+
+
+func _draw_muzzle(progress: float, distance: float) -> void:
+	if _enemy.kind == "lava_golem":
+		for direction in [Vector2.LEFT, Vector2.RIGHT]:
+			var palm := EnemyAttackPattern.origin(_enemy.kind, direction)
+			_stamp(_mark, palm + direction * distance, progress, direction.angle())
+	else:
+		var dir := _enemy._attack_dir
+		_stamp(_mark, EnemyAttackPattern.origin(_enemy.kind) + dir * distance, progress, dir.angle())
 
 
 func _trace(origin: Vector2, vel: Vector2, gravity: float, horizon: float, progress: float, locked: bool) -> void:

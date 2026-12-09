@@ -125,7 +125,6 @@ func _physics_process(delta: float) -> void:
 	var next_frame := posmod(floori((2.4 - life) * 15.0), 4)
 	if next_frame != _flight_frame:
 		_flight_frame = next_frame
-		if _flight_light != null: _refresh_flight_light()
 		queue_redraw()
 	if life <= 0.0:
 		queue_free()
@@ -184,6 +183,7 @@ func _physics_process(delta: float) -> void:
 				return
 
 	position = next_pos
+	if _flight_light != null: _refresh_flight_light()
 
 	if from_player:
 		# Check shootable world targets (Explosive Powder Barrels & Crystal Puzzle Targets!)
@@ -248,6 +248,9 @@ func _physics_process(delta: float) -> void:
 				if p.has_method("is_parry_active") and bool(p.call("is_parry_active")):
 					p.call("on_parry_success", null)
 					from_player = true
+					if _flight_light != null:
+						_flight_light.queue_free()
+						_flight_light = null
 					vel = -vel * 1.45
 					damage = maxi(20, damage * 2)
 					pen_level = maxi(4, pen_level + 1)
