@@ -8,7 +8,16 @@ var _tab_btns: Array[Button] = []
 var _list_box: VBoxContainer
 var _scroll: ScrollContainer
 var _status_lbl: Label
-var _balance: Label
+var _restock_button: Button
+var _museum_page := 0
+var _museum_collected_only := false
+var _museum_rarity := 0
+var _museum_depth := 0
+var _museum_source := ""
+var _museum_selected := ""
+var _show_pedestals := false
+const MUSEUM_PAGE_SIZE := 6
+var _balance_box: HBoxContainer
 
 
 func _ready() -> void:
@@ -35,7 +44,7 @@ func _ready() -> void:
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(space)
-	_balance = InventorySkin.heading(header, "coin", "")
+	_balance_box = InventorySkin.money_box(header, GameState.gold)
 	var close := InventorySkin.action(header, "×", close_modal)
 	close.tooltip_text = "关闭 · Esc"
 	close.accessibility_name = "关闭工坊"
@@ -69,7 +78,7 @@ func refresh_ui() -> void:
 	for n in _list_box.get_children():
 		_list_box.remove_child(n)
 		n.queue_free()
-	_balance.text = str(GameState.gold)
+	InventorySkin.set_money_box(_balance_box, GameState.gold)
 	for i in _tab_btns.size():
 		var tab := _tab_btns[i]
 		tab.add_theme_stylebox_override("normal", InventorySkin.flat(InventorySkin.TILE, InventorySkin.GOLD if i == current_tab else InventorySkin.LINE, 8, 2))
@@ -109,14 +118,19 @@ func _forge() -> void:
 	for id: String in ItemDB.WEAPON_MODS:
 		var mod: Dictionary = ItemDB.WEAPON_MODS[id]
 		var installed := GameState.has_weapon_mod(weapon, id)
-		var row := InventorySkin.row(_card(_list_box))
-		var name_lbl := InventorySkin.label(row, mod.name)
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-		name_lbl.tooltip_text = mod.desc
-		for ore: String in mod.cost_ores: _ingredient(row, ore, mod.cost_ores[ore])
-		InventorySkin.heading(row, "coin", str(mod.cost_gold))
-		var button := InventorySkin.action(row, "已安装" if installed else "安装", func(): _result(GameState.install_weapon_mod(weapon,id),"sfx_parry"))
+		var card_col := InventorySkin.column(_card(_list_box), 2)
+		var top_row := InventorySkin.row(card_col, 6)
+		var name_lbl := InventorySkin.label(top_row, mod.name, InventorySkin.GOLD if not installed else InventorySkin.SAFE)
+		var eff_lbl := InventorySkin.label(top_row, str(mod.desc), InventorySkin.MUTED)
+		eff_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		eff_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var bot_row := InventorySkin.row(card_col, 6)
+		for ore: String in mod.cost_ores: _ingredient(bot_row, ore, mod.cost_ores[ore])
+		var sp_m := Control.new()
+		sp_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bot_row.add_child(sp_m)
+		InventorySkin.money_box(bot_row, int(mod.cost_gold))
+		var button := InventorySkin.action(bot_row, "已安装" if installed else "安装", func(): _result(GameState.install_weapon_mod(weapon,id),"sfx_parry"))
 		button.tooltip_text = mod.desc
 		button.disabled = installed
 	InventorySkin.heading(_list_box, "pickaxe", "配方")
@@ -162,6 +176,17 @@ func _bounties() -> void:
 
 
 func _trophies() -> void:
+	var header := InventorySkin.row(_list_box, 6)
+	var ids := ItemDB.get_items_by_cat("loot")
+	var museum_title := InventorySkin.heading(header, "stash", "古堡藏品图鉴　%d / %d" % [GameState.museum_collection.size(), ids.size()])
+	museum_title.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	InventorySkin.action(header, "图鉴" if _show_pedestals else "陈列架", func():
+		_show_pedestals = not _show_pedestals
+		refresh_ui())
+	if not _show_pedestals:
+		if _museum_selected.is_empty(): _museum_cards(ids)
+		else: _inspect_collectible(_museum_selected)
+		return
 	for id: String in ["relic_heart_of_moon","relic_painting","relic_idol","relic_chalice","relic_abyss_core"]:
 		var d := ItemDB.get_item(id)
 		var owned := GameState.count_all_owned(id)
@@ -181,6 +206,130 @@ func _trophies() -> void:
 	InventorySkin.label(counts,"已讨伐 %d 种" % GameState.discovered_mobs.size(),InventorySkin.SILVER)
 
 
+func _museum_cards(ids: Array[String]) -> void:
+	var filters := InventorySkin.row(_list_box, 4)
+	var grades := PackedStringArray(["全部品质"])
+	for rank in range(1, 7): grades.append(ItemDB.get_rarity_info(rank).name)
+	var grade := _museum_filter(filters, grades, _museum_rarity, func(i: int):
+		_museum_rarity = i
+		_museum_refilter())
+	if _museum_rarity: grade.add_theme_color_override("font_color", ItemDB.get_rarity_info(_museum_rarity).color)
+	_museum_filter(filters, PackedStringArray(["全部矿层", "浅层", "中层", "深层"]), _museum_depth, func(i: int):
+		_museum_depth = i
+		_museum_refilter())
+	var sources := PackedStringArray([""])
+	sources.append_array(PackedStringArray(ItemDB.MineCollectibles.SOURCES.keys()))
+	var titles := PackedStringArray(["全部容器"])
+	for key in ItemDB.MineCollectibles.SOURCES: titles.append(ItemDB.MineCollectibles.SOURCES[key])
+	_museum_filter(filters, titles, sources.find(_museum_source), func(i: int):
+		_museum_source = sources[i]
+		_museum_refilter())
+	InventorySkin.action(filters, "已带回" if _museum_collected_only else "全部藏品", func():
+		_museum_collected_only = not _museum_collected_only
+		_museum_refilter())
+	ids = ids.filter(func(id: String):
+		var item := ItemDB.get_item(id)
+		return (not _museum_collected_only or GameState.museum_collection.has(id)) \
+			and (_museum_rarity == 0 or item.rarity == _museum_rarity) \
+			and (_museum_depth == 0 or _museum_depth in item.museum_depths) \
+			and (_museum_source.is_empty() or item.museum_source == _museum_source))
+	var browser := InventorySkin.row(_list_box, 5)
+	ids.sort_custom(func(a: String, b: String):
+		var rarity := ItemDB.get_item_rarity(a) - ItemDB.get_item_rarity(b)
+		return rarity < 0 if rarity != 0 else a < b)
+	var pages := maxi(1, ceili(float(ids.size()) / MUSEUM_PAGE_SIZE))
+	_museum_page = clampi(_museum_page, 0, pages - 1)
+	InventorySkin.action(browser, "‹", func(): _museum_page -= 1; refresh_ui()).disabled = _museum_page == 0
+	InventorySkin.label(browser, "%d / %d" % [_museum_page + 1, pages])
+	InventorySkin.action(browser, "›", func(): _museum_page += 1; refresh_ui()).disabled = _museum_page + 1 >= pages
+	var milestones := [[GameState.MUSEUM_SEARCH, "鉴定速度 +15%"], [GameState.MUSEUM_STASH, "仓库 +2 行"],
+		[GameState.MUSEUM_SAFE, "安全箱 +1 行"], [GameState.MUSEUM_DISCOUNT, "商店减价 5%"]]
+	var matches := InventorySkin.label(browser, "共 %d 种" % ids.size(), InventorySkin.MUTED)
+	matches.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for milestone in milestones:
+		if GameState.museum_collection.size() < int(milestone[0]):
+			InventorySkin.label(browser, "%d 种 · %s" % milestone, InventorySkin.GOLD)
+			break
+	if ids.is_empty():
+		InventorySkin.label(_list_box, "这些条件下还没有带回藏品。" if _museum_collected_only else "此处没有该品质的藏品。")
+		return
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_box.add_child(grid)
+	for index in range(_museum_page * MUSEUM_PAGE_SIZE, mini(ids.size(), (_museum_page + 1) * MUSEUM_PAGE_SIZE)):
+		var id := ids[index]
+		var data := ItemDB.get_item(id)
+		var owned := int(GameState.museum_collection.get(id, 0))
+		var panel := _card(grid)
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var row := InventorySkin.row(panel, 6)
+		var art := InventorySkin.picture(row, InventorySkin.item_preview(id), Vector2(52, 51), data.desc)
+		if owned == 0: art.modulate = Color("#78717a")
+		var info := InventorySkin.column(row, 1)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		InventorySkin.label(info, data.name, ItemDB.get_item_color(id))
+		var source_label := InventorySkin.label(info, data.source, InventorySkin.SILVER)
+		source_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var status := "带回 ×%d" % owned if owned else "待带回"
+		InventorySkin.label(info, "%s · %s" % [status, GameState.format_money(int(data.sell_value))], InventorySkin.SAFE if owned else InventorySkin.MUTED)
+
+		var inspect := Button.new()
+		inspect.flat = true
+		inspect.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		inspect.tooltip_text = "检视%s" % data.name
+		inspect.accessibility_name = inspect.tooltip_text
+		var outline := InventorySkin.flat(Color.TRANSPARENT, ItemDB.get_item_color(id), 0, 0)
+		outline.draw_center = false
+		for state: String in ["hover", "pressed", "focus"]: inspect.add_theme_stylebox_override(state, outline)
+		inspect.pressed.connect(_museum_open.bind(id))
+		panel.add_child(inspect)
+
+
+func _museum_filter(parent: Control, choices: PackedStringArray, selected: int, on_select: Callable) -> OptionButton:
+	var menu := OptionButton.new()
+	menu.fit_to_longest_item = true
+	menu.add_theme_stylebox_override("normal", InventorySkin.flat(InventorySkin.TILE, InventorySkin.LINE))
+	for title in choices: menu.add_item(title)
+	menu.select(selected)
+	menu.item_selected.connect(on_select)
+	parent.add_child(menu)
+	return menu
+
+
+func _museum_refilter() -> void:
+	_museum_page = 0
+	_scroll.scroll_vertical = 0
+	refresh_ui()
+
+
+func _museum_open(id: String) -> void:
+	_museum_selected = id
+	_scroll.scroll_vertical = 0
+	refresh_ui()
+
+
+func _inspect_collectible(id: String) -> void:
+	var item := ItemDB.get_item(id)
+	InventorySkin.action(_list_box, "‹ 返回图鉴", _museum_open.bind("")).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var row := InventorySkin.row(_card(_list_box), 12)
+	var image_panel := _card(row)
+	InventorySkin.picture(image_panel, InventorySkin.item_preview(id), Vector2(117, 116))
+	var details := InventorySkin.column(row, 5)
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	InventorySkin.label(details, item.name, ItemDB.get_item_color(id))
+	InventorySkin.label(details, "%s　·　%d×%d 格　·　%d 克" % [
+		GameState.format_money(item.sell_value), item.w, item.h, roundi(item.weight * 1000)], InventorySkin.GOLD)
+	InventorySkin.label(details, item.source, InventorySkin.SILVER)
+	if item.has("other_source"):
+		InventorySkin.label(details, item.other_source, InventorySkin.SILVER)
+	InventorySkin.rule(details)
+	var lore := InventorySkin.label(details, item.desc)
+	lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var owned := int(GameState.museum_collection.get(id, 0))
+	InventorySkin.label(details, "带回 ×%d" % owned if owned else "待带回", InventorySkin.SAFE if owned else InventorySkin.MUTED)
+
+
 func _restock() -> void:
 	InventorySkin.heading(_list_box,"rig","随身补给")
 	var grid := GridContainer.new()
@@ -189,7 +338,8 @@ func _restock() -> void:
 	grid.add_theme_constant_override("v_separation", 5)
 	_list_box.add_child(grid)
 	for entry in GameState.RESTOCK_TARGETS:
-		var id: String = entry.id
+		var id := GameState.restock_item_id(entry)
+		if id.is_empty(): continue
 		var have := GameState.count_carried_item(id)
 		var row := InventorySkin.row(_card(grid), 6)
 		row.custom_minimum_size = Vector2(161,54)
@@ -197,8 +347,30 @@ func _restock() -> void:
 		var info := InventorySkin.column(row)
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		InventorySkin.label(info,ItemDB.get_item(id).name)
-		InventorySkin.label(info,"%d / %d" % [have,entry.want],InventorySkin.SAFE if have >= entry.want else InventorySkin.GOLD)
-	InventorySkin.action(_list_box,"补齐缺口",func(): _result(GameState.quick_restock_preset(),"sfx_coin"),true)
+		var counts := InventorySkin.row(info, 1)
+		InventorySkin.label(counts, "%d /" % have, InventorySkin.SILVER)
+		var target := SpinBox.new()
+		target.min_value = 0
+		target.max_value = 999
+		target.value = GameState.restock_amount(entry)
+		target.custom_minimum_size.x = 54
+		target.get_line_edit().add_theme_font_override("font", InventorySkin.FONT)
+		target.get_line_edit().add_theme_font_size_override("font_size", 12)
+		target.tooltip_text = "随身目标数量（0 跳过）"
+		counts.add_child(target)
+		target.value_changed.connect(func(value: float):
+			GameState.restock_targets[id] = int(value)
+			_refresh_restock_quote())
+	_restock_button = InventorySkin.action(_list_box, "", func(): _result(GameState.quick_restock_preset(), "sfx_coin"), true)
+	_refresh_restock_quote()
+
+
+func _refresh_restock_quote() -> void:
+	var quote := GameState.restock_quote()
+	_restock_button.text = "补齐 · 仓库 %d 件 · 直购 %s" % [quote.stored, GameState.format_money(int(quote.cost))]
+	if quote.missing > 0: _restock_button.text += " · 仍缺 %d" % quote.missing
+	_restock_button.disabled = not quote.ok
+	if not quote.ok and quote.missing == 0: _restock_button.text = "常备物资已备齐"
 
 
 func _unhandled_input(event: InputEvent) -> void:

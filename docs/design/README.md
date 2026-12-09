@@ -20,6 +20,7 @@
 | **08** | [08_战斗系统改造方案.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/08_%E6%88%98%E6%96%97%E7%B3%BB%E7%BB%9F%E6%94%B9%E9%80%A0%E6%96%B9%E6%A1%88.md) | 现状诊断、打击感底座、近战/远程 13 类武器玩法、状态联动与切换攻击、代码结构与分阶段实施 |
 | **08** | [背包占格与撤离取舍](08_背包占格与撤离取舍.md) | 出击补给、武器轮廓、藏品每格估值与三箱路线装包对照 |
 | **09** | [09_古堡庄园模块化建造与装扮方案.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/09_%E5%8F%A4%E5%A0%A1%E5%BA%84%E5%9B%AD%E6%A8%A1%E5%9D%97%E5%8C%96%E5%BB%BA%E9%80%A0%E4%B8%8E%E8%A3%85%E6%89%AE%E6%96%B9%E6%A1%88.md) | 模块化哥特古堡拼楼（地上 4 层 + 地下 2 层酒窖/金库）、四层家具叠放、战利品/盔甲架实体陈列与 RGB 室内光影 |
+| **10** | [10_搜打撤核心循环深度升级方案.md](file:///Users/libenshi/Desktop/godot/love_and_fight/docs/design/10_%E6%90%9C%E6%89%93%E6%92%A4%E6%A0%B8%E5%BF%83%E5%BE%AA%E7%8E%AF%E6%B7%B1%E5%BA%A6%E5%8D%87%E7%BA%A7%E6%96%B9%E6%A1%88.md) | 装备随机词条与品质解耦、实体配件插槽、跌落机制调优、400+ 种收集品及其美术、估值与世界观出处、可扩容大仓库/箱中箱、一键起装与差异化撤离 |
 
 ---
 

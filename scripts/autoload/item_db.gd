@@ -3,15 +3,16 @@ extends Node
 
 # 暗区突围·无限风格 6 阶品质色板与名称 + 0阶泰拉式无阶唯一奇物饰品
 const RARITY_META: Dictionary = {
-	0: {"name": "无阶奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.96), "search_sec": 1.85},
-	1: {"name": "普通", "color": Color("#ded5d8"), "bg": Color(0.22, 0.21, 0.27, 0.90), "search_sec": 0.45},
-	2: {"name": "精良", "color": Color("#6ee08a"), "bg": Color(0.14, 0.30, 0.22, 0.90), "search_sec": 0.55},
-	3: {"name": "稀有", "color": Color("#79b9ff"), "bg": Color(0.13, 0.26, 0.38, 0.90), "search_sec": 0.68},
-	4: {"name": "史诗", "color": Color("#b980f0"), "bg": Color(0.27, 0.16, 0.38, 0.92), "search_sec": 0.85},
-	5: {"name": "传说", "color": Color("#fae078"), "bg": Color(0.40, 0.30, 0.12, 0.94), "search_sec": 1.05},
-	6: {"name": "绝密大红", "color": Color("#ff5c6c"), "bg": Color(0.48, 0.11, 0.17, 0.96), "search_sec": 1.35},
+	0: {"name": "奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.96), "search_sec": 1.85},
+	1: {"name": "寻常", "color": Color("#ded5d8"), "bg": Color(0.22, 0.21, 0.27, 0.90), "search_sec": 0.45},
+	2: {"name": "精工", "color": Color("#6ee08a"), "bg": Color(0.14, 0.30, 0.22, 0.90), "search_sec": 0.55},
+	3: {"name": "稀罕", "color": Color("#79b9ff"), "bg": Color(0.13, 0.26, 0.38, 0.90), "search_sec": 0.68},
+	4: {"name": "秘铸", "color": Color("#b980f0"), "bg": Color(0.27, 0.16, 0.38, 0.92), "search_sec": 0.85},
+	5: {"name": "传世", "color": Color("#fae078"), "bg": Color(0.40, 0.30, 0.12, 0.94), "search_sec": 1.05},
+	6: {"name": "赤红秘宝", "color": Color("#ff5c6c"), "bg": Color(0.48, 0.11, 0.17, 0.96), "search_sec": 1.35},
 }
 
+const MineCollectibles = preload("res://scripts/data/mine_collectibles.gd")
 var ITEMS: Dictionary = {}
 
 const BASE_ITEMS: Dictionary = {
@@ -40,7 +41,7 @@ const BASE_ITEMS: Dictionary = {
 
 	# ==================== WEAPONS (Melee / Ranged / Magic) ====================
 	"wpn_shortsword": {
-		"id": "wpn_shortsword", "name": "猎魔银短剑", "cat": "weapon", "wtype": "melee", "rarity": 1, "req_rep": 1,
+		"id": "wpn_shortsword", "name": "鸦镇巡夜剑", "cat": "weapon", "wtype": "melee", "rarity": 1, "req_rep": 1,
 		"w": 1, "h": 3, "max_stack": 1, "weight": 1.6, "price": 90, "sell_value": 40,
 		"damage": 20, "armor_dmg": 8.0, "pen_level": 1, "crit_chance": 0.12,
 		"cooldown": 0.28, "reach": 40.0, "knockback": 155.0, "beam": false, "stamina_cost": 6.0,
@@ -48,7 +49,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "1×3 | 穿甲1 | 轻快近战银刃，极低体力消耗。"
 	},
 	"wpn_bloodsword": {
-		"id": "wpn_bloodsword", "name": "绯月魔剑", "cat": "weapon", "wtype": "melee", "rarity": 5, "req_rep": 2,
+		"id": "wpn_bloodsword", "name": "猩红誓约", "cat": "weapon", "wtype": "melee", "rarity": 5, "req_rep": 2,
 		"w": 2, "h": 4, "max_stack": 1, "weight": 3.4, "price": 560, "sell_value": 270,
 		"damage": 36, "armor_dmg": 18.0, "pen_level": 4, "crit_chance": 0.22,
 		"cooldown": 0.42, "reach": 50.0, "knockback": 220.0, "beam": true, "stamina_cost": 12.0,
@@ -57,7 +58,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "2×4 | 穿甲4 | 挥砍斩出穿透绯红月牙剑气，无视低级护甲！"
 	},
 	"wpn_crossbow": {
-		"id": "wpn_crossbow", "name": "暗月连弩", "cat": "weapon", "wtype": "ranged", "rarity": 2, "req_rep": 1,
+		"id": "wpn_crossbow", "name": "猎手连弩", "cat": "weapon", "wtype": "ranged", "rarity": 2, "req_rep": 1,
 		"w": 3, "h": 2, "max_stack": 1, "weight": 2.1, "price": 220, "sell_value": 95,
 		"damage": 18, "armor_dmg": 9.0, "pen_level": 2, "crit_chance": 0.14,
 		"cooldown": 0.24, "mag_size": 8, "reload_time": 1.35, "pellets": 1,
@@ -75,7 +76,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "4×2 | 弹匣4 | 重型高伤火枪，配高穿弹可一枪击穿重甲精英！"
 	},
 	"wpn_scattergun": {
-		"id": "wpn_scattergun", "name": "猎魔双管霰弹铳", "cat": "weapon", "wtype": "ranged", "rarity": 4, "req_rep": 2,
+		"id": "wpn_scattergun", "name": "双管猎铳", "cat": "weapon", "wtype": "ranged", "rarity": 4, "req_rep": 2,
 		"w": 3, "h": 2, "max_stack": 1, "weight": 3.5, "price": 520, "sell_value": 240,
 		"damage": 17, "armor_dmg": 12.0, "pen_level": 2, "crit_chance": 0.15,
 		"cooldown": 0.58, "mag_size": 5, "reload_time": 1.75, "pellets": 4,
@@ -84,7 +85,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "3×2 | 弹匣5 | 单发倾泻 4 颗霰弹珠，近距瞬间撕裂兽群与护甲耐久！"
 	},
 	"wpn_astral_staff": {
-		"id": "wpn_astral_staff", "name": "星界弹射法杖", "cat": "weapon", "wtype": "magic", "rarity": 4, "req_rep": 2,
+		"id": "wpn_astral_staff", "name": "星象银杖", "cat": "weapon", "wtype": "magic", "rarity": 4, "req_rep": 2,
 		"w": 2, "h": 4, "max_stack": 1, "weight": 1.9, "price": 460, "sell_value": 210,
 		"damage": 28, "armor_dmg": 15.0, "pen_level": 3, "crit_chance": 0.18,
 		"cooldown": 0.36, "proj_speed": 300.0, "knockback": 110.0, "bounces": 4, "stamina_cost": 9.0,
@@ -93,7 +94,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "2×4 | 穿甲3 | 无需弹药，发射在洞穴岩壁间反弹 4 次的星界秘法球！"
 	},
 	"wpn_void_scepter": {
-		"id": "wpn_void_scepter", "name": "虚空审判权杖", "cat": "weapon", "wtype": "magic", "rarity": 6, "req_rep": 3,
+		"id": "wpn_void_scepter", "name": "旧月权杖", "cat": "weapon", "wtype": "magic", "rarity": 6, "req_rep": 3,
 		"w": 2, "h": 4, "max_stack": 1, "weight": 2.0, "price": 1180, "sell_value": 580,
 		"damage": 44, "armor_dmg": 26.0, "pen_level": 5, "crit_chance": 0.28,
 		"cooldown": 0.34, "proj_speed": 380.0, "knockback": 140.0, "bounces": 3, "pierce": 2, "stamina_cost": 11.0,
@@ -104,21 +105,21 @@ const BASE_ITEMS: Dictionary = {
 
 	# ==================== AMMO (2x1 boxes; weight per round plus box tare) ====================
 	"ammo_lead": {
-		"id": "ammo_lead", "name": "粗铸铅芯弹", "cat": "ammo", "rarity": 1, "req_rep": 1,
+		"id": "ammo_lead", "name": "粗铸铅弹", "cat": "ammo", "rarity": 1, "req_rep": 1,
 		"w": 2, "h": 1, "max_stack": 60, "weight": 0.04, "pack_weight": 0.20, "price": 3, "sell_value": 1,
 		"pen_level": 1, "dmg_mult": 1.0, "armor_dmg_mult": 1.0,
 		"icon": "res://assets/sprites/items/ammo_lead.png",
 		"desc": "穿甲 1 · 镇上铁匠铺随手灌出的粗铅丸，对付血肉尚可，碰上厚铁甲只会溅起一串火星。"
 	},
 	"ammo_silver_ap": {
-		"id": "ammo_silver_ap", "name": "猎魔淬银穿甲弹", "cat": "ammo", "rarity": 3, "req_rep": 1,
+		"id": "ammo_silver_ap", "name": "圣银穿甲弹", "cat": "ammo", "rarity": 3, "req_rep": 1,
 		"w": 2, "h": 1, "max_stack": 60, "weight": 0.045, "pack_weight": 0.20, "price": 10, "sell_value": 4,
 		"pen_level": 3, "dmg_mult": 1.12, "armor_dmg_mult": 1.35,
 		"icon": "res://assets/sprites/items/ammo_silver_ap.png",
 		"desc": "穿甲 3 · 猎魔公会制式尖头银弹，弹芯混有秘银屑，专为撕开古堡骨戟卫士的旧甲而生。"
 	},
 	"ammo_abyss_tungsten": {
-		"id": "ammo_abyss_tungsten", "name": "深渊钨芯重弹", "cat": "ammo", "rarity": 5, "req_rep": 2,
+		"id": "ammo_abyss_tungsten", "name": "黑钨重弹", "cat": "ammo", "rarity": 5, "req_rep": 2,
 		"w": 2, "h": 1, "max_stack": 60, "weight": 0.05, "pack_weight": 0.20, "price": 28, "sell_value": 12,
 		"pen_level": 5, "dmg_mult": 1.25, "armor_dmg_mult": 1.75,
 		"icon": "res://assets/sprites/items/ammo_abyss_tungsten.png",
@@ -141,7 +142,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "2×2 | 防护3级 · 耐久70 | 自带头灯，大幅扩大地下照明视野！"
 	},
 	"helm_abyss_crown": {
-		"id": "helm_abyss_crown", "name": "暗月守护者冠盔", "cat": "helmet", "rarity": 5, "req_rep": 3,
+		"id": "helm_abyss_crown", "name": "守夜人冠盔", "cat": "helmet", "rarity": 5, "req_rep": 3,
 		"w": 2, "h": 2, "max_stack": 1, "weight": 3.0, "price": 680, "sell_value": 310,
 		"armor_class": 5, "max_durability": 115.0, "light_bonus": 0.75,
 		"icon": "res://assets/sprites/items/helm_abyss_crown.png",
@@ -150,7 +151,7 @@ const BASE_ITEMS: Dictionary = {
 
 	# ==================== BODY ARMORS (2x2) ====================
 	"arm_hunter_coat": {
-		"id": "arm_hunter_coat", "name": "夜行猎人风衣", "cat": "armor", "rarity": 2, "req_rep": 1,
+		"id": "arm_hunter_coat", "name": "乌鸦猎手风衣", "cat": "armor", "rarity": 2, "req_rep": 1,
 		"w": 3, "h": 3, "max_stack": 1, "weight": 3.5, "price": 180, "sell_value": 80,
 		"armor_class": 2, "max_durability": 55.0, "hp_bonus": 25,
 		"icon": "res://assets/sprites/items/arm_hunter_coat.png",
@@ -164,7 +165,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "3×3 | 防护4级 · 耐久100 | 生命+55，可硬扛地牢骨矛与暗影波！"
 	},
 	"arm_crimson_aegis": {
-		"id": "arm_crimson_aegis", "name": "绯红神盾重甲", "cat": "armor", "rarity": 6, "req_rep": 3,
+		"id": "arm_crimson_aegis", "name": "猩红壁垒重甲", "cat": "armor", "rarity": 6, "req_rep": 3,
 		"w": 3, "h": 3, "max_stack": 1, "weight": 8.5, "price": 1240, "sell_value": 590,
 		"armor_class": 6, "max_durability": 150.0, "hp_bonus": 90,
 		"icon": "res://assets/sprites/items/arm_inquisitor_plate.png",
@@ -173,21 +174,21 @@ const BASE_ITEMS: Dictionary = {
 
 	# ==================== TACTICAL RIGS (2x2 -> Adds Quick Rig Grid + Reload Speed!) ====================
 	"rig_scout": {
-		"id": "rig_scout", "name": "轻型猎手胸挂", "cat": "rig", "rarity": 1, "req_rep": 1,
+		"id": "rig_scout", "name": "猎手皮弹带", "cat": "rig", "rarity": 1, "req_rep": 1,
 		"w": 3, "h": 2, "max_stack": 1, "weight": 1.1, "price": 110, "sell_value": 45,
 		"grid_cols": 3, "grid_rows": 2, "reload_bonus": 0.12,
 		"icon": "res://assets/sprites/items/rig_scout.png",
 		"desc": "提供 3×2 快捷胸挂格（装弹药/药水），换弹提速 12%。"
 	},
 	"rig_hunter": {
-		"id": "rig_hunter", "name": "暗月战术胸挂", "cat": "rig", "rarity": 3, "req_rep": 2,
+		"id": "rig_hunter", "name": "巡夜多囊胸带", "cat": "rig", "rarity": 3, "req_rep": 2,
 		"w": 3, "h": 2, "max_stack": 1, "weight": 1.8, "price": 320, "sell_value": 145,
 		"grid_cols": 4, "grid_rows": 2, "reload_bonus": 0.25,
 		"icon": "res://assets/sprites/items/rig_hunter.png",
 		"desc": "提供 4×2 快捷胸挂格，换弹提速 25%。"
 	},
 	"rig_abyss_tactical": {
-		"id": "rig_abyss_tactical", "name": "深渊远征弹挂", "cat": "rig", "rarity": 5, "req_rep": 3,
+		"id": "rig_abyss_tactical", "name": "勘探队弹药胸带", "cat": "rig", "rarity": 5, "req_rep": 3,
 		"w": 3, "h": 2, "max_stack": 1, "weight": 2.4, "price": 620, "sell_value": 280,
 		"grid_cols": 4, "grid_rows": 3, "reload_bonus": 0.38,
 		"icon": "res://assets/sprites/items/rig_hunter.png",
@@ -196,21 +197,21 @@ const BASE_ITEMS: Dictionary = {
 
 	# ==================== TACTICAL BACKPACKS (Resizes Backpack Grid!) ====================
 	"bag_delver": {
-		"id": "bag_delver", "name": "矿工行囊 (6×5)", "cat": "bag", "rarity": 2, "req_rep": 1,
+		"id": "bag_delver", "name": "矿工帆布行囊", "cat": "bag", "rarity": 2, "req_rep": 1,
 		"w": 3, "h": 3, "max_stack": 1, "weight": 1.5, "price": 160, "sell_value": 70,
 		"grid_cols": 6, "grid_rows": 5, "carry_bonus": 4.0,
 		"icon": "res://assets/sprites/items/bag_delver.png",
 		"desc": "标准 6×5 塔科夫网格背包，负重上限 +4kg。"
 	},
 	"bag_darkmoon": {
-		"id": "bag_darkmoon", "name": "暗月战术大包 (8×6)", "cat": "bag", "rarity": 4, "req_rep": 2,
+		"id": "bag_darkmoon", "name": "灰鸦远行皮囊", "cat": "bag", "rarity": 4, "req_rep": 2,
 		"w": 3, "h": 3, "max_stack": 1, "weight": 2.6, "price": 460, "sell_value": 210,
 		"grid_cols": 8, "grid_rows": 6, "carry_bonus": 10.0,
 		"icon": "res://assets/sprites/items/bag_darkmoon.png",
 		"desc": "扩容至 8×6 巨型网格背包，轻松塞下两幅大红油画！负重+10kg。"
 	},
 	"bag_abyss_expedition": {
-		"id": "bag_abyss_expedition", "name": "深渊远征巨包 (9×7)", "cat": "bag", "rarity": 5, "req_rep": 3,
+		"id": "bag_abyss_expedition", "name": "地底勘探重囊", "cat": "bag", "rarity": 5, "req_rep": 3,
 		"w": 3, "h": 3, "max_stack": 1, "weight": 3.4, "price": 860, "sell_value": 400,
 		"grid_cols": 9, "grid_rows": 7, "carry_bonus": 18.0,
 		"icon": "res://assets/sprites/items/bag_darkmoon.png",
@@ -243,21 +244,21 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "垂直垂放攀爬（靠近按 W/S 上下）。浸过焦油的麻绳，潮湿竖井里也不容易打滑。"
 	},
 	"med_bandage": {
-		"id": "med_bandage", "name": "野战止血绷带", "cat": "consumable", "rarity": 1, "req_rep": 1,
+		"id": "med_bandage", "name": "粗麻止血绷带", "cat": "consumable", "rarity": 1, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 6, "weight": 0.12, "price": 24, "sell_value": 10,
 		"heal": 18, "cures": "bleed", "use_sec": 1.3,
 		"icon": "res://assets/sprites/items/med_bandage.png",
 		"desc": "读条 1.3s · 止住【流血】并回复 18 生命。灰布卷上还带着鸦羽药房淡淡的苦艾味。"
 	},
 	"med_splint": {
-		"id": "med_splint", "name": "外科固定夹板", "cat": "consumable", "rarity": 2, "req_rep": 1,
+		"id": "med_splint", "name": "橡木正骨夹板", "cat": "consumable", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 2, "max_stack": 4, "weight": 0.22, "price": 38, "sell_value": 16,
 		"heal": 20, "cures": "fracture", "use_sec": 1.9,
 		"icon": "res://assets/sprites/items/med_splint.png",
 		"desc": "读条 1.9s · 固定【骨折】并回复 20 生命。在断桥摔折腿时，这是逃出瘴气的唯一指望。"
 	},
 	"med_antidote": {
-		"id": "med_antidote", "name": "菌窟解毒血清", "cat": "consumable", "rarity": 2, "req_rep": 1,
+		"id": "med_antidote", "name": "草药清毒剂", "cat": "consumable", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 5, "weight": 0.18, "price": 42, "sell_value": 18,
 		"heal": 25, "cures": "poison", "use_sec": 1.5,
 		"icon": "res://assets/sprites/items/med_antidote.png",
@@ -276,7 +277,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "可挂入钥匙串（阵亡不掉）。缠着干涸紫晶蛛丝的细长密匙，可直接开启地底上锁密室与暗匣。"
 	},
 	"key_fungal_lab": {
-		"id": "key_fungal_lab", "name": "菌窟实验门禁", "cat": "keycard", "rarity": 3, "req_rep": 2,
+		"id": "key_fungal_lab", "name": "炼金菌室铜钥", "cat": "keycard", "rarity": 3, "req_rep": 2,
 		"w": 1, "h": 1, "max_stack": 5, "weight": 0.08, "price": 210, "sell_value": 100,
 		"icon": "res://assets/sprites/items/key_fungal_lab.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。皇家炼金术士留下的铜蚀门禁牌，边缘还沾着幽蓝菌斑。"
@@ -294,7 +295,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "可挂入钥匙串（阵亡不掉）。猩红王庭管家遗落的纯银钥匙，柄端冷得像刚从冰窖里捞出来。"
 	},
 	"key_crimson_red": {
-		"id": "key_crimson_red", "name": "血族红卡门禁", "cat": "keycard", "rarity": 6, "req_rep": 3,
+		"id": "key_crimson_red", "name": "始祖密室纹章", "cat": "keycard", "rarity": 6, "req_rep": 3,
 		"w": 1, "h": 1, "max_stack": 3, "weight": 0.08, "price": 680, "sell_value": 340,
 		"icon": "res://assets/sprites/items/key_crimson_red.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。浸过圣血与审判官指印的暗红门禁，唯一能叩开中深层「血族绝密宝库」的凭证。"
@@ -436,22 +437,22 @@ const BASE_ITEMS: Dictionary = {
 
 const WEAPON_MODS: Dictionary = {
 	"silencer": {
-		"id": "silencer", "name": "暗月消音筒", "noise_mult": 0.45,
+		"id": "silencer", "name": "哑铜消声罩", "noise_mult": 0.45,
 		"cost_ores": {"ore_iron": 2, "ore_mithril": 1}, "cost_gold": 120,
 		"desc": "噪音 -55% · 内衬吸音秘银网，让你在黑暗矿道里开火或挥刃时不至于惊动整窝猎手。"
 	},
 	"ext_mag": {
-		"id": "ext_mag", "name": "扩容弹匣 / 疾速握柄", "mag_mult": 1.5, "cd_mult": 0.88,
+		"id": "ext_mag", "name": "快装弹仓 / 平衡握柄", "mag_mult": 1.5, "cd_mult": 0.88,
 		"cost_ores": {"ore_iron": 2, "ore_gold": 1}, "cost_gold": 150,
 		"desc": "弹匣 +50%，近战/法杖攻速 +12% · 巴林亲手打磨的机械改件，换弹与挥砍都利落了一截。"
 	},
 	"ap_barrel": {
-		"id": "ap_barrel", "name": "血晶穿甲膛线", "pen_bonus": 1, "dmg_mult": 1.18,
+		"id": "ap_barrel", "name": "淬银刻槽膛管", "pen_bonus": 1, "dmg_mult": 1.18,
 		"cost_ores": {"ore_mithril": 2, "ore_bloodstone": 1}, "cost_gold": 220,
 		"desc": "穿甲 +1，伤害 +18% · 以碎血晶炙烤过的内膛，专用来掀翻深层重甲骑士的铁壳。"
 	},
 	"vamp_rune": {
-		"id": "vamp_rune", "name": "永夜嗜血符文", "crit_bonus": 0.12, "lifesteal_bonus": 0.05,
+		"id": "vamp_rune", "name": "猩红铭刻符印", "crit_bonus": 0.12, "lifesteal_bonus": 0.05,
 		"cost_ores": {"ore_gold": 1, "ore_bloodstone": 2}, "cost_gold": 260,
 		"desc": "暴击 +12%，吸血 +5% · 仿照猩红王庭旧仪刻下的血槽，每次见血都会反哺持械者一线生机。"
 	},
@@ -672,9 +673,10 @@ static func compute_ballistic_damage(raw_dmg: float, armor_dmg: float, pen_level
 
 func _init() -> void:
 	ITEMS = BASE_ITEMS.duplicate(true)
-	for d in [WeaponsCatalog.build_all(), ArmorBagsCatalog.build_all(), AccessoriesCatalog.build_all()]:
+	for d in [WeaponsCatalog.build_all(), ArmorBagsCatalog.build_all(), AccessoriesCatalog.build_all(), MineCollectibles.build_all()]:
 		for k in (d as Dictionary).keys():
 			ITEMS[str(k)] = (d as Dictionary)[k]
+	MineCollectibles.index_chests(ITEMS)
 	# These four wearables have individual art as well as the catalog's tier stats.
 	for id in ["wpn_shortsword", "wpn_crossbow", "helm_leather", "arm_hunter_coat"]:
 		ITEMS[id]["icon"] = BASE_ITEMS[id]["icon"]

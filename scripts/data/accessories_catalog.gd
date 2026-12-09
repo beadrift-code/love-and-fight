@@ -21,7 +21,7 @@ static func build_all() -> Dictionary:
 	var items: Dictionary = {}
 	var list: Array[Dictionary] = [
 		# ==================== 机动与平台类 (10) ====================
-		_acc("acc_hermes_boots", "暗月疾风长靴", "boot", Vector2i(2, 3), 320, "移速 +22% · 传闻出自失踪信使之手，鞋跟总带着一股穿堂冷风。", {"speed_bonus": 0.22}),
+		_acc("acc_hermes_boots", "信使疾风靴", "boot", Vector2i(2, 3), 320, "移速 +22% · 传闻出自失踪信使之手，鞋跟总带着一股穿堂冷风。", {"speed_bonus": 0.22}),
 		_acc("acc_cloud_bottle", "云朵秘瓶", "bottle", Vector2i(2, 3), 340, "空中额外 +1 段跳跃 · 玻璃瓶里锁着一团潮湿山雾，踩空时能托住你的脚底。", {"extra_jumps": 1}),
 		_acc("acc_blizzard_bottle", "寒霜旋风瓶", "bottle", Vector2i(2, 3), 380, "空中额外 +1 跳，跳跃高度 +12% · 晃动时会听见北境冬夜的呼啸声。", {"extra_jumps": 1, "jump_bonus": 0.12}),
 		_acc("acc_lucky_horseshoe", "秘银马蹄铁", "charm", Vector2i(2, 2), 360, "免疫高处坠落伤与骨折 · 老矿工钉在竖井绞盘上的护身铁，磨得发亮。", {"no_fall_dmg": true}),
@@ -49,12 +49,12 @@ static func build_all() -> Dictionary:
 		# ==================== 战斗与武器专精类 (14) ====================
 		_acc("acc_feral_claws", "狂野兽爪手套", "glove", Vector2i(2, 2), 620, "近战攻速 +35% · 兽皮指套浸满深渊躁气，握上刀柄便不自觉加快挥斩。", {"melee_spd_bonus": 0.35}),
 		_acc("acc_titan_glove", "泰坦力量拳套", "glove", Vector2i(2, 2), 600, "近战击退 +65%，攻击范围 +28% · 沉重的黑铁护手，挥出的每一击都像矿车撞击。", {"melee_kb_bonus": 0.65, "melee_reach_bonus": 0.28}),
-		_acc("acc_sniper_scope", "暗月狙击瞄具", "eye", Vector2i(2, 2), 680, "远程暴击 +28%，弹速 +40% · 磨制极精的紫晶镜片，在昏暗长廊里也能锁死要害。", {"ranged_crit_bonus": 0.28, "proj_speed_bonus": 0.40}),
+		_acc("acc_sniper_scope", "紫晶单片瞄镜", "eye", Vector2i(2, 2), 680, "远程暴击 +28%，弹速 +40% · 磨制极精的紫晶镜片，在昏暗长廊里也能锁死要害。", {"ranged_crit_bonus": 0.28, "proj_speed_bonus": 0.40}),
 		_acc("acc_magic_quiver", "秘法箭袋", "gear", Vector2i(2, 3), 660, "弓弩伤害 +28%，40% 概率不耗弹 · 袋底刻着微弱空间符文，箭矢总比数出来的多几支。", {"bow_dmg_bonus": 0.28, "ammo_save_chance": 0.40}),
 		_acc("acc_gunpowder_horn", "炼金黑火药号角", "gear", Vector2i(2, 2), 720, "火枪/短炮伤害 +32% 且子弹附带范围爆破 · 角内火药受潮不熄，震声如雷。", {"gun_dmg_bonus": 0.32, "blast_bonus": 0.35, "gun_explosive_rounds": true}),
 		_acc("acc_shark_tooth", "深渊鲨齿项链", "charm", Vector2i(1, 2), 680, "全攻击穿甲等级 +1 · 惨白锯齿串成的骨链，专咬重甲缝隙。", {"pen_bonus": 1}),
 		_acc("acc_destroyer_emblem", "毁灭者纹章", "charm", Vector2i(1, 2), 720, "全伤害 +22%，全暴击 +12% · 残破战旗上扯下的铜徽，沾满三百年未干的杀意。", {"all_dmg_bonus": 0.22, "all_crit_bonus": 0.12}),
-		_acc("acc_quick_loader", "疾速弹匣扣", "gear", Vector2i(2, 2), 560, "远程换弹速度 +45% · 猎魔老兵自制的弹簧快拔扣，盲装也不卡壳。", {"reload_bonus": 0.45}),
+		_acc("acc_quick_loader", "弹簧快拔扣", "gear", Vector2i(2, 2), 560, "远程换弹速度 +45% · 猎魔老兵自制的弹簧快拔扣，盲装也不卡壳。", {"reload_bonus": 0.45}),
 		_acc("acc_pierce_sigil", "贯甲符文印记", "gem", Vector2i(1, 2), 680, "远程弹道额外穿透 +2 敌 · 细如发丝的银色刻石，令弹丸势如破竹。", {"pierce_bonus": 2}),
 		_acc("acc_ricochet_prism", "折光弹射棱镜", "gem", Vector2i(1, 2), 760, "远程弹道岩壁反弹 +3 次，每次反弹增伤 +25% · 旧月碎晶磨成的多面体，改写了弹道走向。", {"bounce_bonus": 3, "bounce_dmg_bonus": 0.25}),
 		_acc("acc_executioner_seal", "处刑者暴击印玺", "ring", Vector2i(1, 1), 740, "暴击伤害倍率跃升至 2.20× · 审判庭处刑官的冷铁私章，出手便不留活口。", {"crit_mult_bonus": 0.70}),
@@ -75,9 +75,9 @@ static func build_all() -> Dictionary:
 		_acc("acc_stamina_flask", "永动耐力琉璃瓶", "bottle", Vector2i(2, 3), 350, "耐力上限 +40，回复速度 +35% · 瓶里晃着永远不会见底的淡绿薄荷露。", {"stamina_max_bonus": 40.0, "stamina_regen_bonus": 0.35}),
 
 		# ==================== 经济、社交与测绘类 (6) ====================
-		_acc("acc_discount_card", "黑市贵宾折价卡", "charm", Vector2i(1, 2), 420, "全镇三位商人处购物 8.5 折 · 边境黑市老主顾才认的暗纹铜牌。", {"shop_discount": 0.15}),
+		_acc("acc_discount_card", "黑市铜牌", "charm", Vector2i(1, 2), 420, "全镇三位商人处购物 8.5 折 · 边境黑市老主顾才认的暗纹铜牌。", {"shop_discount": 0.15}),
 		_acc("acc_greedy_coin", "贪婪黄金古币", "charm", Vector2i(1, 1), 420, "售出矿石与战利品金币 +18% · 边缘被咬过牙印的旧金币，商人们见了总愿意多给点价。", {"sell_bonus": 0.18}),
-		_acc("acc_insurance_seal", "暗月契约保单印", "ring", Vector2i(1, 1), 340, "战前装备投保费 -35% · 巴林亲手刻的铁印章，盖上去的装备他会多上点心。", {"insure_discount": 0.35}),
+		_acc("acc_insurance_seal", "巴林契约铁印", "ring", Vector2i(1, 1), 340, "战前装备投保费 -35% · 巴林亲手刻的铁印章，盖上去的装备他会多上点心。", {"insure_discount": 0.35}),
 		_acc("acc_repair_kit", "矮人便携修甲盒", "gear", Vector2i(2, 3), 330, "铁匠铺修甲费 -40% · 装满铆钉与小铁锤的油布盒，省下巴林不少工夫。", {"repair_discount": 0.40}),
 		_acc("acc_rose_brooch", "永夜蔷薇胸针", "charm", Vector2i(1, 1), 390, "赠礼好感度 +25% · 暗红丝绒衬底的旧银蔷薇，别在衣领上显得不那么像个粗鲁矿工。", {"gift_affection_bonus": 0.25}),
 		_acc("acc_abyss_compass", "深渊测绘魔仪", "eye", Vector2i(2, 2), 380, "迷雾大地图揭示半径 +65% · 父亲那代勘探队留下的黄铜测距仪，能提前摸清矿道脉络。", {"fog_radius_bonus": 0.65}),

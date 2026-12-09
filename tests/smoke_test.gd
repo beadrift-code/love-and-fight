@@ -38,6 +38,9 @@ func _ready() -> void:
 	await _test_inventory_interface()
 	_test_item_packing()
 	await _test_aerial_and_grapple_synergies()
+	_test_estate_supply_and_museum()
+	await _test_treasure_reveal_and_exits()
+	await preload("res://tests/museum_catalog_test.gd").run(self, _assert)
 
 	SaveSystem.delete_save()
 	SaveSystem.save_path = SaveSystem.DEFAULT_SAVE_PATH
@@ -198,6 +201,26 @@ func _test_market_counters() -> void:
 	_assert(GameState.backpack.count_def("ore_iron") == 1 and GameState.gold == balance + 196, "Selling a selected stack pays its displayed ore premium and preserves the other stack")
 	shop._sell_all.pressed.emit()
 	_assert(shop._offers.is_empty() and GameState.backpack.count_def("gift_blood_wine") == 1, "Bulk buyback preserves gifts and shows the empty shelf")
+	# 替换下来的武器/护甲可直接回卖给铁匠巴林（+10% 回收价），且一键卖战利品不会误卖装备！
+	GameState.backpack.add_item_auto("ore_iron", 1)
+	GameState.backpack.add_item_auto("wpn_shortsword", 1)
+	shop.open_shop("smith")
+	shop._set_section("sell")
+	var sw_price: int = GameState.merchant_buyback_price("wpn_shortsword", "smith")
+	_assert(sw_price > int(ItemDB.get_item("wpn_shortsword").get("sell_value", 0)), "Smith Balin pays +10% buyback premium for spare gear")
+	var bulk_r: Dictionary = GameState.sell_all_backpack_loot("smith")
+	_assert(bulk_r.count == 1 and GameState.backpack.count_def("wpn_shortsword") == 1, "Bulk-sell loot preserves spare weapons in backpack")
+	shop.refresh_shop()
+	var sw_inst: ItemInstance = null
+	for b_it in GameState.backpack.items:
+		if b_it.def_id == "wpn_shortsword":
+			sw_inst = b_it
+			break
+	shop._select("sell%d" % sw_inst.uid)
+	balance = GameState.gold
+	shop._transact()
+	_assert(GameState.backpack.count_def("wpn_shortsword") == 0 and GameState.gold == balance + sw_price, "Player can sell replaced weapons/gear back to merchants")
+	shop.open_shop("alchemy")
 	GameState.daily_black_market.assign([
 		{"def_id":"pot_heal", "qty":1, "price":9, "sold":false},
 		{"def_id":"pot_heal", "qty":2, "price":15, "sold":false},
@@ -340,13 +363,15 @@ func _test_compact_raid(raid: AbyssRaidScene) -> void:
 		for x in range(world.width):
 			walk.set_point_solid(Vector2i(x, y), world.is_solid(x, y) or world.is_solid(x, y - 1))
 	var start := raid.SPAWN_TILE + Vector2i.UP
+	var power_cell := world.world_to_tile(raid._power_pos) + Vector2i.UP
+	_assert(not walk.get_id_path(start, power_cell).is_empty(), "The remote power switch has a two-tile path from spawn")
 	var depths: Array[int] = []
 	var chest_blocks_exit := false
 	for exit_point in raid.extractions:
 		var floor_tile := world.world_to_tile(exit_point.pos)
 		var path := walk.get_id_path(start, floor_tile + Vector2i.UP)
 		_assert(not path.is_empty(), "Two-tile clearance from spawn to " + str(exit_point.id))
-		if exit_point.kind == "lockpick_hatch": depths.append(floor_tile.y - raid.SURFACE_Y)
+		if str(exit_point.id).begins_with("ext_hatch_"): depths.append(floor_tile.y - raid.SURFACE_Y)
 		for chest in raid.chests:
 			if Vector2(chest.pos).distance_to(exit_point.pos) < 46.0: chest_blocks_exit = true
 	_assert(not chest_blocks_exit, "Exit interaction space is clear of nearby chests")
@@ -408,7 +433,7 @@ func _test_compact_raid(raid: AbyssRaidScene) -> void:
 	var exit_bodies := {}
 	for fitting in raid.extractions:
 		exit_bodies[fitting.spr.texture.resource_path] = fitting.spr.hframes
-	_assert(exit_bodies.size() == 4 and exit_bodies.values().count(3) == 4, "Four exit mechanisms each expose three progress frames")
+	_assert(exit_bodies.size() == 5 and exit_bodies.values().count(3) == 5, "Four extraction routes and the boss altar each expose three progress frames")
 	# Exercise a controlled solid patch away from the playable galleries.
 	for y in range(2, 5):
 		for x in range(7, 10):
@@ -456,7 +481,7 @@ func _test_6_combat_rig_reload_roguelike_and_fog_map() -> void:
 	_assert(raid.player.rig != null, "Player uses layered CharacterRig")
 	_assert(raid.player.try_dodge_roll() and raid.player.roll_timer > 0.0, "Player executes Shift Dodge Roll with stamina")
 	_assert(raid.blessing_altars.size() == 2, "2 In-Raid Roguelike Blessing Altars spawned")
-	_assert(raid.extractions.size() == 7, "All 7 Fixed Extractions present (4x Lockpick Hatches + Rail + No-Bag Hatch + Abyss Altar)")
+	_assert(raid.extractions.size() == 7, "Seven mapped exits keep the four depth stations, main rail, vent and boss altar")
 	_assert(GameState.count_carried_item("item_lockpick") >= 3, "Player starts raid carrying >= 3 Lockpicks")
 	_assert(raid.map_overlay != null and raid.map_overlay.explored_count > 100, "Fog-of-War Minimap reveals tiles around player")
 	_assert(raid.chests.size() >= 25, "High-density container count (>= 25 searchable containers)")
@@ -1489,8 +1514,8 @@ func _test_item_packing() -> void:
 	old.backpack = []
 	old.safe_box = []
 	old.stash = []
-	for y in 8:
-		for x in 10:
+	for y in GameState.stash.rows:
+		for x in GameState.stash.cols:
 			var coin := ItemInstance.create("acc_greedy_coin")
 			coin.gx = x
 			coin.gy = y
@@ -1539,6 +1564,18 @@ func _test_aerial_and_grapple_synergies() -> void:
 	await get_tree().process_frame
 
 	# 1. Rising melee synergies (sword upward lift + launch, dagger air hover, spear sky thrust)
+	GameState.equip_item_by_id("primary", "wpn_shortsword", false)
+	p.set_hotbar_slot(0)
+	p.velocity = Vector2(0, -90)
+	p.perform_primary_action(p.global_position + Vector2(-80, -19))
+	var actual := p._melee_data
+	_assert(p._melee_phase == PlayerSide.MeleePhase.WINDUP and actual.style == "rise_cut" and p.rig._swing_style == actual.style, "Jump attack selects the rising sword anticipation through the primary input")
+	p._update_melee_timeline(actual.windup)
+	p.rig.sync_melee_pose(p._melee_phase, p._melee_phase_t, actual)
+	p.rig.update_rig(0.0, CharacterRig.AnimState.JUMP, -1, (actual.aim_dir as Vector2).angle(), false, false)
+	_assert(p.rig.rear_arm.frame == CharacterRig.Pose.LIFT and p.rig.facing == -1 and actual.aim_dir.y < 0.0, "First active sword frame lifts the knee and mirrors the rising hit direction")
+	p._cancel_melee_swing()
+	_assert(not p.rig._follows_melee and p.rig._swing == 0.0, "Cancelling an aerial swing also clears its visual clock")
 	p.velocity = Vector2(0.0, -90.0)
 	var md_sw := {"dmg": 20, "reach": 44.0, "windup": 0.10}
 	WeaponBehaviors.apply_rising_melee_bonus(p, "sword", Vector2(1, 0), md_sw)
@@ -1548,25 +1585,41 @@ func _test_aerial_and_grapple_synergies() -> void:
 	var md_dg := {"dmg": 14, "reach": 34.0, "windup": 0.06}
 	WeaponBehaviors.apply_rising_melee_bonus(p, "dagger", Vector2(1, 0), md_dg)
 	_assert(p._air_hover_t >= 0.14, "Dagger rising attack grants brief aerial hover")
+	_assert(md_dg.style == "air_stab", "A hovering dagger gets a short thrust")
 
 	# 2. Heavy plunge dive (axe meteor slam & spear dragoon dive)
 	var plunge_ok: bool = WeaponBehaviors.start_plunge_dive(p, "axe", Vector2(0, 1), 32, 2, 16.0, 0.2, 1.5, 180.0, 1.0)
 	_assert(plunge_ok and p._plunge_active and p._plunge_subtype == "axe" and p.velocity.y >= 400.0, "Axe plunge enters accelerated Meteor Slam dive")
+	_assert(p.rig.anim_state == CharacterRig.AnimState.DROP_HEAVY and p.rig.rear_arm.frame == CharacterRig.Pose.DIVE, "Heavy dive holds its committed pose before any landing")
 	p._plunge_active = false
 
+	GameState.equip_item_by_id("primary", "wpn_spear_t2_halberd", false)
+	p.set_hotbar_slot(0)
 	var spear_ok: bool = WeaponBehaviors.start_plunge_dive(p, "spear", Vector2(0.6, 0.8).normalized(), 28, 2, 14.0, 0.2, 1.5, 160.0, 1.0)
 	_assert(spear_ok and p._plunge_active and p._plunge_subtype == "spear", "Spear plunge enters diagonal Dragoon Dive")
+	var arm := p.rig.front_arm
+	_assert(p.rig.anim_state == CharacterRig.AnimState.DROP_SPEAR and arm.global_position.direction_to(arm.to_global(Vector2.RIGHT)).dot(p._plunge_dir) > 0.99, "Leaning spear follows the committed diagonal instead of the cursor")
+	WeaponBehaviors.start_plunge_dive(p, "spear", Vector2(-0.6, 0.8), 28, 2, 14.0, 0.2, 1.5, 160.0, 1.0)
+	_assert(p.rig.facing == -1 and arm.global_position.direction_to(arm.to_global(Vector2.RIGHT)).dot(p._plunge_dir) > 0.99, "Leftward dive mirrors both body and spear point")
+	GameState.equip_item_by_id("primary", "wpn_flail_t3_spiked", false)
+	p.set_hotbar_slot(0)
+	WeaponBehaviors.start_plunge_dive(p, "flail", Vector2.DOWN, 24, 2, 14.0, 0.2, 1.5, 140.0, 1.0)
+	var angle := p._flail_spin_angle
+	p._update_plunge_dive(0.04)
+	_assert(p.rig.anim_state == CharacterRig.AnimState.DROP_CHAIN and p.rig.held_spr.frame_coords.y == 1 and p._flail_spin_angle != angle and p.rig._swing == 0.0, "Drilling unwinds the flail sprite and advances the orbit without restarting a swing")
 	p._plunge_active = false
 
 	# 3. Aerial ranged synergies: Handcannon Rocket Jump + Landing Cushion Blast + Shortbow hover + Longbow slowfall snipe
 	p.velocity = Vector2(0.0, -40.0)
 	var rj: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(0.1, 0.95).normalized(), true)
 	_assert(p.velocity.y <= -300.0 and str(rj["tag"]) == "★ 反冲跃升!", "Handcannon downward mid-air shot triggers Rocket Jump")
+	_assert(p.rig._swing_style == "rocket" and p.rig.rear_arm.frame == CharacterRig.Pose.LIFT, "Upward recoil tucks the hunter's legs")
 
 	p.velocity = Vector2(0.0, 320.0)
 	p._peak_fall_speed = 380.0
 	var cb: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(0.0, 1.0), true)
 	_assert(p._peak_fall_speed == 0.0 and p.velocity.y < 0.0 and str(cb["tag"]) == "★ 缓冲炮!", "Handcannon falling downward shot cancels fall damage via Cushion Blast")
+	_assert(p.rig._swing_style == "cushion" and p.rig.rear_arm.frame == CharacterRig.Pose.AIR_AIM, "Fall braking braces the legs on the shot")
 
 	p._air_hover_t = 0.0
 	WeaponBehaviors.apply_aerial_ranged_synergy(p, "shortbow", Vector2(1, 0), false)
@@ -1580,12 +1633,17 @@ func _test_aerial_and_grapple_synergies() -> void:
 	p.grapple_active = true
 	p._grapple_enemy = null
 	p.grapple_tip = p.global_position + Vector2(0, -24)
+	p.grapple_vel = Vector2.UP * 520.0
+	_assert(p._hook_display_tip() == p.grapple_tip + Vector2.DOWN * 8.0, "The closed jaws sit on the visible underside of a ceiling tile")
 	var wh: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "longbow", Vector2(1, 0), false)
 	_assert(p.grapple_active and int(wh["pen_bonus"]) == 1 and str(wh["tag"]) == "★ 悬吊狙击!", "Wall-hanging grapple shot stays anchored with snipe bonus")
+	p.rig.grip_hook(true, p.grapple_tip)
+	_assert(p.is_hanging_from_hook() and p.rig._hook_arm.visible and not p.rig.rear_arm.visible, "The off hand holds the rope while the weapon hand is free")
 
 	p.grapple_tip = p.global_position + Vector2(120, -40)
 	var bf: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(1, 0), true)
 	_assert(not p.grapple_active and p.velocity.x < -120.0 and str(bf["tag"]) == "★ 飞索脱身射!", "Mid-grapple cannon shot releases grapple into backflip recoil")
+	_assert(not p.rig._hook_arm.visible and p.rig.rear_arm.visible and p.rig._swing_style == "release_flip", "The release shot drops the rope on the same frame as the flip")
 
 	p.grapple_active = true
 	p.velocity = Vector2(260.0, -80.0)
@@ -1600,5 +1658,236 @@ func _test_aerial_and_grapple_synergies() -> void:
 		w_axe = {"subtype": "axe", "reach": 46.0}
 	var gs_ok: bool = WeaponBehaviors.perform_grapple_melee_strike(p, w_axe, p.global_position + Vector2(80, 0), 30, 2, 14.0, 0.2, 1.5, 160.0)
 	_assert(gs_ok and not p.grapple_active and p._invuln_timer >= 0.20, "Grapple melee strike releases grapple with brief i-frames and momentum")
+	_assert(p.rig._swing_style == "hook_crush", "A grapple axe strike uses an airborne chop")
+	var sniper := CaveEnemy.spawn(holder, tw, p.position + Vector2(42, 0), "sniper_skeleton")
+	sniper._begin_windup(p, EnemyAttackPattern.windup(sniper.kind))
+	sniper._last_hit_vel = Vector2.UP * 180.0
+	if sniper.apply_launch_airborne():
+		sniper._combat_art(CaveEnemy.Pose.HURT)
+	_assert(absf(sniper._spr.rotation) > 0.4 and sniper._telegraph_t == 0.0 and sniper._shot_velocities.is_empty(), "A vertical launch tips the enemy back and cancels its pending attack")
+	GameState.equip_item_by_id("primary", "wpn_musket", false)
+	p.set_hotbar_slot(0)
+	var shoulder := p.global_position + Vector2(0,-19)
+	var target := shoulder + Vector2(100, 0)
+	var muzzle := p.weapon_origin(target)
+	_assert(muzzle.is_equal_approx(p.rig.muzzle_socket.global_position) and muzzle.distance_to(shoulder) > 12, "In clear space the projectile starts at the visible muzzle")
+	var wall := tw.world_to_tile(shoulder.lerp(muzzle, 0.8))
+	tw.set_tile(wall.x, wall.y, TileWorld.T_STONE)
+	_assert(p.weapon_origin(target).is_equal_approx(shoulder), "A weapon pressed into rock cannot start a shot beyond the wall")
+	tw.set_tile(wall.x, wall.y, TileWorld.T_EMPTY)
+	sniper.free()
+	var grapple_styles := {
+		"wpn_dag_t2_dirk": "hook_thrust", "wpn_spear_t2_halberd": "hook_thrust",
+		"wpn_axe_t2_battle": "hook_crush", "wpn_mace_t4_inquisitor": "hook_crush",
+		"wpn_shd_t4_tower": "hook_bash", "wpn_flail_t3_spiked": "hook_sweep",
+		"wpn_shortsword": "hook_cut", "wpn_blade_t3_katana": "hook_cut",
+	}
+	for item: String in grapple_styles:
+		GameState.equip_item_by_id("primary", item, false)
+		p.set_hotbar_slot(0)
+		p.grapple_active = true
+		p._action_cd = 0.0
+		p.perform_primary_action(target)
+		_assert(not p.grapple_active and p.rig._swing_style == grapple_styles[item], "%s follows its strike on the frame the hook releases" % item)
+	GameState.equip_item_by_id("primary", "wpn_spear_t2_halberd", false)
+	p.set_hotbar_slot(0)
+	WeaponBehaviors.execute_charged_attack(p, ItemDB.get_item(GameState.equipped_weapon), shoulder + Vector2(-45, -100), 1.0)
+	_assert(p.rig._instant_aim == Vector2.LEFT and p.rig.rear_arm.frame == CharacterRig.Pose.LUNGE, "Ground spear rush aims along its horizontal damage lane even when the cursor is overhead")
+	var warden := CaveEnemy.spawn(holder, tw, p.position + Vector2(70, 0), "boss_warden")
+	warden._begin_windup(p, EnemyAttackPattern.windup(warden.kind))
+	_assert(not warden.apply_launch_airborne() and warden._telegraph_t > 0.0 and not warden._shot_velocities.is_empty(), "A launch-immune boss keeps the attack it is telegraphing")
+	GameState.equip_item_by_id("primary", "wpn_blade_t6_mooncut", false)
+	p.set_hotbar_slot(0)
+	p._cancel_melee_swing()
+	p.velocity = Vector2(0, -100)
+	p.perform_primary_action(shoulder + Vector2(-85, -20))
+	p._update_melee_timeline(p._melee_data.windup)
+	var crescent := holder.get_child(-1) as Projectile
+	_assert(crescent != null and crescent.flight == Projectile.Flight.CRESCENT and crescent.spawn_origin.is_equal_approx(p.rig.muzzle_socket.global_position) and p.rig.rear_arm.frame == CharacterRig.Pose.LIFT, "The rising moon blade releases its crescent from the visible blade on the first active frame")
 
 	holder.queue_free()
+
+func _test_estate_supply_and_museum() -> void:
+	GameState.reset_new_game()
+	var legacy := GameState.to_save_dict()
+	legacy.erase("stash_level")
+	legacy.erase("museum_collection")
+	legacy.erase("restock_targets")
+	var relic := ItemInstance.create("relic_painting", 1, true)
+	relic.gx = 6
+	relic.gy = 3
+	legacy.stash = [relic.to_dict()]
+	GameState.load_save_dict(legacy)
+	var original := GameState.stash.get_by_uid(relic.uid)
+	_assert(GameState.stash.rows == 14 and original != null and original.insured and original.gy == 3, "Legacy eight-row stash upgrades in place without moving an old insured painting")
+	GameState.gold = 3000
+	for expected in [20, 26, 32]:
+		_assert(GameState.upgrade_stash() and GameState.stash.rows == expected, "Estate construction unlocks %d rows" % expected)
+	_assert(not GameState.upgrade_stash() and GameState.gold == 500, "All three stash construction payments occur exactly once")
+	GameState.stash.clear()
+	GameState.stash.place_instance(relic, 7, 28, false)
+	var a := ItemInstance.create("ore_copper", 2)
+	var b := ItemInstance.create("ore_copper", 3)
+	b.raid_count = 2
+	GameState.stash.place_instance(a, 1, 15, false)
+	GameState.stash.place_instance(b, 3, 15, false)
+	_assert(GameState.stash.organize() and GameState.stash.get_by_uid(relic.uid) == relic and relic.gy == 0 and a.count == 5 and a.raid_count == 2, "Sort packs a mixed-size warehouse and consolidates matching stacks without losing identity or provenance")
+	GameState.stash.clear()
+	GameState.backpack.clear()
+	GameState.rig_inv.clear()
+	GameState.safe_box.clear()
+	GameState.keychain.clear()
+	for entry in GameState.RESTOCK_TARGETS:
+		GameState.restock_targets[GameState.restock_item_id(entry)] = 0
+	var stock := ItemInstance.create("med_bandage", 4, true)
+	GameState.stash.place_instance(stock, 0, 30, false)
+	GameState.restock_targets.med_bandage = 2
+	var quote := GameState.restock_quote()
+	_assert(quote.stored == 2 and quote.cost == 0 and stock.count == 4 and GameState.backpack.items.is_empty(), "Quoting a partial warehouse stack never transfers or charges")
+	var result := GameState.quick_restock_preset()
+	_assert(result.stored == 2 and GameState.gold == 500 and stock.count == 2 and GameState.backpack.items[0].insured and GameState.backpack.items[0].uid != stock.uid, "Partial free restock preserves insurance and independent stack IDs")
+	GameState.restock_targets.med_bandage = 7
+	quote = GameState.restock_quote()
+	result = GameState.quick_restock_preset()
+	_assert(result.stored == 2 and result.bought == 3 and result.cost == quote.cost and GameState.gold == 500 - int(quote.cost), "Merchant charges only the quoted shortfall after exhausting home stock")
+	GameState.swap_primary_secondary_weapons()
+	GameState.primary_mag.ammo_id = "ammo_silver_ap"
+	_assert(GameState.restock_item_id(GameState.RESTOCK_TARGETS[0]) == "ammo_silver_ap", "A change of loaded ammunition switches the resupply line")
+	SaveSystem.save_game()
+	GameState.reset_new_game()
+	SaveSystem.load_game()
+	_assert(GameState.stash.rows == 32 and GameState.restock_targets.med_bandage == 7, "Warehouse size and supply targets survive an on-disk save round trip")
+	GameState.backpack = GridInventory.new(1, 1)
+	GameState.backpack.add_item_auto("ore_iron", 1)
+	GameState.gold = 0
+	GameState.stash.add_item_auto("med_bandage", 1)
+	quote = GameState.restock_quote()
+	_assert(quote.cost == 0 and quote.stored == 0 and quote.missing >= 1 and GameState.stash.count_def("med_bandage") == 1, "Full packs and empty purses preserve unavailable stock")
+	GameState.equip_slots.primary = ItemInstance.create("wpn_shortsword")
+	GameState.equip_slots.secondary = null
+	_assert(GameState.restock_item_id(GameState.RESTOCK_TARGETS[0]).is_empty(), "A melee-only loadout never purchases ammunition")
+
+	GameState.reset_new_game()
+	GameState.backpack.clear()
+	GameState.safe_box.clear()
+	GameState.backpack.add_item_auto("ore_copper", 2)
+	GameState.prepare_night_raid(8127)
+	var chest := GridInventory.new(6, 5)
+	chest.stock_loot("ore_copper", 3)
+	var mined := chest.items[0]
+	mined.searched = true
+	chest.transfer_to(mined, GameState.backpack)
+	var mixed := GameState.backpack.items[0]
+	var moved := GameState.backpack.transfer_to(mixed, GameState.safe_box, 2)
+	_assert(moved == 2 and mixed.raid_count == 1 and GameState.safe_box.items[0].raid_count == 2, "A mission stack can merge with packed ore and split between carriers without inventing finds")
+	var report := GameState.complete_raid_extraction("测试竖井", 0, 0, 35)
+	_assert(GameState.museum_collection.get("ore_copper") == 3 and report.first_reds.is_empty(), "Only the three found units count toward the codex on extraction")
+	GameState.prepare_night_raid(8127)
+	GameState.safe_box.clear()
+	GameState.safe_box.stock_loot("ore_iron", 1)
+	GameState.safe_box.items[0].searched = true
+	GameState.fail_raid_death("失足", 0, 0, 35)
+	GameState.prepare_night_raid(8127)
+	GameState.complete_raid_extraction("测试竖井", 0, 0, 35)
+	_assert(not GameState.museum_collection.has("ore_iron") and GameState.museum_collection.ore_copper == 3, "Dying with a safe-box find and taking it back down cannot unlock it later")
+	var assets_ok := true
+	for id in ItemDB.get_items_by_cat("loot"):
+		var data := ItemDB.get_item(id)
+		assets_ok = assets_ok and not str(data.get("source", "")).is_empty() and data.sell_value > 0 and ResourceLoader.exists(data.icon) and ResourceLoader.exists("res://assets/sprites/items/inspection/%s.png" % id)
+	_assert(assets_ok, "Every shipped collectible has both art sizes, a base value and a findable source")
+
+
+func _test_treasure_reveal_and_exits() -> void:
+	GameState.reset_new_game()
+	GameState.prepare_night_raid(201)
+	var raid := AbyssRaidScene.new()
+	add_child(raid)
+	await get_tree().process_frame
+	raid.set_process(false)
+	var box := GridInventory.new(6, 5)
+	box.stock_loot("relic_painting")
+	var painting := box.items[0]
+	raid.loot_modal.open_container(box, "封锁密库")
+	var search := raid.loot_modal
+	search._process(search._search_dur - 0.01)
+	_assert(not search.treasure_card.visible and not painting.searched, "A red remains concealed until its appraisal ends")
+	search._process(0.02)
+	_assert(search.treasure_card.visible and painting.treasure_revealed and search.treasure_card.mouse_filter == Control.MOUSE_FILTER_IGNORE, "The red card appears on the appraisal frame and passes all input through")
+	var discovery := search.treasure_card
+	var overlay := discovery.get_parent() as CanvasLayer
+	_assert(discovery == raid._field_treasure and overlay != null and overlay.layer > search.layer and overlay.get_parent() == raid,
+		"Both discovery paths present the same independent HUD layer")
+	_assert(not discovery.card_rect().intersects(search._panel.get_global_rect()) and discovery.card_rect().size.y > discovery.card_rect().size.x,
+		"The portrait discovery card clears the open container")
+	_assert(discovery._source == search._box_view.item_screen_center(painting), "The release of light starts at the appraised footprint")
+
+	search.close_modal()
+	search.open_container(box, "封锁密库")
+	_assert(not search.treasure_card.visible and GameState.museum_collection.is_empty(), "Closing cancels the card and reopening the box cannot replay or unlock it")
+	var second := ItemInstance.create("relic_painting")
+	search.treasure_card.reveal(second)
+	_assert(search.treasure_card.visible and second.treasure_revealed, "A second physical copy of the same red gets its own reveal")
+	search.treasure_card._process(1.21)
+	_assert(not search.treasure_card.visible, "The red card dismisses itself after 1.2 seconds")
+	search.close_modal()
+	GameState.backpack.clear()
+	box.transfer_to(painting, GameState.backpack)
+	var exits := {}
+	for ext in raid.extractions: exits[ext.kind] = ext
+	var rail: Dictionary = exits.paid_cart
+	raid.player.position = rail.pos
+	GameState.gold = int(rail.fare) - 1
+	raid._try_interact_in_raid()
+	_assert(not rail.active and rail.duration == 2 and rail.fare >= 60 and rail.fare <= 120, "Minecart refuses an insufficient fare and lists a two-second departure")
+	GameState.gold = int(rail.fare)
+	raid._try_interact_in_raid()
+	raid._update_extractions_and_prompts(0.8)
+	raid.player.position += Vector2(240, 0)
+	raid._update_extractions_and_prompts(0.3)
+	_assert(not rail.active and GameState.gold == int(rail.fare), "Stepping away cancels boarding without charging a fare")
+	var gate: Dictionary = exits.power_gate
+	raid.player.position = gate.pos
+	raid._try_interact_in_raid()
+	_assert(not gate.active, "The powered passage refuses entry until the distant switch is thrown")
+	raid.player.position = raid._power_pos
+	raid._try_interact_in_raid()
+	raid.player.position = gate.pos
+	raid._try_interact_in_raid()
+	_assert(gate.active and raid._power_left == 90.0, "The real switch opens the opposite passage for ninety seconds")
+	raid._update_extractions_and_prompts(90.1)
+	_assert(not gate.active and not raid.raid_finished, "A power cut cancels a passage crossing")
+	var vent: Dictionary = exits.no_bag_hatch
+	raid.player.position = vent.pos
+	raid._try_interact_in_raid()
+	var abandoned: GridInventory = raid.chests.back().container
+	_assert(not vent.active and not raid._has_pack() and abandoned.get_by_uid(painting.uid) != null and abandoned.get_by_uid(painting.uid).treasure_revealed and abandoned.get_by_uid(painting.uid).raid_count == 1 and abandoned.count_def("bag_delver") == 1, "The vent leaves the actual bag and its painting behind as recoverable loot")
+	raid._try_interact_in_raid()
+	_assert(vent.active and not GameState.museum_collection.has(painting.def_id), "Empty-handed vent escape cannot award an abandoned treasure")
+	var first := GameState.complete_raid_extraction("通风井", 0, 0, 70)
+	_assert(first.first_reds.is_empty(), "An abandoned red gets no settlement stamp")
+	GameState.prepare_night_raid(5643)
+	var recovered := ItemInstance.create("relic_painting")
+	recovered.raid_count = 1
+	GameState.backpack.try_place_instance_auto(recovered)
+	first = GameState.complete_raid_extraction("闸门", 0, 0, 70)
+	GameState.prepare_night_raid(5644)
+	var another := ItemInstance.create("relic_painting")
+	another.raid_count = 1
+	GameState.backpack.try_place_instance_auto(another)
+	var repeat := GameState.complete_raid_extraction("闸门", 0, 0, 70)
+	_assert(first.first_reds == ["relic_painting"] and repeat.first_reds.is_empty() and GameState.museum_collection.relic_painting == 2, "The first red return gets exactly one settlement stamp across two successful extractions")
+	var player := raid.player
+	var modifiers := GameState.get_accessory_modifiers()
+	player._peak_fall_speed = 420
+	player._resolve_landing(modifiers)
+	var healthy := GameState.hp
+	player._peak_fall_speed = 480
+	player._resolve_landing(modifiers)
+	_assert(healthy == GameState.get_max_hp() and GameState.hp < healthy and player._landing_stagger == 0.4 and GameState.fracture_time == 0, "A safe-speed landing costs nothing and an ordinary shaft fall gives only damage and 0.4 s recovery")
+	var wounded := GameState.hp
+	player._cushioned_fall = true
+	player._peak_fall_speed = 560
+	player._resolve_landing(modifiers)
+	_assert(GameState.hp == wounded and not player._cushioned_fall, "An aerial recovery protects exactly its own landing")
+	raid.queue_free()
+	await get_tree().process_frame

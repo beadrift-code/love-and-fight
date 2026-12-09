@@ -145,7 +145,7 @@ func try_place_instance_auto(inst: ItemInstance) -> bool:
 				var space: int = max_st - existing.count
 				var add_n: int = mini(space, inst.count)
 				existing.count += add_n
-				inst.count -= add_n
+				existing.raid_count += inst.take_units(add_n)
 				if inst.count <= 0:
 					changed.emit()
 					return true
@@ -162,22 +162,99 @@ func try_place_instance_auto(inst: ItemInstance) -> bool:
 
 
 ## Move exactly what the other grid can accept, including a partial stack in a full bag.
-func transfer_to(inst: ItemInstance, target: GridInventory) -> int:
+func transfer_to(inst: ItemInstance, target: GridInventory, limit: int = -1) -> int:
 	if target == null or target == self or get_by_uid(inst.uid) != inst:
 		return 0
-	var amount := inst.count
+	var amount := inst.count if limit < 0 else mini(limit, inst.count)
+	if amount <= 0:
+		return 0
 	var copy := ItemInstance.from_dict(inst.to_dict())
-	if target.try_place_instance_auto(copy):
+	copy.count = amount
+	copy.raid_count = mini(copy.raid_count, amount)
+	if amount < inst.count:
+		ItemInstance._next_uid += 1
+		copy.uid = ItemInstance._next_uid
+	var placed := target.try_place_instance_auto(copy)
+	var moved := amount if placed else amount - copy.count
+	if moved == inst.count:
 		remove_by_uid(inst.uid)
-		return amount
-	var moved := amount - copy.count
-	if moved > 0:
-		inst.count = copy.count
+	elif moved > 0:
+		inst.take_units(moved)
 		changed.emit()
 	return moved
 
 
-func add_item_auto(def_id: String, count: int = 1, insured: bool = false, searched: bool = true) -> int:
+## Plan on copies. If a tightly hand-packed layout beats first-fit, keep every live slot.
+func organize() -> bool:
+	var packed: Array[ItemInstance] = []
+	var partial := {}
+	var originals := {}
+	for item in items:
+		originals[item.uid] = item
+		var copy := ItemInstance.from_dict(item.to_dict())
+		var limit := _get_max_stack(item.def_id)
+		if limit > 1:
+			var stacks: Array = partial.get(item.def_id, [])
+			for stack: ItemInstance in stacks:
+				if not stack.can_stack_with(copy): continue
+				var moved := mini(limit - stack.count, copy.count)
+				stack.count += moved
+				stack.raid_count += copy.take_units(moved)
+				if copy.count == 0: break
+			if copy.count > 0 and copy.count < limit: stacks.append(copy)
+			partial[item.def_id] = stacks
+		if copy.count > 0: packed.append(copy)
+	packed.sort_custom(func(a: ItemInstance, b: ItemInstance) -> bool:
+		var area_a := a.get_base_size().x * a.get_base_size().y
+		var area_b := b.get_base_size().x * b.get_base_size().y
+		if area_a != area_b: return area_a > area_b
+		if a.def_id != b.def_id: return a.def_id < b.def_id
+		return a.uid < b.uid)
+	var occupied := PackedByteArray()
+	occupied.resize(cols * rows)
+	for copy in packed:
+		var size := copy.get_base_size()
+		var found := false
+		for rotated in ([false, true] if size.x != size.y else [false]):
+			var span := Vector2i(size.y, size.x) if rotated else size
+			var cell := _find_empty_rectangle(occupied, span)
+			if cell.x < 0: continue
+			copy.gx = cell.x
+			copy.gy = cell.y
+			copy.rotated = rotated
+			for y in range(cell.y, cell.y + span.y):
+				for x in range(cell.x, cell.x + span.x): occupied[y * cols + x] = 1
+			found = true
+			break
+		if not found: return false
+	items.clear()
+	for copy in packed:
+		var item: ItemInstance = originals[copy.uid]
+		item.gx = copy.gx
+		item.gy = copy.gy
+		item.rotated = copy.rotated
+		item.count = copy.count
+		item.raid_count = copy.raid_count
+		items.append(item)
+	changed.emit()
+	return true
+
+
+func _find_empty_rectangle(occupied: PackedByteArray, span: Vector2i) -> Vector2i:
+	for y in range(rows - span.y + 1):
+		for x in range(cols - span.x + 1):
+			var fits := true
+			for dy in span.y:
+				for dx in span.x:
+					if occupied[(y + dy) * cols + x + dx]:
+						fits = false
+						break
+				if not fits: break
+			if fits: return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func add_item_auto(def_id: String, count: int = 1, insured: bool = false, searched: bool = true, found_in_raid := false) -> int:
 	var rem: int = maxi(0, count)
 	if rem == 0 or not accepts_def(def_id):
 		return rem
@@ -188,6 +265,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 			if existing.def_id == def_id and existing.count < max_st and existing.searched and existing.insured == insured:
 				var take: int = mini(max_st - existing.count, rem)
 				existing.count += take
+				if found_in_raid: existing.raid_count += take
 				rem -= take
 				modified = true
 				if rem <= 0:
@@ -196,6 +274,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 	while rem > 0:
 		var chunk: int = mini(max_st, rem)
 		var inst: ItemInstance = ItemInstance.create(def_id, chunk, insured, searched)
+		if found_in_raid: inst.raid_count = chunk
 		var spot: Dictionary = find_spot_for(inst)
 		if not bool(spot.get("ok", false)):
 			break
@@ -214,13 +293,14 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 func stock_loot(def_id: String, count: int = 1) -> void:
 	assert(accepts_def(def_id), "A generated chest must accept its own loot")
 	if not accepts_def(def_id): return
-	var rem := add_item_auto(def_id, count, false, false)
+	var collectible: bool = ItemInstance._lookup_def(def_id).get("cat", "") == "loot"
+	var rem := add_item_auto(def_id, count, false, false, collectible)
 	if rem == 0: return
 	var size := ItemInstance.create(def_id).get_base_size()
 	cols = maxi(cols, mini(size.x, size.y))
 	while rem > 0:
 		rows += 1
-		rem = add_item_auto(def_id, rem, false, false)
+		rem = add_item_auto(def_id, rem, false, false, collectible)
 
 
 ## Alt＋右键在空位拆分堆叠。
@@ -229,12 +309,10 @@ func split_stack(uid: int) -> bool:
 	if it == null or it.count <= 1:
 		return false
 	var half: int = it.count / 2
-	var new_inst: ItemInstance = ItemInstance.create(it.def_id, half, it.insured, it.searched)
-	new_inst.durability = it.durability
-	var spot: Dictionary = find_spot_for(new_inst)
-	if not bool(spot.get("ok", false)):
-		return false
-	it.count -= half
+	var probe := ItemInstance.create(it.def_id)
+	var spot := find_spot_for(probe)
+	if not spot.get("ok", false): return false
+	var new_inst := it.split_off(half)
 	new_inst.gx = int(spot["x"])
 	new_inst.gy = int(spot["y"])
 	new_inst.rotated = bool(spot["rot"])
@@ -291,7 +369,7 @@ func consume_def(def_id: String, amount: int = 1) -> int:
 		var it: ItemInstance = items[i]
 		if it.def_id == def_id:
 			var take: int = mini(it.count, need)
-			it.count -= take
+			it.take_units(take)
 			need -= take
 			taken += take
 			if it.count <= 0:

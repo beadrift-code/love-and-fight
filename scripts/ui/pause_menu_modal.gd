@@ -73,6 +73,8 @@ func open_modal(raid_mode: bool = false) -> void:
 	_confirm_action = ""
 	_refresh_labels()
 	show()
+	if not DisplayServer.get_name().contains("headless"):
+		Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
 	if get_tree() != null:
 		get_tree().paused = true
 

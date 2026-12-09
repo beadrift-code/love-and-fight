@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Pack at the left, equipped hunter at the right. At home the stash opens beside the pack.
 
 signal closed
+signal restock_requested
 signal item_dropped_to_world(inst: ItemInstance)
 
 var show_stash := false
@@ -20,12 +21,14 @@ var _slot_widgets: Dictionary = {}
 var _doll: CharacterRig
 var _pointer: InventoryPointer
 var _bp_dims: Label
+var _stash_scroll: ScrollContainer
+var _expand_button: Button
 var _stash_dims: Label
 var _stats_lbl: Label
 var _partner: Label
 var _weight_lbl: Label
 var _weight_bar: ProgressBar
-var _worth: Label
+var _worth_box: HBoxContainer
 var _info_lbl: Label
 var _insure_btn: Button
 var _parcels_btn: Button
@@ -107,8 +110,7 @@ func _build_pack() -> void:
 	_info_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_info_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	_info_lbl.tooltip_text = CONTROLS
-	_worth = InventorySkin.heading(foot,"coin","",InventorySkin.GOLD)
-	_worth.mouse_filter = Control.MOUSE_FILTER_PASS
+	_worth_box = InventorySkin.money_box(foot, 0)
 
 
 func _build_stash() -> void:
@@ -117,13 +119,56 @@ func _build_stash() -> void:
 	InventorySkin.heading(head,"stash","宅邸仓库").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stash_dims = InventorySkin.label(head,"",InventorySkin.MUTED)
 	InventorySkin.rule(content)
-	_stash_view = _grid(content)
+	var toolbar := InventorySkin.row(content, 3)
+	var category := OptionButton.new()
+	category.fit_to_longest_item = true
+	category.add_theme_font_override("font", InventorySkin.FONT)
+	category.add_theme_font_size_override("font_size", 12)
+	category.add_theme_stylebox_override("normal", InventorySkin.flat(InventorySkin.TILE, InventorySkin.LINE))
+	for title in ["全部", "装备", "弹药补给", "矿石藏品", "配件"]:
+		category.add_item(title)
+	category.item_selected.connect(_select_stash_category)
+	toolbar.add_child(category)
+	InventorySkin.action(toolbar, "整理", _organize_stash)
+	_stash_scroll = ScrollContainer.new()
+	_stash_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_stash_scroll.custom_minimum_size = Vector2(198, 146)
+	content.add_child(_stash_scroll)
+	_stash_view = _grid(_stash_scroll)
+	var management := InventorySkin.row(content, 3)
+	_expand_button = InventorySkin.action(management, "", _expand_stash)
+	InventorySkin.action(management, "补给", func(): close_modal(); restock_requested.emit())
 	var actions := InventorySkin.row(content,4)
 	_insure_btn = InventorySkin.action(actions,"投保",_on_insure_all)
 	_insure_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sell_btn = InventorySkin.action(actions,"售出矿石",_on_sell_loot)
+	_sell_btn = InventorySkin.action(actions,"售矿",_on_sell_loot)
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_parcels_btn = InventorySkin.action(content, "", _collect_parcels)
+
+
+func _select_stash_category(index: int) -> void:
+	TarkovGridView.cancel_drag_restore()
+	_stash_view.stash_category = index
+	_stash_view.reset_hover()
+	var first_row := GameState.stash.rows
+	for it in GameState.stash.items:
+		if _stash_view.matches_category(it): first_row = mini(first_row, it.gy)
+	_stash_scroll.scroll_vertical = first_row * _stash_view.cell_px if first_row < GameState.stash.rows else 0
+
+
+func _organize_stash() -> void:
+	TarkovGridView.cancel_drag_restore()
+	if GameState.stash.organize():
+		_select_stash_category(_stash_view.stash_category)
+		_show_notice("仓库已整理")
+	else:
+		_show_notice("现有摆法更紧凑，已保留原位")
+
+
+func _expand_stash() -> void:
+	if GameState.upgrade_stash():
+		AudioManager.play_sfx("sfx_coin")
+		refresh_ui()
 
 
 func _slot(parent: Control, key: String, title: String) -> void:
@@ -156,7 +201,7 @@ func _build_equipment() -> void:
 	_doll = CharacterRig.new()
 	niche.add_child(_doll)
 	_doll.z_index = 1
-	_doll.position = Vector2(22,75)
+	_doll.position = Vector2(42, 76)
 	var arms := InventorySkin.column(body,2)
 	_slot(arms,"primary","主手")
 	_slot(arms,"secondary","副手")
@@ -182,8 +227,10 @@ func _position_panels() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	var y := 10.0 if show_stash else 47.0
 	_pack.position = Vector2(8,minf(y,screen.y-_pack.size.y-5)).round()
-	_stash_box.position = Vector2(_pack.position.x+_pack.size.x+9,y).round()
 	_equipment.position = Vector2(screen.x-_equipment.size.x-8,minf(10.0 if show_stash else 69.0,screen.y-_equipment.size.y-5)).round()
+	var gap_left: float = _pack.position.x + _pack.size.x
+	var gap_right: float = _equipment.position.x
+	_stash_box.position = Vector2(gap_left + maxf(4.0, (gap_right - gap_left - _stash_box.size.x) * 0.5), y).round()
 
 
 func open_modal(include_stash: bool) -> void:
@@ -223,6 +270,13 @@ func refresh_ui() -> void:
 	_stash_box.visible = show_stash
 	_parcels_btn.visible = not GameState.home_parcels.is_empty()
 	_parcels_btn.text = "领取暂存物品（%d 组）" % GameState.home_parcels.size()
+	var level := GameState.stash_level
+	_expand_button.visible = level < GameState.STASH_UPGRADE_COSTS.size()
+	if _expand_button.visible:
+		var price: int = GameState.STASH_UPGRADE_COSTS[level]
+		_expand_button.text = "扩建 %s" % GameState.format_money(price)
+		_expand_button.tooltip_text = "仓库扩至 10×%d" % (GameState.stash.rows + 6)
+		_expand_button.disabled = GameState.gold < price
 	_stash_dims.text = "%d×%d" % [GameState.stash.cols,GameState.stash.rows]
 	var prot := GameState.get_armor_protection()
 	_stats_lbl.text = "生命 %d/%d　护甲 %d" % [GameState.hp,GameState.get_max_hp(),int(prot.armor_class)]
@@ -234,7 +288,7 @@ func refresh_ui() -> void:
 	_partner.tooltip_text = _partner.text
 	_partner.mouse_filter = Control.MOUSE_FILTER_PASS
 	var cost := GameState.get_insure_all_cost()
-	_insure_btn.text = "已投保" if cost<=0 else "投保 %dG" % cost
+	_insure_btn.text = "已投保" if cost<=0 else "投保 %s" % GameState.format_money(cost)
 	_insure_btn.disabled = cost<=0 or GameState.gold<cost
 	_refresh_totals()
 	_position_panels()
@@ -252,8 +306,8 @@ func _refresh_totals() -> void:
 	_weight_lbl.add_theme_color_override("font_color",col)
 	_weight_bar.value = 100*wt/maxf(1,cap)
 	_weight_bar.add_theme_stylebox_override("fill",InventorySkin.flat(col,col,0,0))
-	_worth.text = "%d G" % (GameState.backpack.total_sell_value()+GameState.rig_inv.total_sell_value()+GameState.safe_box.total_sell_value()+GameState.keychain.total_sell_value())
-	_worth.tooltip_text = "随身货值 " + _worth.text
+	var total_val: int = GameState.backpack.total_sell_value()+GameState.rig_inv.total_sell_value()+GameState.safe_box.total_sell_value()+GameState.keychain.total_sell_value()
+	InventorySkin.set_money_box(_worth_box, total_val)
 
 
 func _restore_hint() -> void:
@@ -316,7 +370,7 @@ func _on_sell_loot() -> void:
 	TarkovGridView.cancel_drag_restore()
 	var result := GameState.sell_all_backpack_loot("smith")
 	var count := int(result.get("count",0))
-	_show_notice("售出 %d 件，收入 %d G" % [count,int(result.get("gold",0))] if count>0 else "背包中没有可售矿石")
+	_show_notice("售出 %d 件，收入 %s" % [count, GameState.format_money(int(result.get("gold",0)))] if count>0 else "背包中没有可售矿石")
 	if count>0: AudioManager.play_sfx("sfx_coin",-4.0,0.12)
 	refresh_ui()
 

@@ -125,6 +125,7 @@ func _ready() -> void:
 
 	workbench_modal = WorkbenchModal.new()
 	workbench_modal.closed.connect(_sync_player_lock)
+	inv_modal.restock_requested.connect(func(): workbench_modal.open_tab(3); _sync_player_lock())
 	add_child(workbench_modal)
 
 	story_banner = StoryBanner.new()
@@ -655,6 +656,7 @@ func _check_show_raid_report() -> void:
 	if GameState.last_raid_report.is_empty(): return
 	var rep: Dictionary = GameState.last_raid_report.duplicate(true)
 	GameState.last_raid_report.clear()
+	SaveSystem.save_game()
 	var cl := CanvasLayer.new()
 	cl.layer = 35
 	add_child(cl)
@@ -672,11 +674,24 @@ func _check_show_raid_report() -> void:
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	InventorySkin.rule(body)
 	var metrics := InventorySkin.row(body, 5)
-	for entry: Array in [["lantern","深度","%d m" % int(rep.get("max_depth_m",0))], ["pickaxe","采掘",str(rep.get("blocks_mined",0))], ["primary","讨伐",str(rep.get("kills",0))], ["coin","估值","%d G" % int(rep.get("loot_value",0))]]:
+	for entry: Array in [["lantern","深度","%d m" % int(rep.get("max_depth_m",0))], ["pickaxe","采掘",str(rep.get("blocks_mined",0))], ["primary","讨伐",str(rep.get("kills",0))], ["coin","估值",GameState.format_money(int(rep.get("loot_value",0)))]]:
 		var cell := InventorySkin.column(metrics,2)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		InventorySkin.heading(cell,entry[0],entry[1],InventorySkin.MUTED)
 		InventorySkin.label(cell,entry[2])
+	var reds: Array = rep.get("first_reds", [])
+	if not reds.is_empty():
+		var gallery := ScrollContainer.new()
+		gallery.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		gallery.custom_minimum_size.y = mini(2, reds.size()) * 35
+		body.add_child(gallery)
+		var frames := InventorySkin.column(gallery, 2)
+		for id: String in reds:
+			var red_card := InventorySkin.row(frames, 8)
+			InventorySkin.picture(red_card, InventorySkin.item_preview(id), Vector2(34, 32))
+			InventorySkin.label(red_card, ItemDB.get_item(id).name, InventorySkin.GOLD)
+			var stamp := InventorySkin.label(red_card, "首次带回", Color("#f3a293"))
+			stamp.add_theme_stylebox_override("normal", InventorySkin.flat(Color("#472932"), Color("#c97270"), 3, 1))
 	var partner := GameState.active_partner_id
 	var profile := ItemDB.get_girl(partner)
 	if not profile.is_empty():

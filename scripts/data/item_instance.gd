@@ -7,6 +7,8 @@ static var _next_uid: int = 1000
 var uid: int = 0
 var def_id: String = ""
 var count: int = 1
+var raid_count := 0  # Units of this stack found on the current expedition.
+var treasure_revealed := false
 var rotated: bool = false
 var gx: int = 0
 var gy: int = 0
@@ -70,8 +72,17 @@ func split_off(amount: int) -> ItemInstance:
 	var part := ItemInstance.create(def_id, amount, insured, searched)
 	part.durability = durability
 	part.rotated = rotated
-	count -= amount
+	part.treasure_revealed = treasure_revealed
+	part.raid_count = take_units(amount)
 	return part
+
+
+## Move found units first so split, merge, sale and partial pickup conserve provenance.
+func take_units(amount: int) -> int:
+	var found := mini(raid_count, amount)
+	raid_count -= found
+	count -= amount
+	return found
 
 
 func can_stack_with(other: ItemInstance) -> bool:
@@ -94,6 +105,8 @@ func to_dict() -> Dictionary:
 		"insured": insured,
 		"durability": durability,
 		"searched": searched,
+		"raid_count": raid_count,
+		"treasure_revealed": treasure_revealed,
 	}
 
 
@@ -108,6 +121,8 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	inst.def_id = str(d.get("def_id", ""))
 	inst.count = maxi(1, int(d.get("count", 1)))
 	inst.rotated = bool(d.get("rotated", false)) and inst.can_rotate()
+	inst.raid_count = clampi(int(d.get("raid_count", 0)), 0, inst.count)
+	inst.treasure_revealed = bool(d.get("treasure_revealed", false))
 	inst.gx = int(d.get("gx", 0))
 	inst.gy = int(d.get("gy", 0))
 	inst.insured = bool(d.get("insured", false))

@@ -33,37 +33,45 @@ func _build_ui() -> void:
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
-	var panel := PanelContainer.new()
+	var panel := InventorySkin.panel()
 	root.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	panel.offset_left = 8
-	panel.offset_right = -8
-	panel.offset_top = -137
-	panel.offset_bottom = -7
+	panel.offset_left = 10
+	panel.offset_right = -10
+	panel.offset_top = -156
+	panel.offset_bottom = -6
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	panel.add_child(row)
+
+	var pframe := PanelContainer.new()
+	pframe.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.WELL, InventorySkin.LINE, 3, 3))
+	pframe.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(pframe)
 	_portrait_rect = TextureRect.new()
 	_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_portrait_rect.custom_minimum_size = Vector2(80, 100)
+	_portrait_rect.custom_minimum_size = Vector2(86, 108)
 	_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait_atlas = AtlasTexture.new()
 	_portrait_rect.texture = _portrait_atlas
-	row.add_child(_portrait_rect)
+	pframe.add_child(_portrait_rect)
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 3)
+	right.add_theme_constant_override("separation", 4)
 	row.add_child(right)
+
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
 	right.add_child(header)
-	_name_lbl = Label.new()
-	_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_name_lbl.add_theme_color_override("font_color", Color("#edc586"))
-	header.add_child(_name_lbl)
+	_name_lbl = InventorySkin.label(header, "", InventorySkin.GOLD)
+	_tier_lbl = InventorySkin.label(header, "", InventorySkin.SILVER)
+	_tier_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tier_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_tier_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+
 	var group := ButtonGroup.new()
 	for caption in ["交谈", "赠礼", "契约与居所"]:
 		var tab := Button.new()
@@ -78,31 +86,37 @@ func _build_ui() -> void:
 	close_btn.text = "告别 E"
 	close_btn.pressed.connect(close_modal)
 	header.add_child(close_btn)
-	_tier_lbl = Label.new()
-	_tier_lbl.add_theme_color_override("font_color", Color("#c4a8ae"))
-	_tier_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	right.add_child(_tier_lbl)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right.add_child(scroll)
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(body)
-	_dialog_lbl = Label.new()
+
+	InventorySkin.rule(right)
+
+	# 独立台词框（与底部选项栏彻底分离，杜绝文字与按钮互相挤压）
+	var speech_box := PanelContainer.new()
+	speech_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	speech_box.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.WELL, InventorySkin.LINE, 8, 5))
+	right.add_child(speech_box)
+	var speech_scroll := ScrollContainer.new()
+	speech_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	speech_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	speech_box.add_child(speech_scroll)
+	var speech_col := VBoxContainer.new()
+	speech_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	speech_col.add_theme_constant_override("separation", 3)
+	speech_scroll.add_child(speech_col)
+	_dialog_lbl = InventorySkin.label(speech_col, "", InventorySkin.PAPER)
 	_dialog_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(_dialog_lbl)
-	_lair_diag_lbl = Label.new()
+	_dialog_lbl.add_theme_constant_override("line_spacing", 3)
+	_lair_diag_lbl = InventorySkin.label(speech_col, "", InventorySkin.SAFE)
 	_lair_diag_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lair_diag_lbl.add_theme_color_override("font_color", Color("#aec4be"))
-	body.add_child(_lair_diag_lbl)
+	_lair_diag_lbl.add_theme_constant_override("line_spacing", 2)
+
+	# 底部独立交互按钮栏
 	_actions_box = HFlowContainer.new()
 	_gifts_box = HFlowContainer.new()
 	_pacts_box = HFlowContainer.new()
 	for choices in [_actions_box, _gifts_box, _pacts_box]:
-		choices.add_theme_constant_override("h_separation", 4)
-		choices.add_theme_constant_override("v_separation", 2)
-		body.add_child(choices)
+		choices.add_theme_constant_override("h_separation", 5)
+		choices.add_theme_constant_override("v_separation", 3)
+		right.add_child(choices)
 
 
 func _set_mode(index: int) -> void:

@@ -10,6 +10,7 @@ var player_ref: PlayerSide = null
 var _hp_bar: ColorRect = null
 var _hp_lbl: Label = null
 var _stam_bar: ColorRect = null
+var _gold_box: HBoxContainer = null
 var _gold_lbl: Label = null
 var _gear_lbl: Label = null
 var _ammo_mark: ColorRect
@@ -114,23 +115,16 @@ func _build_hud() -> void:
 	_stam_bar.size = Vector2(90, 2)
 	st_bg.add_child(_stam_bar)
 
-	var coin_ic := TextureRect.new()
-	coin_ic.texture = load("res://assets/sprites/ui/ui_coin_icon.png") as Texture2D
-	coin_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	coin_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	coin_ic.custom_minimum_size = Vector2(13, 13)
-	row1.add_child(coin_ic)
-
+	_gold_box = InventorySkin.money_box(row1, GameState.gold)
 	_gold_lbl = Label.new()
-	_gold_lbl.add_theme_color_override("font_color", Color("#fae078"))
+	_gold_lbl.visible = false
 	row1.add_child(_gold_lbl)
 
 	_pact_lbl = Label.new()
 	_pact_lbl.add_theme_color_override("font_color", Color("#e85d68"))
 	row1.add_child(_pact_lbl)
 	if is_raid_mode:
-		coin_ic.hide()
-		_gold_lbl.hide()
+		_gold_box.hide()
 		_pact_lbl.hide()
 
 	var gear_row := HBoxContainer.new()
@@ -162,10 +156,10 @@ func _build_hud() -> void:
 	_help_panel.add_theme_stylebox_override("panel", _raid_frame(Color("#625966"), 2))
 	root.add_child(_help_panel)
 	var controls := InventorySkin.row(_help_panel)
-	var menu_btn := InventorySkin.action(controls, "菜单 Esc", func(): menu_requested.emit())
-	menu_btn.tooltip_text = "打开系统暂停/退出菜单"
-	var help := InventorySkin.action(controls, "按键 F1", _toggle_help)
-	help.tooltip_text = "展开或收起操作说明"
+	var menu_btn := InventorySkin.action(controls, "≡", func(): menu_requested.emit())
+	menu_btn.tooltip_text = "系统菜单 · Esc"
+	var help := InventorySkin.action(controls, "?", _toggle_help)
+	help.tooltip_text = "操作说明 · F1"
 	_hint_lbl = InventorySkin.label(controls, "", InventorySkin.SILVER)
 	_hint_lbl.visible = _help_open
 	_help_panel.visible = true
@@ -303,7 +297,7 @@ func _update_dynamic_labels() -> void:
 			var aid: String = str(GameState.primary_mag.get("ammo_id", "ammo_lead"))
 			var ammo := ItemDB.get_item(aid)
 			_ammo_mark.color = ItemDB.get_item_color(aid)
-			mag_txt = "弹 %d/%d" % [int(GameState.primary_mag.get("count", 0)), msz]
+			mag_txt = "%d/%d" % [int(GameState.primary_mag.get("count", 0)), msz]
 			ammo_detail = "\n%s · %s · 穿甲 %d" % [ammo.get("name", "弹药"), mag_txt, ammo.get("pen_level", 1)]
 		var st_tags: String = ""
 		if GameState.bleeding_time > 0.0: st_tags += " [流血]"
@@ -330,10 +324,10 @@ func _update_dynamic_labels() -> void:
 				layer_nm = "绯红深渊"
 			elif raid_depth_tier == 2:
 				layer_nm = "幽光洞穴"
-			_time_lbl.text = "%dm · 破晓 %02d:%02d" % [raid_depth_m, mins, secs]
+			_time_lbl.text = "↓%dm · %02d:%02d" % [raid_depth_m, mins, secs]
 			_time_lbl.tooltip_text = "%s · 种子 %d\n%s · %s\n%s\n%s" % [layer_nm, GameState.current_raid_seed, _gold_lbl.text, _pact_lbl.text, _gear_lbl.tooltip_text, _hint_lbl.text]
 		else:
-			_time_lbl.text = "第%d月 · 第%d天 · 余%d天" % [
+			_time_lbl.text = "%d月%d日 · 余%d天" % [
 				GameState.get_month(), GameState.get_day_in_month(), GameState.get_days_left_in_month()
 			]
 
@@ -341,7 +335,9 @@ func _update_dynamic_labels() -> void:
 func refresh_hud() -> void:
 	if _gold_lbl == null:
 		return
-	_gold_lbl.text = "%dG" % GameState.gold
+	_gold_lbl.text = GameState.format_money(GameState.gold)
+	if _gold_box != null:
+		InventorySkin.set_money_box(_gold_box, GameState.gold)
 	var gdef: Dictionary = ItemDB.get_girl(GameState.active_partner_id)
 	_pact_lbl.text = "♥%s" % str(gdef.get("name", "无"))
 	_hint_lbl.text = "[Tab]包 [M]图 [Shift]滚 [R]换弹 [X]切枪 [F]钩" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互    Z 远近"

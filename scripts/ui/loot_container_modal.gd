@@ -24,6 +24,7 @@ var _search_total := 0
 var _searching_inst: ItemInstance
 var _search_elapsed := 0.0
 var _search_dur := 0.6
+var treasure_card: TreasureRevealCard
 var _notice_left := 0.0
 
 
@@ -33,6 +34,7 @@ func _ready() -> void:
 	var root := Control.new()
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if treasure_card == null: treasure_card = TreasureRevealCard.attach(self)
 	_panel = InventorySkin.panel()
 	root.add_child(_panel)
 	_panel.position = Vector2(8,46)
@@ -133,6 +135,7 @@ func _on_gear_equipped_in_raid() -> void:
 
 
 func open_container(inv: GridInventory, title: String, kind_column := 0) -> void:
+	treasure_card.dismiss_from(_panel)
 	if visible: _disconnect_inventories()
 	TarkovGridView.cancel_drag_restore()
 	_pointer.dismiss()
@@ -163,6 +166,7 @@ func _disconnect_inventories() -> void:
 
 
 func close_modal() -> void:
+	treasure_card.dismiss_from(_panel)
 	_disconnect_inventories()
 	TarkovGridView.cancel_drag_restore()
 	_pointer.dismiss()
@@ -187,6 +191,7 @@ func _pick_next_unsearched() -> void:
 			_searching_inst = it
 			_box_view.searching_uid = it.uid
 			_search_dur = float(ItemDB.get_rarity_info(ItemDB.get_item_rarity(it.def_id)).get("search_sec",0.6))
+			if GameState.museum_collection.size() >= GameState.MUSEUM_SEARCH: _search_dur /= 1.15
 			AudioManager.play_sfx("sfx_rummage",-7.0,0.12)
 			break
 	_box_view.queue_redraw()
@@ -230,7 +235,13 @@ func _process(delta: float) -> void:
 	GameState.discover_item(_searching_inst.def_id)
 	var data := ItemDB.get_item(_searching_inst.def_id)
 	var tier := ItemDB.get_item_rarity(_searching_inst.def_id)
-	if tier==0 or tier>=5:
+	if tier == 6 and data.get("cat") == "loot":
+		_notice_left = 0
+		_notice.text = ""
+		_notice.tooltip_text = ""
+		if not _searching_inst.treasure_revealed: _box_view.flash_revealed_item(_searching_inst)
+		treasure_card.reveal(_searching_inst, _panel, _box_view.item_screen_center(_searching_inst))
+	elif tier==0 or tier>=5:
 		if tier==0: AudioManager.play_sfx("sfx_bell",-1.0,0.04)
 		AudioManager.play_sfx("sfx_reveal_high",-2.0,0.05)
 		_announce(str(data.name),ItemDB.get_rarity_info(tier).color)

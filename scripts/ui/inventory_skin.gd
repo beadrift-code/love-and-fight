@@ -12,7 +12,7 @@ const MUTED := Color("#a299aa")
 const GOLD := Color("#edc78b")
 const SAFE := Color("#9ac7ba")
 const DANGER := Color("#e99791")
-const FONT := preload("res://assets/fonts/fusion_pixel_12.ttf")
+const FONT := preload("res://assets/fonts/game_pixel_font.tres")
 const FRAME := preload("res://assets/sprites/ui/ui_inventory_frame.png")
 const MARKS := preload("res://assets/sprites/ui/ui_inventory_marks.png")
 const SYMBOLS := ["bag","rig","safe","stash","primary","secondary","pickaxe","helmet","armor","legs","charm","scale","coin","lantern","search","sealed","bleed","fracture","poison"]
@@ -221,3 +221,69 @@ static func picture(parent: Control, texture: Texture2D, span: Vector2, hint := 
 	icon.accessibility_name = hint
 	parent.add_child(icon)
 	return icon
+
+
+const COIN_GOLD := Color("#f2c96b")
+const COIN_SILVER := Color("#d6e2f0")
+const COIN_COPPER := Color("#d88952")
+
+
+## 分解十进制币值（10铜=1银，10银=1金）为 [{count, color, tip}]
+static func split_coins(copper: int) -> Array[Dictionary]:
+	var v: int = abs(copper)
+	var g: int = v / 100
+	var s: int = (v % 100) / 10
+	var c: int = v % 10
+	var out: Array[Dictionary] = []
+	if g > 0: out.append({"n": g, "col": COIN_GOLD, "tip": "%d 金币" % g})
+	if s > 0: out.append({"n": s, "col": COIN_SILVER, "tip": "%d 银币" % s})
+	if c > 0 or out.is_empty(): out.append({"n": c, "col": COIN_COPPER, "tip": "%d 铜币" % c})
+	return out
+
+
+## 在 _draw() 画布中直接绘制「金/银/铜像素货币图标 + 数字」（零文字）
+static func draw_money(canvas: Control, pos: Vector2, copper: int, font_size: int = 12, muted: bool = false, danger: bool = false) -> float:
+	var x: float = pos.x
+	var tex: Texture2D = symbol("coin")
+	var coins: Array[Dictionary] = split_coins(copper)
+	if copper < 0:
+		canvas.draw_string(FONT, Vector2(x, pos.y + 10.0), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, DANGER)
+		x += 6.0
+	for item in coins:
+		var col: Color = item["col"]
+		var ic_col: Color = MUTED if muted else col
+		var txt_col: Color = MUTED if muted else (DANGER if danger else col)
+		canvas.draw_texture_rect(tex, Rect2(x, pos.y, 11, 11), false, ic_col)
+		x += 12.0
+		var num_s: String = str(int(item["n"]))
+		canvas.draw_string(FONT, Vector2(x, pos.y + 10.0), num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, txt_col)
+		x += FONT.get_string_size(num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 4.0
+	return x - pos.x
+
+
+## 在容器里创建一个「金/银/铜像素货币图标 + 数字」横排控件
+static func money_box(parent: Control, copper: int = 0) -> HBoxContainer:
+	var box := row(parent, 3)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	set_money_box(box, copper)
+	return box
+
+
+static func set_money_box(box: HBoxContainer, copper: int, prefix: String = "") -> void:
+	if box == null:
+		return
+	for ch in box.get_children():
+		box.remove_child(ch)
+		ch.queue_free()
+	if prefix != "":
+		label(box, prefix, SILVER)
+	var tex: Texture2D = symbol("coin")
+	var tips: PackedStringArray = []
+	for item in split_coins(copper):
+		var col: Color = item["col"]
+		var ic := picture(box, tex, Vector2(11, 11))
+		ic.modulate = col
+		var lbl := label(box, str(int(item["n"])), col)
+		lbl.add_theme_constant_override("outline_size", 1)
+		tips.append(str(item["tip"]))
+	box.tooltip_text = " ".join(tips)

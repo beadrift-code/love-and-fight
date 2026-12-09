@@ -1,0 +1,51 @@
+[
+  {"source": "strongbox", "depths": [3], "market": "ore", "items": [
+    {"id":"zero_sounding_drum","name":"零点测深鼓","value":635,"grams":2500,"size":"2x2","stack":1,"lore":"铜鼓每放出一寻缆就敲一下。探井队最后一次测深的蜡纸上，鼓点一直排到了纸边。","art":"base:iron@1,8.5,10,3 reel:brass@2,2.5,8,7 crank:copper@7,3,4,4 paper:ivory@1.5,7.5,5,3"},
+    {"id":"vein_spectrograph","name":"矿脉分光台","value":770,"grams":3150,"size":"3x2","stack":1,"lore":"棱镜下的六道色线各对应一条矿脉。第五道碧光的手写读数让勘探队找到第一块秘银。","art":"base:wood@0,8.5,12,3 tube:brass@1,2.5,4,7,-40 prism:glass@4,4.5,4,5 sector:silver@6.5,2.5,5,7 trace:blue@6,7,4,2"},
+    {"id":"rescue_diving_helm","name":"沉井救援潜盔","value":815,"grams":4600,"size":"2x2","stack":1,"lore":"目窗上有十个用指环刮出的名字。第十名获救者上岸后，把自己的名字划掉换成了潜水员的。","art":"rim:brass@1,8.5,10,3 bulb:copper@1.5,1.5,9,9 bezel:brass@3,3,6,6 lens:blue@4,4,4,4 elbow:iron@8.5,5,3,4"},
+    {"id":"silver_seismoscope","name":"银珠验震盘","value":692,"grams":1860,"size":"2x2","stack":1,"lore":"每条铜沟尽头都写着街名。哪枚银珠先落，守井人就去哪条街敲门。","art":"dish:brass@0.5,3,11,8 tracks:dark@2,4.5,8,5 bead:silver@2.5,4.5,3,3 column:copper@6,1,2,6"},
+    {"id":"eternal_pilot","name":"长明母灯","value":868,"grams":2250,"size":"2x3","stack":1,"lore":"矿工帽灯曾从这一点火种逐盏分火。空井封门时，灯房仍在本子上给它领了最后一份油。","art":"base:iron@1.5,8.5,9,3 bottle:glass@3,2,6,8 flame:gold@4.5,4.5,3,5 cage:brass@2,1.5,8,9 cap:copper@2.5,0.5,7,3"},
+    {"id":"first_rail_spike","name":"贯通礼银道钉","value":613,"grams":1060,"size":"1x2","stack":1,"lore":"这根银钉没承过一辆矿车。两端施工队在岩壁会合当天，最年轻的学徒把它敲进了最后一根枕木。","art":"wedge:silver@4,2.5,4,9,-17 block:silver@4,1.5,6,3 ribbon:red@3,3,6,4"},
+    {"id":"charter_engine_model","name":"特许绞车样机","value":942,"grams":3600,"size":"3x2","stack":1,"lore":"发条还能把小笼提到标尺顶端。矿主把样机呈给议会那天，笼里装的是第一份下井特许状。","art":"base:wood@0,8.5,12,3 arch:iron@3,2,8,8 spool:brass@1.5,5,5,4 cage:copper@6.5,6,3,4 wheel:brass@6,1,4,4"},
+    {"id":"glass_vein_cutaway","name":"透明矿山剖块","value":728,"grams":2400,"size":"2x2","stack":1,"lore":"玻璃块里封着三层细矿砂。前两层由测工灌制，最深的一层是失踪向导凭记忆填进去的。","art":"block:glass@1,1,10,10 trace:copper@1.5,3.5,7,3 trace:blue@3,5.5,6,3 crystal:red@6.5,6,3,4"},
+    {"id":"floodgate_master","name":"九闸总钥盘","value":787,"grams":1610,"size":"2x2","stack":1,"lore":"每齿后面都刻着一座闸门。第九齿磨得最钝，那是向平民区卸洪的最后一道门。","art":"gear:brass@1,1,10,10 hub:iron@3.5,3.5,5,5 key:silver@5,5.5,6,3,26 tally:ivory@2.5,3,3,2"},
+    {"id":"airlift_blueprint_cylinder","name":"升空气井原图筒","value":674,"grams":1240,"size":"2x1","stack":1,"lore":"图纸用细钢片卷紧，展开会自己弹成整口通风井的截面。工程师把逃生梯画在了签名的位置。","art":"tube:brass@3,1,6,10,66 scroll:paper@1,4.5,4,5,55 cap:copper@8.5,3,3,4 seal:red@4.5,5.5,3,3"}
+  ]},
+  {"source": "cellar", "depths": [2,3], "market": "antique", "items": [
+    {"id":"harvest_automaton","name":"摘葡萄发条偶","value":840,"grams":1820,"size":"2x2","stack":1,"lore":"一圈发条正好够木偶剪下一串葡萄。酿酒师把木偶的左手改得和他受伤的女儿一样灵巧。","art":"base:wood@1.5,8.5,9,3 column:brass@4,4,4,6 cameo:ivory@4,1,4,4 shears:silver@7,3,4,4 beads:purple@1,4.5,4,5"},
+    {"id":"frostcellar_egg","name":"冰窖珐琅卵","value":735,"grams":720,"size":"1x2","stack":1,"lore":"蛋壳里藏着空酒窖的袖珍模型。转动底座，一扇连庄园管家都不知道的小门会开启。","art":"base:gold@3,8.5,6,3 bulb:blue@2,1.5,8,9 seam:gold@2.5,6,7,2 gem:glass@4.5,3.5,3,3"},
+    {"id":"ducal_tasting_chain","name":"公爵试酒链","value":655,"grams":405,"size":"2x1","stack":1,"lore":"链上三只浅盏的底纹分别对应清酒、浊酒和毒酒。管家退休时悄悄把第三只磨平了。","art":"chain:gold@0.5,2,11,4 dish:silver@1,5,4,4 dish:brass@4,6,4,4 dish:dark@8.5,4,3,4"},
+    {"id":"nightingale_whistle","name":"夜莺斟酒哨","value":690,"grams":530,"size":"2x1","stack":1,"lore":"酒流经过鸟腹就吹出短短三声。乐师逃离庄园以后，宴席上只剩这一句旋律。","art":"bird:gold@1.5,2.5,9,7 wing:silver@2.5,4,5,4 spout:brass@8,3.5,4,3 hole:dark@3,7,2,2"},
+    {"id":"consulate_grape_press","name":"使馆银葡萄榨","value":760,"grams":2590,"size":"2x3","stack":1,"lore":"侧柱上的两面国徽并排朝内。谈判席两边的人曾亲手把最后一滴酒挤进同一只杯子。","art":"base:silver@1.5,8.5,9,3 arch:silver@1.5,1.5,9,9 spool:brass@4,2.5,4,5 dish:copper@2.5,6.5,7,3 cross:gold@3,1,6,2"},
+    {"id":"moonmilk_flask","name":"月乳双腹瓶","value":825,"grams":1140,"size":"2x2","stack":1,"lore":"双瓶腹各有一半星图。酿造者把酒与泉水分装，等它们同时流出才能在桌上投出满月。","art":"bottle:glass@1.5,3,5,8,12 bottle:blue@5.5,3,5,8,-12 band:silver@3,2.5,6,3 moon:ivory@5.5,6.5,3,3"},
+    {"id":"vineyard_hourglass","name":"葡萄园冰沙漏","value":710,"grams":1320,"size":"2x2","stack":1,"lore":"紫砂来自初霜后的葡萄皮。它恰好计完一次压榨的时间，封窖后下半盏却又多了几粒。","art":"hourglass:glass@2,1,8,10 cap:gold@2,0.5,8,3 base:brass@2,8.5,8,3 drop:purple@4.5,5,3,4"},
+    {"id":"widows_silver_nutcracker","name":"遗孀松鼠核桃夹","value":678,"grams":820,"size":"2x1","stack":1,"lore":"松鼠胸前是一小块木补丁。公爵夫人把旧摇篮最后一片木板留在每天都要碰的地方。","art":"beast:silver@2,2.5,8,7 curl:silver@0.5,1.5,5,7 jaw:brass@6.5,5,5,4 patch:wood@4.5,6,3,2"},
+    {"id":"wine_tax_matrix","name":"王室酒税母模","value":775,"grams":1520,"size":"2x2","stack":1,"lore":"酒桶税印里藏着一颗朝外的葡萄籽。只有这副母模铸出的印记，才能让酒车免去第二次过关。","art":"case:leather@1,3.5,10,7 plate:gold@2,3,8,6 beads:purple@4,4,4,4 notch:brass@8,6,2,2"},
+    {"id":"sugar_palace","name":"宴席银糖宫","value":885,"grams":2030,"size":"2x2","stack":1,"lore":"糖粒从尖塔顶落进下层碟中。小王女曾在塔门后藏下一颗乳牙，现今仍听得到它滚动。","art":"base:silver@0.5,8.5,11,3 box:ivory@2.5,4.5,7,5 cone:silver@3.5,0.5,5,5 column:gold@2,4.5,2,5 column:gold@8,4.5,2,5"}
+  ]},
+  {"source": "chapel", "depths": [2,3], "market": "antique", "items": [
+    {"id":"eclipse_monstrance","name":"日蚀圣光座","value":940,"grams":2420,"size":"2x3","stack":1,"lore":"黑石刚好遮住日轮中心。矿渊第一次失去白昼时，祭司才发现光线仍能从石边漏出一圈。","art":"base:gold@2,10,8,2 column:gold@4.5,5.5,3,5 sun:gold@1.5,0,9,8 disk:coal@3.5,1.5,5,5 gem:red@5,7,2,2"},
+    {"id":"saints_beeswax_hand","name":"守灯人的蜡手","value":705,"grams":870,"size":"1x2","stack":1,"lore":"这只手的五根手指烧到不同长度。灯房学徒说，那是五队人先后离井的时刻。","art":"base:brass@2.5,8.5,7,3 hand:ivory@2.5,1.5,7,9 wick:coal@4,1,2,2 drop:gold@7,6.5,2,3"},
+    {"id":"starbound_psalter","name":"星扣诗篇","value":790,"grams":1300,"size":"2x2","stack":1,"lore":"扣合的铜星会压住最后一页的折角。移民唱过河时，书页的水痕一直漫到那首归乡诗。","art":"book:blue@1.5,1.5,9,9 corner:gold@1.5,6.5,3,3 star:gold@6,3,4,4 ribbon:red@4.5,8,3,4"},
+    {"id":"sanctuary_dove_lamp","name":"圣所白鸽吊灯","value":832,"grams":1630,"size":"2x2","stack":1,"lore":"鸽腹的油盏能照亮门外一个孩子的脸。矿井戒严后，教堂每天仍把这盏灯留到天明。","art":"chain:brass@3.5,0.5,5,5 bird:ivory@1,2.5,10,7 bowl:gold@3,6.5,6,3 flame:red@5,7.5,2,3"},
+    {"id":"reliquary_bridge","name":"朝圣桥骨匣","value":869,"grams":1870,"size":"2x2","stack":1,"lore":"匣身是故乡石桥的微缩拱洞。第一批过桥的朝圣者各留下了一粒鞋底的尘土。","art":"base:wood@0.5,8.5,11,3 arch:ivory@1,3.5,10,7 lid:gold@1.5,2.5,9,3 gem:blue@4.5,2.5,3,3"},
+    {"id":"widows_prayer_wheel","name":"遗民祈愿轮","value":720,"grams":1440,"size":"1x2","stack":1,"lore":"转轮每过一齿就露出一个旧村名。迁徙名册烧毁以后，这件祭器成了仅存的村落索引。","art":"rod:wood@5,2.5,2,9 spool:brass@2,2,8,6 type:dark@3.5,3.5,5,3 chain:gold@7.5,5,3,4 bead:blue@9,8,2,2"},
+    {"id":"saffron_censer_boat","name":"藏红花香舟","value":710,"grams":970,"size":"2x1","stack":1,"lore":"香从船头的鸦喙升起。退潮后被困井下的水手每年仍替这艘小船缝一面新帆。","art":"boat:brass@0.5,5.5,11,5 flag:linen@3.5,1,5,6 bird:gold@8.5,4.5,3,3 perforation:dark@4,6,4,2"},
+    {"id":"choral_glass_harp","name":"圣井水晶琴","value":905,"grams":2100,"size":"2x2","stack":1,"lore":"长短各异的晶管靠井风自行发声。最短那根换成了银管，是给失聪老琴师留下的触振位。","art":"base:gold@1,8.5,10,3 tube:glass@1.5,2,3,8 tube:blue@4.5,4,3,6 tube:silver@7.5,6,3,4 band:brass@2,8,8,2"},
+    {"id":"abbess_pearl_veil","name":"院长珍珠面纱","value":805,"grams":490,"size":"2x2","stack":1,"lore":"珍珠将祈祷词缝成盲文。年老的院长失去视力以后，仍能在最后一排摸着它领唱。","art":"arch:gold@1.5,2,9,4 cloth:ivory@1.5,3,9,8 mesh:silver@2.5,4,7,6 beads:ivory@2,7.5,8,3"},
+    {"id":"stone_witness","name":"石证人小像","value":887,"grams":1760,"size":"1x2","stack":1,"lore":"铜座上挤满细小指印。宣誓者须亲手扶稳石像，底下那枚童指印属于首任矿镇书记。","art":"base:copper@2.5,8.5,7,3 cameo:stone@3.5,1,5,6 cloth:dark@3,5.5,6,5 hand:ivory@6.5,5,3,4"}
+  ]},
+  {"source": "vault", "depths": [3], "market": "antique", "items": [
+    {"id":"exile_crown","name":"流亡者的冬冠","value":975,"grams":1730,"size":"2x2","stack":1,"lore":"冠齿用旧银匙补过两次。逃难的王室已经付不起首饰匠，补痕却和营地炉边的餐匙一模一样。","art":"band:silver@1,5.5,10,5 teeth:silver@1,2.5,10,5 gem:blue@4,5,4,4 spoon:silver@8,3,2,4"},
+    {"id":"raventown_sky_globe","name":"鸦镇天幕地球仪","value":846,"grams":2280,"size":"2x2","stack":1,"lore":"球面上只画了地下街道。推开小铜窗，昔日能从那处井口看见的星座就会露出来。","art":"base:brass@2,8.5,8,3 arch:gold@1.5,2,9,8 disk:blue@2.5,1.5,7,7 trace:gold@3.5,3,5,4 window:dark@6,4,2,2"},
+    {"id":"ice_courier_baton","name":"冰原信使节杖","value":716,"grams":880,"size":"1x3","stack":1,"lore":"中空杖杆保存着驿站最后一封回信。信使把封口朝下持了一整冬，让雪水流不到家人的笔迹上。","art":"rod:silver@4.5,2,3,10,12 wing:silver@4.5,1,5,4 gem:blue@5.5,0.5,3,3 pommel:gold@3.5,10,3,2"},
+    {"id":"last_ferry_die","name":"末班渡票钢母版","value":755,"grams":1580,"size":"2x1","stack":1,"lore":"渡票上原有单程二字。刻版师把它们磨去，故乡的船就永远还有回程。","art":"plate:iron@0.5,3,11,6 boat:silver@2.5,4.5,7,3 type:gold@2.5,7,5,2 notch:ivory@9,3,2,2"},
+    {"id":"duchess_shadow_theatre","name":"公爵夫人影戏箱","value":918,"grams":2560,"size":"2x2","stack":1,"lore":"转柄会带着三道人影走过幕布。最后一个是弯腰的木匠，他把自己藏进了当年为女儿编的戏里。","art":"box:wood@1,3,10,8 frame:gold@2,3,8,6 cloth:linen@3,4,6,4 beast:dark@4,4.5,4,3 crank:brass@9.5,5,3,4"},
+    {"id":"judges_balance","name":"封井裁判天平","value":833,"grams":1910,"size":"2x2","stack":1,"lore":"一只盘底留着印泥，另一只留着煤灰。封井令表决当天，工人把一把灰也放上了秤。","art":"base:dark@2.5,8.5,7,3 column:brass@5,2,2,8 bar:gold@1,2,10,2 scales:silver@0.5,3,11,6"},
+    {"id":"opal_raven_mask","name":"火欧泊鸦面","value":960,"grams":890,"size":"2x2","stack":1,"lore":"鸦喙从不同角度泛出火红色。城门上的识别镜只认这一点反光，整张脸其余部分都能换人。","art":"shield:dark@1.5,1.5,9,9 wing:purple@2,2,4,6 eye:gold@5,3.5,4,3 wedge:red@6,5.5,4,5"},
+    {"id":"black_tide_pearl","name":"黑潮海图珠","value":902,"grams":690,"size":"1x2","stack":1,"lore":"转动珠座，海沟的暗纹会接上陆地的旧河床。领主把通往矿渊的最早航路藏在首饰里。","art":"base:gold@3,8.5,6,3 bead:dark@2,2,8,8 trace:blue@3.5,3.5,5,5 gem:glass@4,3,2,2"},
+    {"id":"first_midnight_plate","name":"首夜星野底片","value":783,"grams":790,"size":"2x2","stack":1,"lore":"底片拍下封井前最后一场流星雨。右下角有人故意站进镜头，于是星图里留下一顶矿工帽。","art":"frame:brass@1,2,10,8 plate:dark@2,3,8,6 dots:silver@2.5,3.5,7,3 cap:copper@6.5,7,3,2"},
+    {"id":"whale_amber","name":"鲸歌琥珀","value":824,"grams":860,"size":"2x1","stack":1,"lore":"琥珀里是一块极小的耳骨。将标本放到木桌上，深井水泵的嗡鸣听起来便像远海的鲸群。","art":"shard:gold@1,2.5,10,7 bone:ivory@3.5,4.5,5,3 crack:brass@6.5,5,3,4 base:wood@2,9,8,2"},
+    {"id":"wardens_door_model","name":"七扇避难门","value":880,"grams":2080,"size":"2x2","stack":1,"lore":"黄铜门扇可以逐一推开。第七扇没有锁芯，是守门人要求在完工前亲手卸下的。","art":"base:iron@0.5,8.5,11,3 arch:brass@1,2,10,8 arch:copper@3.5,4,7,6 arch:silver@6,6,4,4 key:gold@1.5,6.5,3,3"}
+  ]}
+]

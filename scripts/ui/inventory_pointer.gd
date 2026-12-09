@@ -10,6 +10,8 @@ var _bank: Control
 var equipment_panel: Control
 var pack_panel: Control
 var _values: Label
+var _price_box: HBoxContainer
+var _stats: ItemCardStats
 var _description: Label
 var _context: Label
 var _tip_item: ItemInstance
@@ -44,6 +46,10 @@ func _ready() -> void:
 	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_name = InventorySkin.label(summary, "", InventorySkin.GOLD)
 	_values = InventorySkin.label(summary, "", InventorySkin.SILVER)
+	_price_box = InventorySkin.money_box(summary, 0)
+	_price_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stats = ItemCardStats.new()
+	column.add_child(_stats)
 	_description = InventorySkin.label(column,"")
 	_context = InventorySkin.label(column,"",InventorySkin.SAFE)
 	for label in [_name,_values,_description,_context]:
@@ -75,7 +81,9 @@ func _present(item: ItemInstance,slot: EquipmentSlot) -> void:
 	_picture = InventorySkin.item_preview(item.def_id) if known else InventorySkin.symbol("sealed" if slot == null else ("charm" if slot.key.begins_with("acc") else slot.key))
 	_plate.queue_redraw()
 	_values.visible = known
-	_description.visible = known
+	_price_box.visible = known
+	_stats.visible = known
+	_description.visible = false
 	_context.visible = slot != null or not known
 	if not known:
 		_name.text = slot.caption if slot != null else "未鉴定物品"
@@ -87,24 +95,17 @@ func _present(item: ItemInstance,slot: EquipmentSlot) -> void:
 	_name.add_theme_color_override("font_color",ItemDB.get_item_color(item.def_id))
 	var dims := item.get_size()
 	var capacity := int(data.get("max_stack", 1))
-	var packing := "单件收纳"
+	var packing := ""
 	if data.cat == "ammo":
-		packing = "%d / %d 发" % [item.count, capacity]
+		packing = " · %d/%d发" % [item.count, capacity]
 	elif capacity > 1:
-		packing = "%d / %d 件" % [item.count, capacity]
+		packing = " · %d/%d" % [item.count, capacity]
 	var base_value := int(data.get("sell_value", 0)) * item.count
-	_values.text = "%d×%d 格\n%s\n%.2f kg　%d G" % [dims.x, dims.y, packing, item.get_weight_kg(), base_value]
-	if data.cat in ["loot", "gift"]:
-		var per_cell := float(base_value) / (dims.x * dims.y)
-		_values.text += "\n每格估值 %s G" % String.num(per_cell, 2)
-	var condition := PackedStringArray()
-	if item.get_max_durability()>0:
-		condition.append("耐久 %d/%d" % [roundi(item.durability),roundi(item.get_max_durability())])
-	if item.insured: condition.append("已投保")
-	if data.cat == "ammo":
-		condition.append("盒重 %.2f kg · 每发 %.2f kg" % [data.get("pack_weight", 0.0), data.weight])
-	var desc := str(data.get("desc","")).trim_prefix("%d×%d | " % [data.get("w",1),data.get("h",1)])
-	_description.text = desc if condition.is_empty() else "%s\n%s" % ["  ·  ".join(condition),desc]
+	_values.text = "%d×%d%s · %.2fkg" % [dims.x, dims.y, packing, item.get_weight_kg()]
+	_price_box.visible = base_value > 0
+	if base_value > 0:
+		InventorySkin.set_money_box(_price_box, base_value)
+	_stats.populate(item.def_id, item, slot == null, width - 16)
 	if slot != null: _context.text = "%s  ·  右键卸下" % slot.caption
 
 

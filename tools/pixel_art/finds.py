@@ -1,5 +1,5 @@
 """Loot and keepsakes, with silhouettes visible in a one-cell inventory slot."""
-from . import inventory_art
+from . import inventory_art, mine_collectibles, museum
 from .canvas import Canvas, save, gem, flame, plank, INK, MID, SILVER, PARCH, GOLD, BRASS, OAK, WINE, ROSE, ICE
 
 
@@ -84,3 +84,5 @@ def build():
         material = "#75637f" if kind in ("cloak", "eye", "gem") else "#677f85"
         save(draw(kind, material, PARCH), f"items/ico_acc_{kind}.png")
     inventory_art.build()
+    mine_collectibles.build()
+    museum.build()

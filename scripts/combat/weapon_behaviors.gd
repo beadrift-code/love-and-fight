@@ -71,10 +71,10 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			p._invuln_timer = maxf(p._invuln_timer, 0.18)
 			var hop_dir: float = -float(p.facing)
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.81, 0.66, 0.96, 0.58))
+			if p.rig != null: p.rig.trigger_strike(Vector2(p.facing, 0), 0, false, "sidestep")
 			p.velocity = Vector2(hop_dir * 225.0, -95.0 if p.is_on_floor() else p.velocity.y * 0.5)
 			AudioManager.play_sfx("sfx_slash", -7.0, 0.22)
 			Fx.play_vfx(p.get_parent(), "poof", p.global_position + Vector2(0, -10), 0.32)
-			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -22), "侧闪", Color("#8ce6eb"), 0.90)
 			return true
 
 		"axe":
@@ -116,6 +116,7 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 1, true)
 			var reach_f: float = float(wdef.get("reach", 70.0)) * 1.35
 			p._flail_fx_timer = 0.24
+			p._flail_sweep_radius = 0.0
 			p._flail_fx_target = center + aim_dir * reach_f
 			AudioManager.play_sfx("sfx_heavy_swing", -4.0, 0.1)
 			WeaponVfx.spawn_slam_shock(p.get_parent(), p._flail_fx_target, 34.0, "flail", aim_dir)
@@ -160,9 +161,12 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			if p.rig != null: p.rig.trigger_recoil()
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.52, 0.94, 0.66, 0.55))
 			p.velocity = Vector2(-signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing)) * 185.0, -205.0)
+			if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "retreat_shot")
 			AudioManager.play_sfx("sfx_crossbow", -4.0, 0.1)
 			var sb_lift: float = -0.04 * absf(aim_dir.x) * signf(aim_dir.x)
-			var pr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir.rotated(sb_lift) * 450.0,
+			var muzzle := p.weapon_origin(target_pos)
+			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 30.0, 0.0, subtype)
+			var pr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(sb_lift) * 450.0,
 				int(wdef.get("damage", 18)), 110.0, Color("#6ee08a"), true, 0, 0, false,
 				int(wdef.get("pen_level", 1)) + GameState.get_extra_pen_bonus(), 8.0, 0.30,
 				float(wdef.get("gravity_scale", 0.42)))
@@ -201,7 +205,9 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			Fx.directional_shake(p.get_tree(), -aim_dir, 2.8, 0.10)
 			var c_dmg: int = int(round(float(wdef.get("damage", 22)) * 1.35))
 			var xb_lift: float = -0.025 * absf(aim_dir.x) * signf(aim_dir.x)
-			var bpr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir.rotated(xb_lift) * 520.0,
+			var muzzle := p.weapon_origin(target_pos)
+			WeaponVfx.spawn_thrust(p.get_parent(), muzzle, aim_dir, 28.0, subtype)
+			var bpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(xb_lift) * 520.0,
 				c_dmg, 275.0, Color("#8ce6eb"), true, 0, 0, false,
 				int(wdef.get("pen_level", 2)) + 1 + GameState.get_extra_pen_bonus(),
 				float(wdef.get("armor_dmg", 12.0)) * 1.4, 0.25, 0.32)
@@ -235,17 +241,19 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 		"handcannon":
 			# 黑火药爆跳：朝准星开炮反冲弹飞自身（可做二段火箭跳或紧急脱离），并给贴身怪挂满【火药】！
 			p._alt_skill_cd = 1.35
-			if p.rig != null: p.rig.trigger_recoil()
+			if p.rig != null:
+				p.rig.trigger_recoil()
+				p.rig.trigger_strike(aim_dir, 0, false, "rocket")
 			AudioManager.play_sfx("sfx_shotgun", -2.5, 0.06)
 			PhysicsFx.spawn_shell_casing(p.get_parent(), p.tile_world, center, -float(p.facing), true)
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, center + aim_dir * 14.0, aim_dir, 8, Color("#ff944d"))
 			PhysicsFx.apply_blast_impulse(p.get_parent(), center + aim_dir * 16.0, 56.0, 220.0)
-			WeaponVfx.spawn_muzzle_cone(p.get_parent(), center + aim_dir * 10.0, aim_dir, 58.0, 0.55, "handcannon")
+			WeaponVfx.spawn_muzzle_cone(p.get_parent(), p.weapon_origin(target_pos), aim_dir, 58.0, 0.55, "handcannon")
 			WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.58, 0.32, 0.55))
 			Fx.directional_shake(p.get_tree(), -aim_dir, 4.6, 0.13)
 			p.velocity = -aim_dir * 265.0
 			p.velocity.y = clampf(p.velocity.y, -285.0, 180.0)
-			p._peak_fall_speed = 0.0
+			if aim_dir.y > 0.35: p.cushion_fall()
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e): continue
 				var e2d := e as Node2D
@@ -281,7 +289,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 		"dagger":
 			# 暗影穿刺：化影穿过前方敌人并全部判定为背刺 + 2层流血！
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.82, 0.65, 0.98, 0.62))
-			if p.rig != null: p.rig.trigger_strike(Vector2(p.facing, 0), 2, true, "spin")
+			if p.rig != null: p.rig.trigger_strike(Vector2(p.facing, 0), 2, true, "thrust")
 			p._invuln_timer = maxf(p._invuln_timer, 0.24)
 			var dash_vec := Vector2(signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing)) * 88.0, 0.0)
 			WeaponVfx.spawn_iaido_line(p.get_parent(), center, center + dash_vec * 1.15, "dagger")
@@ -344,7 +352,8 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 1, true, "slam")
 			var reach_ax: float = float(wdef.get("reach", 48.0)) * 1.50
 			WeaponVfx.spawn_slash(p.get_parent(), center, aim_dir, reach_ax, "axe", 0, true, int(wdef.get("rarity", 3)))
-			WeaponVfx.spawn_slam_shock(p.get_parent(), p.global_position + Vector2(p.facing * 28, 0), 58.0, "axe")
+			if p.is_on_floor():
+				WeaponVfx.spawn_slam_shock(p.get_parent(), p.global_position + Vector2(p.facing * 28, 0), 58.0, "axe")
 			AudioManager.play_sfx("sfx_heavy_swing", -2.0, 0.06)
 			Fx.camera_punch_zoom(p.get_tree(), 1.05, 0.11)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
@@ -360,15 +369,21 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 
 		"mace":
 			# 震地冲击波：巨额碎甲 + 震飞周围敌人进入【浮空】！
-			if p.rig != null: p.rig.trigger_strike(aim_dir, 1, true, "slam")
-			WeaponVfx.spawn_slash(p.get_parent(), center, Vector2(p.facing, 0.35).normalized(), 54.0, "mace", 0, true, int(wdef.get("rarity", 3)))
-			WeaponVfx.spawn_slam_shock(p.get_parent(), p.global_position + Vector2(p.facing * 22, 0), 74.0, "mace")
+			var hammer_dir := Vector2(p.facing, 0.35).normalized()
+			var shock_center := p.global_position + Vector2(p.facing * 18, 0)
+			var shock_radius := 76.0
+			if p.rig != null: p.rig.trigger_strike(hammer_dir, 1, true, "slam")
+			WeaponVfx.spawn_slash(p.get_parent(), center, hammer_dir, 54.0, "mace", 0, true, int(wdef.get("rarity", 3)))
+			if p.is_on_floor():
+				WeaponVfx.spawn_slam_shock(p.get_parent(), shock_center, shock_radius, "mace")
+			else:
+				WeaponVfx.spawn_spin_ring(p.get_parent(), shock_center, shock_radius, "mace")
 			AudioManager.play_sfx("sfx_explosion", -4.0, 0.08)
 			AudioManager.play_sfx("sfx_heavy_swing", -2.5, 0.05)
 			Fx.camera_punch_zoom(p.get_tree(), 1.05, 0.11)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e): continue
-				if (e as Node2D).global_position.distance_to(p.global_position + Vector2(p.facing * 18, 0)) <= 76.0:
+				if (e as Node2D).global_position.distance_to(shock_center) <= shock_radius:
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.65)), armor_dmg * 2.4, pen + 1,
 							Vector2(p.facing * 110.0, -220.0), false, true, 68.0, true, 5.2)
@@ -380,9 +395,10 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 		"spear":
 			# 贯列冲锋：突进贯穿整列敌人，撞墙直接【钉墙】！
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.45, 0.89, 1.0, 0.60))
-			if p.rig != null: p.rig.trigger_strike(aim_dir, 2, true)
 			var c_dir: float = signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing))
-			WeaponVfx.spawn_thrust(p.get_parent(), center, Vector2(c_dir, 0.0), 96.0, "spear", 2, true, int(wdef.get("rarity", 3)))
+			var rush_dir := Vector2(c_dir, 0)
+			if p.rig != null: p.rig.trigger_strike(rush_dir, 2, true, "rush_thrust")
+			WeaponVfx.spawn_thrust(p.get_parent(), center, rush_dir, 104.0, "spear", 2, true, int(wdef.get("rarity", 3)))
 			p.velocity.x = c_dir * 280.0
 			AudioManager.play_sfx("sfx_heavy_swing", -3.5, 0.08)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
@@ -409,9 +425,11 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			GameState.state_changed.emit()
 			if p.rig != null: p.rig.trigger_recoil()
 			AudioManager.play_sfx("sfx_crossbow", -3.5, 0.08)
+			var muzzle := p.weapon_origin(target_pos)
+			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 35.0, 0.0, subtype)
 			for si in range(shots):
 				var ang_off: float = (float(si) - float(shots - 1) * 0.5) * 0.11 - 0.035 * absf(aim_dir.x) * signf(aim_dir.x)
-				var spr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir.rotated(ang_off) * 480.0,
+				var spr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(ang_off) * 480.0,
 					int(round(base_dmg * 0.88)), 85.0, Color("#6ee08a"), true, 0, 0, false, pen, armor_dmg, 0.25,
 					float(wdef.get("gravity_scale", 0.40)))
 				spr.air_drag = float(wdef.get("air_drag", 0.35))
@@ -430,16 +448,15 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			GameState.primary_mag["count"] = mag_l - 1
 			GameState.state_changed.emit()
 			if p.rig != null: p.rig.trigger_recoil()
-			WeaponVfx.spawn_muzzle_cone(p.get_parent(), center + aim_dir * 10.0, aim_dir, 42.0, 0.22, "longbow")
 			AudioManager.play_sfx("sfx_crossbow", -2.0, 0.05)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 3.2, 0.11)
 			Fx.camera_punch_zoom(p.get_tree(), 1.035, 0.09)
 			var lb_syn: Dictionary = apply_aerial_ranged_synergy(p, "longbow", aim_dir, false)
-			if str(lb_syn["tag"]) != "":
-				Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -34), str(lb_syn["tag"]), Color("#8ce6eb"), 1.04)
 			var lb_grav: float = maxf(0.12, float(wdef.get("gravity_scale", 0.22)) * 0.72)
 			var lb_lift: float = -0.018 * absf(aim_dir.x) * signf(aim_dir.x)
-			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir.rotated(lb_lift) * 740.0 + (lb_syn["vel_add"] as Vector2),
+			var muzzle := p.weapon_origin(target_pos)
+			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 42.0, 0.22, subtype)
+			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(lb_lift) * 740.0 + (lb_syn["vel_add"] as Vector2),
 				int(round(base_dmg * 1.60 * float(lb_syn["dmg_mult"]))), 240.0, Color("#fae078"), true, 0,
 				int(wdef.get("pierce", 1)) + 2, false, pen + 1 + int(lb_syn["pen_bonus"]), armor_dmg * 1.5, 1.0, lb_grav, 0.0, 1.85)
 			lpr.air_drag = 0.18
@@ -448,7 +465,8 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			lpr.hitstop_dur = 0.052
 			lpr.shake_base = 3.6
 			lpr.shooter = p
-			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "★ 满弦贯杀!", Color("#fae078"), 1.08)
+			var shot_label := str(lb_syn["tag"]) if lb_syn["tag"] != "" else "★ 满弦贯杀!"
+			Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), shot_label, Color("#fae078"), 1.08)
 			p._action_cd = 0.34
 			return true
 
@@ -469,7 +487,9 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			var ml_syn: Dictionary = apply_aerial_ranged_synergy(p, "matchlock", aim_dir, false)
 			if str(ml_syn["tag"]) != "":
 				Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -28), str(ml_syn["tag"]), Color("#8ce6eb"), 1.04)
-			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, center, aim_dir * 760.0 + (ml_syn["vel_add"] as Vector2),
+			var muzzle := p.weapon_origin(target_pos)
+			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 46.0, 0.09, subtype)
+			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir * 760.0 + (ml_syn["vel_add"] as Vector2),
 				int(round(base_dmg * 1.38 * float(ml_syn["dmg_mult"]))), 300.0, Color("#fae078"), true, 0,
 				int(wdef.get("pierce", 0)) + 1, false, pen + 1 + int(ml_syn["pen_bonus"]), armor_dmg * 1.55, minf(1.0, 0.55 + float(ml_syn["crit_bonus"])), 0.09)
 			mpr.air_drag = 0.24
@@ -532,6 +552,7 @@ static func start_plunge_dive(p: PlayerSide, subtype: String, aim_dir: Vector2, 
 		return false
 	p._cancel_melee_swing()
 	p._plunge_active = true
+	p.cushion_fall()
 	p._plunge_subtype = subtype
 	p._plunge_start_y = p.global_position.y
 	p._plunge_hit_ids.clear()
@@ -542,15 +563,12 @@ static func start_plunge_dive(p: PlayerSide, subtype: String, aim_dir: Vector2, 
 		dive_dir = Vector2(clampf(sx, -0.76, 0.76), maxf(0.65, aim_dir.y)).normalized()
 		p.velocity = dive_dir * 455.0
 		p.facing = 1 if dive_dir.x >= 0.0 else -1
-		Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "★ 龙骑贯刺!", Color("#8ce6eb"), 1.06)
 	elif subtype == "flail":
 		# 旋链钻坠：脚下高速旋转铁球多段刮伤
 		p.velocity = Vector2(p.velocity.x * 0.45, maxf(p.velocity.y, 330.0))
-		Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "★ 旋链钻坠!", Color("#cfa8f5"), 1.04)
 	else:
 		# 斧 / 锤：陨石坠击垂直加速下砸
 		p.velocity = Vector2(float(p.facing) * 32.0, maxf(p.velocity.y, 435.0))
-		Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -24), "★ 陨石坠击!", Color("#ffb74d"), 1.08)
 	p._plunge_dir = dive_dir
 	p._plunge_data = {
 		"dmg": dmg, "pen": pen, "armor_dmg": armor_dmg,
@@ -574,10 +592,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 	}
 	# A. 钩爪状态下的远程联动
 	if p.grapple_active:
-		var origin: Vector2 = p.global_position + Vector2(0, -18)
-		var dist_hook: float = p.grapple_tip.distance_to(origin)
-		var wall_hanging: bool = (p._grapple_enemy == null and dist_hook <= 24.0)
-		if wall_hanging and not is_cannon:
+		if p.is_hanging_from_hook() and not is_cannon:
 			# 挂在岩壁/天花板上稳态悬吊狙击：不松钩，+15% 暴击、+1 穿甲
 			res["crit_bonus"] = 0.15
 			res["pen_bonus"] = 1
@@ -592,6 +607,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 			res["crit_bonus"] = 0.18
 			res["tag"] = "★ 飞索脱身射!"
 			WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.84, 0.48, 0.58))
+			if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "release_flip")
 		return res
 
 	# B. 脱钩惯性窗口（Slingshot Momentum）：继承飞行初速度 + 20% 增伤 + 1 穿甲
@@ -602,6 +618,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 		res["vel_add"] = p._slingshot_vel * 0.42
 		res["tag"] = "★ 惯性射击!"
 		WeaponVfx.spawn_afterimage(p.rig, Color(0.55, 0.90, 1.0, 0.52))
+		if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "momentum_shot")
 		return res
 
 	# C. 空中常规运动态联动
@@ -611,17 +628,20 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 				# 黑火药反冲跃升（Rocket Jump）！
 				p.velocity.y = -325.0
 				p.velocity.x -= aim_dir.x * 150.0
-				p._peak_fall_speed = 0.0
+				p.cushion_fall()
 				res["dmg_mult"] = 1.15
 				res["tag"] = "★ 反冲跃升!"
 				WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.52, 0.24, 0.60))
+				if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "rocket")
 			else:
 				# 高空落地缓冲炮：瞬间抵消坠落速度（免摔伤）！
 				p.velocity.y = -155.0
 				p.velocity.x -= aim_dir.x * 95.0
-				p._peak_fall_speed = 0.0
+				p.cushion_fall()
 				res["dmg_mult"] = 1.20
 				res["tag"] = "★ 缓冲炮!"
+				if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "cushion")
+				res["braked_fall"] = true
 			PhysicsFx.spawn_dust_burst(p.get_parent(), p.tile_world, p.global_position, Vector2.UP, 7)
 		elif subtype in ["shortbow", "crossbow"]:
 			# 短弓 / 弩空中速射：短暂滞空悬停 0.14s，方便躲技能补箭
@@ -632,6 +652,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 			res["dmg_mult"] = 1.15
 			res["crit_bonus"] = 0.22
 			res["tag"] = "★ 凌空狙击!"
+			if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "air_snipe")
 	return res
 
 
@@ -662,6 +683,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 	var tag_col := Color("#fae078")
 	var stun_t: float = 0.0
 	var force_crit: bool = false
+	var strike_style := "hook_cut"
 
 	match subtype:
 		"dagger":
@@ -669,14 +691,16 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			dmg_m = 1.55; poise_v = 26.0; force_crit = true
 			p.velocity = aim_dir * 310.0 + Vector2(0.0, -75.0)
 			tag = "★ 飞索背刺!"; tag_col = Color("#ff5c6c")
-			WeaponVfx.spawn_thrust(p.get_parent(), center, aim_dir, reach + 18.0, "dagger", 3, true, 3)
+			strike_style = "hook_thrust"
+			WeaponVfx.spawn_thrust(p.get_parent(), center, aim_dir, reach, "dagger", 3, true, 3)
 			AudioManager.play_sfx("sfx_slash", -3.0, 0.16)
 		"axe", "mace":
 			# 飞索重劈/重砸：把牵引速度转成满蓄力震地重击！
 			dmg_m = 1.48; poise_v = 68.0; reach += 16.0; kb_v = kb * 1.75
 			p.velocity = Vector2(aim_dir.x * 210.0, -85.0)
 			tag = "★ 飞索重劈!"; tag_col = Color("#ffb74d")
-			WeaponVfx.spawn_slam_shock(p.get_parent(), center + aim_dir * 26.0, reach, subtype, aim_dir)
+			strike_style = "hook_crush"
+			WeaponVfx.spawn_slash(p.get_parent(), center, aim_dir, reach, subtype, 0, true)
 			AudioManager.play_sfx("sfx_heavy_swing", -2.5, 0.08)
 		"shield":
 			# 飞索攻城撞：人肉攻城锤，超强击退拍墙触发撞墙伤害 + 眩晕！
@@ -684,6 +708,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			p.velocity = aim_dir * 260.0 + Vector2(0.0, -60.0)
 			p._shield_guard_timer = maxf(p._shield_guard_timer, 0.55)
 			tag = "★ 攻城撞击!"; tag_col = Color("#8ce6eb")
+			strike_style = "hook_bash"
 			WeaponVfx.spawn_slam_shock(p.get_parent(), center + aim_dir * 18.0, reach, "shield", aim_dir)
 			AudioManager.play_sfx("sfx_parry", -2.0, 0.08)
 		"flail":
@@ -691,6 +716,10 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			dmg_m = 1.32; poise_v = 44.0; reach += 18.0
 			p.velocity = aim_dir * 220.0 + Vector2(0.0, -85.0)
 			tag = "★ 飞索旋链!"; tag_col = Color("#cfa8f5")
+			strike_style = "hook_sweep"
+			p._flail_fx_timer = 0.24
+			p._flail_sweep_radius = reach - 7.0
+			p._flail_spin_angle = aim_dir.angle()
 			WeaponVfx.spawn_spin_ring(p.get_parent(), center, reach, "flail")
 			AudioManager.play_sfx("sfx_heavy_swing", -3.5, 0.12)
 		"spear":
@@ -698,6 +727,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			dmg_m = 1.40; poise_v = 46.0; reach += 22.0
 			p.velocity = aim_dir * 320.0 + Vector2(0.0, -65.0)
 			tag = "★ 飞索贯刺!"; tag_col = Color("#8ce6eb")
+			strike_style = "hook_thrust"
 			WeaponVfx.spawn_thrust(p.get_parent(), center, aim_dir, reach, "spear", 2, true, 3)
 			AudioManager.play_sfx("sfx_slash", -3.0, 0.10)
 		_:
@@ -708,7 +738,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			AudioManager.play_sfx("sfx_slash", -2.5, 0.09)
 
 	if p.rig != null:
-		p.rig.trigger_strike(aim_dir, 2, true, "thrust" if subtype in ["dagger", "spear"] else "finisher")
+		p.rig.trigger_strike(aim_dir, 2, true, strike_style)
 	Fx.float_text(p.get_parent(), p.global_position + Vector2(0, -26), tag, tag_col, 1.14)
 	Fx.directional_shake(p.get_tree(), aim_dir, 4.4, 0.12)
 	Fx.camera_punch_zoom(p.get_tree(), 1.036, 0.08)

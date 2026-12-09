@@ -11,10 +11,13 @@ signal item_hovered(info_text: String)
 var cell_px := 18
 static var drag_state: Dictionary = {}
 var inventory: GridInventory
+var stash_category := 0
 var quick_target_inv: GridInventory
 var allow_equip_right_click := true
 var searching_uid := -1
 var search_progress := 0.0
+var _reveal_uid := -1
+var _reveal_time := 0.0
 var _hover_cell := Vector2i(-1,-1)
 var _marked_item: ItemInstance
 var _unknown := InventorySkin.symbol("sealed")
@@ -78,21 +81,57 @@ func _cell_at(point: Vector2) -> Vector2i:
 	return cell
 
 
+func contains_visible_point(point: Vector2) -> bool:
+	if inventory == null or not is_visible_in_tree() or not get_global_rect().has_point(point): return false
+	var parent := get_parent_control()
+	while parent != null:
+		if parent.clip_contents and not parent.get_global_rect().has_point(point): return false
+		parent = parent.get_parent_control()
+	return true
+
+
 func is_mouse_over() -> bool:
-	return inventory != null and is_visible_in_tree() and get_global_rect().has_point(get_global_mouse_position())
+	return contains_visible_point(get_global_mouse_position())
+
+
+func matches_category(item: ItemInstance) -> bool:
+	if stash_category == 0 or item == null: return true
+	var cat := str(ItemDB.get_item(item.def_id).get("cat", ""))
+	match stash_category:
+		1: return not GameState.slot_for_item_cat(cat).is_empty()
+		2: return cat in ["ammo", "consumable", "tool", "keycard"]
+		3: return cat in ["loot", "gift", "corpse"]
+		4: return cat == "mod"
+	return true
 
 
 func pointed_item() -> ItemInstance:
 	var cell := _cell_at(get_local_mouse_position())
-	return inventory.get_at(cell.x,cell.y) if cell.x>=0 else null
+	var item := inventory.get_at(cell.x,cell.y) if cell.x>=0 else null
+	return item if matches_category(item) else null
 
 
-func _process(_delta: float) -> void:
+func item_screen_center(item: ItemInstance) -> Vector2:
+	var box := _rect_at(Vector2i(item.gx, item.gy), item.get_size())
+	return get_global_transform_with_canvas() * box.get_center()
+
+
+func flash_revealed_item(item: ItemInstance) -> void:
+	_reveal_uid = item.uid
+	_reveal_time = 0.46
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
 	if inventory == null or not is_visible_in_tree(): return
+	if _reveal_time > 0.0:
+		_reveal_time = maxf(0.0, _reveal_time - delta)
+		queue_redraw()
 	var dragging := not drag_state.is_empty()
 	var hovered := is_mouse_over() if dragging else (get_viewport().gui_get_hovered_control() == self)
 	var cell := _cell_at(get_local_mouse_position()) if hovered else Vector2i(-1,-1)
 	var item := inventory.get_at(cell.x,cell.y) if cell.x>=0 else null
+	if not matches_category(item): item = null
 	if cell != _hover_cell or item != _marked_item or (hovered and dragging):
 		_hover_cell = cell
 		if item != _marked_item:
@@ -108,9 +147,9 @@ func _emit_item_tooltip(item: ItemInstance) -> void:
 	var data := ItemDB.get_item(item.def_id)
 	var dims := item.get_size()
 	var wear := " | 耐久 %.0f/%.0f" % [item.durability,item.get_max_durability()] if item.get_max_durability()>0 else ""
-	item_hovered.emit("%s ×%d (%d×%d | %.1fkg | %dG%s)\n%s" % [
+	item_hovered.emit("%s ×%d (%d×%d | %.1fkg | %s%s)\n%s" % [
 		data.get("name",item.def_id),item.count,dims.x,dims.y,
-		item.get_weight_kg(),int(data.get("sell_value",0))*item.count,wear,data.get("desc","")])
+		item.get_weight_kg(),GameState.format_money(int(data.get("sell_value",0))*item.count),wear,data.get("desc","")])
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -122,6 +161,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	var cell := _cell_at(event.position)
 	if cell.x<0: return
+	if not matches_category(inventory.get_at(cell.x, cell.y)): return
 	_hover_cell = cell
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		if (event.shift_pressed or event.ctrl_pressed) and drag_state.is_empty():
@@ -173,7 +213,7 @@ static func _find_grid_view_at(node: Node, global_pt: Vector2) -> TarkovGridView
 	if node == null: return null
 	if node is TarkovGridView:
 		var gv := node as TarkovGridView
-		if gv.is_visible_in_tree() and gv.get_global_rect().has_point(global_pt):
+		if gv.contains_visible_point(global_pt):
 			return gv
 	for ch in node.get_children():
 		var found := _find_grid_view_at(ch, global_pt)
@@ -220,6 +260,7 @@ func _merge_space(item: ItemInstance, target: ItemInstance) -> int:
 
 func _handle_left_click(cx: int, cy: int) -> void:
 	var target := inventory.get_at(cx,cy)
+	if not matches_category(target): return
 	if drag_state.is_empty():
 		if target == null or not target.searched: return
 		drag_state = {
@@ -240,7 +281,7 @@ func _handle_left_click(cx: int, cy: int) -> void:
 		var amount := mini(item.count,_merge_space(item,target))
 		if amount > 0:
 			target.count += amount
-			item.count -= amount
+			target.raid_count += item.take_units(amount)
 			if item.count == 0:
 				source.remove_by_uid(item.uid)
 				cancel_drag_restore()
@@ -325,6 +366,10 @@ func _draw() -> void:
 	var picked: ItemInstance = drag_state.get("inst")
 	for it in inventory.items:
 		var box := _rect_at(Vector2i(it.gx,it.gy),it.get_size())
+		if not matches_category(it):
+			InventorySkin.slot(self, box, InventorySkin.INK, InventorySkin.LINE)
+			draw_line(box.position + Vector2(2, 2), box.end - Vector2(2, 2), InventorySkin.LINE)
+			continue
 		if it==picked:
 			InventorySkin.slot(self,box,InventorySkin.WELL)
 			InventorySkin.corners(self,box,InventorySkin.MUTED)
@@ -342,6 +387,10 @@ func _draw() -> void:
 			else:
 				InventorySkin.condition_bar(self,box,it)
 			if it.insured: draw_rect(Rect2(box.end.x-4,box.position.y+2,2,2),InventorySkin.SAFE)
+			if it.uid == _reveal_uid and _reveal_time > 0.0:
+				var accent := InventorySkin.GOLD if it.def_id == "relic_painting" else Color("#f397a0")
+				accent.a = clampf(_reveal_time / 0.22, 0.0, 1.0)
+				InventorySkin.corners(self, box.grow(-1.0), accent)
 		else:
 			var active := it.uid==searching_uid
 			InventorySkin.slot(self,box,Color("#403641") if active else InventorySkin.TILE)
@@ -354,6 +403,7 @@ func _draw() -> void:
 	if _hover_cell.x<0: return
 	if picked == null:
 		var it := inventory.get_at(_hover_cell.x,_hover_cell.y)
+		if not matches_category(it): return
 		var hover := _rect_at(Vector2i(it.gx,it.gy),it.get_size()) if it != null else _rect_at(_hover_cell)
 		InventorySkin.corners(self,hover,InventorySkin.GOLD)
 	else:

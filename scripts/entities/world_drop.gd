@@ -2,6 +2,10 @@ class_name WorldDrop
 extends Node2D
 ## 地下挖矿与怪物击杀爆出的实体战利品：重力弹跳 + 磁力吸附飞向玩家并自动尝试装入塔科夫网格背包
 
+signal treasure_landed(item: ItemInstance)
+
+var _landed := false
+var _unrevealed_red := false
 var item_id: String = "ore_copper"
 var count: int = 1
 var vel: Vector2 = Vector2.ZERO
@@ -23,6 +27,10 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: Strin
 	d.item_id = p_item_id
 	d.count = maxi(1, p_count)
 	d._original = original
+	if original == null and ItemDB.get_item(p_item_id).get("cat") == "loot":
+		d._original = ItemInstance.create(p_item_id, d.count)
+		d._original.raid_count = d.count
+		d._unrevealed_red = ItemDB.get_item_rarity(p_item_id) == 6
 	d._waiting_for_player_to_leave = original != null
 	d.position = pos
 	d.vel = Vector2(randf_range(-58.0, 58.0), randf_range(-155.0, -95.0))
@@ -64,7 +72,7 @@ func _physics_process(delta: float) -> void:
 		var dist: float = to_p.length()
 		if dist >= 64.0:
 			_waiting_for_player_to_leave = false
-		elif not _waiting_for_player_to_leave:
+		elif not _waiting_for_player_to_leave and not _unrevealed_red:
 			var idef_chk: Dictionary = ItemDB.get_item(item_id)
 			var eq_slot: String = GameState.slot_for_item_cat(str(idef_chk.get("cat", "")))
 			var can_auto_equip := eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null and GameState.carrier_contents_fit(eq_slot, item_id)
@@ -110,6 +118,7 @@ func _physics_process(delta: float) -> void:
 			next_pos.x = position.x
 		var tc_y: Vector2i = tile_world.world_to_tile(Vector2(next_pos.x, next_pos.y + 5.0))
 		if vel.y > 0.0 and (tile_world.is_solid(tc_y.x, tc_y.y) or tile_world.is_platform(tc_y.x, tc_y.y)):
+			_landed = true
 			next_pos.y = float(tc_y.y * TileWorld.TILE_SIZE) - 5.0
 			if vel.y > 62.0:
 				vel.y = -vel.y * 0.44
@@ -120,3 +129,16 @@ func _physics_process(delta: float) -> void:
 				_spin_vel = 0.0
 				_grounded = true
 	position = next_pos
+	if _unrevealed_red and _landed and not players.is_empty() and _visible_to(players[0] as Node2D):
+		_unrevealed_red = false
+		treasure_landed.emit(_original)
+
+
+func _visible_to(player: Node2D) -> bool:
+	if not get_viewport_rect().has_point(get_global_transform_with_canvas().origin): return false
+	var eye := player.global_position + Vector2(0, -16)
+	var steps := ceili(eye.distance_to(global_position) / (TileWorld.TILE_SIZE * 0.5))
+	for step in range(1, steps):
+		var cell := tile_world.world_to_tile(eye.lerp(global_position, float(step) / steps))
+		if tile_world.is_solid(cell.x, cell.y): return false
+	return true

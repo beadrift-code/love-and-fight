@@ -15,7 +15,7 @@ func setup(data: Dictionary) -> void:
 	custom_minimum_size = Vector2(68, 62)
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = str(offer.name)
-	accessibility_name = "%s，%d 金币" % [offer.name, offer.price]
+	accessibility_name = "%s，%s" % [offer.name, GameState.format_money(int(offer.price))]
 	for state in ["normal", "hover", "pressed", "focus"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	mouse_entered.connect(queue_redraw)
@@ -54,11 +54,9 @@ func _draw() -> void:
 	draw_goods(self, offer, Rect2(4, 4, size.x - 8, size.y - 19))
 	var y := size.y - 15
 	draw_rect(Rect2(1, y, size.x - 2, 14), Color("#201e2a"))
-	draw_texture_rect(InventorySkin.symbol("coin"), Rect2(4, y + 1, 12, 12), false, InventorySkin.GOLD)
 	var unavailable: bool = offer.get("sold", false) or offer.get("locked", false)
-	var ink := InventorySkin.MUTED if unavailable else InventorySkin.GOLD
-	if not unavailable and offer.type != "sell" and offer.price > GameState.gold: ink = InventorySkin.DANGER
-	draw_string(InventorySkin.FONT, Vector2(18, size.y - 4), str(offer.price), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+	var cant_afford: bool = (not unavailable and offer.type != "sell" and offer.price > GameState.gold)
+	InventorySkin.draw_money(self, Vector2(4, y + 1), int(offer.price), 12, unavailable, cant_afford)
 	if offer.qty > 1:
 		var qty := "×%d" % int(offer.qty)
 		var w := InventorySkin.FONT.get_string_size(qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x

@@ -226,6 +226,12 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 		if not _raid and ext.get("kind", "") in ["shop", "coach", "gate"]:
 			color = CHEST
 		var label := str(ext.get("name", ext.get("label", "")))
+		if _raid:
+			match ext.get("kind", ""):
+				"free_hatch": label += " · 免费 6 秒"
+				"paid_cart": label += " · 2 秒"
+				"no_bag_hatch": label += " · 4 秒"
+				"power_gate": label += " · %s" % ("供电 %d 秒" % ceili(ext.power_left) if ext.get("power_left", 0.0) > 0 else "需合闸")
 		if ext.get("active", false): label += "  撤离中"
 		pins.append({"tile": tile_world.world_to_tile(ext.pos), "color": color, "label": label, "site": true})
 		names.append(label)

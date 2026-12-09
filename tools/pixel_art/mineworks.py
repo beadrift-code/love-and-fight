@@ -8,7 +8,7 @@ else:
     from build_hunter_art import wooden_chest
 
 CHESTS=("normal","special","high","locked_safe","locked_vault","puzzle_vault","boss_room")
-EXITS=("lockpick_hatch","noisy_holdout","no_bag_hatch","abyss_altar")
+EXITS=("lockpick_hatch","noisy_holdout","no_bag_hatch","abyss_altar","paid_cart","power_gate","power_switch")
 
 
 def chest(kind,state):
@@ -61,6 +61,31 @@ def chest(kind,state):
 
 def exit_frame(kind,stage):
     c=Canvas(24,32); lit=[BRASS,GOLD,"#c7ede1"][stage]
+    if kind == "paid_cart":
+        c.line(SILVER,(0,30),(23,30)); c.line(WALNUT,(1,31),(22,31))
+        shift = stage
+        for x in (6,16):
+            c.oval(MID,(x+shift-3,23,x+shift+2,29),INK)
+            c.dot(lit,(x+shift,26))
+        c.poly("#606373",(1+shift,14),(19+shift,14),(17+shift,24),(5+shift,24),edge=INK)
+        c.line(SILVER,(2+shift,15),(18+shift,15))
+        c.line(BRASS,(4+shift,18),(18+shift,18)); c.line(IRON,(6+shift,22),(15+shift,22))
+        c.box(BRASS,(12+shift,10,16+shift,15),INK); c.dot(lit,(14+shift,12))
+        c.line(OAK,(1,13),(1,5),width=2); c.box(lit,(0,3,3,6),INK)
+        return c.im
+    if kind == "power_switch":
+        c.box(MID,(6,11,17,27),INK); c.box(BRASS,(7,13,16,24),WALNUT)
+        c.oval(INK,(9,18,14,22)); end=(17,14) if stage else (6,7)
+        c.line(SILVER,(12,20),end,width=2); c.oval(WINE,(end[0]-2,end[1]-2,end[0]+2,end[1]+1),INK)
+        c.box(ICE if stage else BRASS,(9,24,13,25)); c.line(IRON,(8,27),(8,30),(3,30))
+        return c.im
+    if kind == "power_gate":
+        c.box(MID,(2,5,21,31),INK); c.box(INK,(5,9,18,29))
+        for x in (6,10,14,18):
+            c.box(IRON,(x,9,x+1,27-stage*7),INK)
+        c.box(WALNUT,(1,5,22,9),BRASS); c.dot(lit,(4,7),(19,7))
+        c.line(ICE,(9,7),(12,6),(11,8),(14,7))
+        return c.im
     if kind=="abyss_altar":
         c.poly(MID,(1,29),(5,26),(18,26),(22,30),(22,31),(1,31),edge=INK)
         for x,s in [(4,1),(19,-1)]:

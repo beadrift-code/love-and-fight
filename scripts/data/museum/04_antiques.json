@@ -1,0 +1,51 @@
+[
+  {"source": "strongbox", "depths": [2,3], "market": "ore", "items": [
+    {"id":"rail_regulator","name":"离心限速器","value":238,"grams":1240,"size":"2x2","stack":1,"lore":"两枚铁球展开到刻线位置就会拉动闸杆，旧升降站把首次载人那台送给了机务长。","art":"base:iron@2,9,8,2 column:brass@5,2,2,7 arch:iron@2,3,8,5 bead:iron@1,5,3,3 bead:iron@8,5,3,3"},
+    {"id":"archive_sounder","name":"双线电报响器","value":214,"grams":890,"size":"2x1","stack":1,"lore":"两个漆黑线圈共用一只铜响臂，东线和西线从它同一块木底上交换过最后的问候。","art":"base:wood@1,8,10,2 spool:dark@2,3,3,5 spool:dark@6,3,3,5 lever:brass@3,2,6,2"},
+    {"id":"lens_grinding_jig","name":"镜片研磨星架","value":271,"grams":735,"size":"2x2","stack":1,"lore":"三只活动钳口托着半成品蓝玻璃，镇上第一座观星台在井底磨出了自己的第一片镜。","art":"gear:brass@1,2,9,8 lens:blue@3,3,6,5 jaw:iron@2,3,3,5 jaw:iron@7,4,3,4"},
+    {"id":"underground_camera","name":"矿道折叠相机","value":305,"grams":1120,"size":"2x2","stack":1,"lore":"皮腔拉开时还有一股煤烟味。相片登记簿里“全队合影”一栏从没填过取件日期。","art":"case:leather@1,3,6,6 bellows:dark@4,3,5,5 lens:brass@7,3,4,4 base:wood@2,8,8,2"},
+    {"id":"assay_still","name":"银砂冷凝蛇管","value":229,"grams":580,"size":"2x2","stack":1,"lore":"蜷成四层的细管出自巴林父亲的手，化验署只肯把带他小锤戳记的那件收入铁匣。","art":"spring:copper@2,2,7,7 spout:glass@7,1,3,4 elbow:brass@1,7,4,3"},
+    {"id":"escapement_model","name":"钟学擒纵教具","value":312,"grams":498,"size":"2x2","stack":1,"lore":"铜架故意不加盖，镇立夜校的学徒能隔着整排桌子，看见秒针怎样一步一步走。","art":"frame:brass@2,2,8,8 gear:silver@3,3,5,5 fork:iron@5,5,4,4 rod:wood@8,5,2,5"},
+    {"id":"engine_plate","name":"一号泵出生铭牌","value":198,"grams":392,"size":"2x1","stack":1,"lore":"椭圆铁牌铸着开泵年份；那年井务所还没自己的钟，只好在年份旁添了一枚日出。","art":"disk:iron@1,3,10,6 rim:brass@1,3,10,6 sun:gold@3,4,3,3 type:silver@6,4,3,2"},
+    {"id":"platinum_tongs","name":"试验室铂尖钳","value":285,"grams":211,"size":"1x2","stack":1,"lore":"两枚铂尖用细小金铆钉固定，坩埚工在交班前总要按账簿把它们逐个对光检查。","art":"jaw:silver@2,1,7,9 tip:ivory@3,7,2,3 tip:ivory@7,6,2,3 bolt:gold@5,3,2,2"},
+    {"id":"undercity_pumpchart","name":"井城泵房剖面铜版","value":253,"grams":720,"size":"2x2","stack":1,"lore":"铜版上的楼梯故意刻成镜像，印在薄纸上才能和真实泵房一层一层合拢。","art":"plate:copper@1,2,10,8 tracks:dark@2,4,7,4 arch:gold@6,3,3,4 grid:brass@3,3,3,2"},
+    {"id":"gear_clockwork_bird","name":"报班发条雀","value":282,"grams":338,"size":"2x1","stack":1,"lore":"雀胸下的小钥匙转到头，它便敲两下铃。每次换班都有人抢着替它上弦。","art":"bird:brass@2,2,7,6 key:iron@7,5,3,4 bell:copper@1,6,4,3 base:wood@2,9,8,1"},
+    {"id":"mica_flameproof_lamp","name":"封存的巡井安全灯","value":260,"grams":945,"size":"1x3","stack":1,"lore":"双层网罩上压着验收铅封。第一支下井救援队归来后，灯匠就把它原样封在铁柜里。","art":"arch:iron@4,0,4,3 cage:brass@3,2,6,8 flame:gold@5,5,2,3 base:iron@3,9,6,2"}
+  ]},
+  {"source": "vault", "depths": [2,3], "market": "civil", "items": [
+    {"id":"travelling_surgery","name":"矿医巡诊折匣","value":291,"grams":1160,"size":"2x2","stack":1,"lore":"两翼各留着三种尺寸的器具槽，夹层地图上的红线绕过了收诊太晚的那条巷子。","art":"case:leather@1,5,10,5 case:blue@2,1,7,4 file:silver@3,5,2,4 shears:silver@6,5,3,4"},
+    {"id":"porcelain_phrenology","name":"诊所教学瓷颅","value":310,"grams":820,"size":"2x2","stack":1,"lore":"瓷颅的分区线后来被老师亲手划去，题签说新一届学生应先学会怀疑旧教本。","art":"skull:ivory@2,1,7,8 grid:blue@4,2,4,3 base:wood@2,8,8,2"},
+    {"id":"clinic_microscope","name":"折足黄铜显微镜","value":354,"grams":1360,"size":"2x2","stack":1,"lore":"底脚合起来能塞进出诊包，镜筒内那簇干花是露娜结业时夹进去的。","art":"base:dark@2,9,8,2 arch:brass@2,3,6,6 tube:brass@5,1,4,6,-22 plate:iron@4,7,5,2 lens:glass@6,6,3,2"},
+    {"id":"blood_count_slide","name":"血球计数暗室片","value":199,"grams":97,"size":"1x1","stack":1,"lore":"两道平行槽之间刻着极细的方格，救护队的箱账指定它要用黑绒单独包裹。","art":"cloth:dark@1,4,7,5,-10 plate:glass@3,3,8,4 grid:red@6,4,3,2 band:silver@4,3,1,4"},
+    {"id":"bone_saw_handle","name":"象牙截骨锯柄","value":224,"grams":255,"size":"2x1","stack":1,"lore":"一整块象牙雕成手指凹口，拆去锯片后，井医才肯把这件旧物交给领地收藏。","art":"handle:bone@2,3,7,6 wedge:silver@7,3,3,3 bolt:brass@6,5,2,2"},
+    {"id":"ward_steriliser","name":"救护车蒸汽鼓","value":283,"grams":1250,"size":"2x2","stack":1,"lore":"可转动的外套遮住一排气孔，撤离时里面最后一包干纱布给了站台上的孩子。","art":"tube:iron@2,2,8,7 band:silver@2,5,8,2 dots:dark@3,4,6,2 arch:brass@4,1,4,3"},
+    {"id":"anatomical_ear","name":"分层蜡耳模型","value":244,"grams":403,"size":"1x2","stack":1,"lore":"三层不同颜色的蜡片从榫眼处拆开，矿校头一回教会学生听力损伤发生在哪里。","art":"shell:ivory@2,1,7,8 curl:red@4,3,4,4 pin:brass@7,6,2,3 base:wood@2,9,7,2"},
+    {"id":"physicians_hour_dial","name":"诊籍计费分时盘","value":217,"grams":280,"size":"1x1","stack":1,"lore":"白瓷盘上一格恰是一次普通问诊，后来医师把贫民那半圈的价格全部磨去了。","art":"dial:ivory@2,2,8,8 sector:brass@6,3,3,5 lever:blue@4,4,5,2"},
+    {"id":"fever_ward_chart","name":"退热病房首例图","value":207,"grams":135,"size":"2x1","stack":1,"lore":"蓝线在第七夜回落，护士将烛泪封在那个点上，随后才把图从墙上揭下来。","art":"paper:paper@1,2,9,7 grid:blue@2,3,7,4 trace:red@2,4,6,3 drop:ivory@7,5,2,2"},
+    {"id":"surgeons_wristwatch","name":"洗手台护士挂表","value":298,"grams":132,"size":"1x2","stack":1,"lore":"表盘倒着装，护士只要俯身便能计时，背面夹层里还有最初那根别针。","art":"bow:blue@3,1,6,3 chain:brass@4,3,4,3 dial:ivory@3,5,6,5"}
+  ]},
+  {"source": "chapel", "depths": [2,3], "market": "antique", "items": [
+    {"id":"pilgrim_lantern","name":"朝圣人折窗灯","value":234,"grams":810,"size":"1x2","stack":1,"lore":"六片云母窗都能向内折收，最暗的一片对着旧教堂地下室的台阶。","art":"handle:brass@3,0,6,4 cap:brass@2.5,2.5,7,3 cage:iron@2,3,8,8 flame:gold@4.5,4.5,3,5 base:brass@2.5,10,7,2"},
+    {"id":"salt_font","name":"咸泉洗礼盆","value":262,"grams":2140,"size":"2x2","stack":1,"lore":"盆底的盐线圈出婴孩手掌的大小。泉眼干涸后，教士仍在每个新名字旁点一滴清水。","art":"base:stone@2,8.5,8,3 column:stone@4,4.5,4,5 bowl:ivory@1,2,10,6 drop:blue@5.5,3,3,2"},
+    {"id":"gilt_prayer_hands","name":"合掌还愿牌","value":246,"grams":450,"size":"1x2","stack":1,"lore":"两只手掌出自不同匠人，指根各藏着一个姓氏。矿难纪念日才把它们扣在一起。","art":"plate:dark@2.5,2.5,7,9 hand:gold@3,2,4,8,-9 hand:brass@5,3.5,4,7,12 bead:red@5,9,2,2"},
+    {"id":"silver_thurible","name":"三链银香炉","value":299,"grams":940,"size":"2x2","stack":1,"lore":"炉腹内的三点敲痕标记井壁上的旧风口。祭司顺着香烟的方向带人走过塌方。","art":"ring:silver@4.5,1,3,2 chain:silver@2,2,4,6,-20 chain:silver@6,2,4,6,20 bowl:silver@1.5,6.5,9,5 lid:brass@2,5.5,8,3 perforation:dark@4,6,4,2"},
+    {"id":"vesper_leaf","name":"晚祷银叶经签","value":222,"grams":95,"size":"1x2","stack":1,"lore":"叶柄绕着一圈靛线，是抄经室给读到最后一页的病人留下的记号。","art":"leaf:silver@3,1,6,8,22 rod:brass@3,6.5,2,5,20 tassel:blue@2.5,9.5,3,3"},
+    {"id":"moon_phase_tiles","name":"月相祭砖","value":290,"grams":1590,"size":"2x2","stack":1,"lore":"四块小砖背后各凿了一道水槽，依月相铺进祭台，雨水才会流向地下的蓄池。","art":"plate:stone@1,1.5,10,9 grid:dark@2,2.5,8,7 moon:ivory@2.5,2.5,3,3 disk:silver@6.5,2.5,3,3 moon:brass@6.5,6.5,3,3"},
+    {"id":"vow_bell_clapper","name":"双誓钟舌","value":268,"grams":770,"size":"1x2","stack":1,"lore":"钟舌的上下两头声音不同。失散的夫妻按各自约定的那一声去辨认归船。","art":"loop:brass@4,0.5,4,3 rod:silver@4.5,2,3,8 bead:brass@3,7,6,4 bead:silver@4.5,10,3,2"},
+    {"id":"alms_turnbox","name":"济贫转柜","value":258,"grams":1730,"size":"2x2","stack":1,"lore":"硬币从右侧滑入，左侧就落下一枚面包筹。工坊在底板刻了累计送出的第一千份口粮。","art":"box:wood@1,3,10,8 arch:brass@2.5,1.5,7,5 slot:dark@3.5,4,5,2 wheel:copper@6,6,4,4 ticket:ivory@2,9,4,2"},
+    {"id":"choir_lark","name":"唱席银云雀","value":310,"grams":320,"size":"2x1","stack":1,"lore":"银鸟腹内塞着一张走音的谱页。唱诗班散去后，木匠仍替每把空椅擦亮一只扶手鸟。","art":"branch:wood@1,7.5,10,3 bird:silver@2,1.5,8,7 wing:blue@4,4.5,4,3 eye:coal@7.5,3.5,1,1"},
+    {"id":"raven_stainedglass","name":"鸦翼花窗角","value":275,"grams":720,"size":"2x2","stack":1,"lore":"幸存的紫玻璃上只有一只翅膀。修士把碎窗收进地下室，希望日后还能拼出教堂上空的整群鸦。","art":"wedge:dark@1,1,10,10 shard:purple@2,2.5,6,7 wing:blue@4,3,6,6 trace:iron@2,4.5,8,5"}
+  ]},
+  {"source": "cellar", "depths": [2,3], "market": "antique", "items": [
+    {"id":"frost_decanter","name":"霜枝醒酒壶","value":245,"grams":830,"size":"2x2","stack":1,"lore":"壶底蚀刻着酒商家第一棵葡萄的根。窖温降到冰点，刻线会先泛出白霜。","art":"jug:glass@2,3,8,8 spout:silver@7,2.5,4,3 branch:silver@2.5,5,5,4 cork:ivory@3.5,1,3,2"},
+    {"id":"estate_butter_swan","name":"天鹅黄油模","value":228,"grams":530,"size":"2x1","stack":1,"lore":"公爵宴席每盘黄油都得压一只天鹅。脱模用的木把上，厨娘刻的是一只矮胖的鸭。","art":"dish:copper@1,5.5,10,5 bird:ivory@2.5,2.5,7,5 grip:wood@0.5,6.5,3,3"},
+    {"id":"orchard_tongs","name":"葡萄剪式银夹","value":239,"grams":390,"size":"1x2","stack":1,"lore":"细牙剪不断果梗，只夹得起一颗熟葡萄。酒窖管事试甜度时从不碰整串。","art":"shears:silver@2.5,1,7,10 leaf:green@6.5,1,3,4 bead:purple@6,8,2,2"},
+    {"id":"heron_pitcher","name":"黑鹭细颈注","value":279,"grams":780,"size":"1x2","stack":1,"lore":"壶嘴藏在鹭喙里，酒迹沿背羽流回腹中。国宴账簿把它列在滴酒不损的一栏。","art":"jar:dark@2,5,6,6 curl:silver@2.5,1,5,6 bird:dark@4,1.5,6,3 wing:blue@3,6,4,4"},
+    {"id":"supper_salt_ship","name":"末宴盐舟","value":305,"grams":620,"size":"2x1","stack":1,"lore":"船舱里凝着最后一席的粗盐。客人撤进矿井时，船首的小旗还朝向空着的领主座。","art":"boat:silver@0.5,5.5,11,5 rod:brass@5.5,2.5,1,5 flag:red@5.5,1.5,5,3 dots:ivory@2.5,6,5,2"},
+    {"id":"violet_sugar_mill","name":"紫晶方糖磨","value":291,"grams":1240,"size":"2x2","stack":1,"lore":"磨盘外侧有十八格，转满一圈正好研碎一桌人的方糖。封井后工人曾借它碾药。","art":"base:brass@2,8.5,8,3 jar:purple@3,4,6,6 lid:silver@2.5,2.5,7,3 lever:brass@5.5,1.5,5,3"},
+    {"id":"ice_cream_bomb","name":"冰室瓜形铜模","value":232,"grams":680,"size":"2x2","stack":1,"lore":"铜瓜剖开是两道独立的冰槽。庄园账把最后一桶山雪记在幼主生日那天。","art":"bulb:copper@1.5,1.5,9,9 seam:brass@5,2,2,8 leaf:green@5,0.5,4,3 latch:iron@7.5,5.5,3,3"},
+    {"id":"silver_caviar_key","name":"鱼籽罐卷匙","value":235,"grams":170,"size":"2x1","stack":1,"lore":"钥身上的鱼鳞朝着旋紧方向，可让戴白手套的侍酒人不开灯也摸对罐头。","art":"rod:silver@6,2,2,8,82 loop:silver@1,3.5,4,5 scales:blue@2.5,4.5,3,3 slot:dark@7.5,5.5,3,1"},
+    {"id":"wedding_cake_pillar","name":"婚宴糖塔柱","value":253,"grams":490,"size":"1x2","stack":1,"lore":"柱脚藏着糕点师与侍酒人的合照。领主的婚礼取消后，他们把糖塔留给了自己。","art":"base:ivory@2.5,8.5,7,3 column:ivory@3.5,2,5,8 ribbon:blue@3,4,6,4 flower:red@4,0,4,4"},
+    {"id":"vineyard_moon_map","name":"背阴园铜版图","value":287,"grams":940,"size":"2x2","stack":1,"lore":"每块葡萄地都标着月光抵达的钟点。背阴的那块园子只在冬至酿出过一坛酒。","art":"leaf:green@1.5,0,4,4,18 plate:copper@1,2,10,8 tracks:brass@2.5,3.5,7,5 moon:silver@6.5,2.5,3,3 wheat:green@2.5,5,3,4"}
+  ]}
+]

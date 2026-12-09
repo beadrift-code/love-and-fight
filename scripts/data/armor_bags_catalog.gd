@@ -84,125 +84,125 @@ static func build_all() -> Dictionary:
 		_helm("helm_t3_bone", "骸骨骑士面甲", 3, 2.6, 330, 78.0, 0.15, 20, "高耐久重型护面"),
 		_helm("helm_t4_inquisitor", "审判官铁面盔", 4, 3.0, 490, 95.0, 0.35, 25, "带活动护面的重盔"),
 		_helm("helm_t4_mithril", "秘银星月冠", 4, 2.2, 530, 88.0, 0.60, 22, "轻量化夜视秘银盔"),
-		_helm("helm_abyss_crown", "暗月守护者冠盔", 5, 3.0, 720, 118.0, 0.75, 32, "冠檐嵌有夜视晶石"),
-		_helm("helm_t5_dragon", "烬龙角战盔", 5, 3.6, 780, 130.0, 0.45, 40, "超高耐久重甲龙盔"),
-		_helm("helm_t6_crimson", "绯红统帅神盔", 6, 3.4, 1180, 155.0, 0.85, 48, "护面铆着绯红军徽"),
-		_helm("helm_t6_void", "虚空圣殿冠", 6, 2.8, 1260, 145.0, 1.05, 42, "冠环上的晶片照亮四周"),
+		_helm("helm_abyss_crown", "守夜人冠盔", 5, 3.0, 720, 118.0, 0.75, 32, "冠檐嵌有夜视晶石"),
+		_helm("helm_t5_dragon", "烬角战盔", 5, 3.6, 780, 130.0, 0.45, 40, "超高耐久重甲战盔"),
+		_helm("helm_t6_crimson", "绯红统帅盔", 6, 3.4, 1180, 155.0, 0.85, 48, "护面铆着绯红军徽"),
+		_helm("helm_t6_void", "旧月圣殿冠", 6, 2.8, 1260, 145.0, 1.05, 42, "冠环上的晶片照亮四周"),
 
 		# ==================== 胸甲 (BODY ARMORS, 12 pieces: T1~T6 ×2) ====================
 		_chest("arm_t1_padded", "粗布绗缝棉甲", 1, 2.4, 85, 40.0, 12, "入门轻甲，无负担"),
-		_chest("arm_t1_leather", "矿工硬化皮甲", 1, 2.8, 110, 46.0, 18, "耐刮抗碎石皮甲"),
-		_chest("arm_hunter_coat", "夜行猎人风衣", 2, 3.5, 180, 58.0, 25, "皮革翻领与蜡布长摆"),
-		_chest("arm_t2_chain", "锁子铁环胸甲", 2, 4.4, 225, 68.0, 32, "高耐久防劈砍锁甲"),
-		_chest("arm_t3_brigandine", "铆钉鳞片胸甲", 3, 5.2, 340, 82.0, 42, "铆钉将鳞片固定在衬里上"),
-		_chest("arm_t3_spider", "秘银蛛丝软甲", 3, 3.6, 390, 76.0, 38, "细密的蛛丝夹层"),
+		_chest("arm_t1_leather", "矿工硬皮甲", 1, 2.8, 110, 46.0, 18, "耐刮抗碎石皮甲"),
+		_chest("arm_hunter_coat", "乌鸦猎手风衣", 2, 3.5, 180, 58.0, 25, "皮革翻领与蜡布长摆"),
+		_chest("arm_t2_chain", "铁环锁子甲", 2, 4.4, 225, 68.0, 32, "高耐久防劈砍锁甲"),
+		_chest("arm_t3_brigandine", "铆钉鳞片甲", 3, 5.2, 340, 82.0, 42, "铆钉将鳞片固定在衬里上"),
+		_chest("arm_t3_spider", "蛛丝软甲", 3, 3.6, 390, 76.0, 38, "细密的蛛丝夹层"),
 		_chest("arm_inquisitor_plate", "审判官黑铁胸甲", 4, 6.5, 510, 102.0, 55, "硬扛骨矛与暗影波"),
-		_chest("arm_t4_bloodcoat", "血族伯爵礼装铠", 4, 5.4, 570, 96.0, 62, "礼服下藏着贴身甲片"),
-		_chest("arm_t5_obsidian", "黑曜石堡垒重铠", 5, 7.8, 840, 132.0, 78, "黑曜胸板厚重耐磨"),
-		_chest("arm_t5_astral", "星界秘银圣铠", 5, 5.8, 900, 122.0, 72, "秘银细环减轻肩部负担"),
-		_chest("arm_crimson_aegis", "绯红神盾重甲", 6, 8.5, 1280, 158.0, 95, "盾纹重叠处用双层胸板加固"),
-		_chest("arm_t6_sovereign", "暗月君王圣甲", 6, 7.0, 1380, 150.0, 105, "暗月纹章覆盖整块胸板"),
+		_chest("arm_t4_bloodcoat", "血爵礼装铠", 4, 5.4, 570, 96.0, 62, "礼服下藏着贴身甲片"),
+		_chest("arm_t5_obsidian", "黑曜堡垒重铠", 5, 7.8, 840, 132.0, 78, "黑曜胸板厚重耐磨"),
+		_chest("arm_t5_astral", "秘银星纹甲", 5, 5.8, 900, 122.0, 72, "秘银细环减轻肩部负担"),
+		_chest("arm_crimson_aegis", "猩红壁垒重甲", 6, 8.5, 1280, 158.0, 95, "盾纹重叠处用双层胸板加固"),
+		_chest("arm_t6_sovereign", "封渊骑士重甲", 6, 7.0, 1380, 150.0, 105, "古纹章覆盖整块胸板"),
 
 		# ==================== 腿甲 (LEGGINGS / GREAVES, 12 pieces: T1~T6 ×2) ====================
 		_legs("legs_t1_cloth", "矿工帆布护腿", 1, 1.4, 75, 32.0, 8, 0.03, "轻快基础护腿"),
-		_legs("legs_t1_leather", "硬化皮护胫", 1, 1.8, 95, 38.0, 12, 0.02, "防碎石割伤护腿"),
-		_legs("legs_t2_iron", "黑铁片护腿", 2, 2.8, 175, 52.0, 18, 0.0, "黑铁片沿胫骨叠压"),
-		_legs("legs_t2_scout", "游侠疾行护胫", 2, 1.9, 195, 46.0, 14, 0.06, "移速加成跑图护腿"),
+		_legs("legs_t1_leather", "硬皮护胫", 1, 1.8, 95, 38.0, 12, 0.02, "防碎石割伤护腿"),
+		_legs("legs_t2_iron", "黑铁护腿", 2, 2.8, 175, 52.0, 18, 0.0, "黑铁片沿胫骨叠压"),
+		_legs("legs_t2_scout", "巡林护胫", 2, 1.9, 195, 46.0, 14, 0.06, "移速加成跑图护腿"),
 		_legs("legs_t3_chain", "秘银锁链护腿", 3, 3.2, 300, 68.0, 26, 0.03, "膝后留有活动链节"),
-		_legs("legs_t3_spider", "织影丝绸战裤", 3, 2.1, 340, 62.0, 22, 0.08, "丝绸贴身，便于疾行"),
+		_legs("legs_t3_spider", "织影丝绸长裤", 3, 2.1, 340, 62.0, 22, 0.08, "丝绸贴身，便于疾行"),
 		_legs("legs_t4_plate", "审判官板甲护腿", 4, 4.4, 470, 88.0, 38, 0.0, "板甲一直覆到靴面"),
-		_legs("legs_t4_wind", "暗月御风护胫", 4, 2.8, 520, 80.0, 32, 0.10, "靴侧开缝方便迈步"),
-		_legs("legs_t5_dragon", "烬龙鳞战靴护腿", 5, 5.0, 740, 112.0, 50, 0.04, "烬龙鳞片护住胫骨"),
-		_legs("legs_t5_astral", "星界跃影护腿", 5, 3.2, 790, 102.0, 44, 0.12, "关节处的软衬便于大步跨越"),
-		_legs("legs_t6_crimson", "绯红战神腿甲", 6, 5.2, 1140, 138.0, 65, 0.06, "宽厚的胫甲沿两侧包住小腿"),
-		_legs("legs_t6_phantom", "瞬影虚空护胫", 6, 3.6, 1220, 128.0, 56, 0.15, "轻质护片随步伐滑动"),
+		_legs("legs_t4_wind", "夜行疾风护胫", 4, 2.8, 520, 80.0, 32, 0.10, "靴侧开缝方便迈步"),
+		_legs("legs_t5_dragon", "烬鳞战靴护腿", 5, 5.0, 740, 112.0, 50, 0.04, "烬龙鳞片护住胫骨"),
+		_legs("legs_t5_astral", "星纹轻甲护腿", 5, 3.2, 790, 102.0, 44, 0.12, "关节处的软衬便于大步跨越"),
+		_legs("legs_t6_crimson", "猩红骑士腿甲", 6, 5.2, 1140, 138.0, 65, 0.06, "宽厚的胫甲沿两侧包住小腿"),
+		_legs("legs_t6_phantom", "幽影轻甲护胫", 6, 3.6, 1220, 128.0, 56, 0.15, "轻质护片随步伐滑动"),
 
 		# ==================== 6 阶背包 (BACKPACKS, T1~T6) ====================
 		{
-			"id": "bag_t1_satchel", "name": "破旧帆布挎包 (4×4)", "cat": "bag", "rarity": 1, "req_rep": 1,
+			"id": "bag_t1_satchel", "name": "旧帆布挎包", "cat": "bag", "rarity": 1, "req_rep": 1,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 0.9, "price": 70, "sell_value": 30,
 			"grid_cols": 4, "grid_rows": 4, "carry_bonus": 0.0,
 			"icon": "res://assets/sprites/items/ico_bag_t1.png",
-			"desc": "背包 | 容量 4×4 (16格) · 负重上限 +0kg"
+			"desc": "容量 4×4 (16格) · 负重上限 +0kg\n矿镇最常见的粗布挎包，缝线磨得发白。"
 		},
 		{
-			"id": "bag_delver", "name": "矿工行囊 (6×5)", "cat": "bag", "rarity": 2, "req_rep": 1,
+			"id": "bag_delver", "name": "矿工帆布行囊", "cat": "bag", "rarity": 2, "req_rep": 1,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 1.5, "price": 160, "sell_value": 72,
 			"grid_cols": 6, "grid_rows": 5, "carry_bonus": 4.0,
 			"icon": "res://assets/sprites/items/ico_bag_t2.png",
-			"desc": "背包 | 容量 6×5 (30格) · 负重上限 +4kg"
+			"desc": "容量 6×5 (30格) · 负重上限 +4kg\n加厚蜡布底衬，背矿石也不易磨破。"
 		},
 		{
-			"id": "bag_t3_tactical", "name": "探险家战术背包 (7×5)", "cat": "bag", "rarity": 3, "req_rep": 1,
+			"id": "bag_t3_tactical", "name": "勘探员背囊", "cat": "bag", "rarity": 3, "req_rep": 1,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 2.0, "price": 310, "sell_value": 140,
 			"grid_cols": 7, "grid_rows": 5, "carry_bonus": 8.0,
 			"icon": "res://assets/sprites/items/ico_bag_t3.png",
-			"desc": "背包 | 容量 7×5 (35格) · 负重上限 +8kg"
+			"desc": "容量 7×5 (35格) · 负重上限 +8kg\n北境测绘队制式皮背囊，内侧有黄铜扣件。"
 		},
 		{
-			"id": "bag_darkmoon", "name": "暗月战术大包 (8×6)", "cat": "bag", "rarity": 4, "req_rep": 2,
+			"id": "bag_darkmoon", "name": "灰鸦远行皮囊", "cat": "bag", "rarity": 4, "req_rep": 2,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 2.6, "price": 480, "sell_value": 220,
 			"grid_cols": 8, "grid_rows": 6, "carry_bonus": 13.0,
 			"icon": "res://assets/sprites/items/ico_bag_t4.png",
-			"desc": "背包 | 容量 8×6 (48格) · 负重上限 +13kg"
+			"desc": "容量 8×6 (48格) · 负重上限 +13kg\n灰鸦古堡猎手常背的宽肩牛皮大囊。"
 		},
 		{
-			"id": "bag_abyss_expedition", "name": "深渊远征巨包 (9×7)", "cat": "bag", "rarity": 5, "req_rep": 3,
+			"id": "bag_abyss_expedition", "name": "地底勘探重囊", "cat": "bag", "rarity": 5, "req_rep": 3,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 3.2, "price": 860, "sell_value": 410,
 			"grid_cols": 9, "grid_rows": 7, "carry_bonus": 19.0,
 			"icon": "res://assets/sprites/items/ico_bag_t5.png",
-			"desc": "背包 | 容量 9×7 (63格) · 负重上限 +19kg"
+			"desc": "容量 9×7 (63格) · 负重上限 +19kg\n带铁木背架的重型远征囊，专为深层搬运打造。"
 		},
 		{
-			"id": "bag_t6_void_pack", "name": "虚空次元行囊 (10×7)", "cat": "bag", "rarity": 6, "req_rep": 3,
+			"id": "bag_t6_void_pack", "name": "织影秘囊", "cat": "bag", "rarity": 6, "req_rep": 3,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 2.5, "price": 1460, "sell_value": 720,
 			"grid_cols": 10, "grid_rows": 7, "carry_bonus": 28.0,
 			"icon": "res://assets/sprites/items/ico_bag_t6.png",
-			"desc": "背包 | 容量 10×7 (70格) · 负重上限 +28kg！"
+			"desc": "容量 10×7 (70格) · 负重上限 +28kg\n内衬缝有微弱空间折纹的传世皮囊。"
 		},
 
-		# ==================== 6 阶装备袋 / 战术胸挂 (TACTICAL RIGS, T1~T6) ====================
+		# ==================== 6 阶随身胸带 / 弹药袋 (RIGS, T1~T6) ====================
 		{
-			"id": "rig_scout", "name": "轻型猎手装备袋 (3×2)", "cat": "rig", "rarity": 1, "req_rep": 1,
+			"id": "rig_scout", "name": "猎手皮弹带", "cat": "rig", "rarity": 1, "req_rep": 1,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 1.0, "price": 100, "sell_value": 45,
 			"grid_cols": 3, "grid_rows": 2, "reload_bonus": 0.10, "med_speed_bonus": 0.05,
 			"icon": "res://assets/sprites/items/ico_rig_t1.png",
-			"desc": "装备袋 | 3×2 (6格) 弹药/药品快取格 · 换弹+10% · 用药+5%"
+			"desc": "快取 3×2 (6格) · 换弹 +10% · 用药 +5%"
 		},
 		{
-			"id": "rig_t2_bandolier", "name": "矿工多囊弹药袋 (4×2)", "cat": "rig", "rarity": 2, "req_rep": 1,
+			"id": "rig_t2_bandolier", "name": "矿工多囊腰带", "cat": "rig", "rarity": 2, "req_rep": 1,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 1.4, "price": 200, "sell_value": 92,
 			"grid_cols": 4, "grid_rows": 2, "reload_bonus": 0.18, "med_speed_bonus": 0.10,
 			"icon": "res://assets/sprites/items/ico_rig_t2.png",
-			"desc": "装备袋 | 4×2 (8格) 弹药/药品快取格 · 换弹+18% · 用药+10%"
+			"desc": "快取 4×2 (8格) · 换弹 +18% · 用药 +10%"
 		},
 		{
-			"id": "rig_hunter", "name": "暗月战术装备袋 (4×3)", "cat": "rig", "rarity": 3, "req_rep": 2,
+			"id": "rig_hunter", "name": "巡夜多囊胸带", "cat": "rig", "rarity": 3, "req_rep": 2,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 1.8, "price": 340, "sell_value": 155,
 			"grid_cols": 4, "grid_rows": 3, "reload_bonus": 0.25, "med_speed_bonus": 0.16,
 			"icon": "res://assets/sprites/items/ico_rig_t3.png",
-			"desc": "装备袋 | 4×3 (12格) 弹药/药品快取格 · 换弹+25% · 用药+16%"
+			"desc": "快取 4×3 (12格) · 换弹 +25% · 用药 +16%"
 		},
 		{
-			"id": "rig_t4_commando", "name": "审判官突击胸挂 (5×3)", "cat": "rig", "rarity": 4, "req_rep": 2,
+			"id": "rig_t4_commando", "name": "审判官胸带", "cat": "rig", "rarity": 4, "req_rep": 2,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 2.1, "price": 520, "sell_value": 240,
 			"grid_cols": 5, "grid_rows": 3, "reload_bonus": 0.32, "med_speed_bonus": 0.22,
 			"icon": "res://assets/sprites/items/ico_rig_t4.png",
-			"desc": "装备袋 | 5×3 (15格) 弹药/药品快取格 · 换弹+32% · 用药+22%"
+			"desc": "快取 5×3 (15格) · 换弹 +32% · 用药 +22%"
 		},
 		{
-			"id": "rig_abyss_tactical", "name": "深渊远征弹挂 (6×3)", "cat": "rig", "rarity": 5, "req_rep": 3,
+			"id": "rig_abyss_tactical", "name": "勘探队弹药胸带", "cat": "rig", "rarity": 5, "req_rep": 3,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 2.4, "price": 760, "sell_value": 360,
 			"grid_cols": 6, "grid_rows": 3, "reload_bonus": 0.40, "med_speed_bonus": 0.28,
 			"icon": "res://assets/sprites/items/ico_rig_t5.png",
-			"desc": "装备袋 | 6×3 (18格) 弹药/药品快取格 · 换弹+40% · 用药+28%"
+			"desc": "快取 6×3 (18格) · 换弹 +40% · 用药 +28%"
 		},
 		{
-			"id": "rig_t6_sovereign", "name": "暗月军械弹挂 (6×4)", "cat": "rig", "rarity": 6, "req_rep": 3,
+			"id": "rig_t6_sovereign", "name": "封渊军械胸带", "cat": "rig", "rarity": 6, "req_rep": 3,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 2.2, "price": 1280, "sell_value": 620,
 			"grid_cols": 6, "grid_rows": 4, "reload_bonus": 0.50, "med_speed_bonus": 0.36,
 			"icon": "res://assets/sprites/items/ico_rig_t6.png",
-			"desc": "装备袋 | 6×4 (24格) 海量弹药药品快取 · 换弹+50% · 用药+36%！"
+			"desc": "快取 6×4 (24格) · 换弹 +50% · 用药 +36%"
 		},
 	]
 	for d in list:

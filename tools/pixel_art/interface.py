@@ -1,9 +1,11 @@
 """Shared nine-slice skins and low-intensity candlelight, sampled without filtering."""
 from PIL import Image
+from . import treasure_card
 from .canvas import Canvas, SPRITES, save, GOLD, BRASS
 
 def build():
     inventory_art()
+    treasure_card.build()
     for name,fill,edge,glint in [
         ("panel_gothic","#262333","#706777","#968775"),
         ("btn_normal","#393444","#6a626f","#8c8290"),

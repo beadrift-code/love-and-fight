@@ -519,7 +519,8 @@ func _physics_process(delta: float) -> void:
 	var contact_offset := player.global_position - global_position + Vector2(0, -2) if player != null else Vector2.INF
 	if can_touch and contact_offset.length() <= hit_radius + 9.0:
 		var kb_dir := Vector2(signf(contact_offset.x) if absf(contact_offset.x) > 1.0 else 1.0, -0.75).normalized()
-		player.take_ballistic_damage(contact_dmg, float(contact_dmg) * 0.55, attack_pen, kb_dir * 185.0, _display_name(), self)
+		var crushing := kind in ["lava_golem", "mini_fungal_colossus"] and _strike_pose > 0.0
+		player.take_ballistic_damage(contact_dmg, float(contact_dmg) * 0.55, attack_pen, kb_dir * 185.0, _display_name(), self, PlayerSide.Impact.CRUSH if crushing else PlayerSide.Impact.NORMAL)
 		if kind in ["slime", "mini_fungal_colossus", "spore_bomber"] and randf() < 0.45:
 			GameState.poison_time = maxf(GameState.poison_time, 14.0)
 		elif kind in ["skeleton", "mimic", "mini_spider_queen", "shadow_assassin", "mini_crimson_duke", "boss_warden"] and randf() < 0.40:
@@ -639,6 +640,8 @@ func _combat_art(pose: int) -> void:
 		push = float(_pin_side)
 		lean = 0.22
 	elif airborne_t > 0.0:
+		if is_zero_approx(push):
+			push = 1.0 if _spr.flip_h else -1.0
 		lean = 0.52 if velocity.y < -40.0 else (0.32 if velocity.y < 40.0 else 0.16)
 	elif vulnerable_t > 0.0:
 		lean = 0.12 if is_boss() else 0.24

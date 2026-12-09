@@ -276,9 +276,9 @@ def projectiles():
 
 
 def hardware():
-    # Links, chain weight, defensive windows and two jaws of the grapnel.
-    strip = Image.new("RGBA", (24*7, 24))
-    for i in range(7):
+    # Links, chain weight, guard, grapnel jaws and two follow-up cues.
+    strip = Image.new("RGBA", (24*9, 24))
+    for i in range(9):
         cell = Image.new("RGBA", (24,24))
         d = ImageDraw.Draw(cell)
         if i == 0:
@@ -302,7 +302,7 @@ def hardware():
                 d.line(rim, fill=palette[0], width=2)
                 d.line(rim[:3], fill=palette[2])
                 if i == 3: d.line((16,12+sign*5,17,12+sign*3), fill=palette[3])
-        else:
+        elif i in (5, 6):
             # The rightmost tooth sits on (12,12), the gameplay attachment point.
             spread = 3 if i == 5 else 5
             d.line((4,12,12,12),fill=INK,width=3)
@@ -313,6 +313,16 @@ def hardware():
                 d.point(jaw[1], fill=STEEL[3])
             d.line((5,12,10,12),fill=BRONZE[2])
             d.point((12,12),fill=STEEL[3])
+        elif i == 7:
+            d.polygon([(12,6),(13,10),(17,12),(13,13),(12,17),(11,13),(7,12),(11,11)], fill=BRONZE[1])
+            d.line((12,8,12,15), fill=BRONZE[3])
+            d.line((9,12,15,12), fill=BRONZE[3])
+            d.point((12,12), fill="#fff9ce")
+        else:
+            for x,y in ((5,9),(2,14)):
+                d.line((x,y+1,x+8,y+1), fill=INK, width=2)
+                d.line((x+1,y,x+8,y), fill=STEEL[2])
+                d.line((x+6,y,x+8,y), fill=STEEL[3])
         strip.paste(cell, (i*24, 0))
     export("combat_hardware.png", strip)
 

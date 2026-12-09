@@ -2,7 +2,7 @@ class_name CharacterRig
 extends Node2D
 ## Hunter paper doll. All body layers share a 40×48 frame and a common foot anchor.
 
-enum AnimState { IDLE, RUN, JUMP, FALL, ROLL, HURT, TOW, HANG, HOVER, GLIDE, DROP_HEAVY, DROP_SPEAR, DROP_CHAIN }
+enum AnimState { IDLE, RUN, JUMP, FALL, ROLL, HURT, TOW, HANG, HAUL, HOVER, GLIDE, DROP_HEAVY, DROP_SPEAR, DROP_CHAIN }
 enum Pose { IDLE, BREATH, STEP_A, STEP_B, STEP_C, STEP_D, RISE, FALL, TUCK, KNEEL, FLINCH,
 	LIFT, LUNGE, HANG, DIVE, AIR_AIM, KICK }
 enum Part { LEGS, SHIRT, COAT, HAT, HELMET, PLATE, GAITERS, BAG, RIG }
@@ -115,7 +115,7 @@ func _ready() -> void:
 	hand_socket.position = Vector2(12, 0)
 	hand_socket.add_child(held_spr)
 	hand_socket.add_child(_arm_sprite(4, Vector2(-4, -16)))
-	hand_socket.add_child(muzzle_socket)
+	held_spr.add_child(muzzle_socket)
 	_set_pose(Pose.IDLE)
 	_update_equipment()
 	held_spr.visible = false
@@ -231,7 +231,7 @@ func set_held_item(def_id: String) -> void:
 		held_spr.scale = Vector2(0.76, 0.76)
 		_held_base_rot = held_spr.rotation
 		_held_base_scale = held_spr.scale
-		muzzle_socket.position = Vector2(14, 0)
+		muzzle_socket.position = held_spr.transform.affine_inverse() * Vector2(14, 0)
 	held_spr.visible = true
 
 
@@ -374,7 +374,7 @@ func aim_muzzle_at(target: Vector2) -> Vector2:
 	if absf(delta_x) > 3.0:
 		facing = 1 if delta_x > 0.0 else -1
 	body_root.scale = Vector2(float(facing), 1.0)
-	front_arm.rotation = _aim_local((target - front_arm.global_position).angle())
+	front_arm.rotation = front_arm.position.angle_to_point(body_root.to_local(target))
 	return get_muzzle_global_pos()
 
 
@@ -428,7 +428,12 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		keep_aim = true
 	elif state == AnimState.HANG:
 		pose = Pose.HANG
+		body_y = -14.0
 		body_lean = -0.12 * facing
+		keep_aim = true
+	elif state == AnimState.HAUL:
+		pose = Pose.KNEEL
+		body_lean = -0.21 * facing
 		keep_aim = true
 	elif state in [AnimState.HOVER, AnimState.GLIDE]:
 		pose = Pose.LIFT if state == AnimState.HOVER else Pose.AIR_AIM
@@ -455,7 +460,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		angle = -0.12 if _offer_time > 0.0 else 1.1
 	elif _searching:
 		angle = 0.27 if int(_time * 3.0) % 2 == 0 else 0.52
-	elif state in [AnimState.DROP_HEAVY, AnimState.DROP_SPEAR, AnimState.DROP_CHAIN]:
+	elif state in [AnimState.DROP_HEAVY, AnimState.DROP_SPEAR, AnimState.DROP_CHAIN] and (_instant_aim.is_zero_approx() or _swing <= 0.0):
 		pose = Pose.DIVE
 		if state == AnimState.DROP_CHAIN:
 			pose = Pose.LIFT
@@ -546,7 +551,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 			body_lean = -0.19 * facing
 			keep_aim = true
 			reach += 9.0 * (1.0 - settle)
-		elif _swing_style in ["sky_thrust", "air_stab", "hook_thrust"]:
+		elif _swing_style in ["sky_thrust", "air_stab", "hook_thrust", "rush_thrust"]:
 			pose = Pose.LIFT if _swing_style == "air_stab" else Pose.LUNGE
 			body_lean = (0.10 if _swing_style == "air_stab" else 0.32) * facing
 			reach += (10.0 if _swing_style == "air_stab" else 16.0) * (1.0 - settle)
@@ -577,15 +582,20 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		elif _swing_style == "rebound":
 			pose = Pose.LIFT
 			angle = 1.45
-		elif _swing_style in ["release_flip", "rocket", "cushion", "momentum_shot"]:
+		elif _swing_style in ["sidestep", "retreat_shot"]:
+			pose = Pose.LIFT if _swing_style == "sidestep" else Pose.AIR_AIM
+			body_lean = -0.36 * facing * (1.0 - settle)
+			angle += 0.65 * (1.0 - settle) if _swing_style == "sidestep" else 0.0
+			keep_aim = true
+		elif _swing_style in ["release_flip", "rocket", "cushion", "momentum_shot", "air_snipe"]:
 			var flight := clampf((t - 0.16) / 0.84, 0.0, 1.0)
 			pose = Pose.LUNGE if _swing_style == "momentum_shot" else Pose.LIFT
 			if _swing_style == "release_flip":
 				pose = Pose.DIVE if flight < 0.7 else Pose.AIR_AIM
 				body_lean = -snappedf(TAU * flight, PI / 8.0) * facing
-			elif _swing_style == "cushion":
+			elif _swing_style in ["cushion", "air_snipe"]:
 				pose = Pose.AIR_AIM
-				body_lean = -0.35 * (1.0 - flight) * facing
+				body_lean = (-0.35 if _swing_style == "cushion" else -0.12) * (1.0 - flight) * facing
 			else:
 				body_lean = 0.22 * (1.0 - flight) * facing
 			keep_aim = true
