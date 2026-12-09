@@ -25,13 +25,13 @@ func _press(parent: Node, prefix: String) -> bool:
 	return false
 
 
-func _key_e() -> void:
+func _tap_key(code := KEY_E) -> void:
 	var event := InputEventKey.new()
-	event.keycode = KEY_E
+	event.keycode = code
 	event.pressed = true
 	get_viewport().push_input(event)
 	var release := InputEventKey.new()
-	release.keycode = KEY_E
+	release.keycode = code
 	get_viewport().push_input(release)
 
 
@@ -44,10 +44,10 @@ func _wait_scene(path: String, frames := 120) -> Node:
 	return null
 
 
-func _capture(file: String) -> void:
+func _capture(file: String, frames := 5) -> void:
 	var directory := OS.get_environment("LAF_REVIEW_DIR")
 	if directory.is_empty() or DisplayServer.get_name()=="headless": return
-	for i in 5: await get_tree().process_frame
+	for i in frames: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var frame := get_viewport().get_texture().get_image()
 	_check(frame != null and frame.save_png(directory.path_join(file)) == OK,"Could not capture " + file)
@@ -59,7 +59,7 @@ func _visit(home: HomesteadScene, kind: String, param := "") -> void:
 		home.player.position = spot.pos + Vector2(0, 16)
 		home.cam.reset_smoothing()
 		home._process(0.0)
-		_key_e()
+		_tap_key()
 		return
 	_check(false, "Missing estate interaction " + kind + " " + param)
 
@@ -97,18 +97,22 @@ func _search_native_find(raid: AbyssRaidScene, id: String) -> bool:
 		raid.player.position = stand
 		raid.player.velocity = Vector2.ZERO
 		raid.cam.reset_smoothing()
-		_key_e()
+		_tap_key()
 		var search := raid.loot_modal
 		if not search.visible or search.container_inv!=grid:
 			_check(false,"The E key could not open the matching physical container for " + id)
 			return false
 		var item: ItemInstance = grid.items.filter(func(i): return i.def_id==id)[0]
+		if data.rarity == 6:
+			_tap_key(KEY_F1)
+			_check(search._help.button_pressed and not raid.hud._help_open,"F1 opens local search controls without opening the field legend")
+			_tap_key(KEY_F1)
 		for i in grid.items.size():
 			if item.searched: break
 			search._process(search._search_dur+0.01)
 		if data.rarity==6:
 			_check(search.treasure_card.visible and search.treasure_card.item_id==id and not GameState.museum_collection.has(id),"The natural red has its own discovery card before extraction")
-			await _capture("p4-treasure-discovery.png")
+			await _capture("p4-treasure-discovery.png",22)
 		search._box_view._quick_transfer_at(item.gx,item.gy)
 		var recovered := GameState.backpack.get_by_uid(item.uid)
 		_check(recovered!=null and recovered.searched and recovered.raid_count==1,"Identifying and collecting the naturally stocked %s must preserve the actual loot instance" % id)
@@ -170,7 +174,7 @@ func _fight_guard(raid: AbyssRaidScene) -> String:
 	var corpse: Dictionary = bags.back()
 	player.position = corpse.pos + Vector2(0,14)
 	raid.cam.reset_smoothing()
-	_key_e()
+	_tap_key()
 	if not raid.loot_modal.visible or raid.loot_modal.container_inv != corpse.container:
 		_check(false,"The interaction key did not open this guard's corpse")
 		return ""
@@ -240,9 +244,13 @@ func _sell_and_exhibit(home: HomesteadScene) -> void:
 		_check(false, "The real deposited astrolabe is missing from the selected curio case")
 		return
 	shop._tiles["sell%d" % red.uid].pressed.emit()
-	_check(shop._offers[shop._selection].price == 2628 and "尚未陈列" in shop._facts.text and not shop._sell_all.visible,
+	_check(shop._offers[shop._selection].price == 2628 and shop._summary.is_visible_in_tree() and "尚未陈列" in shop._summary.text and shop._price.is_visible_in_tree() and not shop._facts.is_visible_in_tree() and not shop._sell_all.visible,
 		"The estate quotes the recovered red at the antique premium and shows its gallery status")
 	await _capture("p4-estate-buyback.png")
+	shop._inspect_button.grab_focus()
+	_tap_key(KEY_ENTER)
+	_check(shop._facts.is_visible_in_tree() and shop._stats.is_visible_in_tree() and "尚未陈列" in shop._facts.text and shop._action.is_visible_in_tree(),"Inspection exposes the full item details and keeps the trade action reachable")
+	_tap_key(KEY_ENTER)
 	var balance := GameState.gold
 	var standing := int(GameState.merchant_spent.furniture)
 	var sextant: ItemInstance = box.items.filter(func(it): return it.def_id == "find_star_sextant")[0]
@@ -302,7 +310,7 @@ func _board_cart(raid: AbyssRaidScene, cart: Dictionary) -> void:
 	player.position = boarding
 	player.velocity = Vector2.ZERO
 	raid.cam.reset_smoothing()
-	_key_e()
+	_tap_key()
 	_check(cart.active,"The interaction key did not start the actual cart")
 	for frame in 180:
 		await get_tree().physics_frame
@@ -338,9 +346,10 @@ func _run() -> void:
 	var home := await _wait_scene(HOME) as HomesteadScene
 	if home == null: return _finish()
 	home._activate_hotspot({"kind":"raid_elevator","param":""})
+	await _capture("p4-lift-dispatch.png")
 	if not _press(home.departure_modal,"战前配装"): return _finish()
 	home.workbench_modal._select_loadout("light")
-	if not _press(home.workbench_modal,"整备 ·"): return _finish()
+	if not _press(home.workbench_modal,"整备"): return _finish()
 	home.workbench_modal.close_modal()
 	var entry := GameState.departure_quote("crypt")
 	var balance := GameState.gold
@@ -357,11 +366,18 @@ func _run() -> void:
 	_check(raid.landing_tile()==RaidRoutes.ROUTES.crypt.tile and GameState.gold==balance-int(entry.fee),
 		"Choosing the crypt at the estate did not land the hunter at the paid destination")
 	_check(GameState.count_carried_item("item_torch")>=8 and GameState.count_carried_item("med_bandage")>=2,"The deployed hunter still carries the light preset's torches and bandages")
+	_tap_key(KEY_TAB)
+	_check(raid.inv_modal.visible and not raid.inv_modal._help.button_pressed and not raid.hud._hotbar.is_visible_in_tree() and not raid.map_overlay.visible and raid.hud._hp_bar.is_visible_in_tree(),"The pack replaces the hotbar and map while keeping live health visible")
+	for i in 2: await tree.process_frame
+	var pact := raid.inv_modal._partner
+	_check(pact.is_visible_in_tree() and not pact.text.is_empty() and pact.size.x >= pact.get_theme_font("font").get_string_size(pact.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pact.get_theme_font_size("font_size")).x,"The equipment footer leaves room for the active partner's name beside the pact icon")
+	await _capture("p4-field-pack.png")
+	_tap_key(KEY_TAB)
 	if not await _search_native_find(raid,"find_oldmoon_astrolabe"): return _finish()
 	if not await _search_native_find(raid,"find_star_sextant"): return _finish()
 	raid.player.position = raid.underground_camp.pos + Vector2(0,14)
 	raid.cam.reset_smoothing()
-	_key_e()
+	_tap_key()
 	if not raid.camp_modal.visible:
 		_check(false,"The camp counter failed to open via the interaction key")
 		return _finish()
@@ -389,6 +405,12 @@ func _run() -> void:
 		and report.entry_fee==entry.fee and report.exit_fee==cart.fare and GameState.gold==balance-int(entry.fee)-MineCamp.POSTAGE-int(cart.fare),
 		"Returning across the actual scene transition did not preserve the ticket, parcel, postage and first-red stamp")
 	await _capture("p4-expedition-return.png")
+	var slip := home.report_modal
+	_check(not slip._receipt.is_visible_in_tree(),"The first return view keeps the item gallery in front")
+	slip._details_button.grab_focus()
+	_tap_key(KEY_ENTER)
+	_check(slip._receipt.is_visible_in_tree() and slip._receipt.find_children("*","Label",true,false).any(func(n): return "索道已送达" in n.text),"The receipt opens with the freight destination and paid fares")
+	_tap_key(KEY_ENTER)
 	home.report_modal._store.pressed.emit()
 	_check(GameState.backpack.count_def("ore_iron")==1 and home.report_modal._store.disabled,"Classified deposit did not retain the ore brought from home")
 	var gold := GameState.gold

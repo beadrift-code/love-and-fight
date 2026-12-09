@@ -174,6 +174,13 @@ func _gui_input(event: InputEvent) -> void:
 		if event.double_click and hit != null and inventory == GameState.stash and StashCases.TYPES.has(hit.def_id):
 			cancel_drag_restore()
 			case_open_requested.emit(hit)
+		elif event.double_click and hit != null and hit.searched and allow_equip_right_click and not storage_mode:
+			var dbl_slot := GameState.slot_for_item_cat(str(ItemDB.get_item(hit.def_id).get("cat", "")))
+			if not dbl_slot.is_empty():
+				cancel_drag_restore()
+				equip_instance(hit, dbl_slot)
+			else:
+				_handle_left_click(cell.x, cell.y)
 		elif (event.shift_pressed or event.ctrl_pressed) and drag_state.is_empty():
 			_quick_transfer_at(cell.x,cell.y)
 		else:
@@ -260,7 +267,22 @@ func rotate_hovered_item_in_place() -> bool:
 
 
 func discard_hovered_item() -> bool:
-	if inventory == null or get_viewport().gui_get_hovered_control() != self or not drag_state.is_empty(): return false
+	if inventory == null: return false
+	if inventory == GameState.stash:
+		if (get_viewport().gui_get_hovered_control() == self or is_mouse_over()) and pointed_item() != null:
+			operation_denied.emit("仓库内物品不可直接丢弃")
+		return false
+	if not drag_state.is_empty():
+		if drag_state.get("source_view") == self:
+			var held: ItemInstance = drag_state.get("inst")
+			if held != null and held.searched and inventory.get_by_uid(held.uid) == held:
+				cancel_drag_restore()
+				inventory.remove_by_uid(held.uid)
+				item_discarded.emit(held)
+				AudioManager.play_sfx("sfx_step",-6.0,0.1)
+				return true
+		return false
+	if get_viewport().gui_get_hovered_control() != self and not is_mouse_over(): return false
 	var it := pointed_item()
 	if it == null or not it.searched: return false
 	inventory.remove_by_uid(it.uid)
@@ -330,7 +352,7 @@ func equip_instance(hit: ItemInstance, slot: String) -> void:
 		if GameState.carrier_contents_fit(slot, hit.def_id):
 			result = GameState.change_equipped(slot,hit,stash_access)
 	else:
-		for target: GridInventory in [inventory, quick_target_inv]:
+		for target: GridInventory in [inventory, quick_target_inv, GameState.rig_inv]:
 			if target == null or not target.try_place_instance_auto(previous): continue
 			if GameState.carrier_contents_fit(slot, hit.def_id):
 				result = GameState.change_equipped(slot,hit,stash_access)

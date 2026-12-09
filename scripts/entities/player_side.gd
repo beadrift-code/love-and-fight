@@ -850,17 +850,10 @@ func _draw() -> void:
 			draw_rect(Rect2(-15 + 30.0 * 0.42, -44, 30.0 * 0.28, 4), Color(0.98, 0.88, 0.47, 0.35))
 		draw_rect(Rect2(-15, -44, 30.0 * ratio, 4), Color("#ff5c6c") if _reload_jammed else Color("#8ce6eb"))
 		draw_rect(Rect2(-15 + 30.0 * ratio - 1.0, -45, 2.0, 6.0), Color("#ffffff"))
-	elif charging:
-		if spinning:
-			var spin_r := minf(66.0, 44.0 + _charge_hold_t * 14.0)
-			var ball := Vector2.from_angle(_flail_spin_angle) * spin_r + Vector2(0, -18)
-			_draw_chain(ball, 4.0 * facing)
-		else:
-			var req_c: float = WeaponBehaviors.charge_threshold(charge_kind)
-			if req_c > 0.20:
-				var cr: float = clampf(_charge_hold_t / req_c, 0.0, 1.0)
-				draw_rect(Rect2(-15, -44, 30, 4), Color("#100c16"))
-				draw_rect(Rect2(-14, -43, 28.0 * cr, 2), Color("#fae078") if cr >= 1.0 else Color("#cfa8f5"))
+	elif spinning:
+		var spin_r := minf(66.0, 44.0 + _charge_hold_t * 14.0)
+		var ball := Vector2.from_angle(_flail_spin_angle) * spin_r + Vector2(0, -18)
+		_draw_chain(ball, 4.0 * facing)
 	elif med_timer > 0.0 and med_total > 0.0:
 		var mr: float = 1.0 - clampf(med_timer / med_total, 0.0, 1.0)
 		draw_rect(Rect2(-16, -46, 32, 5), Color("#100c16"))
@@ -1370,6 +1363,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		_melee_hitstop_fired = false
 		_melee_data = {
 			"subtype": subtype, "weight": str(feel["weight"]), "gear": gear,
+			"strike": WeaponVfx.strike_for(subtype) if is_finisher or instant_iaido else WeaponVfx.Strike.PLAIN,
 			"combo_step": cur_step, "rarity": int(wdef.get("rarity", 1)), "style": swing_style,
 			"windup": windup_t, "active": active_t, "recovery": recov_t,
 			"lunge": lunge_v, "momentum": momentum,
@@ -1443,6 +1437,8 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			# Snappy firearm recoil pushback!
 			apply_weapon_recoil(aim_dir.x * (115.0 if is_cannon else 68.0))
 			Fx.camera_punch_zoom(get_tree(), 1.036 if is_cannon else 1.024, 0.08)
+		elif subtype in ["shortbow", "longbow", "crossbow"]:
+			WeaponVfx.spawn_muzzle_cone(get_parent(), origin, aim_dir, 28.0, 0.0, subtype)
 		var r_feel: Dictionary = CombatFeedback.get_feel(subtype)
 		Fx.directional_shake(get_tree(), -aim_dir, 3.8 if (is_cannon or is_gun) else 1.5, 0.10)
 		var pcol := Color(str(wdef.get("proj_color", "#fae078")))
@@ -1490,7 +1486,9 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		if rig != null: rig.trigger_swing()
 		AudioManager.play_sfx("sfx_arcane", -5.0, 0.1)
 		var mcol := Color(str(wdef.get("proj_color", "#cfa8f5")))
-		var mpr := Projectile.spawn(get_parent(), tile_world, weapon_origin(target_pos), aim_dir * float(wdef.get("proj_speed", 300.0)),
+		var cast_origin := weapon_origin(target_pos)
+		WeaponVfx.play_motion(get_parent(), cast_origin, aim_dir, WeaponVfx.Art.STAR_CAST, 38.0, 0.16)
+		var mpr := Projectile.spawn(get_parent(), tile_world, cast_origin, aim_dir * float(wdef.get("proj_speed", 300.0)),
 			dmg, kb, mcol, true, int(wdef.get("bounces", 4)) + int(am["bounce_bonus"]),
 			int(wdef.get("pierce", 0)) + int(am["pierce_bonus"]), false, pen, armor_dmg, crit, 0.0, 0.0, crit_mult)
 		mpr.flight = Projectile.Flight.SPELL
@@ -1534,20 +1532,23 @@ func _enter_melee_active() -> void:
 	var is_finisher: bool = bool(_melee_data.get("is_finisher", false))
 	var tier_v: int = int(_melee_data.get("rarity", 1))
 	var style_v: String = str(_melee_data.get("style", ""))
+	var strike: WeaponVfx.Strike = _melee_data.get("strike", WeaponVfx.Strike.PLAIN)
+	var lunge: float = float(_melee_data.get("lunge", 80.0))
+	if not grapple_active and roll_timer <= 0.0 and is_finisher and lunge >= 90.0:
+		WeaponVfx.spawn_afterimage(rig)
 	if rig != null:
 		rig.trigger_swing(step_idx, is_finisher, style_v, true)
-	var lunge: float = float(_melee_data.get("lunge", 80.0))
+		rig.sync_melee_pose(_melee_phase, _melee_phase_t, _melee_data)
+		rig.update_rig(0, rig.anim_state, _melee_data.pose_side, aim_dir.angle(), false, false)
 	# 出刀带身突进：地面明显前踏，空中轻微推进，赋予挥砍真实重量
 	if not grapple_active and roll_timer <= 0.0:
 		var lunge_mult: float = 1.0 if is_on_floor() else 0.42
-		if is_finisher and lunge >= 90.0:
-			WeaponVfx.spawn_afterimage(rig)
 		velocity.x += signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(facing)) * lunge * lunge_mult
 	var pivot: Vector2 = global_position + Vector2(0, -19)
 	if _melee_data.get("momentum", false):
 		WeaponVfx.play_motion(get_parent(), pivot, _slingshot_vel.normalized(), WeaponVfx.Art.SLIPSTREAM, 58.0, 0.14)
 	if subtype == "flail":
-		_flail_sweep_radius = 0.0
+		_flail_sweep_radius = reach - 7.0 if is_finisher else 0.0
 		_flail_fx_timer = 0.24
 		_flail_fx_target = pivot + aim_dir * reach
 	# One trail describes the damaging stroke. Ground chips stay where the hammer landed.
@@ -1561,10 +1562,10 @@ func _enter_melee_active() -> void:
 		trail = WeaponVfx.spawn_iaido_line(get_parent(), pivot, pivot + aim_dir * reach, "blade")
 	elif style_v == "pogo":
 		trail = WeaponVfx.spawn_thrust(get_parent(), pivot, Vector2.DOWN, reach, subtype)
-	elif subtype == "spear" or (subtype == "dagger" and not is_finisher and step_idx % 2 == 0):
+	elif is_finisher and strike >= WeaponVfx.Strike.EDGE and strike <= WeaponVfx.Strike.GUARD:
+		trail = WeaponVfx.finishing_stroke(get_parent(), pivot, aim_dir, strike, reach)
+	elif subtype == "spear" or (subtype == "dagger" and step_idx % 2 == 0):
 		trail = WeaponVfx.spawn_thrust(get_parent(), pivot, aim_dir, reach, subtype, step_idx, is_finisher, tier_v)
-	elif subtype == "dagger" and is_finisher:
-		trail = WeaponVfx.spawn_spin_ring(get_parent(), pivot, reach, subtype)
 	elif subtype == "shield":
 		trail = WeaponVfx.spawn_slam_shock(get_parent(), pivot + aim_dir * 10.0, reach, subtype, aim_dir)
 	else:
@@ -1580,14 +1581,13 @@ func _enter_melee_active() -> void:
 		var bcol := Color(str(_melee_data.get("proj_color", "#e85d68")))
 		var b_orig := pivot
 		if rig != null:
-			rig.sync_melee_pose(_melee_phase, _melee_phase_t, _melee_data)
-			rig.update_rig(0.0, rig.anim_state, _melee_data.pose_side, aim_dir.angle(), false, false)
 			b_orig = _unobstructed_muzzle(rig.get_muzzle_global_pos())
 		var bpr := Projectile.spawn(get_parent(), tile_world, b_orig, aim_dir * float(_melee_data.get("proj_speed", 330.0)),
 			int(round(float(_melee_data.get("dmg", 20)) * 0.80)), float(_melee_data.get("kb", 140.0)) * 0.75,
 			bcol, true, 0, 2, true, int(_melee_data.get("pen", 1)), float(_melee_data.get("armor_dmg", 10.0)) * 0.8,
 			float(_melee_data.get("crit", 0.12)), 0.0, 0.0, float(_melee_data.get("crit_mult", 1.5)))
 		bpr.poise_dmg = float(_melee_data.get("poise_dmg", 20.0)) * 0.55
+		bpr.strike = _melee_data.get("strike", WeaponVfx.Strike.PLAIN)
 		bpr.gear = _melee_data.gear
 		bpr.shooter = self
 	if tile_world != null:
@@ -1606,7 +1606,8 @@ func _poll_melee_hits() -> void:
 		var sid: int = st.get_instance_id()
 		if _melee_hit_ids.has(sid): continue
 		var s2d := st as Node2D
-		if (s2d.global_position - center).length() <= reach + 14.0:
+		var prop_center := (st as ShootableProp).hit_position() if st is ShootableProp else s2d.global_position
+		if (prop_center - center).length() <= reach + 14.0:
 			_melee_hit_ids[sid] = true
 			if st.has_method("on_shot_hit"):
 				st.call("on_shot_hit")
@@ -1657,7 +1658,8 @@ func _poll_melee_hits() -> void:
 			if e.has_method("take_combat_hit"):
 				var hres: Dictionary = e.call("take_combat_hit", fd, float(_melee_data.get("armor_dmg", 10.0)),
 					int(_melee_data.get("pen", 1)), kb_vec, is_c, true,
-					float(_melee_data.get("poise_dmg", 22.0)) * poise_extra, true, float(_melee_data.get("shake", 3.0)), _melee_data.gear)
+					float(_melee_data.get("poise_dmg", 22.0)) * poise_extra, true, float(_melee_data.get("shake", 3.0)), _melee_data.gear, {}, _melee_data.get("strike", WeaponVfx.Strike.PLAIN))
+				if hres.get("outcome") == "dead": continue
 				if bool(_melee_data.get("up_launch", false)) and e.has_method("apply_launch_airborne"):
 					e.call("apply_launch_airborne", 0.52, -205.0)
 				newly_hit.append(e)
@@ -1753,7 +1755,7 @@ func _swing_pickaxe(target_pos: Vector2) -> void:
 	if bool(res.get("blocked_by_power", false)):
 		AudioManager.play_sfx("sfx_parry", -6.0, 0.1)
 		PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, tile_world.tile_to_world_center(tc.x, tc.y), -aim_dir, 6)
-		Fx.float_text(get_parent(), tile_world.tile_to_world_center(tc.x, tc.y), "需镐力 %d 或炸药!" % int(res.get("req_power", 2)), Color("#e85d68"))
+		Fx.float_text(get_parent(), tile_world.tile_to_world_center(tc.x, tc.y), "需镐力 %d 或炸药" % int(res.get("req_power", 2)), Color("#e85d68"))
 	elif bool(res.get("hit", false)):
 		AudioManager.play_sfx("sfx_mine_break" if bool(res.get("broken", false)) else "sfx_mine_rock", -5.5, 0.12)
 
@@ -1893,12 +1895,12 @@ func take_damage(raw_dmg: int, knock_vec: Vector2, cause: String = "深渊怪物
 	take_ballistic_damage(raw_dmg, float(raw_dmg) * 0.45, 2, knock_vec, cause)
 
 
-func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: Vector2, cause: String = "深渊怪物", attacker: Node = null, impact: Impact = Impact.NORMAL, source_direction: Vector2 = Vector2.ZERO) -> void:
+func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: Vector2, cause: String = "深渊怪物", attacker: Node = null, impact: Impact = Impact.NORMAL, source_direction: Vector2 = Vector2.ZERO, strike := WeaponVfx.Strike.PLAIN) -> bool:
 	if (impact != Impact.FALL and _invuln_timer > 0.0) or _rescue_protected() or GameState.hp <= 0:
-		return
+		return false
 	if impact != Impact.FALL and _parry_window > 0.0:
 		on_parry_success(attacker)
-		return
+		return false
 	var am: Dictionary = GameState.get_accessory_modifiers()
 	var prot: Dictionary = GameState.get_armor_protection()
 	var res: Dictionary = ItemDB.compute_ballistic_damage(
@@ -1956,11 +1958,15 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 		damage_mark = &"block"
 	else:
 		AudioManager.play_sfx("sfx_player_hurt", -2.5, 0.1)
-		Fx.play_vfx(get_parent(), "bleeding", global_position + Vector2(0, -16), 0.40)
+		if strike == WeaponVfx.Strike.PLAIN:
+			Fx.play_vfx(get_parent(), "bleeding", global_position + Vector2(0, -16), 0.40)
+		else:
+			WeaponVfx.strike_contact(get_parent(), global_position + Vector2(0, -16) + incoming * 5, -incoming, strike)
 		Fx.camera_shake(get_tree(), 4.2, 0.14)
 	CombatReadout.injury(self, final_dmg, damage_mark, incoming)
 	if GameState.hp <= 0:
 		_resolve_lethal_damage(cause, ward_time, bool(am.revive_totem))
+	return true
 
 
 func _rescue_protected() -> bool:

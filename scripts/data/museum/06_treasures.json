@@ -1,13 +1,13 @@
 [
   {"source": "vault", "depths": [3], "market": "antique", "items": [
-    {"id":"royal_orrery","name":"皇家发条天球仪","value":2240,"grams":3950,"size":"3x3","stack":1,"lore":"九枚行星里有一枚黑铁小球，它的齿数与矿渊潮汐相合。王室天文学家因此把仪器锁进了地下，而非留在观星塔。","art":"master:royal_orrery"},
-    {"id":"founder_watch","name":"初代领主金怀表","value":1870,"grams":460,"size":"1x2","stack":1,"lore":"内盖刻着矿井第一班升笼的时刻。表匠对准它敲响开工钟，领主却在背面刻下另一行小字：等最后一个人回来。","art":"master:founder_watch"},
-    {"id":"homeward_musicbox","name":"归乡渡船音乐匣","value":2060,"grams":2580,"size":"3x2","stack":1,"lore":"掀盖后，银渡船会走过七扇亮窗。第八声钟响时船靠岸，恰是第一批矿工从码头走到家门所需的拍数。","art":"master:homeward_musicbox"}
+    {"id":"royal_orrery","name":"发条天球仪","value":2240,"grams":3950,"size":"3x3","stack":1,"lore":"九枚行星里有一枚黑铁小球，它的齿数与矿渊潮汐相合。王室天文学家因此把仪器锁进了地下，而非留在观星塔。","art":"master:royal_orrery"},
+    {"id":"founder_watch","name":"初代领主怀表","value":1870,"grams":460,"size":"1x2","stack":1,"lore":"内盖刻着矿井第一班升笼的时刻。表匠对准它敲响开工钟，领主却在背面刻下另一行小字：等最后一个人回来。","art":"master:founder_watch"},
+    {"id":"homeward_musicbox","name":"归乡音乐匣","value":2060,"grams":2580,"size":"3x2","stack":1,"lore":"掀盖后，银渡船会走过七扇亮窗。第八声钟响时船靠岸，恰是第一批矿工从码头走到家门所需的拍数。","art":"master:homeward_musicbox"}
   ]},
   {"source": "chapel", "depths": [3], "market": "antique", "items": [
-    {"id":"rift_goblet","name":"封渊红宝石圣杯","value":2150,"grams":1730,"size":"2x3","stack":1,"lore":"巨石合拢时，守坛人用杯沿在门缝留下一道红线。后来者只要把圣杯举向光，就能看清线断开的那一天。","art":"master:rift_goblet"},
-    {"id":"fossil_heart","name":"古神化石心脏","value":2380,"grams":4370,"size":"2x3","stack":1,"lore":"化石内两道矿纹从未同时发亮。守坛骑士在碑上留下的最后一句话是：听见第二声心跳，就带人离开。","art":"master:fossil_heart"},
-    {"id":"last_chime","name":"无声的终祷钟","value":1980,"grams":3250,"size":"2x3","stack":1,"lore":"钟舌落下却没有声音。井上最后一名敲钟人写道，矿难当夜，钟声全都响在了被埋者的梦里。","art":"master:last_chime"}
+    {"id":"rift_goblet","name":"封渊红宝杯","value":2150,"grams":1730,"size":"2x3","stack":1,"lore":"巨石合拢时，守坛人用杯沿在门缝留下一道红线。后来者只要把圣杯举向光，就能看清线断开的那一天。","art":"master:rift_goblet"},
+    {"id":"fossil_heart","name":"旧月化石心","value":2380,"grams":4370,"size":"2x3","stack":1,"lore":"化石内两道矿纹从未同时发亮。守坛骑士在碑上留下的最后一句话是：听见第二声心跳，就带人离开。","art":"master:fossil_heart"},
+    {"id":"last_chime","name":"无声终祷钟","value":1980,"grams":3250,"size":"2x3","stack":1,"lore":"钟舌落下却没有声音。井上最后一名敲钟人写道，矿难当夜，钟声全都响在了被埋者的梦里。","art":"master:last_chime"}
   ]},
   {"source": "strongbox", "depths": [3], "market": "antique", "items": [
     {"id":"oldmoon_astrolabe","name":"旧月星盘","value":2190,"grams":2180,"size":"2x2","stack":1,"lore":"星盘中央留着一个空孔，恰能框住消失的那轮月亮。末任测星师把观测记录送回地面，自己带着盘走进了深井。","art":"master:oldmoon_astrolabe"}

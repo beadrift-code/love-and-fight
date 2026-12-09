@@ -59,6 +59,11 @@ func reset_crystal() -> void:
 		_spr.frame = 0
 
 
+func hit_position() -> Vector2:
+	if kind in ["fungal_core", "shadow_totem"] and is_instance_valid(_spr): return _spr.global_position
+	return global_position
+
+
 func on_shot_hit() -> void:
 	if hit_once:
 		return
@@ -69,7 +74,8 @@ func on_shot_hit() -> void:
 			Fx.play_vfx(get_parent(), "hit-spark", global_position + Vector2(0, -16), 0.30)
 			return
 		hit_once = true
-		Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -12), 0.45)
+		var fracture := WeaponVfx.Strike.SPORE if kind == "fungal_core" else WeaponVfx.Strike.RUNE
+		WeaponVfx.strike_contact(get_parent(), hit_position(), Vector2.UP, fracture)
 		if boss_ref != null and is_instance_valid(boss_ref) and boss_ref.has_method("on_boss_node_destroyed"):
 			boss_ref.call("on_boss_node_destroyed", self)
 		triggered.emit(self)

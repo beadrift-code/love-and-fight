@@ -46,9 +46,12 @@ static func run(host: Node, check: Callable) -> void:
 	check.call(display._arc_direction.is_zero_approx(), "An ambient injury has no invented attack direction")
 	GameState.poison_time = 12.0
 	hud._update_dynamic_labels()
+	var icon: TextureRect = hud._condition_icons[&"poison"].get_child(0)
+	check.call(icon.size == Vector2(10,10) and icon.texture.get_size() == icon.size and icon.get_parent().size.x >= 14,
+		"The small status mark draws at its native resolution and keeps a larger hover target")
 	GameState.poison_time = 6.0
 	hud._update_dynamic_labels()
-	check.call(hud._condition_icons[&"poison"].visible and hud._condition_fills[&"poison"].size.x == 7, "Player condition drains to half of its real duration")
+	check.call(hud._condition_icons[&"poison"].visible and hud._condition_fills[&"poison"].size.x == 5, "Compact poison badge drains to half of its ten-pixel track")
 	GameState.poison_time = 0.0
 	hud._update_dynamic_labels()
 	check.call(not hud._condition_icons[&"poison"].visible, "Curing poison removes its badge immediately")

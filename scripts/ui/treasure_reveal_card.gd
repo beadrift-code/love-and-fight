@@ -45,6 +45,7 @@ func reveal(item: ItemInstance, panel: Control = null, source := Vector2.INF) ->
 	GameState.discover_item(item.def_id)
 	item_id = item.def_id
 	_data = data
+	accessibility_name = "发现珍宝 · %s · %s · %d×%d 格" % [data.name,GameState.format_money(data.sell_value),data.w,data.h]
 	_art = InventorySkin.item_preview(item_id)
 	_panel_anchor = panel
 	_source = source
@@ -115,12 +116,16 @@ func _draw() -> void:
 	draw_texture(FACE, Vector2.ZERO)
 	_draw_treasure(Rect2(22, 39, 109, 91), intro)
 	_draw_foil()
-	draw_string(InventorySkin.FONT, Vector2(0, 28), "发现珍宝", HORIZONTAL_ALIGNMENT_CENTER, CARD_SIZE.x, 9, GILT)
+	_spark(Vector2(77,24), GILT)
+	draw_rect(Rect2(65,24,5,1), GILT.darkened(0.25))
+	draw_rect(Rect2(84,24,5,1), GILT.darkened(0.25))
 	var title: String = _data.name
 	var title_size := 12 if InventorySkin.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 132 else 9
 	draw_string(InventorySkin.FONT, Vector2(0, 153), title, HORIZONTAL_ALIGNMENT_CENTER, CARD_SIZE.x, title_size, InventorySkin.PAPER)
 	InventorySkin.draw_money(self, Vector2(21, 163), _data.sell_value, 12)
-	draw_string(InventorySkin.FONT, Vector2(87, 173), "%d×%d 格" % [_data.w, _data.h], HORIZONTAL_ALIGNMENT_RIGHT, 47, 9, InventorySkin.SILVER)
+	for y in int(_data.h):
+		for x in int(_data.w):
+			draw_rect(Rect2(132 - (int(_data.w)-x)*4, 168 - int(_data.h)*2 + y*4, 3, 3), InventorySkin.SILVER)
 
 
 func _draw_trail(from: Vector2, to: Vector2) -> void:

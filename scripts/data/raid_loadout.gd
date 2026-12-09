@@ -2,7 +2,7 @@ class_name RaidLoadout
 extends RefCounted
 
 const PRESETS := {
-	"light": {"name":"轻装跑刀", "gear":["wpn_shortsword","","pick_copper","","","legs_t1_cloth","rig_scout","bag_t1_satchel"],
+	"light": {"name":"轻装快搜", "gear":["wpn_shortsword","","pick_copper","","","legs_t1_cloth","rig_scout","bag_t1_satchel"],
 		"supplies":{"item_torch":8,"med_bandage":2}},
 	"patrol": {"name":"常规清矿", "gear":["wpn_crossbow","wpn_shortsword","pick_iron","helm_t2_steel","arm_hunter_coat","legs_t2_iron","rig_scout","bag_delver"],
 		"supplies":{"item_torch":12,"med_bandage":2,"pot_heal":1,"ammo_lead":30}},

@@ -10,7 +10,7 @@ var _legacy_quote := {}
 var _store_quote := {}
 var _cash_quote := {}
 var _notice: Label
-var _receipt: VBoxContainer
+var _receipt: ScrollContainer
 var _details_button: Button
 var _sale_value: HBoxContainer
 
@@ -65,13 +65,21 @@ func open_modal() -> void:
 		var loss := InventorySkin.label(overview,"%s · 遗失 %d 件" % [str(report.get("subtitle","")).get_slice("（",0),int(report.get("lost_items",0))],InventorySkin.DANGER)
 		loss.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gallery(overview, report)
-	_receipt = InventorySkin.column(_body,4)
+	_receipt = ScrollContainer.new()
+	_receipt.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_receipt.custom_minimum_size.y = 116
+	_receipt.focus_mode = Control.FOCUS_ALL
+	_receipt.accessibility_name = "撤离明细"
+	_body.add_child(_receipt)
+	var paper := InventorySkin.column(_receipt,4)
+	paper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_details_button = InventorySkin.disclosure(head,"明细",_receipt,"查看撤离记录、费用与托运回执")
 	_details_button.toggled.connect(func(on: bool): overview.visible = not on)
-	var details := InventorySkin.label(_receipt,str(report.get("subtitle","")),InventorySkin.SILVER)
+	var details := InventorySkin.label(paper,str(report.get("subtitle","")),InventorySkin.SILVER)
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	InventorySkin.label(paper,"最深 %d m　采掘 %d　讨伐 %d" % [int(report.get("max_depth_m",0)),int(report.get("blocks_mined",0)),int(report.get("kills",0))],InventorySkin.SILVER)
 	if report.has("entry_fee"):
-		var fares := InventorySkin.row(_receipt,6)
+		var fares := InventorySkin.row(paper,6)
 		InventorySkin.label(fares,"入井费",InventorySkin.MUTED)
 		InventorySkin.money_box(fares,int(report.entry_fee))
 		if success:
@@ -79,10 +87,10 @@ func open_modal() -> void:
 			InventorySkin.money_box(fares,int(report.exit_fee))
 	if int(report.get("home_recovered",0)) > 0:
 		InventorySkin.heading(overview,"safe","救回 %d 件" % int(report.home_recovered),InventorySkin.SAFE)
-		InventorySkin.heading(_receipt,"safe","救援已送回 %d 件 · 请查收仓库或待领包裹" % int(report.home_recovered),InventorySkin.SAFE)
+		InventorySkin.heading(paper,"safe","救援已送回 %d 件 · 请查收仓库或待领包裹" % int(report.home_recovered),InventorySkin.SAFE)
 	var receipt: Dictionary = report.get("shipment",{})
 	if not receipt.is_empty():
-		var posted := InventorySkin.row(_receipt,6)
+		var posted := InventorySkin.row(paper,6)
 		InventorySkin.heading(posted,"stash","索道已送达",InventorySkin.SAFE)
 		var location := PackedStringArray()
 		for place in receipt.places: location.append("%s ×%d" % [place.place,place.count])
@@ -90,13 +98,13 @@ func open_modal() -> void:
 		InventorySkin.label(posted,"%s ×%d" % [ItemDB.get_item(receipt.id).name,receipt.count])
 		InventorySkin.label(posted,"运费",InventorySkin.MUTED)
 		InventorySkin.money_box(posted,int(receipt.fee))
-		var places := InventorySkin.label(_receipt,"、".join(location),InventorySkin.SILVER)
+		var places := InventorySkin.label(paper,"、".join(location),InventorySkin.SILVER)
 		places.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_details_button.icon = InventorySkin.symbol("stash")
 	var partner := GameState.active_partner_id
 	var profile := ItemDB.get_girl(partner)
 	if not profile.is_empty():
-		var row := InventorySkin.row(_receipt,6)
+		var row := InventorySkin.row(paper,6)
 		var portrait := AtlasTexture.new()
 		portrait.atlas = load(profile.portrait)
 		portrait.region = Rect2(0,0,portrait.atlas.get_width()/4.0,portrait.atlas.get_height())
@@ -159,7 +167,8 @@ func _gallery(parent: Control, report: Dictionary) -> void:
 	scroll.custom_minimum_size.y = 87 if ids.size()>4 else 63
 	parent.add_child(scroll)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = mini(4,ids.size())
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL if ids.size() > 1 else Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation",4)
 	grid.add_theme_constant_override("v_separation",3)
 	scroll.add_child(grid)
@@ -170,6 +179,7 @@ func _gallery(parent: Control, report: Dictionary) -> void:
 		var color: Color = ItemDB.get_rarity_info(ItemDB.get_item_rarity(id)).color
 		var cell := InventorySkin.action(grid,"")
 		cell.custom_minimum_size = Vector2(82,60)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.toggle_mode = true
 		cell.button_group = group
 		cell.add_theme_stylebox_override("normal",InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE.lerp(color,0.60),2,2))
@@ -183,8 +193,11 @@ func _gallery(parent: Control, report: Dictionary) -> void:
 		art.offset_bottom = -4
 		if counts[id] > 1:
 			var quantity := InventorySkin.label(cell,"×%d" % counts[id])
-			quantity.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-			quantity.position -= Vector2(3,2)
+			quantity.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			quantity.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			quantity.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			quantity.offset_right = -3
+			quantity.offset_bottom = -2
 		if id in reds:
 			var seal := InventorySkin.label(cell,"新",Color("#ffe0b1"))
 			seal.position = Vector2(3,3)

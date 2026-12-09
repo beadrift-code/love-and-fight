@@ -102,6 +102,8 @@ var _route_widgets := {}
 var _auto: Button
 var _route_note: Label
 var _night: Label
+var _journal: VBoxContainer
+var _journal_button: Button
 var _compass: PanelContainer
 var _bearing: Bearing
 var _guide_icon: TextureRect
@@ -195,9 +197,10 @@ func _build_ui() -> void:
 		title.tooltip_text = "%s · 种子 %d" % [RaidRoutes.ROUTES[GameState.raid_route].name, GameState.current_raid_seed]
 		title.mouse_filter = Control.MOUSE_FILTER_PASS
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for spec in [["−", -1], ["＋", 1], ["定位", 2], ["全图", 3], ["关闭 [M]", 4]]:
+	for spec in [["−", -1], ["＋", 1], ["定位", 2], ["全图", 3]]:
 		var btn := InventorySkin.action(bar, spec[0], _map_action.bind(int(spec[1])))
-		btn.focus_mode = Control.FOCUS_NONE
+		btn.accessibility_name = {-1:"缩小地图",1:"放大地图",2:"定位玩家",3:"查看全图"}[int(spec[1])]
+	var close := InventorySkin.close_button(bar,toggle_full_map,"关闭地图 · M")
 	InventorySkin.rule(stack)
 	var main := HBoxContainer.new()
 	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -210,8 +213,22 @@ func _build_ui() -> void:
 	_full.gui_input.connect(_map_input)
 	main.add_child(_full)
 	if _raid:
-		var rail := InventorySkin.column(main, 3)
-		rail.custom_minimum_size.x = 211
+		var side := InventorySkin.column(main, 3)
+		side.custom_minimum_size.x = 211
+		var rail := InventorySkin.column(side,3)
+		var journal_scroll := ScrollContainer.new()
+		journal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		journal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		journal_scroll.focus_mode = Control.FOCUS_ALL
+		journal_scroll.accessibility_name = "本趟矿井见闻"
+		side.add_child(journal_scroll)
+		_journal = InventorySkin.column(journal_scroll,4)
+		_journal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_journal_button = InventorySkin.disclosure(bar,"见闻",journal_scroll,"阅读本趟发现的残页和对话")
+		bar.move_child(_journal_button,1)
+		_journal_button.toggled.connect(func(on: bool):
+			rail.visible = not on
+			if on: _journal_button.remove_theme_color_override("font_color"))
 		var heading := InventorySkin.row(rail)
 		InventorySkin.label(heading, "撤离路线", InventorySkin.GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_auto = InventorySkin.action(heading, "自动", _track.bind(""))
@@ -226,6 +243,7 @@ func _build_ui() -> void:
 		_night.add_theme_font_size_override("font_size", 9)
 	InventorySkin.rule(stack)
 	var foot := InventorySkin.row(stack, 4)
+	bar.move_child(close,-1)
 	_info = InventorySkin.label(foot, "", InventorySkin.SILVER)
 	_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if _raid:
@@ -236,6 +254,17 @@ func _build_ui() -> void:
 		InventorySkin.picture(foot, _icons.mine_camp, MARK_SIZE)
 		InventorySkin.label(foot, "营地", InventorySkin.SILVER)
 
+func record_note(speaker: String, words: String, ink: Color) -> void:
+	if _journal == null or words.is_empty(): return
+	var entry := InventorySkin.column(_journal,1)
+	_journal.move_child(entry,0)
+	InventorySkin.label(entry,speaker,ink)
+	var line := InventorySkin.label(entry,words,InventorySkin.SILVER)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	InventorySkin.rule(entry)
+	if not _journal.is_visible_in_tree(): _journal_button.add_theme_color_override("font_color",InventorySkin.GOLD)
+
+
 func toggle_full_map() -> void:
 	full_map_open = not full_map_open
 	_panel.visible = full_map_open
@@ -243,6 +272,7 @@ func toggle_full_map() -> void:
 	if _raid: _compass.visible = not full_map_open and not _guide_id.is_empty()
 	_dragging = false
 	if full_map_open:
+		if _raid: _journal_button.button_pressed = false
 		if not _raid: _survey_estate()
 		else: _update_guidance()
 		_map_action(3)
@@ -366,7 +396,9 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 	_frame(_mini, _player, Vector2i(88, 58))
 	if _raid:
 		_update_guidance()
-		_info.text = "已探 %.1f%%　·　点标记追踪" % (100.0 * explored_count / (_bounds.x * _bounds.y))
+		_info.text = "已探 %.1f%%" % (100.0 * explored_count / (_bounds.x * _bounds.y))
+		_info.tooltip_text = "点选标记可追踪撤离点"
+		_info.mouse_filter = Control.MOUSE_FILTER_PASS
 	else:
 		_info.text = "红 人物    金 西门、商铺与驿站    青 工坊、仓库与升降井"
 
@@ -406,9 +438,11 @@ func _update_guidance() -> void:
 		_bearing.direction = offset
 		_bearing.queue_redraw()
 		_guide_icon.texture = _icons[target.kind]
-		var hint: String = target.get("short_name", target.name)
-		if not target.get("ready", true): hint += " · " + str(target.detail)
-		_guide_label.text = "%s  %d m" % [hint, roundi(offset.length())]
+		var distance := "%d m" % roundi(offset.length())
+		_guide_label.text = distance if target.get("ready", true) else "%s  %s" % [target.detail,distance]
+		_guide_label.mouse_filter = Control.MOUSE_FILTER_PASS
+		_guide_label.tooltip_text = "%s · %s" % [str(target.name),str(target.get("detail",""))]
+		_guide_label.accessibility_name = "%s · %s" % [_guide_label.tooltip_text,distance]
 	if full_map_open:
 		_route_note.text = choice.get("hint", "")
 		_update_route_list()

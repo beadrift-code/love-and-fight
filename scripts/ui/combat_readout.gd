@@ -161,9 +161,9 @@ func _draw() -> void:
 	if _hint != &"" and not viewer.controls_locked:
 		var words: String = CombatMarks.GUIDE[_hint]
 		var width := ceili(TEXT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
-		draw_rect(Rect2(8, 41, width + 25, 20), Color("#201c29ee"))
+		draw_rect(Rect2(8, 41, width + 19, 15), Color("#201c29ee"))
 		_symbol(_hint, Vector2(10, 43))
-		draw_string(TEXT, Vector2(30, 55), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
+		draw_string(TEXT, Vector2(23, 52), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
 
 
 func _draw_hit(hit: Impact, camera: Transform2D) -> void:
@@ -173,7 +173,7 @@ func _draw_hit(hit: Impact, camera: Transform2D) -> void:
 	elif value != "" and hit.on_player:
 		value = "-" + value
 	var with_mark := hit.mark != &""
-	var width := (18 if with_mark else 0) + ceili(DIGITS.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
+	var width := (CombatMarks.BADGE_STEP if with_mark else 0) + ceili(DIGITS.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
 	var p := camera * hit.at
 	if not get_viewport_rect().has_point(p):
 		return
@@ -190,9 +190,9 @@ func _draw_hit(hit: Impact, camera: Transform2D) -> void:
 	var opacity := clampf((HIT_TIME - hit.age) / 0.14, 0, 1)
 	if with_mark:
 		_symbol(hit.mark, p, Color(1, 1, 1, opacity))
-		p.x += 18
+		p.x += CombatMarks.BADGE_STEP
 	if value != "":
-		p.y += 13
+		p.y += 9
 		draw_string_outline(DIGITS, p, value, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, Color(CombatMarks.INK, opacity))
 		draw_string(DIGITS, p, value, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(hit.color, opacity))
 
@@ -215,8 +215,8 @@ func _draw_conditions(camera: Transform2D) -> void:
 		var id := enemy.get_instance_id()
 		var clocks: Dictionary = _enemy_clocks.get(id, {})
 		var next_clocks := {}
-		var x := roundf(p.x - (mini(2, states.size()) * 18 - 2) * 0.5)
-		var y := roundf(p.y) - 23
+		var x := roundf(p.x - (mini(2, states.size()) * CombatMarks.BADGE_STEP - 2) * 0.5)
+		var y := roundf(p.y) - 16
 		var slot := 0
 		for mark: StringName in states:
 			var fraction := CombatMarks.remaining_fraction(clocks, mark, states[mark])
@@ -225,15 +225,15 @@ func _draw_conditions(camera: Transform2D) -> void:
 				continue
 			_symbol(mark, Vector2(x, y))
 			if mark == &"bleed":
-				var start := x + 8 - (enemy.bleed_stacks * 3 - 1) * 0.5
+				var start := x + 5 - (enemy.bleed_stacks * 3 - 1) * 0.5
 				for stack in enemy.bleed_stacks:
-					draw_rect(Rect2(roundf(start) + stack * 3, y + 16, 2, 2), CombatMarks.ROSE)
+					draw_rect(Rect2(roundf(start) + stack * 3, y + 11, 2, 1), CombatMarks.ROSE)
 			else:
-				draw_rect(Rect2(x + 1, y + 16, 14, 2), CombatMarks.INK)
-				draw_rect(Rect2(x + 2, y + 16, maxi(1, roundi(12 * fraction)), 1), CombatMarks.GOLD if mark == &"opening" else CombatMarks.PAPER)
+				draw_rect(Rect2(x, y + 11, 10, 2), CombatMarks.INK)
+				draw_rect(Rect2(x + 1, y + 11, maxi(1, roundi(8 * fraction)), 1), CombatMarks.GOLD if mark == &"opening" else CombatMarks.PAPER)
 			teach(mark, mark == &"opening")
 			slot += 1
-			x += 18
+			x += CombatMarks.BADGE_STEP
 		active_clocks[id] = next_clocks
 	_enemy_clocks = active_clocks
 
@@ -248,7 +248,7 @@ func _draw_objectives(enemy: CaveEnemy, camera: Transform2D) -> void:
 		if not get_viewport_rect().has_point(p) or not _in_sight(center):
 			continue
 		var mark := &"core" if prop.kind == "fungal_core" else &"totem"
-		_symbol(mark, p + Vector2(-8, -27))
+		_symbol(mark, p + Vector2(-5, -23))
 		var x := roundf(p.x - (prop.max_hp * 4 - 1) * 0.5)
 		for i in prop.max_hp:
 			var pip := Rect2(x + i * 4, p.y - 10, 3, 2)
@@ -258,4 +258,4 @@ func _draw_objectives(enemy: CaveEnemy, camera: Transform2D) -> void:
 
 
 func _symbol(mark: StringName, at: Vector2, tint := Color.WHITE) -> void:
-	draw_texture_rect_region(CombatMarks.ATLAS, Rect2(at, CombatMarks.SIZE), CombatMarks.region(mark), tint)
+	draw_texture_rect_region(CombatMarks.BADGES, Rect2(at, CombatMarks.BADGE_SIZE), CombatMarks.badge_region(mark), tint)

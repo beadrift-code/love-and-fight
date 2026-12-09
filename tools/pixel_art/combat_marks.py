@@ -208,6 +208,42 @@ def make_atlas():
     return atlas
 
 
+def make_badges(atlas):
+    """Give frequently stacked conditions their own readable, one-pixel strokes."""
+    badges = Image.new("RGBA", (80, atlas.height // 16 * 10))
+    # Coordinates describe the lit face of each glyph. A single dark pixel rims it.
+    marks = {
+        3: ("#d07182", "#ffd1bc", [(5,1),(7,4),(8,6),(7,8),(4,8),(2,6),(3,4)], [(4,5),(4,6),(5,7)]),
+        9: ("#b78c68", "#ffe2a3", [(1,4),(4,3),(5,1),(6,3),(8,4),(6,6),(5,8),(4,6)], [(3,4),(5,3),(6,4)]),
+        10: ("#cc994c", "#fff0ac", [(5,1),(8,2),(6,4),(8,4),(3,8),(4,5),(2,5)], [(4,4),(6,2)]),
+        11: ("#dd8056", "#ffe6a3", [(5,1),(6,4),(8,3),(8,6),(6,8),(3,8),(1,6),(3,4),(3,6)], [(4,7),(5,5),(6,7)]),
+        12: ("#7da67d", "#dff3b9", [(3,2),(6,2),(8,4),(8,6),(6,6),(6,8),(3,8),(3,6),(1,6),(1,4)], [(2,4),(3,4)]),
+        13: ("#bd9e89", "#ffdfb7", [(2,2),(4,2),(4,3),(6,4),(5,5),(7,6),(8,6),(8,8),(6,8),(5,6),(3,5),(4,4),(2,4)], [(2,2),(3,3)]),
+        14: ("#83acbf", "#def2e9", [(4,1),(5,1),(5,3),(7,2),(8,3),(6,5),(8,6),(7,7),(5,6),(5,8),(4,8),(4,6),(2,7),(1,6),(3,5),(1,3),(2,2),(4,3)], [(4,3),(4,6)]),
+        17: ("#7698a1", "#e0eee0", [(1,2),(4,1),(8,2),(8,5),(6,7),(4,8),(1,5)], [(2,3),(4,2),(6,3)]),
+        18: ("#9bc09b", "#edf3cf", [(4,1),(6,1),(6,3),(8,3),(8,6),(6,6),(6,8),(4,8),(4,6),(1,6),(1,3),(4,3)], [(2,4),(5,4),(5,2)]),
+    }
+    for i in range((atlas.width // 16) * (atlas.height // 16)):
+        x, y = i % 8, i // 8
+        cell = atlas.crop((16*x,16*y,16*x+16,16*y+16)).resize((10,10), Image.Resampling.NEAREST)
+        if i in marks:
+            face, light, outline, accent = marks[i]
+            cell = Image.new("RGBA", (10,10))
+            pen = ImageDraw.Draw(cell)
+            pen.polygon(outline, fill=face)
+            pen.line(accent, fill=light)
+            if i == 12:
+                pen.point([(3,5),(6,5)], fill="#312935")
+            rim = Image.new("RGBA", cell.size, "#201924")
+            rim.putalpha(cell.getchannel("A").filter(ImageFilter.MaxFilter(3)))
+            rim.alpha_composite(cell)
+            cell = rim
+        badges.paste(cell, (10*x,10*y))
+    return badges
+
+
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[2]
-    make_atlas().save(root / "assets/vfx/combat_marks.png")
+    atlas = make_atlas()
+    atlas.save(root / "assets/vfx/combat_marks.png")
+    make_badges(atlas).save(root / "assets/vfx/combat_badges.png")

@@ -189,7 +189,7 @@ const MERCHANT_LINES: Dictionary = {
 }
 
 const GOBLIN_CAMP_LINES: Dictionary = {
-	"approach": "铜牙：「老板可算来了！180 金把大红顺钢索吊回仓库，65 金买应急包，痛快拍板！」",
+	"approach": "好货给我挂上钢索，先送回庄园。你要是还想往下走，我这儿有绷带。",
 	"courier_ok": "铜牙：「嗖——直达地面仓库！这身轻省了，祝老板再摸个秘宝！」",
 	"supply_ok": "铜牙：「绷带加开锁器，顺手多塞了块干净纱布——别往外说啊！」",
 	"no_gold": "铜牙：「兜里比矿洞还干净啊老板？凑够金币再来拉钢索！」",

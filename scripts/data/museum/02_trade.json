@@ -5,7 +5,7 @@
     {"id":"tap_wrench","name":"攻丝绞手","value":29,"grams":390,"size":"2x1","stack":2,"lore":"短柄一端能旋出，工匠在隧道的狭角也能调转它修好水管螺口。","art":"bar:iron@1,4,10,3,-16 nut:brass@4,4,4,3,-16 needle:iron@5,5,2,4"},
     {"id":"pump_flap","name":"水泵止回瓣","value":25,"grams":260,"size":"1x1","stack":3,"lore":"圆形皮瓣用铜铆钉扣在铰座上，沾着细砂的那一面总朝积水。","art":"disk:leather@2,4,7,6 hinge:brass@3,2,5,3 bolt:silver@5,6,2,2"},
     {"id":"vent_fan","name":"风帽叶轮","value":33,"grams":410,"size":"2x1","stack":1,"lore":"四片薄叶朝同一边折起，通风井风向一变，仓工先听见它轻轻倒转。","art":"fan:iron@1,2,10,8 hub:brass@4,4,4,3 rod:dark@7,6,3,2"},
-    {"id":"cable_shoe","name":"提笼缆绳鸡心环","value":32,"grams":345,"size":"1x1","stack":2,"lore":"厚铁片弯出梨形沟槽，笼绳在沟里磨亮的边正好避开折痕。","art":"loop:iron@2,1,7,9 braid:linen@2,6,3,4 clamp:brass@4,8,4,2"},
+    {"id":"cable_shoe","name":"缆绳鸡心环","value":32,"grams":345,"size":"1x1","stack":2,"lore":"厚铁片弯出梨形沟槽，笼绳在沟里磨亮的边正好避开折痕。","art":"loop:iron@2,1,7,9 braid:linen@2,6,3,4 clamp:brass@4,8,4,2"},
     {"id":"pattern_square","name":"榉木活动角尺","value":24,"grams":185,"size":"2x1","stack":2,"lore":"翼形螺母把两尺定在旧坑口的斜角，木工至今还留着这个角度。","art":"ruler:wood@2,2,2,7,6 ruler:brass@4,5,6,2,-27 wingnut:iron@2,6,4,3"},
     {"id":"weavers_shuttle","name":"缆厂穿线梭","value":28,"grams":146,"size":"2x1","stack":2,"lore":"船形木梭里还卧着细线轴，鸦镇缆厂用它织电线外面的护套。","art":"boat:wood@1,4,10,4,-12 spool:linen@4,4,4,3,-12 cord:blue@7,6,3,3"},
     {"id":"rail_feeler","name":"轨缝塞尺扇","value":34,"grams":132,"size":"1x1","stack":2,"lore":"四片簧钢厚度不同，站务员记录最冷一夜能插进轨缝的是哪一片。","art":"fan:silver@1,2,9,7 bar:iron@5,6,4,3,-18 bolt:brass@6,6,2,2"},

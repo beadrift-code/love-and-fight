@@ -17,6 +17,7 @@ var _bp_view: TarkovGridView
 var _sb_view: TarkovGridView
 var _box_view: TarkovGridView
 var _take_all: Button
+var _help: Button
 var _badge: TextureRect
 var _pointer: InventoryPointer
 var _transfer: WeaponTransferPanel
@@ -55,8 +56,10 @@ func _ready() -> void:
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	var close := InventorySkin.action(header,"关闭 Esc",close_modal)
-	close.tooltip_text = "指向箱内物品按 E 直接收取 | 空处按 E / Tab / Esc 关闭"
+	var hint := InventorySkin.label(content,"E 收取指向的物品　R 旋转　X/Del 丢弃\nShift 快移　Alt＋右键拆分\n左键取放　双击/右键穿戴替换",InventorySkin.SILVER)
+	_help = InventorySkin.disclosure(header,"?",hint,"搜箱操作 · F1")
+	_help.toggled.connect(func(_on: bool): _fit_panel.call_deferred())
+	InventorySkin.close_button(header,close_modal,"关闭搜箱 · Esc")
 	InventorySkin.rule(content)
 	var columns := InventorySkin.row(content,9)
 	var pack := InventorySkin.column(columns,3)
@@ -68,10 +71,10 @@ func _ready() -> void:
 	_sb_view = _grid(pack)
 	var box := InventorySkin.column(columns,3)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	InventorySkin.heading(box,"search","箱内物品",InventorySkin.SILVER)
+	_status_lbl = InventorySkin.heading(box,"search","",InventorySkin.GOLD)
+	_status_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	_status_lbl.accessibility_name = "箱内鉴定进度"
 	_box_view = _grid(box)
-	_status_lbl = InventorySkin.label(box,"",InventorySkin.GOLD)
-	_status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_notice = InventorySkin.label(box,"",InventorySkin.SAFE)
 	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_notice.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -87,10 +90,10 @@ func _ready() -> void:
 	load_row.add_child(load_mark)
 	_weight_lbl = InventorySkin.label(load_row,"",InventorySkin.SILVER)
 	_weight_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	_take_all = InventorySkin.action(bottom,"收取已鉴定",_on_take_all_revealed,true)
-	var hint := InventorySkin.label(content,"E 收取选中　 Shift 快移　 R 旋转",InventorySkin.MUTED)
-	hint.mouse_filter = Control.MOUSE_FILTER_PASS
-	hint.tooltip_text = "指向或选中箱内物品按 E 直接收取　左键拖拽取放　R 旋转\n右键穿戴或使用　Shift 快移　Alt＋右键拆分　空处按 E / Esc 关闭"
+	_take_all = InventorySkin.action(bottom,"全取",_on_take_all_revealed,true)
+	_take_all.tooltip_text = "收取箱内所有已鉴定物品"
+	_take_all.accessibility_name = _take_all.tooltip_text
+	content.move_child(hint,-1)
 	_pointer = InventoryPointer.new()
 	root.add_child(_pointer)
 	_transfer = WeaponTransferPanel.new()
@@ -142,6 +145,7 @@ func _on_gear_equipped_in_raid() -> void:
 
 func open_container(inv: GridInventory, title: String, kind_column := 0) -> void:
 	_transfer.dismiss()
+	_help.button_pressed = false
 	treasure_card.dismiss_from(_panel)
 	if visible: _disconnect_inventories()
 	TarkovGridView.cancel_drag_restore()
@@ -216,10 +220,10 @@ func _refresh_status() -> void:
 		if not it.searched: unknown += 1
 		elif it != TarkovGridView.drag_state.get("inst"): can_take = true
 	_take_all.disabled = not can_take
-	if unknown>0:
-		_status_lbl.text = "已鉴定 %d/%d" % [maxi(0,_search_total-unknown),_search_total]
-	else:
-		_status_lbl.text = "已搜空" if container_inv.items.is_empty() else "搜索完毕"
+	_status_lbl.text = "已搜空" if container_inv.items.is_empty() else "%d/%d" % [maxi(0,_search_total-unknown),_search_total]
+	_status_lbl.tooltip_text = "搜索完毕" if unknown == 0 else "已鉴定 " + _status_lbl.text
+	_status_lbl.accessibility_name = "箱内 · " + _status_lbl.tooltip_text
+	_status_lbl.add_theme_color_override("font_color",InventorySkin.SAFE if unknown == 0 else InventorySkin.GOLD)
 
 
 func _announce(words: String,color: Color,detail := "") -> void:
@@ -271,7 +275,8 @@ func _process(delta: float) -> void:
 
 
 func _update_weight_label() -> void:
-	_pack_heading.text = "背包 · 余%d格" % GameState.backpack.free_cells()
+	_pack_heading.text = "余 %d 格" % GameState.backpack.free_cells()
+	_pack_heading.accessibility_name = "背包 · " + _pack_heading.text
 	var wt := GameState.get_total_weight_kg()
 	var cap := GameState.get_max_carry_kg()
 	var tier := GameState.get_encumbrance_tier()
@@ -320,7 +325,7 @@ func try_collect_selected_chest_item() -> bool:
 		_search_dur = ItemDB.calc_search_duration(target, GameState.museum_collection.size() >= GameState.MUSEUM_SEARCH)
 		AudioManager.play_sfx("sfx_rummage", -7.0, 0.12)
 		_box_view.queue_redraw()
-		_announce("正在优先鉴定该物品...", InventorySkin.GOLD)
+		_announce("正在优先鉴定该物品……", InventorySkin.GOLD)
 		return true
 	var orig_cnt := target.count
 	var moved := 0
@@ -341,6 +346,7 @@ func try_collect_selected_chest_item() -> bool:
 func _input(event: InputEvent) -> void:
 	if not visible or _transfer.visible or not (event is InputEventKey and event.pressed and not event.echo): return
 	match event.keycode:
+		KEY_F1: _help.button_pressed = not _help.button_pressed
 		KEY_ESCAPE,KEY_TAB: close_modal()
 		KEY_E:
 			if not try_collect_selected_chest_item():
@@ -349,6 +355,10 @@ func _input(event: InputEvent) -> void:
 			if not TarkovGridView.rotate_active_drag():
 				for view: TarkovGridView in [_bp_view,_sb_view,_box_view]:
 					if view.rotate_hovered_item_in_place(): break
-		KEY_DELETE: _bp_view.discard_hovered_item()
+		KEY_X, KEY_DELETE:
+			for view: TarkovGridView in [_bp_view, _sb_view, _box_view]:
+				if view.discard_hovered_item():
+					_refresh_status()
+					break
 		_: return
 	get_viewport().set_input_as_handled()

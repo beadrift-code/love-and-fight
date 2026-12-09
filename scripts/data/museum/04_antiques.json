@@ -6,23 +6,23 @@
     {"id":"underground_camera","name":"矿道折叠相机","value":305,"grams":1120,"size":"2x2","stack":1,"lore":"皮腔拉开时还有一股煤烟味。相片登记簿里“全队合影”一栏从没填过取件日期。","art":"case:leather@1,3,6,6 bellows:dark@4,3,5,5 lens:brass@7,3,4,4 base:wood@2,8,8,2"},
     {"id":"assay_still","name":"银砂冷凝蛇管","value":229,"grams":580,"size":"2x2","stack":1,"lore":"蜷成四层的细管出自巴林父亲的手，化验署只肯把带他小锤戳记的那件收入铁匣。","art":"spring:copper@2,2,7,7 spout:glass@7,1,3,4 elbow:brass@1,7,4,3"},
     {"id":"escapement_model","name":"钟学擒纵教具","value":312,"grams":498,"size":"2x2","stack":1,"lore":"铜架故意不加盖，镇立夜校的学徒能隔着整排桌子，看见秒针怎样一步一步走。","art":"frame:brass@2,2,8,8 gear:silver@3,3,5,5 fork:iron@5,5,4,4 rod:wood@8,5,2,5"},
-    {"id":"engine_plate","name":"一号泵出生铭牌","value":198,"grams":392,"size":"2x1","stack":1,"lore":"椭圆铁牌铸着开泵年份；那年井务所还没自己的钟，只好在年份旁添了一枚日出。","art":"disk:iron@1,3,10,6 rim:brass@1,3,10,6 sun:gold@3,4,3,3 type:silver@6,4,3,2"},
+    {"id":"engine_plate","name":"一号泵铜铭牌","value":198,"grams":392,"size":"2x1","stack":1,"lore":"椭圆铁牌铸着开泵年份；那年井务所还没自己的钟，只好在年份旁添了一枚日出。","art":"disk:iron@1,3,10,6 rim:brass@1,3,10,6 sun:gold@3,4,3,3 type:silver@6,4,3,2"},
     {"id":"platinum_tongs","name":"试验室铂尖钳","value":285,"grams":211,"size":"1x2","stack":1,"lore":"两枚铂尖用细小金铆钉固定，坩埚工在交班前总要按账簿把它们逐个对光检查。","art":"jaw:silver@2,1,7,9 tip:ivory@3,7,2,3 tip:ivory@7,6,2,3 bolt:gold@5,3,2,2"},
-    {"id":"undercity_pumpchart","name":"井城泵房剖面铜版","value":253,"grams":720,"size":"2x2","stack":1,"lore":"铜版上的楼梯故意刻成镜像，印在薄纸上才能和真实泵房一层一层合拢。","art":"plate:copper@1,2,10,8 tracks:dark@2,4,7,4 arch:gold@6,3,3,4 grid:brass@3,3,3,2"},
+    {"id":"undercity_pumpchart","name":"泵房剖面铜版","value":253,"grams":720,"size":"2x2","stack":1,"lore":"铜版上的楼梯故意刻成镜像，印在薄纸上才能和真实泵房一层一层合拢。","art":"plate:copper@1,2,10,8 tracks:dark@2,4,7,4 arch:gold@6,3,3,4 grid:brass@3,3,3,2"},
     {"id":"gear_clockwork_bird","name":"报班发条雀","value":282,"grams":338,"size":"2x1","stack":1,"lore":"雀胸下的小钥匙转到头，它便敲两下铃。每次换班都有人抢着替它上弦。","art":"bird:brass@2,2,7,6 key:iron@7,5,3,4 bell:copper@1,6,4,3 base:wood@2,9,8,1"},
-    {"id":"mica_flameproof_lamp","name":"封存的巡井安全灯","value":260,"grams":945,"size":"1x3","stack":1,"lore":"双层网罩上压着验收铅封。第一支下井救援队归来后，灯匠就把它原样封在铁柜里。","art":"arch:iron@4,0,4,3 cage:brass@3,2,6,8 flame:gold@5,5,2,3 base:iron@3,9,6,2"}
+    {"id":"mica_flameproof_lamp","name":"封存巡井灯","value":260,"grams":945,"size":"1x3","stack":1,"lore":"双层网罩上压着验收铅封。第一支下井救援队归来后，灯匠就把它原样封在铁柜里。","art":"arch:iron@4,0,4,3 cage:brass@3,2,6,8 flame:gold@5,5,2,3 base:iron@3,9,6,2"}
   ]},
   {"source": "vault", "depths": [2,3], "market": "civil", "items": [
     {"id":"travelling_surgery","name":"矿医巡诊折匣","value":291,"grams":1160,"size":"2x2","stack":1,"lore":"两翼各留着三种尺寸的器具槽，夹层地图上的红线绕过了收诊太晚的那条巷子。","art":"case:leather@1,5,10,5 case:blue@2,1,7,4 file:silver@3,5,2,4 shears:silver@6,5,3,4"},
     {"id":"porcelain_phrenology","name":"诊所教学瓷颅","value":310,"grams":820,"size":"2x2","stack":1,"lore":"瓷颅的分区线后来被老师亲手划去，题签说新一届学生应先学会怀疑旧教本。","art":"skull:ivory@2,1,7,8 grid:blue@4,2,4,3 base:wood@2,8,8,2"},
-    {"id":"clinic_microscope","name":"折足黄铜显微镜","value":354,"grams":1360,"size":"2x2","stack":1,"lore":"底脚合起来能塞进出诊包，镜筒内那簇干花是露娜结业时夹进去的。","art":"base:dark@2,9,8,2 arch:brass@2,3,6,6 tube:brass@5,1,4,6,-22 plate:iron@4,7,5,2 lens:glass@6,6,3,2"},
-    {"id":"blood_count_slide","name":"血球计数暗室片","value":199,"grams":97,"size":"1x1","stack":1,"lore":"两道平行槽之间刻着极细的方格，救护队的箱账指定它要用黑绒单独包裹。","art":"cloth:dark@1,4,7,5,-10 plate:glass@3,3,8,4 grid:red@6,4,3,2 band:silver@4,3,1,4"},
+    {"id":"clinic_microscope","name":"折足铜显微镜","value":354,"grams":1360,"size":"2x2","stack":1,"lore":"底脚合起来能塞进出诊包，镜筒内那簇干花是露娜结业时夹进去的。","art":"base:dark@2,9,8,2 arch:brass@2,3,6,6 tube:brass@5,1,4,6,-22 plate:iron@4,7,5,2 lens:glass@6,6,3,2"},
+    {"id":"blood_count_slide","name":"暗室计数玻片","value":199,"grams":97,"size":"1x1","stack":1,"lore":"两道平行槽之间刻着极细的方格，救护队的箱账指定它要用黑绒单独包裹。","art":"cloth:dark@1,4,7,5,-10 plate:glass@3,3,8,4 grid:red@6,4,3,2 band:silver@4,3,1,4"},
     {"id":"bone_saw_handle","name":"象牙截骨锯柄","value":224,"grams":255,"size":"2x1","stack":1,"lore":"一整块象牙雕成手指凹口，拆去锯片后，井医才肯把这件旧物交给领地收藏。","art":"handle:bone@2,3,7,6 wedge:silver@7,3,3,3 bolt:brass@6,5,2,2"},
     {"id":"ward_steriliser","name":"救护车蒸汽鼓","value":283,"grams":1250,"size":"2x2","stack":1,"lore":"可转动的外套遮住一排气孔，撤离时里面最后一包干纱布给了站台上的孩子。","art":"tube:iron@2,2,8,7 band:silver@2,5,8,2 dots:dark@3,4,6,2 arch:brass@4,1,4,3"},
     {"id":"anatomical_ear","name":"分层蜡耳模型","value":244,"grams":403,"size":"1x2","stack":1,"lore":"三层不同颜色的蜡片从榫眼处拆开，矿校头一回教会学生听力损伤发生在哪里。","art":"shell:ivory@2,1,7,8 curl:red@4,3,4,4 pin:brass@7,6,2,3 base:wood@2,9,7,2"},
-    {"id":"physicians_hour_dial","name":"诊籍计费分时盘","value":217,"grams":280,"size":"1x1","stack":1,"lore":"白瓷盘上一格恰是一次普通问诊，后来医师把贫民那半圈的价格全部磨去了。","art":"dial:ivory@2,2,8,8 sector:brass@6,3,3,5 lever:blue@4,4,5,2"},
-    {"id":"fever_ward_chart","name":"退热病房首例图","value":207,"grams":135,"size":"2x1","stack":1,"lore":"蓝线在第七夜回落，护士将烛泪封在那个点上，随后才把图从墙上揭下来。","art":"paper:paper@1,2,9,7 grid:blue@2,3,7,4 trace:red@2,4,6,3 drop:ivory@7,5,2,2"},
-    {"id":"surgeons_wristwatch","name":"洗手台护士挂表","value":298,"grams":132,"size":"1x2","stack":1,"lore":"表盘倒着装，护士只要俯身便能计时，背面夹层里还有最初那根别针。","art":"bow:blue@3,1,6,3 chain:brass@4,3,4,3 dial:ivory@3,5,6,5"}
+    {"id":"physicians_hour_dial","name":"诊籍分时盘","value":217,"grams":280,"size":"1x1","stack":1,"lore":"白瓷盘上一格恰是一次普通问诊，后来医师把贫民那半圈的价格全部磨去了。","art":"dial:ivory@2,2,8,8 sector:brass@6,3,3,5 lever:blue@4,4,5,2"},
+    {"id":"fever_ward_chart","name":"退热首例病图","value":207,"grams":135,"size":"2x1","stack":1,"lore":"蓝线在第七夜回落，护士将烛泪封在那个点上，随后才把图从墙上揭下来。","art":"paper:paper@1,2,9,7 grid:blue@2,3,7,4 trace:red@2,4,6,3 drop:ivory@7,5,2,2"},
+    {"id":"surgeons_wristwatch","name":"护士铜挂表","value":298,"grams":132,"size":"1x2","stack":1,"lore":"表盘倒着装，护士只要俯身便能计时，背面夹层里还有最初那根别针。","art":"bow:blue@3,1,6,3 chain:brass@4,3,4,3 dial:ivory@3,5,6,5"}
   ]},
   {"source": "chapel", "depths": [2,3], "market": "antique", "items": [
     {"id":"pilgrim_lantern","name":"朝圣人折窗灯","value":234,"grams":810,"size":"1x2","stack":1,"lore":"六片云母窗都能向内折收，最暗的一片对着旧教堂地下室的台阶。","art":"handle:brass@3,0,6,4 cap:brass@2.5,2.5,7,3 cage:iron@2,3,8,8 flame:gold@4.5,4.5,3,5 base:brass@2.5,10,7,2"},

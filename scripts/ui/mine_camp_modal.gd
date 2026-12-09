@@ -10,6 +10,7 @@ var _name: Label
 var _destination: Label
 var _status: Label
 var _balance: HBoxContainer
+var _postage: HBoxContainer
 var _send: Button
 var _buy: Button
 var _selected_uid := 0
@@ -32,11 +33,11 @@ func _ready() -> void:
 	var head := InventorySkin.row(body,7)
 	InventorySkin.heading(head,"stash","铜牙索道营地").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_balance = InventorySkin.money_box(head)
-	InventorySkin.action(head,"离开",close_modal).tooltip_text = "返回矿道 · Esc"
+	InventorySkin.close_button(head,close_modal,"返回矿道 · Esc")
 	InventorySkin.rule(body)
 	var halves := InventorySkin.row(body,10)
 	var pack := InventorySkin.column(halves,3)
-	InventorySkin.heading(pack,"bag","背包货物",InventorySkin.SILVER)
+	InventorySkin.heading(pack,"bag","背包",InventorySkin.SILVER)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(208,129)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -50,16 +51,22 @@ func _ready() -> void:
 	detail.custom_minimum_size.x = 193
 	_name = InventorySkin.label(detail,"",InventorySkin.GOLD)
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_art = InventorySkin.picture(detail,null,Vector2(175,56))
+	_art = InventorySkin.picture(detail,null,Vector2(175,70))
 	var recipients := ScrollContainer.new()
-	recipients.custom_minimum_size.y = 34
+	recipients.custom_minimum_size.y = 25
 	recipients.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail.add_child(recipients)
-	_destination = InventorySkin.label(recipients,"",InventorySkin.SILVER)
+	var address := InventorySkin.row(recipients,4)
+	address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	InventorySkin.picture(address,InventorySkin.symbol("stash"),Vector2(12,12),"收件位置")
+	_destination = InventorySkin.label(address,"",InventorySkin.SILVER)
 	_destination.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_destination.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_send = InventorySkin.action(detail,"托运 · " + GameState.format_money(MineCamp.POSTAGE),_dispatch,true)
-	_send.tooltip_text = "每趟可寄一组，整组货值至少 " + GameState.format_money(MineCamp.MIN_CARGO_VALUE)
+	var postage_row := InventorySkin.row(detail,5)
+	_send = InventorySkin.action(postage_row,"托运",_dispatch,true)
+	_send.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_send.tooltip_text = "每趟可寄一组，运费 %s，整组货值至少 %s" % [GameState.format_money(MineCamp.POSTAGE),GameState.format_money(MineCamp.MIN_CARGO_VALUE)]
+	_postage = InventorySkin.money_box(postage_row,MineCamp.POSTAGE)
 	InventorySkin.rule(body)
 	var supplies := InventorySkin.row(body,5)
 	InventorySkin.heading(supplies,"rig","应急包",InventorySkin.SILVER)
@@ -69,7 +76,8 @@ func _ready() -> void:
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	supplies.add_child(space)
-	_buy = InventorySkin.action(supplies,"购买 · " + GameState.format_money(MineCamp.KIT_PRICE),_buy_supplies)
+	_buy = InventorySkin.action(supplies,"购买",_buy_supplies)
+	InventorySkin.money_box(supplies,MineCamp.KIT_PRICE)
 	_status = InventorySkin.label(body,"",InventorySkin.SAFE)
 	_status.custom_minimum_size.y = 14
 
@@ -77,6 +85,7 @@ func _ready() -> void:
 func open_modal() -> void:
 	_selected_uid = 0
 	_status.text = ""
+	_status.hide()
 	_refresh()
 	show()
 
@@ -105,6 +114,7 @@ func _refresh() -> void:
 	var kit := MineCamp.supply_offer()
 	_buy.disabled = not kit.ok
 	_buy.tooltip_text = kit.msg if not kit.ok else "绷带 ×2、开锁器 ×1，装入胸挂或背包"
+	_buy.accessibility_name = "购买应急包 · " + GameState.format_money(MineCamp.KIT_PRICE)
 	InventorySkin.set_money_box(_balance,GameState.gold)
 
 
@@ -128,15 +138,19 @@ func _select(uid: int) -> void:
 		quantity = item.count
 		ink = ItemDB.get_rarity_info(item.display_grade()).color
 	_art.texture = InventorySkin.item_preview(id) if not id.is_empty() else InventorySkin.symbol("bag")
-	_name.text = "没有已鉴定货物" if id.is_empty() else "%s ×%d" % [ItemDB.get_item(id).name,quantity]
+	_name.text = "没有已鉴定货物" if id.is_empty() else str(ItemDB.get_item(id).name)
+	if quantity > 1: _name.text += " ×%d" % quantity
 	_name.add_theme_color_override("font_color",ink)
 	var labels := PackedStringArray()
 	for place in (shipment.places if posted else _quote.get("places",[])):
-		labels.append("%s ×%d" % [place.place,place.count])
+		labels.append(str(place.place) if int(place.count) == 1 else "%s ×%d" % [place.place,place.count])
 	var location := "、".join(labels)
-	_destination.text = ("已送达　" if posted else "收件　") + location if posted or _quote.ok else str(_quote.msg)
-	_destination.tooltip_text = location
-	_send.text = "本趟已托运" if posted else "托运 · " + GameState.format_money(MineCamp.POSTAGE)
+	_destination.text = location if posted or _quote.ok else str(_quote.msg)
+	_destination.tooltip_text = "收件位置 · " + location if posted or _quote.ok else _destination.text
+	_destination.mouse_filter = Control.MOUSE_FILTER_PASS
+	_send.text = "已送达" if posted else "托运"
+	_send.accessibility_name = _send.text if posted else "托运这组货物 · " + GameState.format_money(MineCamp.POSTAGE)
+	_postage.visible = not posted
 	_send.disabled = posted or not _quote.ok
 
 
@@ -146,6 +160,7 @@ func _dispatch() -> void:
 		return
 	var result := MineCamp.dispatch(GameState.backpack.get_by_uid(_selected_uid),_quote)
 	_status.text = result.msg
+	_status.show()
 	_status.add_theme_color_override("font_color",InventorySkin.SAFE if result.ok else InventorySkin.DANGER)
 	if result.ok: AudioManager.play_sfx("sfx_bell",-3.0)
 	_refresh()
@@ -157,6 +172,7 @@ func _buy_supplies() -> void:
 		return
 	var result := MineCamp.buy_supplies()
 	_status.text = result.msg
+	_status.show()
 	_status.add_theme_color_override("font_color",InventorySkin.SAFE if result.ok else InventorySkin.DANGER)
 	if result.ok: AudioManager.play_sfx("sfx_coin",-4.0)
 	_refresh()

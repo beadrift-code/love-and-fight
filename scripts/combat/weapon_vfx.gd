@@ -3,9 +3,14 @@ extends Sprite2D
 ## Pixel motion accents. A normal melee trail shares the weapon's physics clock and hitstop.
 
 enum Art { STEEL, BLADE, CLEAVE, THRUST, GROUND, SPIN, CUT, FLASH, AIR, GUARD, MAUL,
-	RISE_CUT, AIR_STAB, SLIPSTREAM, CUSHION, LANDING, HOOK_CONTACT }
+	RISE_CUT, AIR_STAB, SLIPSTREAM, CUSHION, LANDING, HOOK_CONTACT,
+	KNIFE, CHAIN, CHAIN_RING, MOON_EDGE, BOW_SNAP, SCATTER, HAMMER_WAVE, STAR_CAST }
 enum Contact { BLOCK, PARTIAL, FLESH, CRITICAL, EXECUTE, SHATTER }
+enum Strike { PLAIN = -1, EDGE, DRAW, FANG, POINT, HEW, BELL, LINK, GUARD, FLETCH, SHOT, WEB, SPORE, ROSE, RUNE, STORM, SHELL }
 const CONTACT_SHEET := preload("res://assets/vfx/combat_contact.png")
+const STRIKE_CONTACTS := preload("res://assets/vfx/strike_contacts.png")
+const FINISHERS := preload("res://assets/vfx/finishing_strokes.png")
+const CHARGED := preload("res://assets/vfx/charged_strokes.png")
 const SHEET := preload("res://assets/vfx/weapon_motion.png")
 const DRAWN_REACH := 52.0
 const FRAME_COUNT := 6
@@ -14,6 +19,8 @@ var _elapsed := 0.0
 var _duration := 0.14
 var _attacker: PlayerSide
 var _attack: Dictionary
+var _glint: Sprite2D
+var _viewer: PlayerSide
 
 
 static func play_motion(parent: Node, origin: Vector2, direction: Vector2, art: int,
@@ -32,7 +39,31 @@ static func play_motion(parent: Node, origin: Vector2, direction: Vector2, art: 
 	motion.global_position = origin.round()
 	motion.global_rotation = direction.angle()
 	motion.scale = Vector2.ONE * (reach / DRAWN_REACH)
+	motion._viewer = parent.get_tree().get_first_node_in_group(&"player") as PlayerSide
+	if is_instance_valid(motion._viewer) and is_instance_valid(motion._viewer.tile_world) and motion._viewer.tile_world.use_terraria_lighting:
+		motion._add_lit_edge()
 	return motion
+
+
+func _add_lit_edge() -> void:
+	material = _viewer.tile_world.terrain_effect_material(false)
+	_glint = Sprite2D.new()
+	_glint.texture = texture
+	_glint.hframes = hframes
+	_glint.vframes = vframes
+	_glint.material = _viewer.tile_world.terrain_effect_material(true)
+	_glint.z_as_relative = false
+	_glint.z_index = 19
+	add_child(_glint)
+	_sync_lit_edge()
+
+
+func _sync_lit_edge() -> void:
+	if _glint == null: return
+	_glint.flip_v = flip_v
+	_glint.frame = frame
+	_glint.visible = is_instance_valid(_viewer) and EnemyAttackPattern.clear_segment(
+		_viewer.tile_world, _viewer.global_position + Vector2(0, -16), global_position)
 
 
 static func spawn_contact(parent: Node, pos: Vector2, dir: Vector2, impact: Contact) -> void:
@@ -40,25 +71,71 @@ static func spawn_contact(parent: Node, pos: Vector2, dir: Vector2, impact: Cont
 	play_motion(parent, pos, dir, impact, DRAWN_REACH, duration, CONTACT_SHEET)
 
 
+static func strike_for(kind: String, charged := false) -> Strike:
+	match kind:
+		"sword": return Strike.POINT if charged else Strike.EDGE
+		"blade": return Strike.DRAW
+		"dagger": return Strike.FANG
+		"spear": return Strike.POINT
+		"axe": return Strike.HEW
+		"mace": return Strike.BELL
+		"flail": return Strike.LINK
+		"shield": return Strike.GUARD
+		"shortbow", "longbow": return Strike.FLETCH
+		"matchlock": return Strike.SHOT
+	return Strike.PLAIN
+
+
+static func strike_contact(parent: Node, pos: Vector2, dir: Vector2, strike: Strike, impact := Contact.FLESH) -> void:
+	if strike == Strike.PLAIN or impact in [Contact.BLOCK, Contact.EXECUTE]:
+		spawn_contact(parent, pos, dir, impact)
+		return
+	var heavy := strike in [Strike.HEW, Strike.BELL, Strike.STORM, Strike.SHELL]
+	play_motion(parent, pos, dir, strike, 48.0 if heavy else 40.0, 0.24 if heavy else 0.19, STRIKE_CONTACTS)
+	if impact == Contact.SHATTER:
+		play_motion(parent, pos - dir * 4, -dir, Contact.SHATTER, 26.0, 0.15, CONTACT_SHEET)
+	elif impact == Contact.PARTIAL:
+		play_motion(parent, pos - dir * 3, -dir, Contact.BLOCK, 15.0, 0.09, CONTACT_SHEET)
+
+
+static func finishing_stroke(parent: Node, pos: Vector2, dir: Vector2, strike: Strike, reach: float) -> WeaponVfx:
+	var motion := play_motion(parent, pos, dir, strike, reach, 0.20, FINISHERS)
+	if motion != null:
+		motion.flip_v = dir.x < -0.05
+		motion._sync_lit_edge()
+	return motion
+
+
+static func charged_stroke(parent: Node, pos: Vector2, dir: Vector2, strike: Strike, reach: float) -> void:
+	var motion := play_motion(parent, pos, dir, strike - Strike.DRAW, reach, 0.22, CHARGED)
+	if motion == null: return
+	motion.flip_v = dir.x < -0.05
+	if strike in [Strike.DRAW, Strike.FANG, Strike.POINT]: motion.scale.y = 1.0
+	motion._sync_lit_edge()
+
+
 static func spawn_slash(parent: Node, pos: Vector2, dir: Vector2, reach: float, kind: String,
 		step := 0, finisher := false, tier := 1, upward := false) -> WeaponVfx:
-	var art := Art.STEEL
+	var art := Art.MOON_EDGE if finisher else Art.STEEL
 	match kind:
-		"blade", "dagger": art = Art.BLADE
+		"blade": art = Art.BLADE
+		"dagger": art = Art.KNIFE
 		"axe": art = Art.CLEAVE
-		"mace", "flail", "longbow", "matchlock": art = Art.MAUL
+		"flail": art = Art.CHAIN
+		"mace", "longbow", "matchlock": art = Art.MAUL
 	var motion := play_motion(parent, pos, dir, art, reach, 0.19 if finisher else 0.13)
 	if motion != null:
 		var rising := upward or (step % 2 == 1 and not finisher)
 		motion.flip_v = rising != (dir.x < -0.05)
+		motion._sync_lit_edge()
 		if tier >= 5:
 			motion.self_modulate = Color("#ffe7c9")
 	return motion
 
 
-static func spawn_thrust(parent: Node, pos: Vector2, dir: Vector2, reach: float, _kind: String,
+static func spawn_thrust(parent: Node, pos: Vector2, dir: Vector2, reach: float, kind: String,
 		_step := 0, finisher := false, _tier := 1) -> WeaponVfx:
-	return play_motion(parent, pos, dir, Art.THRUST, reach, 0.15 if finisher else 0.11)
+	return play_motion(parent, pos, dir, Art.KNIFE if kind == "dagger" else Art.THRUST, reach, 0.15 if finisher else 0.11)
 
 
 static func spawn_slam_shock(parent: Node, pos: Vector2, reach: float, kind := "mace",
@@ -68,7 +145,9 @@ static func spawn_slam_shock(parent: Node, pos: Vector2, reach: float, kind := "
 	return play_motion(parent, pos, Vector2.RIGHT, Art.GROUND, reach, 0.20)
 
 
-static func spawn_spin_ring(parent: Node, pos: Vector2, reach: float, _kind := "dagger") -> WeaponVfx:
+static func spawn_spin_ring(parent: Node, pos: Vector2, reach: float, kind := "dagger") -> WeaponVfx:
+	if kind == "flail": return play_motion(parent, pos, Vector2.RIGHT, Art.CHAIN_RING, reach, 0.18)
+	if kind == "mace": return play_motion(parent, pos, Vector2.RIGHT, Art.HAMMER_WAVE, reach, 0.20)
 	return play_motion(parent, pos, Vector2.RIGHT, Art.SPIN, reach, 0.16)
 
 
@@ -85,7 +164,12 @@ static func spawn_iaido_line(parent: Node, start: Vector2, end: Vector2, _kind :
 static func spawn_muzzle_cone(parent: Node, pos: Vector2, dir: Vector2, reach: float,
 		spread: float, kind: String) -> WeaponVfx:
 	var gun := kind in ["matchlock", "handcannon"]
-	var motion := play_motion(parent, pos, dir, Art.FLASH if gun else Art.AIR, reach, 0.12 if gun else 0.09)
+	var art := Art.AIR
+	match kind:
+		"matchlock": art = Art.FLASH
+		"handcannon": art = Art.SCATTER
+		"shortbow", "longbow": art = Art.BOW_SNAP
+	var motion := play_motion(parent, pos, dir, art, reach, 0.15 if gun else 0.11)
 	if motion != null and gun:
 		motion.scale.y = motion.scale.x * clampf(0.55 + spread, 0.6, 1.15)
 	return motion
@@ -101,7 +185,7 @@ static func spawn_afterimage(rig: CharacterRig, tint := Color(0.64, 0.81, 0.89, 
 	ghost.z_index = rig.z_index - 1
 	ghost.modulate = tint
 	for part: Sprite2D in rig.find_children("*", "Sprite2D", true, false):
-		if not part.is_visible_in_tree() or part.texture == null:
+		if part == rig._focus or not part.is_visible_in_tree() or part.texture == null:
 			continue
 		var copy := Sprite2D.new()
 		copy.texture = part.texture
@@ -124,6 +208,11 @@ func bind_swing(player: PlayerSide) -> void:
 	_attacker = player
 	_attack = player._melee_data
 	reparent(player, true)
+	var low_arc := (texture == SHEET and frame_coords.y in [Art.STEEL, Art.BLADE, Art.MOON_EDGE, Art.CLEAVE]) or (texture == FINISHERS and frame_coords.y in [Strike.EDGE, Strike.DRAW, Strike.HEW])
+	if player.is_on_floor() and absf(sin(global_rotation)) < 0.36 and low_arc:
+		var clearance := player.global_position.y - global_position.y
+		scale.y *= clampf(clearance * 1.25 / maxf(1.0,DRAWN_REACH*scale.y), 0.40, 0.74)
+	_sync_lit_edge()
 
 
 func _physics_process(delta: float) -> void:
@@ -146,3 +235,4 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	frame_coords = Vector2i(clampi(int(progress * FRAME_COUNT), 0, FRAME_COUNT - 1), frame_coords.y)
+	_sync_lit_edge()

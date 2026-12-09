@@ -210,7 +210,7 @@ func reset_new_game() -> void:
 	_next_furn_uid = 1
 	lair_rooms = [
 		{"idx": 0, "name": "领主主宅大厅", "unlocked": true, "unlock_cost": 0, "tx": 82, "ty": 25, "tw": 18, "th": 8, "wallpaper": "manor_stone", "resident_id": "player"},
-		{"idx": 1, "name": "东翼一号怪物窝点", "unlocked": true, "unlock_cost": 0, "tx": 102, "ty": 25, "tw": 18, "th": 8, "wallpaper": "gothic_crimson", "resident_id": ""},
+		{"idx": 1, "name": "东翼绯红客室", "unlocked": true, "unlock_cost": 0, "tx": 102, "ty": 25, "tw": 18, "th": 8, "wallpaper": "gothic_crimson", "resident_id": ""},
 		{"idx": 2, "name": "二层西翼星月阁楼", "unlocked": false, "unlock_cost": 320, "tx": 82, "ty": 16, "tw": 18, "th": 8, "wallpaper": "astral_mystic", "resident_id": ""},
 		{"idx": 3, "name": "二层东翼绯红密室", "unlocked": false, "unlock_cost": 420, "tx": 102, "ty": 16, "tw": 18, "th": 8, "wallpaper": "lava_hearth", "resident_id": ""},
 		{"idx": 4, "name": "三层西翼幽光花房", "unlocked": false, "unlock_cost": 560, "tx": 82, "ty": 7, "tw": 18, "th": 8, "wallpaper": "glow_alchemy", "resident_id": ""},
@@ -721,7 +721,7 @@ func _roll_daily_quests() -> void:
 		{"id": "q_loot", "merchant": "furniture", "title": "深度容器搜刮", "qtype": "open_containers", "target": 3, "progress": 0, "reward_gold": 200, "reward_item": "key_dungeon_gold", "claimed": false},
 		{"id": "q_mine", "merchant": "alchemy", "title": "采集地底矿脉", "qtype": "mine_ores", "target": 5, "progress": 0, "reward_gold": 160, "reward_item": "item_lockpick", "claimed": false},
 		{"id": "q_depth", "merchant": "smith", "title": "下探至中层 65m", "qtype": "reach_depth", "target": 65, "progress": 0, "reward_gold": 260, "reward_item": "key_dungeon_gold", "claimed": false},
-		{"id": "q_boss", "merchant": "alchemy", "title": "讨伐区域小Boss或守坛骑士", "qtype": "kill_boss", "target": 1, "progress": 0, "reward_gold": 420, "reward_item": "key_crimson_red", "claimed": false},
+		{"id": "q_boss", "merchant": "alchemy", "title": "讨伐矿渊强敌或守坛骑士", "qtype": "kill_boss", "target": 1, "progress": 0, "reward_gold": 420, "reward_item": "key_crimson_red", "claimed": false},
 	]
 	active_quests.clear()
 	for i in range(2):
@@ -794,11 +794,11 @@ func claim_girl_daily_assist(girl_id: String) -> Dictionary:
 	elif girl_id == "arachne":
 		deliver_home_supply("item_lockpick", 2 * mult, rig_inv, true)
 		deliver_home_supply("med_bandage", 1 * mult, rig_inv)
-		msg = "%s阿拉克涅为你编织了【秘银开锁器具】×%d 与【野战止血绷带】×%d！" % [star_tag, 2 * mult, mult]
+		msg = "%s阿拉克涅为你编织了【秘银开锁器具】×%d 与【粗麻止血绷带】×%d！" % [star_tag, 2 * mult, mult]
 	elif girl_id == "luna":
 		deliver_home_supply("pot_crimson_elixir", 1 * mult, backpack)
 		deliver_home_supply("med_antidote", 1 * mult, backpack)
-		msg = "%s露娜熬制好了【浓缩血髓合剂】×%d 与【菌窟解毒血清】×%d！" % [star_tag, mult, mult]
+		msg = "%s露娜熬制好了【浓缩血髓合剂】×%d 与【草药清毒剂】×%d！" % [star_tag, mult, mult]
 	elif girl_id == "ignis":
 		for k in ["helmet", "armor", "legs"]:
 			var inst: ItemInstance = equip_slots.get(k)
@@ -809,7 +809,7 @@ func claim_girl_daily_assist(girl_id: String) -> Dictionary:
 	elif girl_id == "celine":
 		divination_active_today = true
 		deliver_home_supply("med_splint", 1 * mult, rig_inv)
-		msg = "%s赛琳完成星月占卜：今晚迷雾大地图标出全部密室与高级箱！另赠【外科夹板】×%d！" % [star_tag, mult]
+		msg = "%s赛琳完成星月占卜：今晚迷雾大地图标出全部密室与高级箱！另赠【橡木正骨夹板】×%d！" % [star_tag, mult]
 	state_changed.emit()
 	return {"ok": true, "msg": msg, "doubled": mult == 2}
 
@@ -820,7 +820,7 @@ func convert_relic_to_furniture(relic_item_id: String) -> Dictionary:
 	if target_fid == "":
 		return {"ok": false, "msg": "该物品无法转化为奢华家具"}
 	if count_all_owned(relic_item_id) <= 0:
-		return {"ok": false, "msg": "背包与仓库中没有该大红珍品"}
+		return {"ok": false, "msg": "背包与仓库中没有该赤红秘宝"}
 	consume_any_owned(relic_item_id, 1)
 	furniture_bag[target_fid] = int(furniture_bag.get(target_fid, 0)) + 1
 	furniture_changed.emit()
@@ -840,7 +840,7 @@ func trigger_furniture_date(girl_id: String, good_choice: bool = true) -> Dictio
 		return {"ok": false, "msg": "今天已经和她进行过室内家具约会啦~"}
 	var ev: Dictionary = evaluate_room(int(gs.get("lair_idx", -1)))
 	if not bool(ev.get("has_interactive", false)):
-		return {"ok": false, "msg": "房间内需摆放至少 1 件【互动家具】(如酒柜/魔镜/壁炉/占卜桌) 才可触发室内约会！"}
+		return {"ok": false, "msg": "房间内需摆放至少 1 件互动陈设（如藏酒柜、梳妆镜、壁炉或星图圆桌）才可触发室内约会。"}
 	gs["dated_today"] = true
 	var gain: int = 8 if good_choice else 4
 	gs["affection"] = int(gs.get("affection", 0)) + gain
@@ -2013,7 +2013,7 @@ func _roll_raid_modifiers(seed_val: int) -> void:
 	rng.seed = seed_val + 331
 	var pool: Array[Dictionary] = [
 		{"id": "rich_veins", "name": "富矿脉动", "desc": "地下富矿生成率 +55%", "ore_mult": 1.55},
-		{"id": "blood_moon", "name": "血月狂潮", "desc": "怪物血量+20%，但宝箱出金/大红概率大幅飙升！", "enemy_hp_mult": 1.20, "loot_luck": 1.45},
+		{"id": "blood_moon", "name": "血月狂潮", "desc": "怪物生命 +20%，密匣出现传世与赤红秘宝的概率大幅提升", "enemy_hp_mult": 1.20, "loot_luck": 1.45},
 		{"id": "extra_vaults", "name": "古堡密室涌现", "desc": "第二层额外生成 2 座封锁青砖宝库！", "extra_vaults": 2},
 		{"id": "quiet_abyss", "name": "幽光静谧", "desc": "挖矿与开枪噪音传播范围减半", "noise_mult": 0.55},
 		{"id": "abyss_rifts", "name": "地下裂谷", "desc": "纵贯三层的天然垂直大竖井数量翻倍，下探极快！", "extra_rifts": 2},

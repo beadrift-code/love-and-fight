@@ -65,10 +65,26 @@ STRIDES = [
     (((9,16),(6,18),(3,17),(3,19)), ((11,16),(14,19),(16,22),(18,22))),
     # Kick: the extended boot, rather than the equipped axe, leads the strike.
     (((8,17),(7,20),(7,22),(9,23)), ((10,17),(14,16),(17,14),(18,14))),
+    # Loaded rear leg, front toe light. Drive transfers weight onto a bent front knee.
+    (((7,17),(4,20),(4,22),(7,23)), ((9,17),(13,19),(15,21),(17,21))),
+    (((10,17),(6,19),(2,21),(4,22)), ((12,17),(17,18),(15,22),(18,23))),
+    # As the blade passes, the back heel peels up and the coat swings past the hip.
+    (((10,16),(6,18),(5,20),(3,20)), ((12,16),(15,19),(14,22),(17,23))),
+    # Heavy overhead load, both soles planted. The marksman's rear boot braces the stock.
+    (((8,16),(5,20),(4,22),(7,23)), ((10,16),(13,19),(14,22),(17,23))),
+    (((8,17),(6,20),(4,22),(7,23)), ((10,17),(14,18),(15,22),(18,23))),
+    # Low knife entry and a pivot on the lead heel for reverse cuts.
+    (((10,19),(6,21),(2,21),(3,22)), ((12,19),(16,18),(15,22),(18,23))),
+    (((9,16),(12,18),(14,20),(12,21)), ((11,16),(8,19),(8,22),(11,23))),
+    # Finisher: lift the lead foot, plant beyond the hips, then sink the hammer into the floor.
+    (((7,17),(4,20),(4,22),(7,23)), ((9,17),(14,15),(13,18),(15,19))),
+    (((10,16),(7,17),(2,20),(2,22)), ((13,16),(17,18),(16,22),(19,23))),
+    (((9,19),(5,21),(3,22),(6,23)), ((12,19),(16,19),(15,22),(18,23))),
 ]
 # Same order as CharacterRig.Pose. All worn atlases inherit these registration points.
 OFFSETS = [(0, 0), (0, 1), (1, 0), (0, 1), (1, 0), (0, 1), (0, -1), (0, 0),
-           (0, 1), (1, 4), (-1, 1), (0, -1), (1, 0), (0, -1), (0, 0), (-1, 0), (-1, 1)]
+           (0, 1), (1, 4), (-1, 1), (0, -1), (1, 0), (0, -1), (0, 0), (-1, 0), (-1, 1),
+           (-2, 2), (2, 1), (1, 0), (-1, 0), (-1, 1), (2, 3), (0, 0), (-2,1), (2,0), (1,3)]
 
 
 def legs(image, frame):
@@ -105,11 +121,15 @@ def upper(image, frame, layer):
         ])
         image.alpha_composite(HUNTER.crop((9, 4, 21, 11)), (7+dx, 4+dy))
     elif layer == 2:
-        trail = 2 if frame in (2, 4, 6, 7, 11, 12, 14, 15) else 0
+        trail = 2 if frame in (2, 4, 6, 7, 11, 12, 14, 15, 18, 19, 22, 23, 25, 26) else 0
         d = ImageDraw.Draw(image)
         d.polygon([(7+dx,10+dy),(11+dx,12+dy),(9+dx,17+dy),(7+dx,20+dy),
                    (6+dx,18+dy),(2+dx-trail,20+dy),(4+dx-trail,15+dy)],fill=PAL["o"])
         line(d, [(7+dx,12+dy),(5+dx-trail,16+dy),(3+dx-trail,18+dy)], "V",2)
+        if frame in (18, 19, 25, 26):
+            tip_y = 12 if frame in (18,25) else 15
+            d.polygon([(8,12),(7,18),(1,tip_y+3),(0,tip_y),(4,tip_y+1)], fill=PAL["o"])
+            line(d, [(1,tip_y+1),(4,tip_y+3),(7,16)], "j")
         stamp(5, 9, [
             "....oDDDDo", "...oTTIIITk", "..oVVTTIITo", ".oFVVVTTDVo",
             "oVVVVVVDVVo", "ojVVVVDoVVo", ".jVjjjoFVVo", ".jVVoojFFVo",
@@ -154,6 +174,10 @@ def build_hunter():
         elbow, hand = {
             11: ((7,14),(10,10)), 12: ((5,12),(2,10)), 13: ((6,9),(7,6)),
             14: ((6,10),(7,7)), 15: ((10,14),(15,13)), 16: ((5,12),(3,10)),
+            17: ((5,13),(6,10)), 18: ((4,12),(1,9)), 19: ((6,14),(10,15)),
+            20: ((5,9),(8,5)), 21: ((11,14),(16,11)),
+            22: ((4,11),(1,8)), 23: ((12,12),(15,9)),
+            24: ((4,12),(4,7)), 25: ((4,11),(0,8)), 26: ((12,13),(15,15)),
         }.get(frame, ((7,14), (6,16) if frame in (2,6,10) else (13,15)))
         elbow=(elbow[0]+dx,elbow[1]+dy)
         hand=(hand[0]+dx,hand[1]+dy)

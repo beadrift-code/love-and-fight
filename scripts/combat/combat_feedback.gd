@@ -84,7 +84,7 @@ static func apply_local_hitstop(attacker: Node, targets: Array, base_dur: float,
 
 static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit_dir: Vector2,
 		outcome: String, final_dmg: int, is_crit: bool, is_execution: bool,
-		armor_broken: bool, poise_broken: bool, is_kill: bool, shake_base: float = 2.8, target: Node2D = null) -> void:
+		armor_broken: bool, poise_broken: bool, is_kill: bool, shake_base: float = 2.8, target: Node2D = null, strike := WeaponVfx.Strike.PLAIN) -> void:
 	if parent == null:
 		return
 	var impact := WeaponVfx.Contact.FLESH
@@ -137,9 +137,11 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 		Fx.camera_punch_zoom(tree, 1.04, 0.09)
 	if poise_broken and not is_kill:
 		AudioManager.play_sfx("sfx_stagger_break", -2.5, 0.06)
+	if strike in [WeaponVfx.Strike.HEW, WeaponVfx.Strike.BELL] and outcome != "block":
+		AudioManager.play_sfx_at("sfx_land_heavy", hit_pos, -10.0, 0.06)
 	var subject := target if target != null else parent as Node2D
 	if subject != null:
 		CombatReadout.pop(subject, mark, final_dmg, tint, hit_pos)
 	if is_kill:
 		Fx.directional_shake(tree, hit_dir, maxf(3.6, shake_base * 1.2), 0.13)
-	WeaponVfx.spawn_contact(parent, hit_pos, hit_dir, impact)
+	WeaponVfx.strike_contact(parent, hit_pos, hit_dir, strike, impact)

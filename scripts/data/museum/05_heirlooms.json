@@ -9,7 +9,7 @@
     {"id":"charter_engine_model","name":"特许绞车样机","value":942,"grams":3600,"size":"3x2","stack":1,"lore":"发条还能把小笼提到标尺顶端。矿主把样机呈给议会那天，笼里装的是第一份下井特许状。","art":"base:wood@0,8.5,12,3 arch:iron@3,2,8,8 spool:brass@1.5,5,5,4 cage:copper@6.5,6,3,4 wheel:brass@6,1,4,4"},
     {"id":"glass_vein_cutaway","name":"透明矿山剖块","value":728,"grams":2400,"size":"2x2","stack":1,"lore":"玻璃块里封着三层细矿砂。前两层由测工灌制，最深的一层是失踪向导凭记忆填进去的。","art":"block:glass@1,1,10,10 trace:copper@1.5,3.5,7,3 trace:blue@3,5.5,6,3 crystal:red@6.5,6,3,4"},
     {"id":"floodgate_master","name":"九闸总钥盘","value":787,"grams":1610,"size":"2x2","stack":1,"lore":"每齿后面都刻着一座闸门。第九齿磨得最钝，那是向平民区卸洪的最后一道门。","art":"gear:brass@1,1,10,10 hub:iron@3.5,3.5,5,5 key:silver@5,5.5,6,3,26 tally:ivory@2.5,3,3,2"},
-    {"id":"airlift_blueprint_cylinder","name":"升空气井原图筒","value":674,"grams":1240,"size":"2x1","stack":1,"lore":"图纸用细钢片卷紧，展开会自己弹成整口通风井的截面。工程师把逃生梯画在了签名的位置。","art":"tube:brass@3,1,6,10,66 scroll:paper@1,4.5,4,5,55 cap:copper@8.5,3,3,4 seal:red@4.5,5.5,3,3"}
+    {"id":"airlift_blueprint_cylinder","name":"气井原图筒","value":674,"grams":1240,"size":"2x1","stack":1,"lore":"图纸用细钢片卷紧，展开会自己弹成整口通风井的截面。工程师把逃生梯画在了签名的位置。","art":"tube:brass@3,1,6,10,66 scroll:paper@1,4.5,4,5,55 cap:copper@8.5,3,3,4 seal:red@4.5,5.5,3,3"}
   ]},
   {"source": "cellar", "depths": [2,3], "market": "antique", "items": [
     {"id":"harvest_automaton","name":"摘葡萄发条偶","value":840,"grams":1820,"size":"2x2","stack":1,"lore":"一圈发条正好够木偶剪下一串葡萄。酿酒师把木偶的左手改得和他受伤的女儿一样灵巧。","art":"base:wood@1.5,8.5,9,3 column:brass@4,4,4,6 cameo:ivory@4,1,4,4 shears:silver@7,3,4,4 beads:purple@1,4.5,4,5"},
@@ -19,7 +19,7 @@
     {"id":"consulate_grape_press","name":"使馆银葡萄榨","value":760,"grams":2590,"size":"2x3","stack":1,"lore":"侧柱上的两面国徽并排朝内。谈判席两边的人曾亲手把最后一滴酒挤进同一只杯子。","art":"base:silver@1.5,8.5,9,3 arch:silver@1.5,1.5,9,9 spool:brass@4,2.5,4,5 dish:copper@2.5,6.5,7,3 cross:gold@3,1,6,2"},
     {"id":"moonmilk_flask","name":"月乳双腹瓶","value":825,"grams":1140,"size":"2x2","stack":1,"lore":"双瓶腹各有一半星图。酿造者把酒与泉水分装，等它们同时流出才能在桌上投出满月。","art":"bottle:glass@1.5,3,5,8,12 bottle:blue@5.5,3,5,8,-12 band:silver@3,2.5,6,3 moon:ivory@5.5,6.5,3,3"},
     {"id":"vineyard_hourglass","name":"葡萄园冰沙漏","value":710,"grams":1320,"size":"2x2","stack":1,"lore":"紫砂来自初霜后的葡萄皮。它恰好计完一次压榨的时间，封窖后下半盏却又多了几粒。","art":"hourglass:glass@2,1,8,10 cap:gold@2,0.5,8,3 base:brass@2,8.5,8,3 drop:purple@4.5,5,3,4"},
-    {"id":"widows_silver_nutcracker","name":"遗孀松鼠核桃夹","value":678,"grams":820,"size":"2x1","stack":1,"lore":"松鼠胸前是一小块木补丁。公爵夫人把旧摇篮最后一片木板留在每天都要碰的地方。","art":"beast:silver@2,2.5,8,7 curl:silver@0.5,1.5,5,7 jaw:brass@6.5,5,5,4 patch:wood@4.5,6,3,2"},
+    {"id":"widows_silver_nutcracker","name":"松鼠核桃夹","value":678,"grams":820,"size":"2x1","stack":1,"lore":"松鼠胸前是一小块木补丁。公爵夫人把旧摇篮最后一片木板留在每天都要碰的地方。","art":"beast:silver@2,2.5,8,7 curl:silver@0.5,1.5,5,7 jaw:brass@6.5,5,5,4 patch:wood@4.5,6,3,2"},
     {"id":"wine_tax_matrix","name":"王室酒税母模","value":775,"grams":1520,"size":"2x2","stack":1,"lore":"酒桶税印里藏着一颗朝外的葡萄籽。只有这副母模铸出的印记，才能让酒车免去第二次过关。","art":"case:leather@1,3.5,10,7 plate:gold@2,3,8,6 beads:purple@4,4,4,4 notch:brass@8,6,2,2"},
     {"id":"sugar_palace","name":"宴席银糖宫","value":885,"grams":2030,"size":"2x2","stack":1,"lore":"糖粒从尖塔顶落进下层碟中。小王女曾在塔门后藏下一颗乳牙，现今仍听得到它滚动。","art":"base:silver@0.5,8.5,11,3 box:ivory@2.5,4.5,7,5 cone:silver@3.5,0.5,5,5 column:gold@2,4.5,2,5 column:gold@8,4.5,2,5"}
   ]},
@@ -37,10 +37,10 @@
   ]},
   {"source": "vault", "depths": [3], "market": "antique", "items": [
     {"id":"exile_crown","name":"流亡者的冬冠","value":975,"grams":1730,"size":"2x2","stack":1,"lore":"冠齿用旧银匙补过两次。逃难的王室已经付不起首饰匠，补痕却和营地炉边的餐匙一模一样。","art":"band:silver@1,5.5,10,5 teeth:silver@1,2.5,10,5 gem:blue@4,5,4,4 spoon:silver@8,3,2,4"},
-    {"id":"raventown_sky_globe","name":"鸦镇天幕地球仪","value":846,"grams":2280,"size":"2x2","stack":1,"lore":"球面上只画了地下街道。推开小铜窗，昔日能从那处井口看见的星座就会露出来。","art":"base:brass@2,8.5,8,3 arch:gold@1.5,2,9,8 disk:blue@2.5,1.5,7,7 trace:gold@3.5,3,5,4 window:dark@6,4,2,2"},
+    {"id":"raventown_sky_globe","name":"鸦镇天幕仪","value":846,"grams":2280,"size":"2x2","stack":1,"lore":"球面上只画了地下街道。推开小铜窗，昔日能从那处井口看见的星座就会露出来。","art":"base:brass@2,8.5,8,3 arch:gold@1.5,2,9,8 disk:blue@2.5,1.5,7,7 trace:gold@3.5,3,5,4 window:dark@6,4,2,2"},
     {"id":"ice_courier_baton","name":"冰原信使节杖","value":716,"grams":880,"size":"1x3","stack":1,"lore":"中空杖杆保存着驿站最后一封回信。信使把封口朝下持了一整冬，让雪水流不到家人的笔迹上。","art":"rod:silver@4.5,2,3,10,12 wing:silver@4.5,1,5,4 gem:blue@5.5,0.5,3,3 pommel:gold@3.5,10,3,2"},
-    {"id":"last_ferry_die","name":"末班渡票钢母版","value":755,"grams":1580,"size":"2x1","stack":1,"lore":"渡票上原有单程二字。刻版师把它们磨去，故乡的船就永远还有回程。","art":"plate:iron@0.5,3,11,6 boat:silver@2.5,4.5,7,3 type:gold@2.5,7,5,2 notch:ivory@9,3,2,2"},
-    {"id":"duchess_shadow_theatre","name":"公爵夫人影戏箱","value":918,"grams":2560,"size":"2x2","stack":1,"lore":"转柄会带着三道人影走过幕布。最后一个是弯腰的木匠，他把自己藏进了当年为女儿编的戏里。","art":"box:wood@1,3,10,8 frame:gold@2,3,8,6 cloth:linen@3,4,6,4 beast:dark@4,4.5,4,3 crank:brass@9.5,5,3,4"},
+    {"id":"last_ferry_die","name":"末班渡票母版","value":755,"grams":1580,"size":"2x1","stack":1,"lore":"渡票上原有单程二字。刻版师把它们磨去，故乡的船就永远还有回程。","art":"plate:iron@0.5,3,11,6 boat:silver@2.5,4.5,7,3 type:gold@2.5,7,5,2 notch:ivory@9,3,2,2"},
+    {"id":"duchess_shadow_theatre","name":"夫人影戏箱","value":918,"grams":2560,"size":"2x2","stack":1,"lore":"转柄会带着三道人影走过幕布。最后一个是弯腰的木匠，他把自己藏进了当年为女儿编的戏里。","art":"box:wood@1,3,10,8 frame:gold@2,3,8,6 cloth:linen@3,4,6,4 beast:dark@4,4.5,4,3 crank:brass@9.5,5,3,4"},
     {"id":"judges_balance","name":"封井裁判天平","value":833,"grams":1910,"size":"2x2","stack":1,"lore":"一只盘底留着印泥，另一只留着煤灰。封井令表决当天，工人把一把灰也放上了秤。","art":"base:dark@2.5,8.5,7,3 column:brass@5,2,2,8 bar:gold@1,2,10,2 scales:silver@0.5,3,11,6"},
     {"id":"opal_raven_mask","name":"火欧泊鸦面","value":960,"grams":890,"size":"2x2","stack":1,"lore":"鸦喙从不同角度泛出火红色。城门上的识别镜只认这一点反光，整张脸其余部分都能换人。","art":"shield:dark@1.5,1.5,9,9 wing:purple@2,2,4,6 eye:gold@5,3.5,4,3 wedge:red@6,5.5,4,5"},
     {"id":"black_tide_pearl","name":"黑潮海图珠","value":902,"grams":690,"size":"1x2","stack":1,"lore":"转动珠座，海沟的暗纹会接上陆地的旧河床。领主把通往矿渊的最早航路藏在首饰里。","art":"base:gold@3,8.5,6,3 bead:dark@2,2,8,8 trace:blue@3.5,3.5,5,5 gem:glass@4,3,2,2"},

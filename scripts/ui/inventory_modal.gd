@@ -27,20 +27,21 @@ var _bp_dims: Label
 var _stash_scroll: ScrollContainer
 var _expand_button: Button
 var _stash_dims: Label
-var _stats_lbl: Label
+var _health: Label
+var _armor: Label
 var _partner: Label
 var _weight_lbl: Label
 var _weight_bar: ProgressBar
 var _worth_box: HBoxContainer
 var _info_lbl: Label
+var _help: Button
 var _insure_btn: Button
 var _parcels_btn: Button
 var _sell_btn: Button
 var _sale_quote := {}
 var _watched: Array[GridInventory] = []
 var _notice_left := 0.0
-const PACK_HINT := "Shift 快移　R 旋转"
-const CONTROLS := "左键取放　R 旋转　右键穿戴或使用\nShift 快移　Alt＋右键拆分　Del 丢弃"
+const CONTROLS := "左键取放　R 旋转　双击/右键穿戴或使用\nShift 快移　Alt＋右键拆分　X/Del 丢弃(仓库除外)"
 
 
 func _ready() -> void:
@@ -90,6 +91,9 @@ func _build_pack() -> void:
 	var head := InventorySkin.row(content)
 	InventorySkin.heading(head,"bag","随身背包").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bp_dims = InventorySkin.label(head,"",InventorySkin.MUTED)
+	var hint := InventorySkin.label(content,CONTROLS,InventorySkin.SILVER)
+	_help = InventorySkin.disclosure(head,"?",hint,"背包操作 · F1")
+	_help.toggled.connect(func(_on: bool): _position_panels.call_deferred())
 	InventorySkin.rule(content)
 	_bp_view = _grid(content)
 	var lower := InventorySkin.row(content,9)
@@ -108,20 +112,23 @@ func _build_pack() -> void:
 	_kc_view = _grid(keys_col)
 	InventorySkin.rule(content)
 	var weight := InventorySkin.row(content)
-	InventorySkin.heading(weight,"scale","负重",InventorySkin.SILVER).get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	InventorySkin.picture(weight,InventorySkin.symbol("scale"),Vector2(12,12),"随身负重")
 	_weight_lbl = InventorySkin.label(weight,"")
+	_weight_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_weight_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weight_bar = ProgressBar.new()
 	_weight_bar.custom_minimum_size.y = 3
 	_weight_bar.show_percentage = false
 	_weight_bar.add_theme_stylebox_override("background",InventorySkin.flat(InventorySkin.INK,InventorySkin.INK,0,0))
 	content.add_child(_weight_bar)
 	var foot := InventorySkin.row(content,3)
-	_info_lbl = InventorySkin.label(foot,PACK_HINT,InventorySkin.MUTED)
+	_info_lbl = InventorySkin.label(foot,"",InventorySkin.MUTED)
 	_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_info_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_info_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	_info_lbl.tooltip_text = CONTROLS
 	_worth_box = InventorySkin.money_box(foot, 0)
+	content.move_child(hint,-1)
 
 
 func _build_stash() -> void:
@@ -214,8 +221,7 @@ func _build_equipment() -> void:
 	var content := InventorySkin.column(_equipment,4)
 	var top := InventorySkin.row(content)
 	InventorySkin.heading(top,"armor","装备").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var close := InventorySkin.action(top,"关闭 Tab",close_modal)
-	close.tooltip_text = "Tab / I / Esc 关闭"
+	InventorySkin.close_button(top,close_modal,"关闭装备 · Tab / I / Esc")
 	InventorySkin.rule(content)
 	var body := InventorySkin.row(content,4)
 	var armor := InventorySkin.column(body,2)
@@ -248,8 +254,13 @@ func _build_equipment() -> void:
 	var charm_slots := InventorySkin.row(charms,2)
 	for i in range(1,4): _slot(charm_slots,"acc%d" % i,"奇物 %d" % i)
 	InventorySkin.rule(content)
-	_stats_lbl = InventorySkin.label(content,"")
-	_partner = InventorySkin.label(content,"",InventorySkin.MUTED)
+	var vitals := InventorySkin.row(content,4)
+	InventorySkin.picture(vitals,CombatMarks.texture(&"heal"),Vector2(12,12),"生命")
+	_health = InventorySkin.label(vitals,"")
+	InventorySkin.picture(vitals,InventorySkin.symbol("armor"),Vector2(12,12),"护甲")
+	_armor = InventorySkin.label(vitals,"")
+	_partner = InventorySkin.heading(content,"charm","",InventorySkin.MUTED)
+	_partner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func _position_panels() -> void:
@@ -271,6 +282,7 @@ func _open_transfer(item: ItemInstance) -> void:
 
 func open_modal(include_stash: bool) -> void:
 	_transfer.dismiss()
+	_help.button_pressed = false
 	show_stash = include_stash
 	for slot: EquipmentSlot in _slot_widgets.values(): slot.stash_access = show_stash
 	for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:
@@ -321,13 +333,18 @@ func refresh_ui() -> void:
 		_expand_button.disabled = GameState.gold < price
 	_stash_dims.text = "%d×%d" % [GameState.stash.cols,GameState.stash.rows]
 	var prot := GameState.get_armor_protection()
-	_stats_lbl.text = "生命 %d/%d　护甲 %d" % [GameState.hp,GameState.get_max_hp(),int(prot.armor_class)]
-	var partner := str(ItemDB.get_girl(GameState.active_partner_id).get("name","无"))
+	_health.text = "%d/%d" % [GameState.hp,GameState.get_max_hp()]
+	_health.accessibility_name = "生命 " + _health.text
+	_armor.text = str(int(prot.armor_class))
+	_armor.accessibility_name = "护甲 " + _armor.text
+	var partner := str(ItemDB.get_girl(GameState.active_partner_id).get("name",""))
 	if not GameState.secondary_partner_id.is_empty() and GameState.can_use_dual_pact():
 		partner += "、" + str(ItemDB.get_girl(GameState.secondary_partner_id).get("name",""))
-	_partner.text = "契约  " + partner
+	_partner.text = partner
+	_partner.get_parent().visible = not partner.is_empty()
 	_partner.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_partner.tooltip_text = _partner.text
+	_partner.tooltip_text = "契约同伴 · " + partner
+	_partner.accessibility_name = _partner.tooltip_text
 	_partner.mouse_filter = Control.MOUSE_FILTER_PASS
 	var cost := GameState.get_insure_all_cost()
 	_insure_btn.text = "已投保" if cost<=0 else "投保 %s" % GameState.format_money(cost)
@@ -345,7 +362,9 @@ func _refresh_totals() -> void:
 		_sell_btn.text = "售背包散货" if _sell_btn.disabled else "散货　%s" % GameState.format_money(_sale_quote.gold)
 		_sell_btn.tooltip_text = "出售背包散货 %d 件 · %s\n%s" % [_sale_quote.count, GameState.format_money(_sale_quote.gold), EstateBuyback.BULK_HINT]
 		_sell_btn.accessibility_name = _sell_btn.tooltip_text
-	_bp_dims.text = "%d×%d · 余%d格" % [GameState.backpack.cols, GameState.backpack.rows, GameState.backpack.free_cells()]
+	_bp_dims.text = "余 %d 格" % GameState.backpack.free_cells()
+	_bp_dims.tooltip_text = "背包 %d×%d" % [GameState.backpack.cols, GameState.backpack.rows]
+	_bp_dims.mouse_filter = Control.MOUSE_FILTER_PASS
 	var wt := GameState.get_total_weight_kg()
 	var cap := GameState.get_max_carry_kg()
 	var tier := GameState.get_encumbrance_tier()
@@ -359,7 +378,7 @@ func _refresh_totals() -> void:
 
 
 func _restore_hint() -> void:
-	_info_lbl.text = PACK_HINT
+	_info_lbl.text = ""
 	_info_lbl.tooltip_text = CONTROLS
 	_info_lbl.add_theme_color_override("font_color",InventorySkin.MUTED)
 
@@ -434,12 +453,19 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	match event.keycode:
+		KEY_F1: _help.button_pressed = not _help.button_pressed
 		KEY_TAB,KEY_I,KEY_ESCAPE: close_modal()
 		KEY_R:
 			if not TarkovGridView.rotate_active_drag():
 				for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:
 					if view.is_visible_in_tree() and view.rotate_hovered_item_in_place(): break
-		KEY_DELETE:
-			if not _bp_view.discard_hovered_item(): _rig_view.discard_hovered_item()
+		KEY_X, KEY_DELETE:
+			var discarded := false
+			for view: TarkovGridView in [_bp_view, _rig_view, _sb_view, _kc_view]:
+				if view.is_visible_in_tree() and view.discard_hovered_item():
+					discarded = true
+					break
+			if not discarded and _stash_view != null and _stash_view.is_visible_in_tree():
+				_stash_view.discard_hovered_item()
 		_: return
 	get_viewport().set_input_as_handled()

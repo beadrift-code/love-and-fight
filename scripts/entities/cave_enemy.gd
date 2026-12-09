@@ -17,6 +17,27 @@ const WARDEN_THIRD_HP := 0.30
 
 const BOSS_KINDS: Array[String] = ["mini_spider_queen", "mini_fungal_colossus", "mini_crimson_duke", "boss_warden"]
 
+# Local weight shift in world pixels, torso angle, and height at full anticipation / release.
+# The boots register on the floor while the drawn body moves independently of its hitbox.
+const ATTACK_POSES := {
+	"bat": [Vector3(-2,-0.24,0.86), Vector3(3,0.26,0.78)],
+	"slime": [Vector3(-1,-0.06,0.66), Vector3(2,0.12,1.22)],
+	"mimic": [Vector3(-2,-0.15,0.80), Vector3(3,0.20,1.12)],
+	"spore_bomber": [Vector3(-1,-0.08,0.77), Vector3(2,0.17,1.16)],
+	"cave_spider": [Vector3(-2,-0.12,1.11), Vector3(3,0.13,0.84)],
+	"skeleton": [Vector3(-3,-0.23,1.04), Vector3(4,0.20,0.95)],
+	"goblin_bomber": [Vector3(-3,-0.27,0.89), Vector3(3,0.22,1.06)],
+	"sniper_skeleton": [Vector3(1,0.08,0.89), Vector3(-3,-0.15,1.01)],
+	"abyss_shieldbearer": [Vector3(-1,-0.05,0.92), Vector3(3,0.13,0.96)],
+	"lava_golem": [Vector3(0,-0.06,1.12), Vector3(0,0.04,0.76)],
+	"shadow_assassin": [Vector3(-3,-0.16,0.83), Vector3(5,0.26,0.93)],
+	"crimson_warlock": [Vector3(-1,-0.14,1.08), Vector3(2,0.18,0.95)],
+	"mini_spider_queen": [Vector3(-3,-0.16,1.14), Vector3(4,0.15,0.85)],
+	"mini_fungal_colossus": [Vector3(0,0.04,0.78), Vector3(0,-0.08,1.17)],
+	"mini_crimson_duke": [Vector3(-4,-0.19,0.88), Vector3(6,0.27,0.96)],
+	"boss_warden": [Vector3(-1,-0.09,1.07), Vector3(2,0.12,0.89)],
+}
+
 var kind: String = "slime"
 var depth_tier: int = 1
 var tile_world: TileWorld = null
@@ -64,6 +85,7 @@ var _bat_windup := 0.0
 var _bat_dive := 0.0
 var _bat_heading := Vector2.RIGHT
 var _hop_attacking := false
+var _takeoff_at := Vector2.ZERO
 var _strike_pose := 0.0
 var _spr: Sprite2D = null
 var _rest_scale := Vector2.ONE
@@ -81,6 +103,7 @@ var _blink_destination := Vector2.ZERO
 var _body_size := Vector2.ZERO
 var _cue: EnemyAttackCue
 var _observer: PlayerSide
+var _hit_recoil := 0.0
 var _hurt_flash: float = 0.0
 var _stun_t: float = 0.0
 var _patrol_dir: int = 1
@@ -119,6 +142,7 @@ func on_boss_node_destroyed(node_ref: Node) -> void:
 	_active_boss_nodes.erase(node_ref)
 	if kind == "mini_fungal_colossus" and _active_boss_nodes.is_empty() and _shell_heal_t > 0.0:
 		_shell_heal_t = 0.0
+		WeaponVfx.strike_contact(get_parent(), global_position + Vector2(0, _rest_y), Vector2.UP, WeaponVfx.Strike.SHELL)
 		apply_stun(3.0)
 		boss_event.emit(kind, "phase2_break")
 	elif kind == "boss_warden" and _active_boss_nodes.is_empty():
@@ -282,8 +306,9 @@ func _physics_process(delta: float) -> void:
 	# 局部受击顿帧：冻结动作并在原位产生高频受击微颤，顿帧结束瞬间释放击退动量！
 	if _hitstop_t > 0.0:
 		_hitstop_t = maxf(0.0, _hitstop_t - delta)
-		_spr.position.x = 1.6 if (int(Time.get_ticks_msec() / 22) % 2 == 0) else -1.6
-		_spr.modulate = Color(2.5, 2.5, 2.5, 1.0)
+		_spr.position.x = roundf(_hit_recoil * clampf(_hitstop_t / 0.06, 0.0, 1.0))
+		_hurt_flash = maxf(0, _hurt_flash - delta)
+		_spr.modulate = Color(2.2, 2.1, 1.85) if _hurt_flash > 0.02 else Color.WHITE
 		if _hitstop_t <= 0.0:
 			_spr.position.x = 0.0
 			if _has_pending_kb:
@@ -474,6 +499,7 @@ func _physics_process(delta: float) -> void:
 						velocity.x = side * (145.0 if kind == "spore_bomber" else (132.0 if kind == "mimic" else 94.0))
 						_act_cd = 0.75 if kind == "spore_bomber" else (0.85 if kind == "mimic" else 1.25)
 						_hop_attacking = true
+						_takeoff_at = global_position
 						_strike_pose = STRIKE_TIME
 				elif _act_cd <= EnemyAttackPattern.windup(kind) and dist_to_p < aggro_range and player != null:
 					_begin_windup(player, EnemyAttackPattern.windup(kind))
@@ -642,8 +668,12 @@ func _combat_art(pose: int) -> void:
 	_spr.frame_coords = Vector2i(pose, clampi(boss_phase - 1, 0, _spr.vframes - 1))
 	_spr.rotation = 0.0
 	_spr.scale = _rest_scale
-	_spr.position.y = _rest_y
+	_spr.position = Vector2(0, _rest_y)
 	if pose != Pose.HURT:
+		if pose in [Pose.PREPARE, Pose.COIL, Pose.LOCK]:
+			_animate_attack_weight(false)
+		elif pose in [Pose.STRIKE, Pose.FOLLOW, Pose.SETTLE]:
+			_animate_attack_weight(true)
 		_cue.refresh(self)
 		return
 	var push := signf(_last_hit_vel.x)
@@ -661,6 +691,27 @@ func _combat_art(pose: int) -> void:
 		_spr.position.y = roundf(_rest_y * 0.88)
 	_spr.rotation = lean * push
 	_cue.refresh(self)
+
+
+func _animate_attack_weight(release: bool) -> void:
+	var weight := 0.0
+	if release:
+		var remaining := _bat_dive / 0.38 if _bat_dive > 0.0 else _strike_pose / STRIKE_TIME
+		weight = smoothstep(0.0, 0.68, remaining)
+	elif _bat_windup > 0.0:
+		weight = 1.0 - _bat_windup / EnemyAttackPattern.BAT_WINDUP
+	elif _telegraph_t > 0.0:
+		weight = 1.0 - _telegraph_t / _windup_total
+	else:
+		return
+	if not release:
+		weight = lerpf(0.23,1.0,smoothstep(0.0,0.76,weight))
+	var target: Vector3 = ATTACK_POSES.get(kind, ATTACK_POSES.skeleton)[1 if release else 0]
+	var side := -1.0 if _spr.flip_h else 1.0
+	var height := lerpf(1.0,target.z,weight)
+	_spr.scale = _rest_scale * Vector2(1.0 + (1.0-height)*0.55, height)
+	_spr.rotation = target.y * weight * side
+	_spr.position = Vector2(roundf(target.x*weight)*side,roundf(_rest_y*height))
 
 
 func _fly_bat(delta: float, to_player: Vector2, distance: float, aggro: float) -> void:
@@ -757,7 +808,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 					EnemyAttackCue.impact(get_parent(), _lightning_target, true)
 					AudioManager.play_sfx("sfx_explosion", -4.0, 0.12)
 					if player.global_position.distance_to(_lightning_target) < EnemyAttackPattern.LIGHTNING_RADIUS:
-						player.take_ballistic_damage(32, 16.0, 5, Vector2(0, -180), "深渊落雷", null, PlayerSide.Impact.NORMAL, Vector2.UP)
+						player.take_ballistic_damage(32, 16.0, 5, Vector2(0, -180), "深渊落雷", null, PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.STORM)
 			elif randf() < delta * 0.42:
 				_lightning_target = player.global_position
 				_lightning_t = EnemyAttackPattern.LIGHTNING_TIME
@@ -788,6 +839,7 @@ func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide, planned := PackedV
 			"cave_spider", "mini_spider_queen":
 				var queen := kind == "mini_spider_queen"
 				var web := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 16 if queen else 10, 110.0 if queen else 60.0, Color("#cfa8f5"), false, 0, 0, false, 3 if queen else 1, 10.0 if queen else 4.0, 0.0)
+				web.strike = WeaponVfx.Strike.WEB
 				web.flight = Projectile.Flight.WEB
 				web.is_web_slow = true
 			"sniper_skeleton":
@@ -795,9 +847,11 @@ func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide, planned := PackedV
 				bolt.flight = Projectile.Flight.BOLT
 			"lava_golem":
 				var cinder := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 28, 220.0, Color("#ff7043"), false, 0, 0, true, 4, 18.0, 0.0)
+				cinder.strike = WeaponVfx.Strike.HEW
 				cinder.flight = Projectile.Flight.CINDER
 			"mini_fungal_colossus":
 				var spore := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 22, 140.0, Color("#6ee08a"), false, 0, 0, false, 3, 12.0, 0.0, EnemyAttackPattern.gravity_scale(kind))
+				spore.strike = WeaponVfx.Strike.SPORE
 				spore.flight = Projectile.Flight.SPORE
 			"crimson_warlock":
 				var orb := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 22, 110.0, Color("#ff5c6c"), false, 0, 0, false, 4, 12.0, 0.0)
@@ -805,9 +859,12 @@ func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide, planned := PackedV
 				orb.is_homing = true
 				_heal_nearby_ally()
 			"mini_crimson_duke":
-				Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 26, 170.0, Color("#ff5c6c"), false, 0, 0, true, 5, 16.0, 0.0)
+				var crescent := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 26, 170.0, Color("#ff5c6c"), false, 0, 0, true, 5, 16.0, 0.0)
+				crescent.strike = WeaponVfx.Strike.ROSE
 			"boss_warden":
-				Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 28, 175.0, Color("#ff5c6c"), false, 0, 0, true, 5, 16.0, 0.0)
+				var blade := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 28, 175.0, Color("#f5cb8e"), false, 0, 0, true, 5, 16.0, 0.0)
+				blade.strike = WeaponVfx.Strike.RUNE
+				blade.flight = Projectile.Flight.RUNE
 			_:
 				var shot := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 16, 150.0, Color("#ded5d8"), false, 0, 0, false, 3, 10.0, 0.0)
 				match kind:
@@ -999,7 +1056,7 @@ func take_ballistic_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_ve
 
 func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: Vector2,
 		is_crit: bool = false, trigger_lifesteal: bool = true, poise_dmg: float = 18.0,
-		from_melee: bool = false, shake_base: float = 2.6, gear: ItemInstance = null, spent_round := {}) -> Dictionary:
+		from_melee: bool = false, shake_base: float = 2.6, gear: ItemInstance = null, spent_round := {}, strike := WeaponVfx.Strike.PLAIN) -> Dictionary:
 	if hp <= 0:
 		return {"outcome": "dead", "killed": false, "executed": false}
 	dormant_mimic = false
@@ -1098,7 +1155,8 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 				_flinch_t = maxf(_flinch_t, 0.12)
 
 	hp -= maxi(1, final_dmg)
-	_hurt_flash = 0.09
+	_hurt_flash = 0.055
+	_hit_recoil = signf(knock_vec.x) * (3.0 if strike != WeaponVfx.Strike.PLAIN else 1.0)
 	var kb_scale: float = 0.16 if mob_weight == 3 else (0.24 if mob_weight == 2 else (0.58 if mob_weight == 1 else 0.95))
 	if out_str == "block":
 		kb_scale *= 0.35
@@ -1126,8 +1184,10 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		PhysicsFx.spawn_hit_gore(get_parent(), tile_world, global_position + Vector2(0, -16), hit_dir, kind, 8 if will_die else 5)
 	if armor_broken:
 		PhysicsFx.spawn_armor_shards(get_parent(), tile_world, global_position + Vector2(0, -18), 9)
-	CombatFeedback.emit_hit_result(get_parent(), get_tree(), global_position + Vector2(0, -16), hit_dir,
-		out_str, final_dmg, crit_in, is_execution, armor_broken, poise_broken, will_die, shake_base, self)
+	var contact := global_position + Vector2(0, -16)
+	if strike != WeaponVfx.Strike.PLAIN: contact -= hit_dir * minf(7.0, hit_radius * 0.35)
+	CombatFeedback.emit_hit_result(get_parent(), get_tree(), contact, hit_dir,
+		out_str, final_dmg, crit_in, is_execution, armor_broken, poise_broken, will_die, shake_base, self, strike)
 
 	if detonate_powder and get_parent() != null:
 		AudioManager.play_sfx("sfx_explosion", -3.5, 0.08)

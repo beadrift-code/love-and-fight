@@ -164,6 +164,7 @@ func _ready() -> void:
 	add_child(camp_modal)
 
 	story_banner = StoryBanner.new()
+	story_banner.compact = true
 	add_child(story_banner)
 
 	pause_modal = PauseMenuModal.new()
@@ -1206,7 +1207,7 @@ func _build_target_puzzle_vault(rng: RandomNumberGenerator, vx: int, vy: int) ->
 				gate_tiles.append(Vector2i(xx, yy))
 				tile_world.set_tile(xx, yy, TileWorld.T_DUNGEON_BRICK)
 	var hlbl := Label.new()
-	hlbl.text = "◆ 打靶解谜：8秒内击中3枚水晶开门"
+	hlbl.text = "◆ 靶室机关：8 秒内击碎 3 枚晶靶开门"
 	hlbl.position = Vector2(float((vx - 8) * 16), float((vy + 1) * 16))
 	hlbl.add_theme_color_override("font_color", Color("#8ce6eb"))
 	prop_layer.add_child(hlbl)
@@ -1236,7 +1237,7 @@ func _on_target_crystal_hit(prop: ShootableProp) -> void:
 		tp["solved"] = true
 		for gt in tp["gate_tiles"]:
 			tile_world.set_tile(gt.x, gt.y, TileWorld.T_EMPTY)
-		(tp["lbl"] as Label).text = "★ 打靶解谜成功！密室已开启！"
+		(tp["lbl"] as Label).text = "机关已解 · 密室石门开启"
 		AudioManager.play_sfx("sfx_bell", -2.0, 0.05)
 		Fx.play_vfx(self, "collect-burst", tp["gate_pos"] + Vector2(0, -24), 0.55)
 
@@ -1396,6 +1397,8 @@ func _on_hud_menu_requested() -> void:
 func _sync_locks() -> void:
 	var sorting_items := inv_modal.visible or loot_modal.visible or camp_modal.visible or (pause_modal != null and pause_modal.visible)
 	var reading_map := map_overlay != null and map_overlay.full_map_open
+	if map_overlay != null: map_overlay.visible = not sorting_items
+	if hud != null: hud.set_field_controls_visible(not sorting_items and not reading_map)
 	if player != null:
 		player.controls_locked = sorting_items or reading_map
 	if story_banner != null:
@@ -1660,10 +1663,10 @@ func _interaction_hint(target: Dictionary, speed_mult: float) -> String:
 	var data: Dictionary = target.get("data",{})
 	match target.kind:
 		"power": return "E  拉下总电闸 · 秘道开放 90 秒" if _power_left <= 0.0 else "秘道供电中 · %d 秒" % ceili(_power_left)
-		"camp": return "E  铜牙索道营地 · 托运与补给"
+		"camp": return "E  索道营地"
 		"red_door": return "E  刷红卡开门 · 持有 %d" % GameState.count_carried_item("key_crimson_red")
 		"door", "chest":
-			if target.kind == "chest" and not data.locked: return "E  搜索%s · %d 组" % [data.title,data.container.items.size()]
+			if target.kind == "chest" and not data.locked: return "E  %s" % data.title if not data.container.items.is_empty() else "E  已搜空"
 			var name_tag := "矿道铁门" if target.kind == "door" else str(data.title)
 			if GameState.count_any_vault_keys() > 0: return "E  钥匙开启 · " + name_tag
 			return "E  撬开%s · 开锁器 %d" % [name_tag,GameState.count_carried_item("item_lockpick")]
@@ -1683,7 +1686,9 @@ func _update_extractions_and_prompts(delta: float) -> void:
 	var powered_seconds := minf(delta,_power_left)
 	_power_left = maxf(0.0,_power_left-delta)
 	_power_switch.frame = 1 if _power_left > 0.0 else 0
-	var prompt := _interaction_hint(_nearby_interaction(ppos),speed_mult)
+	var prompt := ""
+	if player._melee_phase == PlayerSide.MeleePhase.NONE and player.roll_timer <= 0 and player.reload_timer <= 0:
+		prompt = _interaction_hint(_nearby_interaction(ppos),speed_mult)
 	if not _active_lock_target.is_empty():
 		prompt = "开锁中 · %.1f 秒" % maxf(0.0,float(_active_lock_target.dur)-float(_active_lock_target.progress))
 
@@ -1800,10 +1805,10 @@ func pull_puzzle_pillar(pv: Dictionary, pillar_idx: int) -> bool:
 			pv["solved"] = true
 			for gt in pv["gate_tiles"]:
 				tile_world.set_tile(gt.x, gt.y, TileWorld.T_EMPTY)
-			(pv["hint_lbl"] as Label).text = "★ 符文共鸣成功！解谜密室已敞开！"
+			(pv["hint_lbl"] as Label).text = "符文已合 · 密室石门开启"
 			AudioManager.play_sfx("sfx_bell", -2.0, 0.05)
 			Fx.play_vfx(self, "collect-burst", pv["gate_pos"] + Vector2(0, -24), 0.55)
-			Fx.float_text(self, pv["gate_pos"], "解谜成功！绝密密室开启！", Color("#fae078"))
+			Fx.float_text(self, pv["gate_pos"], "机关已解 · 密室开启", Color("#fae078"))
 		return true
 	else:
 		# Wrong sequence -> reset pillars + emit subtle noise
@@ -1828,7 +1833,7 @@ func _open_container(chest: Dictionary) -> void:
 			var note: Dictionary = NarrativeDB.pick_undiscovered_lore(get_biome_at(tc.x, tc.y))
 			if not note.is_empty():
 				GameState.discovered_lore[str(note["id"])] = true
-				story_banner.show_line("矿渊残页 · %s" % str(note["title"]), str(note["text"]), "#d8cbd4", 6.2)
+				map_overlay.record_note("残页 · " + str(note.title),str(note.text),Color("#d8cbd4"))
 	_on_noise_emitted(chest.pos, 85.0)
 	_open_chest = chest
 	_update_chest_lid(true)
@@ -1870,7 +1875,7 @@ func _try_interact_in_raid() -> void:
 			if _power_left <= 0.0:
 				_power_left = 90.0
 				AudioManager.play_sfx("sfx_bell")
-				story_banner.show_line("矿道广播", "对侧秘道已通电，九十秒后断闸。", "#a8d4ff", 3.0)
+				story_banner.show_line("", "秘道供电 · 90 秒", "#a8d4ff", 2.2, "", true)
 			return
 		"camp":
 			use_underground_camp()
@@ -1962,11 +1967,8 @@ func _try_interact_in_raid() -> void:
 			ext["progress"] = 0.0
 			AudioManager.play_sfx("sfx_bell", -4.0, 0.06)
 			Fx.play_vfx(self, "hunter-lift", ext["pos"] + Vector2(0, -24), 0.45)
-			if story_banner != null:
-				if GameState.has_partner_active("celine"):
-					story_banner.show_line("赛琳 · 提灯引路", "撤离闸动了，稳住脚步，我就在门后等你。", "#a8d4ff", 4.0, "res://assets/sprites/portraits/celine_portraits.png", true)
-				else:
-					story_banner.show_line("灰鸦领主", "闸门启动了——撑住这几秒，就能把这趟货完整带回上面。", "#8ce6eb", 3.6, "", true)
+			if GameState.has_partner_active("celine"):
+				map_overlay.record_note("赛琳 · 提灯引路","撤离闸动了，稳住脚步，我就在门后等你。",Color("#a8d4ff"))
 			return
 
 
@@ -1977,11 +1979,11 @@ func _show_raid_intro_banner() -> void:
 	for m in GameState.current_raid_modifiers:
 		mod_names.append(str((m as Dictionary).get("name", "")))
 	var mod_txt: String = ("今夜矿渊异象：%s。" % " / ".join(mod_names)) if not mod_names.is_empty() else "今夜矿渊格外安静。"
-	story_banner.show_line("第 %d 夜 · %s" % [GameState.day,RaidRoutes.ROUTES[GameState.raid_route].name], "%s 破晓瘴气还有 12 分钟倒灌，多插火把、见好就收。" % mod_txt, "#edc586", 4.8)
+	map_overlay.record_note("第 %d 夜 · %s" % [GameState.day,RaidRoutes.ROUTES[GameState.raid_route].name],"%s 破晓瘴气将在 12 分钟后倒灌。" % mod_txt,InventorySkin.GOLD)
 	var pid: String = GameState.active_partner_id
 	var gdef: Dictionary = ItemDB.get_girl(pid)
 	if not gdef.is_empty():
-		story_banner.show_line("%s · 契约低语" % str(gdef.get("name", "")), NarrativeDB.get_girl_line(pid, "raid_deploy"), NarrativeDB.get_girl_color(pid), 4.4, str(gdef.get("portrait", "")))
+		map_overlay.record_note("%s · 契约低语" % gdef.name,NarrativeDB.get_girl_line(pid,"raid_deploy"),Color(NarrativeDB.get_girl_color(pid)))
 
 
 func _on_boss_event(boss_kind: String, stage: String) -> void:
@@ -1992,13 +1994,23 @@ func _on_boss_event(boss_kind: String, stage: String) -> void:
 		return
 	var line: String = str(bdata.get(stage, ""))
 	if line != "":
-		story_banner.show_line(str(bdata.get("name", "深渊强敌")), line, str(bdata.get("color", "#ff5c6c")), 5.0, "", true)
+		var ink := str(bdata.get("color","#ff5c6c"))
+		map_overlay.record_note(bdata.name,line,Color(ink))
+		var alert := str(bdata.name)
+		match stage:
+			"phase2":
+				var tactics := {"mini_fungal_colossus":"击碎菌核","boss_warden":"摧毁图腾"}
+				alert += " · " + str(tactics.get(boss_kind,"攻势增强"))
+			"phase2_break": alert += " · 护盾已破"
+			"phase3": alert += " · 避开落雷"
+			"death": alert += " · 已击败"
+		story_banner.show_line("",alert,ink,2.5,"",true)
 	if stage == "encounter":
 		var pid: String = str(bdata.get("partner_id", ""))
 		var whisper: String = str(bdata.get("partner_whisper", ""))
 		if pid != "" and whisper != "" and GameState.has_partner_active(pid):
 			var gdef: Dictionary = ItemDB.get_girl(pid)
-			story_banner.show_line("%s · 契约共鸣" % str(gdef.get("name", "")), whisper, NarrativeDB.get_girl_color(pid), 5.0, str(gdef.get("portrait", "")))
+			map_overlay.record_note("%s · 契约共鸣" % gdef.name,whisper,Color(NarrativeDB.get_girl_color(pid)))
 
 
 func _check_raid_narrative_beats() -> void:
@@ -2011,17 +2023,17 @@ func _check_raid_narrative_beats() -> void:
 			_visited_biomes[bkey] = true
 			var bline: String = str(NarrativeDB.BIOME_ENTER_LINES.get(bkey, ""))
 			if bline != "":
-				story_banner.show_line("矿渊见闻", bline, "#c4a8ae", 4.2)
+				map_overlay.record_note("矿渊见闻",bline,Color("#c4a8ae"))
 	if not _camp_greeted and not underground_camp.is_empty():
 		if player.global_position.distance_to(underground_camp["pos"]) < 96.0:
 			_camp_greeted = true
-			story_banner.show_line("铜牙 · 地精快递", NarrativeDB.GOBLIN_CAMP_LINES["approach"], "#fae078", 5.2, "", true)
+			map_overlay.record_note("铜牙 · 索道营地",NarrativeDB.GOBLIN_CAMP_LINES.approach,InventorySkin.GOLD)
 	if _miasma_warn_stage == 0 and raid_time_left <= 180.0:
 		_miasma_warn_stage = 1
-		story_banner.show_line("灰鸦领主", "井底开始泛起潮冷的雾了……距离破晓瘴气倒灌只剩三分钟，该找撤离闸了。", "#fae078", 4.6, "", true)
+		story_banner.show_line("", "瘴气将至 · 还剩 3 分钟", "#fae078", 3.0, "", true)
 	elif _miasma_warn_stage == 1 and raid_time_left <= 60.0:
 		_miasma_warn_stage = 2
-		story_banner.show_line("⚠ 破晓瘴气逼近", "只剩最后一分钟！放弃恋战，立刻冲向最近撤离点！", "#ff5c6c", 4.8, "", true)
+		story_banner.show_line("", "瘴气逼近 · 60 秒内撤离", "#ff858c", 3.5, "", true)
 	elif _miasma_warn_stage == 2 and raid_time_left <= 0.0:
 		_miasma_warn_stage = 3
-		story_banner.show_line("⚠ 破晓瘴气倒灌", "瘴气漫上来了——快逃出去！", "#ff5c6c", 5.0, "", true)
+		story_banner.show_line("", "瘴气倒灌 · 立即撤离", "#ff858c", 4.0, "", true)

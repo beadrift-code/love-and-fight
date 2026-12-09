@@ -19,6 +19,7 @@ var _smith_filter := "ranged"
 var _selection := ""
 var _offers: Dictionary = {}
 var _tiles: Dictionary = {}
+var _panel: PanelContainer
 var _tabs: HBoxContainer
 var _filters: HBoxContainer
 var _grid: GridContainer
@@ -66,14 +67,10 @@ func _ready() -> void:
 	dim.color = Color(0.045, 0.038, 0.065, 0.49)
 	root.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := InventorySkin.panel()
-	root.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.offset_left = -300
-	panel.offset_right = 300
-	panel.offset_top = -163
-	panel.offset_bottom = 163
-	var body := InventorySkin.column(panel, 4)
+	_panel = InventorySkin.panel()
+	root.add_child(_panel)
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var body := InventorySkin.column(_panel, 4)
 	var header := InventorySkin.row(body, 8)
 	_portrait = TextureRect.new()
 	_portrait.custom_minimum_size = Vector2(52, 52)
@@ -179,7 +176,6 @@ func _ready() -> void:
 	_action = InventorySkin.action(trade, "", _transact, true)
 	_action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_price = InventorySkin.money_box(trade)
-	InventorySkin.rule(body)
 	_status = InventorySkin.label(body, "", InventorySkin.SAFE)
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -349,7 +345,7 @@ func _catalogue() -> void:
 					"desc":"扩建后可布置家具，邀请居民入住。"})
 		"service":
 			_add({"key":"relief","type":"relief","name":"矿工救急装","price":0,
-				"art":InventorySkin.item_preview("pick_relief_iron"), "desc":"锈铁矿镐、巡夜剑、8 支火把与 2 条绷带。持币低于 8 银且库中无武器时，每日可领一次，已有物资补足至配给数。"})
+				"art":InventorySkin.item_preview("pick_relief_iron"), "desc":"领地救济镐、巡夜剑、8 支火把与 2 条绷带。持币低于 8 银且库中无武器时，每日可领一次，已有物资补足至配给数。"})
 			_add({"key":"repair","type":"repair","name":"维修装备","price":GameState.get_repair_all_cost(),
 				"art":InventorySkin.item_icon("pick_iron"), "desc":"修复已穿戴护甲的耐久。"})
 			_add({"key":"insure","type":"insure","name":"装备投保","price":GameState.get_insure_all_cost(),
@@ -365,6 +361,14 @@ func _catalogue() -> void:
 
 
 func refresh_shop(select_first := true) -> void:
+	_status.visible = not _status.text.is_empty()
+	var sell := _section == "sell"
+	var half := Vector2(258,136) if sell else Vector2(300,163)
+	_panel.offset_left = -half.x
+	_panel.offset_right = half.x
+	_panel.offset_top = -half.y
+	_panel.offset_bottom = half.y
+	_grid.columns = 4 if sell else 5
 	_header()
 	_catalogue()
 	for n in _grid.get_children():
@@ -384,7 +388,6 @@ func refresh_shop(select_first := true) -> void:
 	_empty.text = "房间均已扩建" if _section == "rooms" else "这里没有可收购的物品"
 	if _empty_box.visible:
 		_empty_icon.texture = preload("res://assets/sprites/furniture/room_manor_stone.png") if _section == "rooms" else InventorySkin.item_preview("bag_delver")
-	_shelf_head.visible = not _filters.visible
 	_source_icon.visible = _section == "sell"
 	_source_picker.visible = _section == "sell"
 	_shelf_label.text = {"black":"每份限购一次",

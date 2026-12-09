@@ -485,27 +485,32 @@ func _loadouts() -> void:
 			InventorySkin.picture(well,InventorySkin.item_preview(id),Vector2(32,38),data.name + origin)
 	var provisions := InventorySkin.row(kit,4)
 	for id: String in preset.supplies:
-		InventorySkin.picture(provisions,InventorySkin.item_icon(id),Vector2(21,21),ItemDB.get_item(id).name)
+		var supply := InventorySkin.picture(provisions,InventorySkin.item_icon(id),Vector2(21,21),ItemDB.get_item(id).name)
 		var amount := "×%d" % int(preset.supplies[id])
 		if quote.has("magazines") and ItemDB.get_item(id).cat == "ammo":
 			var loaded := 0
 			for mag: Dictionary in quote.magazines.values():
 				if mag.ammo_id == id: loaded += int(mag.count)
-			amount = "×%d（入膛 %d · 备用 %d）" % [loaded + int(quote.reserve_rounds),loaded,quote.reserve_rounds]
+			amount = "×%d" % (loaded + int(quote.reserve_rounds))
+			supply.tooltip_text += " · 入膛 %d · 备用 %d" % [loaded,quote.reserve_rounds]
+			supply.accessibility_name = supply.tooltip_text
 		InventorySkin.label(provisions,amount,InventorySkin.SILVER)
 	if quote.ok: _loadout_routes(kit,quote.routes)
 	InventorySkin.rule(kit)
 	var footer := InventorySkin.row(kit,5)
 	var insurance := CheckBox.new()
-	insurance.text = "同时投保"
+	insurance.text = "投保"
 	insurance.add_theme_font_size_override("font_size",9)
 	insurance.button_pressed = _with_insurance
 	footer.add_child(insurance)
 	insurance.toggled.connect(func(on: bool): _with_insurance = on; refresh_ui())
-	var summary := "已匹配 %d 件" % int(quote.owned)
-	if quote.has("readiness"): summary += "　战备 %s" % GameState.format_money(quote.readiness)
-	InventorySkin.label(footer,summary,InventorySkin.MUTED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var action := InventorySkin.action(footer,"整备 · %s" % GameState.format_money(quote.cost),_apply_loadout,true)
+	var summary := InventorySkin.label(footer,"战备 %s" % GameState.format_money(quote.readiness) if quote.has("readiness") else "",InventorySkin.MUTED)
+	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	summary.tooltip_text = "已匹配 %d 件现有装备" % int(quote.owned)
+	summary.mouse_filter = Control.MOUSE_FILTER_PASS
+	var action := InventorySkin.action(footer,"整备",_apply_loadout,true)
+	action.accessibility_name = "整备 · %s" % GameState.format_money(quote.cost)
+	InventorySkin.money_box(footer,int(quote.cost))
 	action.disabled = not quote.ok
 	if not quote.ok:
 		InventorySkin.label(kit,quote.msg,InventorySkin.DANGER)

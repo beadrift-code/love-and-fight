@@ -30,6 +30,12 @@ static func run(host: Node, check: Callable) -> void:
 	check.call(map.full_map_open and raid.player.controls_locked and not raid.story_banner.visible
 		and map._route_widgets.size() == exits.size() and map._routes.has("power_switch"),
 		"The M key opens every physical exit and the remote switch without a story banner covering the survey")
+	var route_row: Button = map._route_widgets[cart.id].button
+	map._journal_button.button_pressed = true
+	check.call(map._journal.is_visible_in_tree() and map._journal.get_child_count() > 0 and not route_row.is_visible_in_tree(),
+		"The mine journal opens over the route list with the deployment entry already recorded")
+	map._journal_button.button_pressed = false
+	check.call(not map._journal.is_visible_in_tree() and route_row.is_visible_in_tree(),"Leaving the journal restores the extraction controls")
 	var marks := {}
 	for kind: String in map.MARK_KINDS:
 		var icon: AtlasTexture = map._icons[kind]
@@ -172,6 +178,16 @@ static func run(host: Node, check: Callable) -> void:
 	raid._try_interact_in_raid()
 	raid._update_extractions_and_prompts(raid._power_left + 0.02)
 	check.call(raid.departure == gate.name, "A crossing completed on the last powered frame succeeds across different frame lengths")
+	raid.player.position = raid.underground_camp.pos
+	raid._check_raid_narrative_beats()
+	check.call(not raid.story_banner._active and map._journal.find_children("*","Label",true,false).any(func(n): return n.text == NarrativeDB.GOBLIN_CAMP_LINES.approach),
+		"Reaching the ropeway records its merchant's line without opening a combat subtitle")
+	raid._on_boss_event("mini_fungal_colossus","phase2")
+	check.call("击碎菌核" in raid.story_banner._text_lbl.text and map._journal.find_children("*","Label",true,false).any(func(n): return n.text == NarrativeDB.BOSS_LINES.mini_fungal_colossus.phase2),
+		"The shell phase shows its immediate counter while the journal preserves the boss dialogue")
+	raid.raid_time_left = 178.0
+	raid._check_raid_narrative_beats()
+	check.call("3 分钟" in raid.story_banner._text_lbl.text and raid.story_banner._active,"The live miasma warning still interrupts the field")
 	raid.free()
 
 

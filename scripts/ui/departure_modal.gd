@@ -8,6 +8,7 @@ signal loadout_requested
 var _balance: HBoxContainer
 var _readiness: Label
 var _buttons := {}
+var _briefing: Button
 
 
 func _ready() -> void:
@@ -29,8 +30,12 @@ func _ready() -> void:
 	_readiness.tooltip_text = "战备按穿戴装备的估值合计，含词条与配件。损毁装备不计入。"
 	_readiness.mouse_filter = Control.MOUSE_FILTER_PASS
 	_balance = InventorySkin.money_box(head)
+	_briefing = InventorySkin.action(head,"情报")
+	_briefing.toggle_mode = true
+	_briefing.tooltip_text = "查看各矿层的地标、物资与战备门槛"
+	_briefing.accessibility_name = _briefing.tooltip_text
 	InventorySkin.action(head,"战前配装",_open_loadout).tooltip_text = "查看三套预设、补购费用和配后可去的矿层"
-	InventorySkin.action(head,"×",close_modal).tooltip_text = "返回庄园 · Esc"
+	InventorySkin.close_button(head,close_modal,"返回庄园 · Esc")
 	InventorySkin.rule(body)
 	var cards := InventorySkin.row(body,6)
 	for id: String in RaidRoutes.ROUTES:
@@ -40,25 +45,29 @@ func _ready() -> void:
 		cards.add_child(card)
 		var column := InventorySkin.column(card,4)
 		var art := load("res://assets/sprites/ui/lift_%s.png" % id) as Texture2D
-		InventorySkin.picture(column,art,Vector2(152,55))
+		InventorySkin.picture(column,art,Vector2(152,68),route.landmark)
 		var title := InventorySkin.row(column,3)
 		InventorySkin.label(title,route.name,route.color).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		InventorySkin.label(title,route.label,InventorySkin.MUTED)
 		InventorySkin.rule(column)
-		InventorySkin.label(column,route.landmark)
-		InventorySkin.label(column,route.reward,route.color)
 		var way := InventorySkin.label(column,route.exit,InventorySkin.SILVER)
-		way.custom_minimum_size = Vector2(150,34)
+		way.custom_minimum_size = Vector2(150,26)
 		way.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var notes := InventorySkin.column(column,3)
+		notes.hide()
+		_briefing.toggled.connect(notes.set_visible)
+		InventorySkin.label(notes,route.landmark)
+		InventorySkin.label(notes,route.reward,route.color)
 		var requirement := int(route.requirement)
 		var threshold := "无战备门槛" if requirement == 0 else "战备 %s%s" % [GameState.format_money(requirement), " 或付 8 银" if id == "crypt" else ""]
-		InventorySkin.label(column,threshold,InventorySkin.MUTED)
+		InventorySkin.label(notes,threshold,InventorySkin.MUTED)
 		_buttons[id] = InventorySkin.action(column,"",_choose.bind(id),true)
 
 
 func open_modal() -> void:
+	_briefing.button_pressed = false
 	var value := RaidRoutes.readiness(GameState.equip_slots)
-	_readiness.text = "当前战备 %s" % GameState.format_money(value)
+	_readiness.text = "战备 %s" % GameState.format_money(value)
 	InventorySkin.set_money_box(_balance, GameState.gold)
 	for id: String in _buttons:
 		var fare := GameState.departure_quote(id)

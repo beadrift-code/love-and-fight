@@ -22,6 +22,7 @@ var _time_lbl: Label = null
 var _pact_lbl: Label = null
 var _hint_lbl: Label = null
 var _help_panel: PanelContainer
+var _hotbar: HBoxContainer
 var _condition_row: HBoxContainer
 var _condition_icons: Dictionary = {}
 var _condition_fills: Dictionary = {}
@@ -143,21 +144,22 @@ func _build_hud() -> void:
 		_pact_lbl.hide()
 
 	_condition_row = HBoxContainer.new()
-	_condition_row.add_theme_constant_override("separation", 3)
+	_condition_row.add_theme_constant_override("separation", 0)
 	tl_v.add_child(_condition_row)
 	for mark: StringName in [&"bleed", &"fracture", &"poison", &"slow", &"feather", &"ward", &"phoenix"]:
 		var slot := Control.new()
-		slot.custom_minimum_size = Vector2(16, 19)
+		slot.custom_minimum_size = Vector2(14, 15)
 		slot.mouse_filter = Control.MOUSE_FILTER_PASS
 		slot.accessibility_name = CombatMarks.GUIDE[mark]
 		_condition_row.add_child(slot)
-		var badge := InventorySkin.picture(slot, CombatMarks.texture(mark), CombatMarks.SIZE)
-		badge.size = CombatMarks.SIZE
+		var badge := InventorySkin.picture(slot, CombatMarks.texture(mark, true), CombatMarks.BADGE_SIZE)
+		badge.position = Vector2(2, 1)
+		badge.size = CombatMarks.BADGE_SIZE
 		var track := ColorRect.new()
 		track.color = Color("#302936")
 		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		track.position = Vector2(1, 17)
-		track.size = Vector2(14, 2)
+		track.position = Vector2(2, 12)
+		track.size = Vector2(CombatMarks.BADGE_SIZE.x, 1)
 		slot.add_child(track)
 		var fill := ColorRect.new()
 		fill.color = CombatMarks.PAPER
@@ -208,28 +210,32 @@ func _build_hud() -> void:
 	root.add_child(_prompt_lbl)
 
 	# Bottom-Left 6-Slot Hotbar
-	var hb := HBoxContainer.new()
-	hb.position = Vector2(8, 6)
-	hb.add_theme_constant_override("separation", 2)
-	root.add_child(hb)
+	_hotbar = HBoxContainer.new()
+	_hotbar.position = Vector2(8, 6)
+	_hotbar.add_theme_constant_override("separation", 2)
+	root.add_child(_hotbar)
 	_slot_idle = _raid_frame(Color("#625966"), 0)
 	_slot_active = _raid_frame(Color("#edc586"), 0)
 	_slot_active.border_width_top = 2
 	for i in range(6):
 		var slot := PanelContainer.new()
-		hb.add_child(slot)
+		_hotbar.add_child(slot)
 		_slot_panels.append(slot)
 		_build_raid_slot(slot, i)
+
+
+func set_field_controls_visible(shown: bool) -> void:
+	_hotbar.visible = shown
+	_help_panel.visible = shown
 
 
 func _toggle_help() -> void:
 	_help_open = not _help_open
 	_hint_lbl.visible = _help_open
-	_help_panel.visible = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and _hint_lbl != null and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
+	if visible and _help_panel != null and _help_panel.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
 		_toggle_help()
 		get_viewport().set_input_as_handled()
 
@@ -400,7 +406,7 @@ func _update_conditions() -> void:
 		if slot.visible:
 			any_active = true
 			var fill: ColorRect = _condition_fills[mark]
-			fill.size.x = maxi(1, roundi(14 * fraction))
+			fill.size.x = maxi(1, roundi(CombatMarks.BADGE_SIZE.x * fraction))
 			slot.tooltip_text = "%s · %d 秒" % [CombatMarks.GUIDE[mark], ceili(remaining)]
 			combat_readout.teach(mark)
 	_condition_row.visible = any_active
@@ -414,7 +420,7 @@ func refresh_hud() -> void:
 		InventorySkin.set_money_box(_gold_box, GameState.gold)
 	var gdef: Dictionary = ItemDB.get_girl(GameState.active_partner_id)
 	_pact_lbl.text = "♥%s" % str(gdef.get("name", "无"))
-	_hint_lbl.text = "[Tab]包 [M]图 [Shift]滚 [R]换弹 [X]切枪 [F]钩" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互    Z 远近"
+	_hint_lbl.text = "Tab 背包　M 地图与见闻　Shift 翻滚　R 换弹　X 切枪　F 钩索" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互    Z 远近"
 
 	var active_idx: int = player_ref.active_slot if player_ref != null else 0
 	var slot_defs: Array[String] = [

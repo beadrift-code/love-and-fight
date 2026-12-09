@@ -18,7 +18,7 @@ var ITEMS: Dictionary = {}
 const BASE_ITEMS: Dictionary = {
 	# ==================== PICKAXES (2x3) ====================
 	"pick_relief_iron": {
-		"id":"pick_relief_iron", "name":"锈铁矿镐", "cat":"pickaxe", "rarity":1, "req_rep":1,
+		"id":"pick_relief_iron", "name":"领地救济镐", "cat":"pickaxe", "rarity":1, "req_rep":1,
 		"w":2, "h":3, "max_stack":1, "weight":2.1, "price":0, "sell_value":0,
 		"pick_power":1, "mine_speed":1.0, "noise":56.0, "icon":"res://assets/sprites/items/pick_relief_iron.png",
 		"desc":"巴林打在旧铁上的鸦印，是庄园矿工救济库的记号。"
@@ -52,7 +52,7 @@ const BASE_ITEMS: Dictionary = {
 		"damage": 20, "armor_dmg": 8.0, "pen_level": 1, "crit_chance": 0.12,
 		"cooldown": 0.28, "reach": 40.0, "knockback": 155.0, "beam": false, "stamina_cost": 6.0,
 		"icon": "res://assets/sprites/items/wpn_shortsword.png",
-		"desc": "1×3 | 穿甲1 | 轻快近战银刃，极低体力消耗。"
+		"desc": "灰鸦领地制式巡夜短剑，剑身窄利轻手，挥斩耗力极低。"
 	},
 	"wpn_bloodsword": {
 		"id": "wpn_bloodsword", "name": "猩红誓约", "cat": "weapon", "wtype": "melee", "rarity": 5, "req_rep": 2,
@@ -61,7 +61,7 @@ const BASE_ITEMS: Dictionary = {
 		"cooldown": 0.42, "reach": 50.0, "knockback": 220.0, "beam": true, "stamina_cost": 12.0,
 		"proj_speed": 330.0, "proj_color": "#e85d68",
 		"icon": "res://assets/sprites/items/wpn_bloodsword.png",
-		"desc": "2×4 | 穿甲4 | 挥砍斩出穿透绯红月牙剑气，无视低级护甲！"
+		"desc": "挥斩时激出穿透敌阵的绯红月牙剑气，足以劈开中层铁甲。"
 	},
 	"wpn_crossbow": {
 		"id": "wpn_crossbow", "name": "猎手连弩", "cat": "weapon", "wtype": "ranged", "rarity": 2, "req_rep": 1,
@@ -70,7 +70,7 @@ const BASE_ITEMS: Dictionary = {
 		"cooldown": 0.24, "mag_size": 8, "reload_time": 1.35, "pellets": 1,
 		"proj_speed": 440.0, "knockback": 90.0, "noise": 46.0, "proj_color": "#ded5d8",
 		"icon": "res://assets/sprites/items/wpn_crossbow.png",
-		"desc": "3×2 | 弹匣8 | 低噪连射劲弩，穿透随所装弹药等级变化！"
+		"desc": "低噪连射劲弩，弹匣容量 8 发，穿甲随所装箭弹等级变化。"
 	},
 	"wpn_musket": {
 		"id": "wpn_musket", "name": "黄铜燧发长铳", "cat": "weapon", "wtype": "ranged", "rarity": 3, "req_rep": 1,
@@ -79,7 +79,7 @@ const BASE_ITEMS: Dictionary = {
 		"cooldown": 0.65, "mag_size": 4, "reload_time": 1.85, "pellets": 1,
 		"proj_speed": 580.0, "knockback": 250.0, "noise": 140.0, "proj_color": "#fae078",
 		"icon": "res://assets/sprites/items/wpn_musket.png",
-		"desc": "4×2 | 弹匣4 | 重型高伤火枪，配高穿弹可一枪击穿重甲精英！"
+		"desc": "沉重精准的黄铜燧发长铳，装填穿甲弹时足以一枪洞穿重甲强敌。"
 	},
 	"wpn_scattergun": {
 		"id": "wpn_scattergun", "name": "双管猎铳", "cat": "weapon", "wtype": "ranged", "rarity": 4, "req_rep": 2,
@@ -88,7 +88,7 @@ const BASE_ITEMS: Dictionary = {
 		"cooldown": 0.58, "mag_size": 5, "reload_time": 1.75, "pellets": 4,
 		"proj_speed": 490.0, "knockback": 210.0, "noise": 165.0, "proj_color": "#e85d68",
 		"icon": "res://assets/sprites/items/wpn_scattergun.png",
-		"desc": "3×2 | 弹匣5 | 单发倾泻 4 颗霰弹珠，近距瞬间撕裂兽群与护甲耐久！"
+		"desc": "单发倾泻 4 枚霰弹铅珠，近距瞬间撕裂兽群与重甲护板。"
 	},
 	"wpn_astral_staff": {
 		"id": "wpn_astral_staff", "name": "星象银杖", "cat": "weapon", "wtype": "magic", "rarity": 4, "req_rep": 2,
@@ -97,7 +97,7 @@ const BASE_ITEMS: Dictionary = {
 		"cooldown": 0.36, "proj_speed": 300.0, "knockback": 110.0, "bounces": 4, "stamina_cost": 9.0,
 		"proj_color": "#cfa8f5",
 		"icon": "res://assets/sprites/items/wpn_astral_staff.png",
-		"desc": "2×4 | 穿甲3 | 无需弹药，发射在洞穴岩壁间反弹 4 次的星界秘法球！"
+		"desc": "无需弹药，挥杖放出在矿道岩壁间折返 4 次的星轨银球。"
 	},
 	"wpn_void_scepter": {
 		"id": "wpn_void_scepter", "name": "旧月权杖", "cat": "weapon", "wtype": "magic", "rarity": 6, "req_rep": 3,
@@ -106,7 +106,7 @@ const BASE_ITEMS: Dictionary = {
 		"cooldown": 0.34, "proj_speed": 380.0, "knockback": 140.0, "bounces": 3, "pierce": 2, "stamina_cost": 11.0,
 		"proj_color": "#ff5c6c",
 		"icon": "res://assets/sprites/items/wpn_void_scepter.png",
-		"desc": "2×4 | 穿甲5 | 发射穿透兼反弹的赤红虚空球，Boss 杀手！"
+		"desc": "封渊骑士团遗留的旧月权杖，释放穿透兼折返的赤红蚀月光球。"
 	},
 
 	# ==================== AMMO (2x1 boxes; weight per round plus box tare) ====================
@@ -164,7 +164,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "3×3 | 防护2级 · 耐久55 | 生命+25，轻便耐穿。"
 	},
 	"arm_inquisitor_plate": {
-		"id": "arm_inquisitor_plate", "name": "审判官黑铁胸甲", "cat": "armor", "rarity": 4, "req_rep": 2,
+		"id": "arm_inquisitor_plate", "name": "审判铁胸甲", "cat": "armor", "rarity": 4, "req_rep": 2,
 		"w": 3, "h": 3, "max_stack": 1, "weight": 6.5, "price": 490, "sell_value": 220,
 		"armor_class": 4, "max_durability": 100.0, "hp_bonus": 55,
 		"icon": "res://assets/sprites/items/arm_inquisitor_plate.png",
@@ -194,7 +194,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "提供 4×2 快捷胸挂格，换弹提速 25%。"
 	},
 	"rig_abyss_tactical": {
-		"id": "rig_abyss_tactical", "name": "勘探队弹药胸带", "cat": "rig", "rarity": 5, "req_rep": 3,
+		"id": "rig_abyss_tactical", "name": "勘探弹药胸带", "cat": "rig", "rarity": 5, "req_rep": 3,
 		"w": 3, "h": 2, "max_stack": 1, "weight": 2.4, "price": 620, "sell_value": 280,
 		"grid_cols": 4, "grid_rows": 3, "reload_bonus": 0.38,
 		"icon": "res://assets/sprites/items/rig_hunter.png",
@@ -214,7 +214,7 @@ const BASE_ITEMS: Dictionary = {
 		"w": 3, "h": 3, "max_stack": 1, "weight": 2.6, "price": 460, "sell_value": 210,
 		"grid_cols": 8, "grid_rows": 6, "carry_bonus": 10.0,
 		"icon": "res://assets/sprites/items/bag_darkmoon.png",
-		"desc": "扩容至 8×6 巨型网格背包，轻松塞下两幅大红油画！负重+10kg。"
+		"desc": "扩容至 8×6 巨型网格背包，足以容下两幅旧庭油画，负重上限 +10kg。"
 	},
 	"bag_abyss_expedition": {
 		"id": "bag_abyss_expedition", "name": "地底勘探重囊", "cat": "bag", "rarity": 5, "req_rep": 3,
@@ -254,24 +254,24 @@ const BASE_ITEMS: Dictionary = {
 		"w": 1, "h": 1, "max_stack": 6, "weight": 0.12, "price": 24, "sell_value": 10,
 		"heal": 18, "cures": "bleed", "use_sec": 1.3,
 		"icon": "res://assets/sprites/items/med_bandage.png",
-		"desc": "读条 1.3s · 止住【流血】并回复 18 生命。灰布卷上还带着鸦羽药房淡淡的苦艾味。"
+		"desc": "耗时 1.3s · 止住【流血】并回复 18 生命。灰布卷上还带着鸦羽药房淡淡的苦艾味。"
 	},
 	"med_splint": {
 		"id": "med_splint", "name": "橡木正骨夹板", "cat": "consumable", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 2, "max_stack": 4, "weight": 0.22, "price": 38, "sell_value": 16,
 		"heal": 20, "cures": "fracture", "use_sec": 1.9,
 		"icon": "res://assets/sprites/items/med_splint.png",
-		"desc": "读条 1.9s · 固定【骨折】并回复 20 生命。在断桥摔折腿时，这是逃出瘴气的唯一指望。"
+		"desc": "耗时 1.9s · 固定【骨折】并回复 20 生命。在断桥摔折腿时，这是逃出瘴气的唯一指望。"
 	},
 	"med_antidote": {
 		"id": "med_antidote", "name": "草药清毒剂", "cat": "consumable", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 5, "weight": 0.18, "price": 42, "sell_value": 18,
 		"heal": 25, "cures": "poison", "use_sec": 1.5,
 		"icon": "res://assets/sprites/items/med_antidote.png",
-		"desc": "读条 1.5s · 清除【孢子中毒】并回复 25 生命。咽下去像吞了一口生锈铁水，但真能保命。"
+		"desc": "耗时 1.5s · 清除【孢子中毒】并回复 25 生命。咽下去像吞了一口生锈铁水，但真能保命。"
 	},
 	"key_miner_foreman": {
-		"id": "key_miner_foreman", "name": "矿工工头室钥匙", "cat": "keycard", "rarity": 2, "req_rep": 1,
+		"id": "key_miner_foreman", "name": "工头室铁钥", "cat": "keycard", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 5, "weight": 0.08, "price": 120, "sell_value": 55,
 		"icon": "res://assets/sprites/items/key_miner_foreman.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。五十年前矿难中失踪工头的旧铜钥，能直接拧开上锁暗匣与旧铁门。"
@@ -289,7 +289,7 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "可挂入钥匙串（阵亡不掉）。皇家炼金术士留下的铜蚀门禁牌，边缘还沾着幽蓝菌斑。"
 	},
 	"key_dungeon_gold": {
-		"id": "key_dungeon_gold", "name": "地牢金库钥匙", "cat": "keycard", "rarity": 4, "req_rep": 2,
+		"id": "key_dungeon_gold", "name": "旧金库铜钥", "cat": "keycard", "rarity": 4, "req_rep": 2,
 		"w": 1, "h": 2, "max_stack": 3, "weight": 0.1, "price": 280, "sell_value": 140,
 		"icon": "res://assets/sprites/items/key_dungeon_gold.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。刻着灰鸦旧徽的沉重金钥，可免去撬锁直接打开任意密室与保险箱。"
@@ -306,34 +306,6 @@ const BASE_ITEMS: Dictionary = {
 		"icon": "res://assets/sprites/items/key_crimson_red.png",
 		"desc": "可挂入钥匙串（阵亡不掉）。浸过圣血与审判官指印的暗红门禁，唯一能叩开中深层「血族绝密宝库」的凭证。"
 	},
-	"acc_hermes_boots": {
-		"id": "acc_hermes_boots", "name": "暗月疾风长靴", "cat": "accessory", "rarity": 3, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 0.6, "price": 260, "sell_value": 120,
-		"speed_bonus": 0.22,
-		"icon": "res://assets/sprites/items/acc_hermes_boots.png",
-		"desc": "饰品槽 | 移动速度永久 +22%，跑刀搜刮神装！"
-	},
-	"acc_cobalt_shield": {
-		"id": "acc_cobalt_shield", "name": "秘银抗衡圆盾", "cat": "accessory", "rarity": 4, "req_rep": 2,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 1.2, "price": 380, "sell_value": 175,
-		"no_knockback": true, "hp_bonus": 20,
-		"icon": "res://assets/sprites/items/acc_cobalt_shield.png",
-		"desc": "饰品槽 | 免疫击退并提升 +20 生命上限，硬刚 Boss 必备！"
-	},
-	"acc_lucky_charm": {
-		"id": "acc_lucky_charm", "name": "摸金暗月护符", "cat": "accessory", "rarity": 5, "req_rep": 2,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 0.2, "price": 520, "sell_value": 240,
-		"loot_luck": 0.35,
-		"icon": "res://assets/sprites/items/acc_lucky_charm.png",
-		"desc": "饰品槽 | 容器与精英尸体中发现金色、红色珍品的概率 +35%！"
-	},
-	"acc_miner_band": {
-		"id": "acc_miner_band", "name": "深渊疾掘指环", "cat": "accessory", "rarity": 3, "req_rep": 1,
-		"w": 1, "h": 1, "max_stack": 1, "weight": 0.15, "price": 290, "sell_value": 130,
-		"mine_bonus": 0.30, "reach_bonus": 20.0,
-		"icon": "res://assets/sprites/items/acc_miner_band.png",
-		"desc": "饰品槽 | 挖掘速度 +30%，挖掘与搭平台触及距离 +1.2 格！"
-	},
 	"item_bomb": {
 		"id": "item_bomb", "name": "黑火药爆破弹", "cat": "tool", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 6, "weight": 0.35, "price": 38, "sell_value": 15,
@@ -344,13 +316,13 @@ const BASE_ITEMS: Dictionary = {
 		"id": "pot_heal", "name": "猩红愈合药剂", "cat": "consumable", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 5, "weight": 0.28, "price": 45, "sell_value": 20, "heal": 55, "use_sec": 2.1,
 		"icon": "res://assets/sprites/items/pot_heal.png",
-		"desc": "读条 2.1s · 回复 55 生命（翻滚可中断）。用血苔与烈酒熬成的浓稠药液，喝完喉咙火辣辣地发烫。"
+		"desc": "耗时 2.1s · 回复 55 生命（翻滚可中断）。用血苔与烈酒熬成的浓稠药液，喝完喉咙火辣辣地发烫。"
 	},
 	"pot_crimson_elixir": {
 		"id": "pot_crimson_elixir", "name": "浓缩血髓合剂", "cat": "consumable", "rarity": 4, "req_rep": 2,
 		"w": 1, "h": 2, "max_stack": 3, "weight": 0.35, "price": 115, "sell_value": 52, "heal": 120, "cures": "all", "use_sec": 2.5,
 		"icon": "res://assets/sprites/items/pot_crimson_elixir.png",
-		"desc": "读条 2.5s · 回复 120 生命、回满耐力并净化全部伤病。教会严禁流传的禁药，一瓶足以把半只脚踏进棺材的人拽回来。"
+		"desc": "耗时 2.5s · 回复 120 生命、回满耐力并净化全部伤病。教会严禁流传的禁药，一瓶足以把半只脚踏进棺材的人拽回来。"
 	},
 	"pot_feather": {
 		"id": "pot_feather", "name": "羽落疾行灵药", "cat": "consumable", "rarity": 3, "req_rep": 1,
@@ -406,27 +378,27 @@ const BASE_ITEMS: Dictionary = {
 		"desc": "瓶口还留着猩红王庭旧酒窖的暗红蜡封。对薇薇安而言，这不只是陈年佳酿，更是回不去的旧日余味。"
 	},
 	"relic_chalice": {
-		"id": "relic_chalice", "name": "黄金祭礼圣爵", "cat": "loot", "rarity": 4,
+		"id": "relic_chalice", "name": "礼拜堂金爵", "cat": "loot", "rarity": 4,
 		"w": 2, "h": 2, "max_stack": 1, "weight": 1.8, "price": 260, "sell_value": 215, "buyback_tag": "antique",
 		"gift_affection": 16, "fav_girl": "celine",
 		"icon": "res://assets/sprites/items/relic_chalice.png",
 		"desc": "旧矿区礼拜堂遗落的镀金圣杯，杯沿留着细小磕痕。赛琳曾用它给被困井底的矿工分过最后半杯水。"
 	},
 	"relic_idol": {
-		"id": "relic_idol", "name": "暗月古神金像", "cat": "loot", "rarity": 5,
+		"id": "relic_idol", "name": "残月古金像", "cat": "loot", "rarity": 5,
 		"w": 2, "h": 3, "max_stack": 1, "weight": 4.2, "price": 660, "sell_value": 560, "buyback_tag": "antique",
 		"gift_affection": 22, "fav_girl": "luna",
 		"icon": "res://assets/sprites/items/relic_idol.png",
 		"desc": "面容模糊的纯金古像，触碰时有极轻的共鸣。露娜觉得它和那位失踪炼金术士桌上的摆件一模一样。"
 	},
 	"relic_abyss_core": {
-		"id": "relic_abyss_core", "name": "深渊传送晶核", "cat": "loot", "rarity": 5,
+		"id": "relic_abyss_core", "name": "封渊晶核", "cat": "loot", "rarity": 5,
 		"w": 1, "h": 2, "max_stack": 1, "weight": 0.9, "price": 580, "sell_value": 480, "buyback_tag": "ore",
 		"icon": "res://assets/sprites/items/relic_abyss_core.png",
 		"desc": "从封渊祭坛剥离的高能晶核，脉动间能撕开短暂的空间裂隙，足以唤醒最底层的深渊传送圣坛。"
 	},
 	"relic_painting": {
-		"id": "relic_painting", "name": "血族始祖古画", "cat": "loot", "rarity": 6,
+		"id": "relic_painting", "name": "旧王庭油画", "cat": "loot", "rarity": 6,
 		"w": 3, "h": 4, "max_stack": 1, "weight": 6.2, "price": 1580, "sell_value": 1350, "buyback_tag": "antique",
 		"gift_affection": 30, "fav_girl": "vivian",
 		"icon": "res://assets/sprites/items/relic_painting.png",
@@ -446,112 +418,112 @@ var FURNITURE_DEFS: Dictionary = {}
 
 const BASE_FURNITURE_DEFS: Dictionary = {
 	"furn_coffin_bed": {
-		"id": "furn_coffin_bed", "name": "绯红丝绒棺材床", "tw": 3, "th": 2, "price": 220, "req_rep": 1,
+		"id": "furn_coffin_bed", "name": "丝绒棺榻", "tw": 3, "th": 2, "price": 220, "req_rep": 1,
 		"comfort": 36, "theme": "gothic_crimson", "role": "bed", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_coffin_bed.png",
-		"desc": "【床榻 · 哥特绯红 +36】夜裔血族最爱的丝绒寝具。"
+		"desc": "哥特绯红 · 舒适 +36。夜裔血族偏爱的深红丝绒寝具。"
 	},
 	"furn_oak_bed": {
-		"id": "furn_oak_bed", "name": "暗橡雕花大床", "tw": 3, "th": 2, "price": 120, "req_rep": 1,
+		"id": "furn_oak_bed", "name": "雕花橡木床", "tw": 3, "th": 2, "price": 120, "req_rep": 1,
 		"comfort": 22, "theme": "neutral", "role": "bed", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_oak_bed.png",
-		"desc": "【床榻 · 通用 +22】稳固舒适的雕花木床。"
+		"desc": "通用床榻 · 舒适 +22。沉实耐用的雕花暗橡木床。"
 	},
 	"furn_silk_hammock": {
-		"id": "furn_silk_hammock", "name": "紫晶蛛丝吊床", "tw": 3, "th": 2, "price": 210, "req_rep": 1,
+		"id": "furn_silk_hammock", "name": "银丝吊床", "tw": 3, "th": 2, "price": 210, "req_rep": 1,
 		"comfort": 34, "theme": "spider_silk", "role": "bed", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_silk_hammock.png",
-		"desc": "【床榻 · 蛛丝暗阁 +34】阿拉克涅最爱的高弹性秘银蛛丝床。"
+		"desc": "蛛丝暗阁 · 舒适 +34。阿拉克涅偏爱的柔韧银丝吊床。"
 	},
 	"furn_jelly_bed": {
-		"id": "furn_jelly_bed", "name": "星光软垫圆床", "tw": 3, "th": 2, "price": 200, "req_rep": 1,
+		"id": "furn_jelly_bed", "name": "菌光软榻", "tw": 3, "th": 2, "price": 200, "req_rep": 1,
 		"comfort": 34, "theme": "glow_alchemy", "role": "bed", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_jelly_bed.png",
-		"desc": "【床榻 · 幽光炼金 +34】露娜最爱的弹性萤光软床。"
+		"desc": "幽光炼金 · 舒适 +34。微凉回弹的荧光菌垫软榻，露娜格外喜欢。"
 	},
 	"furn_gold_hoard_bed": {
-		"id": "furn_gold_hoard_bed", "name": "龙炎金币宝堆榻", "tw": 3, "th": 2, "price": 260, "req_rep": 2,
+		"id": "furn_gold_hoard_bed", "name": "鎏金财宝榻", "tw": 3, "th": 2, "price": 260, "req_rep": 2,
 		"comfort": 40, "theme": "lava_hearth", "role": "bed", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_gold_hoard_bed.png",
-		"desc": "【床榻 · 熔岩暖巢 +40】伊格妮丝梦寐以求的闪亮财宝床！"
+		"desc": "熔岩暖巢 · 舒适 +40。铺满鎏金垫与旧币的暖榻，正合伊格妮丝的脾胃。"
 	},
 	"furn_prayer_cot": {
-		"id": "furn_prayer_cot", "name": "星月圣洁祷告榻", "tw": 3, "th": 2, "price": 215, "req_rep": 1,
+		"id": "furn_prayer_cot", "name": "星纹祷告榻", "tw": 3, "th": 2, "price": 215, "req_rep": 1,
 		"comfort": 35, "theme": "astral_mystic", "role": "bed", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_prayer_cot.png",
-		"desc": "【床榻 · 星象秘法 +35】赛琳偏爱的静谧星纹长榻。"
+		"desc": "星象秘法 · 舒适 +35。赛琳偏爱的静谧星纹长榻。"
 	},
 	"furn_candelabra": {
 		"id": "furn_candelabra", "name": "银枝三头烛台", "tw": 1, "th": 2, "price": 85, "req_rep": 1,
 		"comfort": 18, "theme": "gothic_crimson", "role": "light", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_candelabra.png",
-		"desc": "【光源 · 哥特绯红 +18】纯银锻造的暖光烛台。"
+		"desc": "哥特绯红 · 光源 +18。旧银锻造的三枝暖光烛台。"
 	},
 	"furn_chandelier": {
-		"id": "furn_chandelier", "name": "水晶黄铜吊灯", "tw": 2, "th": 2, "price": 160, "req_rep": 1,
+		"id": "furn_chandelier", "name": "黄铜水晶吊灯", "tw": 2, "th": 2, "price": 160, "req_rep": 1,
 		"comfort": 28, "theme": "gothic_crimson", "role": "light", "ceiling": true,
 		"sprite": "res://assets/sprites/furniture/furn_chandelier.png",
-		"desc": "【吊顶光源 · 哥特绯红 +28】悬挂于天花板的华丽水晶灯。"
+		"desc": "哥特绯红 · 吊灯 +28。悬于穹顶的黄铜水晶吊灯，灯火温润。"
 	},
 	"furn_soul_lantern": {
-		"id": "furn_soul_lantern", "name": "幽冥魂火立灯", "tw": 1, "th": 2, "price": 115, "req_rep": 1,
+		"id": "furn_soul_lantern", "name": "幽火落地灯", "tw": 1, "th": 2, "price": 115, "req_rep": 1,
 		"comfort": 24, "theme": "astral_mystic", "role": "light", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_soul_lantern.png",
-		"desc": "【光源 · 星象秘法 +24】散发淡蓝星火的修道院落地提灯。"
+		"desc": "星象秘法 · 光源 +24。散发淡蓝星火的修道院落地提灯。"
 	},
 	"furn_vanity_mirror": {
-		"id": "furn_vanity_mirror", "name": "古典秘银魔镜", "tw": 2, "th": 3, "price": 195, "req_rep": 1,
+		"id": "furn_vanity_mirror", "name": "银框梳妆镜", "tw": 2, "th": 3, "price": 195, "req_rep": 1,
 		"comfort": 30, "theme": "gothic_crimson", "role": "decor", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_vanity_mirror.png",
-		"desc": "【陈设 · 哥特绯红 +30】连血族也能映出倩影的附魔梳妆镜。"
+		"desc": "哥特绯红 · 舒适 +30。旧银框梳妆镜，连夜裔也能映出清晰轮廓。"
 	},
 	"furn_velvet_drape": {
-		"id": "furn_velvet_drape", "name": "猩红皇室窗幔", "tw": 2, "th": 3, "price": 150, "req_rep": 1,
+		"id": "furn_velvet_drape", "name": "暗红丝绒幔", "tw": 2, "th": 3, "price": 150, "req_rep": 1,
 		"comfort": 25, "theme": "gothic_crimson", "role": "decor", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_velvet_drape.png",
-		"desc": "【陈设 · 哥特绯红 +25】厚重的哥特丝绒窗帘。"
+		"desc": "哥特绯红 · 舒适 +25。厚重垂坠的暗红丝绒窗幔。"
 	},
 	"furn_rose_vase": {
-		"id": "furn_rose_vase", "name": "血蔷薇白瓷瓶", "tw": 1, "th": 1, "price": 65, "req_rep": 1,
+		"id": "furn_rose_vase", "name": "蔷薇白瓷瓶", "tw": 1, "th": 1, "price": 65, "req_rep": 1,
 		"comfort": 14, "theme": "gothic_crimson", "role": "decor", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_rose_vase.png",
-		"desc": "【小摆件 · 哥特绯红 +14】永不凋谢的暗月红蔷薇。"
+		"desc": "哥特绯红 · 舒适 +14。细颈白瓷瓶里插着一枝永不凋谢的暗红蔷薇。"
 	},
 	"furn_dining_table": {
-		"id": "furn_dining_table", "name": "金爵晚宴长桌", "tw": 3, "th": 2, "price": 175, "req_rep": 1,
+		"id": "furn_dining_table", "name": "橡木晚宴桌", "tw": 3, "th": 2, "price": 175, "req_rep": 1,
 		"comfort": 26, "theme": "gothic_crimson", "role": "decor", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_dining_table.png",
-		"desc": "【陈设 · 哥特绯红 +26】铺着红绒桌旗与金杯的晚宴桌。"
+		"desc": "哥特绯红 · 舒适 +26。铺着暗红桌旗与银杯的橡木晚宴长桌。"
 	},
 	"furn_bookshelf": {
-		"id": "furn_bookshelf", "name": "禁忌古籍高书架", "tw": 2, "th": 3, "price": 170, "req_rep": 1,
+		"id": "furn_bookshelf", "name": "胡桃木书架", "tw": 2, "th": 3, "price": 170, "req_rep": 1,
 		"comfort": 28, "theme": "astral_mystic", "role": "decor", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_bookshelf.png",
-		"desc": "【陈设 · 星象秘法 +28】摆满深渊秘典的高大胡桃木书架。"
+		"desc": "星象秘法 · 舒适 +28。摆满旧领地手札与星图的胡桃木高书架。"
 	},
 	"furn_cauldron": {
-		"id": "furn_cauldron", "name": "幽光炼金坩埚", "tw": 2, "th": 2, "price": 180, "req_rep": 1,
+		"id": "furn_cauldron", "name": "青铜炼金釜", "tw": 2, "th": 2, "price": 180, "req_rep": 1,
 		"comfort": 28, "theme": "glow_alchemy", "role": "light", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_cauldron.png",
-		"desc": "【光源 · 幽光炼金 +28】咕嘟冒泡的青蓝荧光炼金釜。"
+		"desc": "幽光炼金 · 光源 +28。微微冒泡的青铜炼金釜，泛着柔和蓝光。"
 	},
 	"furn_fireplace": {
-		"id": "furn_fireplace", "name": "黑曜石暖巢壁炉", "tw": 3, "th": 3, "price": 240, "req_rep": 1,
+		"id": "furn_fireplace", "name": "黑曜石壁炉", "tw": 3, "th": 3, "price": 240, "req_rep": 1,
 		"comfort": 38, "theme": "lava_hearth", "role": "light", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_fireplace.png",
-		"desc": "【光源 · 熔岩暖巢 +38】炉火熊熊的黑曜石大壁炉。"
+		"desc": "熔岩暖巢 · 光源 +38。炭火长明的黑曜石大壁炉，驱散山谷湿冷。"
 	},
 	"furn_spider_loom": {
-		"id": "furn_spider_loom", "name": "暗木织影织机", "tw": 2, "th": 2, "price": 175, "req_rep": 1,
+		"id": "furn_spider_loom", "name": "暗木纺丝机", "tw": 2, "th": 2, "price": 175, "req_rep": 1,
 		"comfort": 30, "theme": "spider_silk", "role": "light", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_spider_loom.png",
-		"desc": "【光源 · 蛛丝暗阁 +30】挂着发光紫晶丝线的精巧织机。"
+		"desc": "蛛丝暗阁 · 光源 +30。绷着微光紫丝的精巧暗木织机。"
 	},
 	"furn_gargoyle": {
-		"id": "furn_gargoyle", "name": "夜翼石像鬼立柱", "tw": 1, "th": 2, "price": 110, "req_rep": 1,
+		"id": "furn_gargoyle", "name": "石像鬼立柱", "tw": 1, "th": 2, "price": 110, "req_rep": 1,
 		"comfort": 19, "theme": "gothic_crimson", "role": "decor", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_gargoyle.png",
-		"desc": "【陈设 · 哥特绯红 +19】威严而雅致的古堡石雕。"
+		"desc": "哥特绯红 · 舒适 +19。沉稳古朴的古堡石雕立柱。"
 	},
 }
 
@@ -608,7 +580,7 @@ const GIRL_DEFS: Dictionary = {
 		"portrait": "res://assets/sprites/portraits/celine_portraits.png",
 		"tint": Color(0.80, 0.88, 1.0, 1.0), "fav_gift": "relic_chalice", "reward_item": "wpn_astral_staff",
 		"blessing_name": "灵视透视 & 幽冥快撤",
-		"blessing_desc": "隔墙微光标出附近宝箱位置，所有固定撤离点读条加快 35%！"
+		"blessing_desc": "隔墙微光标出附近宝箱位置，所有固定撤离点撤离提速 35%。"
 	},
 }
 

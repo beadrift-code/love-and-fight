@@ -1,13 +1,14 @@
 """Bestiary filmstrips. Rows are boss phases. The first eight columns retain their original pose indices."""
 from .canvas import Canvas, save, strip, gem, INK, MID, IRON, SILVER, PARCH, GOLD, BRASS, WALNUT, OAK, WINE, ROSE
 from .mineworks import chest
+from . import deep_enemies
 from PIL import Image
 
 SIZES = {"bat":(24,14), "slime":(17,15), "mimic":(19,16), "spore_bomber":(18,16),
          "cave_spider":(24,14), "mini_spider_queen":(34,20), "mini_fungal_colossus":(36,29),
          "lava_golem":(30,24), "goblin_bomber":(23,22), "skeleton":(25,24),
-         "sniper_skeleton":(28,24), "shadow_assassin":(27,23), "abyss_shieldbearer":(30,27),
-         "crimson_warlock":(25,24), "mini_crimson_duke":(34,30), "boss_warden":(38,34)}
+         "sniper_skeleton":(28,24), "shadow_assassin":(35,25), "abyss_shieldbearer":(35,29),
+         "crimson_warlock":(34,30), "mini_crimson_duke":(34,30), "boss_warden":(38,34)}
 BOSSES=("mini_spider_queen","mini_fungal_colossus","mini_crimson_duke","boss_warden")
 COIL, LOCK, FOLLOW, SETTLE = range(8, 12)
 PREPARE = (4, COIL, LOCK)
@@ -19,6 +20,14 @@ def bat(c,f):
     span=[10,8,6,9,3,11,5,7,5,3,10,7][f]; top=[0,2,6,4,1,5,4,0,0,0,3,1][f]
     for side in [-1,1]:
         def at(x,h): return (cx+side*x,h)
+        if f in PREPARE:
+            # The outer fingers point up like two sickles; a dark notch separates them from the ears.
+            high=0 if f==LOCK else 1
+            c.poly("#764359",at(1,8),at(5,5),at(8,high+1),at(10,high),at(8,7),
+                   at(6,6),at(6,10),at(3,8),edge=INK)
+            c.line("#dc929b",at(2,7),at(6,4),at(9,high+1))
+            if f==LOCK: c.line("#efd7bc",at(7,3),at(9,1))
+            continue
         c.poly("#764657",at(1,y),at(4,top+2),at(span-2,top),at(span,top+1),at(span-1,top+5),
                at(span-3,top+3),at(span-5,top+6),at(4,y+3),at(1,y+4),edge=INK)
         c.line("#c17b7a",at(2,y),at(4,top+2),at(span-2,top+1))
@@ -123,6 +132,15 @@ def spore(c,f):
 
 def slime(c,f):
     x=c.w//2; y=c.h-1; hop=[0,1,3,1,-1,2,0,1,-2,-4,3,0][f]
+    if f in PREPARE:
+        high={4:6,COIL:5,LOCK:4}[f]
+        c.poly("#527e7b",(0,y-1),(0,y-3),(3,y-high),(7,y-high-1),(12,y-high),
+               (16,y-3),(16,y-1),(12,y),(3,y),edge=INK)
+        c.line("#a5daca",(2,y-3),(4,y-high+1),(8,y-high))
+        c.line("#84b9a4",(3,y-1),(12,y-1),(15,y-2))
+        c.dot(PARCH,(8,y-3),(13,y-2))
+        c.dot(INK,(11,y-3),(14,y-3))
+        return
     c.poly("#557d78",(1,y-2),(2,y-7-hop),(5,y-10-hop),(x+3,y-11-hop),(c.w-3,y-8-hop),(c.w-1,y-4),(c.w-2,y-1),(x+1,y),(3,y-1),edge=INK)
     c.poly("#7cb0a5",(3,y-6-hop),(5,y-9-hop),(x+2,y-10-hop),(x+4,y-9-hop),(x,y-8-hop))
     c.line("#c0dcb6",(4,y-8-hop),(7,y-10-hop))
@@ -319,6 +337,9 @@ def build():
                 elif kind=="spore_bomber": spore(c,f)
                 elif kind=="slime": slime(c,f)
                 elif kind in ("lava_golem","mini_fungal_colossus"): giant(c,f,kind,phase)
+                elif kind=="shadow_assassin": deep_enemies.assassin(c,f)
+                elif kind=="abyss_shieldbearer": deep_enemies.shieldbearer(c,f)
+                elif kind=="crimson_warlock": deep_enemies.warlock(c,f)
                 else: humanoid(c,f,kind,phase)
                 cells.append(c.im)
             sheet.paste(strip(cells),(0,h*phase))

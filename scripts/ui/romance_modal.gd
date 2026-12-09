@@ -224,10 +224,10 @@ func _refresh_view(dialogue_text: String) -> void:
 		var ev: Dictionary = GameState.evaluate_room(r_idx)
 		var st_n: int = int(ev.get("stars", 1))
 		var set_t: int = int(ev.get("set_tier", 0))
-		var set_txt: String = (" | %d件套装共鸣!" % set_t) if set_t > 0 else ""
+		var set_txt: String = (" | %d件套装共鸣" % set_t) if set_t > 0 else ""
 		_lair_diag_lbl.text = "◆ 定居于【%s】 %d★ | 舒适 %d%s（每日 +%d♥%s）" % [
 			str(GameState.lair_rooms[r_idx]["name"]), st_n, int(ev.get("comfort", 0)), set_txt,
-			int(ev.get("daily_aff", 3)), " · 满星协助双倍!" if st_n >= 5 else ""
+			int(ev.get("daily_aff", 3)), " · 满星协助双倍" if st_n >= 5 else ""
 		]
 	else:
 		room_diag = _best_room_status_text()
@@ -279,7 +279,7 @@ func _refresh_view(dialogue_text: String) -> void:
 
 	if not settled:
 		var settle_btn := Button.new()
-		settle_btn.text = "邀请入住达标窝点!"
+		settle_btn.text = "邀入达标客房"
 		settle_btn.disabled = not bool(room_diag["can"])
 		settle_btn.pressed.connect(_on_invite_settle)
 		_pacts_box.add_child(settle_btn)
@@ -287,7 +287,7 @@ func _refresh_view(dialogue_text: String) -> void:
 	if settled:
 		var ast_btn := Button.new()
 		var claimed_ast: bool = bool(gs.get("assist_claimed_today", false))
-		ast_btn.text = "今日协助已领" if claimed_ast else "领取今日家园协助!"
+		ast_btn.text = "今日协助已领" if claimed_ast else "领取今日庄园协助"
 		ast_btn.disabled = claimed_ast
 		ast_btn.pressed.connect(func():
 			var ar: Dictionary = GameState.claim_girl_daily_assist(girl_id)

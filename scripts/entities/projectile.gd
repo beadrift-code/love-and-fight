@@ -2,16 +2,17 @@ class_name Projectile
 extends Node2D
 ## 通用横版弹道 v2：支持暗区穿甲等级(pen_level)、甲伤(armor_dmg)、暴击率、绯月剑气穿透与洞穴岩壁反弹
 
-enum Flight { ROUND, ARROW, BOLT, PELLET, SPELL, CRESCENT, WEB, SPORE, BOMB, CINDER, DART, BONE, KNIFE, RIVET }
+enum Flight { ROUND, ARROW, BOLT, PELLET, SPELL, CRESCENT, WEB, SPORE, BOMB, CINDER, DART, BONE, KNIFE, RIVET, RUNE }
 const FLIGHT_ART := preload("res://assets/vfx/projectile_flight.png")
 const FLIGHT_SIZE := Vector2(48, 26)
 var flight: Flight = Flight.ROUND:
 	set(value):
 		flight = value
-		if _flight_light != null: _flight_light.frame_coords = Vector2i(_flight_frame, value)
+		if _flight_light != null: _refresh_flight_light()
 		queue_redraw()
 var _flight_light: Sprite2D
 var _viewer: PlayerSide
+var _cast_by_enemy := false
 static var _light_material: ShaderMaterial
 var _flight_frame := 0
 
@@ -23,6 +24,7 @@ var crit_chance: float = 0.10
 var knockback: float = 120.0
 var bounces_left: int = 0
 var pierce_left: int = 0
+var strike := WeaponVfx.Strike.PLAIN
 var from_player: bool = true
 var is_crescent_beam: bool = false
 var gravity_scale: float = 0.0
@@ -110,6 +112,7 @@ func apply_ranged_skill_gear(player: PlayerSide, momentum := Vector2.ZERO, cartr
 
 func _ready() -> void:
 	z_index = 10
+	_cast_by_enemy = not from_player
 	if from_player or DisplayServer.get_name() == "headless": return
 	_viewer = get_tree().get_first_node_in_group("player") as PlayerSide
 	_flight_light = Sprite2D.new()
@@ -130,7 +133,25 @@ func _ready() -> void:
 
 
 func _refresh_flight_light() -> void:
-	_flight_light.frame_coords = Vector2i(_flight_frame, flight)
+	var matter := _enemy_matter()
+	if matter >= 0:
+		if _flight_light.texture != EnemyAttackCue.MATTER:
+			_flight_light.texture = EnemyAttackCue.MATTER
+			_flight_light.vframes = EnemyAttackCue.Flourish.size()
+			_flight_light.centered = true
+			_flight_light.offset = Vector2.ZERO
+			_flight_light.position = Vector2(-5, 0)
+		_flight_light.scale = _matter_scale()
+		_flight_light.frame_coords = Vector2i(_flight_frame, matter)
+	else:
+		if _flight_light.texture != FLIGHT_ART:
+			_flight_light.texture = FLIGHT_ART
+			_flight_light.vframes = Flight.size()
+			_flight_light.centered = false
+			_flight_light.offset = Vector2(-34, -12)
+			_flight_light.position = Vector2.ZERO
+			_flight_light.scale = Vector2.ONE
+		_flight_light.frame_coords = Vector2i(_flight_frame, flight)
 	_flight_light.visible = is_instance_valid(_viewer) and EnemyAttackPattern.clear_segment(
 		tile_world, _viewer.global_position + Vector2(0, -16), global_position)
 
@@ -163,10 +184,39 @@ static func default_ballistics(subtype: String, pellets: int = 1, has_blast: boo
 			return {"gravity_scale": 0.0, "air_drag": 0.0, "aim_lift": 0.0}
 
 
+func _enemy_matter() -> int:
+	if not _cast_by_enemy: return -1
+	match flight:
+		Flight.BOMB: return EnemyAttackCue.Flourish.BOMB
+		Flight.BONE: return EnemyAttackCue.Flourish.BONE
+		Flight.CINDER: return EnemyAttackCue.Flourish.EMBER
+		Flight.WEB: return EnemyAttackCue.Flourish.WEB
+		Flight.SPORE: return EnemyAttackCue.Flourish.GILLS
+		Flight.KNIFE: return EnemyAttackCue.Flourish.SHADOW
+		Flight.RIVET: return EnemyAttackCue.Flourish.IRON
+		Flight.RUNE: return EnemyAttackCue.Flourish.OATH
+		Flight.CRESCENT: return EnemyAttackCue.Flourish.ROSE
+		Flight.SPELL: return EnemyAttackCue.Flourish.ORB
+	return -1
+
+
+func _matter_scale() -> Vector2:
+	var size_factor := 1.0 if flight in [Flight.CINDER, Flight.CRESCENT, Flight.RUNE] else 0.78
+	return Vector2(size_factor, -size_factor if vel.x < 0 else size_factor)
+
+
 func _draw() -> void:
+	var matter := _enemy_matter()
+	if matter >= 0:
+		var cell := EnemyAttackCue.MATTER_CELL
+		draw_set_transform(Vector2(-5, 0), 0, _matter_scale())
+		var tint := Color("#ffe3a1") if from_player else Color.WHITE
+		draw_texture_rect_region(EnemyAttackCue.MATTER, Rect2(-cell * 0.5, cell),
+			Rect2(Vector2(_flight_frame, matter) * cell, cell), tint)
+		return
 	var source := Rect2(Vector2(_flight_frame, flight) * FLIGHT_SIZE, FLIGHT_SIZE)
 	# The point of an arrow is registered at the simulated collision point.
-	var chroma := 0.65 if flight in [Flight.SPELL, Flight.CRESCENT] else 0.30
+	var chroma := 0.65 if flight in [Flight.SPELL, Flight.CRESCENT, Flight.RUNE] else 0.30
 	draw_texture_rect_region(FLIGHT_ART, Rect2(Vector2(-34, -12), FLIGHT_SIZE), source, Color.WHITE.lerp(proj_color, chroma))
 
 
@@ -245,7 +295,7 @@ func _physics_process(delta: float) -> void:
 				return
 
 	position = next_pos
-	if tile_world != null and tile_world.use_terraria_lighting and flight in [Flight.SPELL, Flight.CRESCENT, Flight.CINDER]:
+	if tile_world != null and tile_world.use_terraria_lighting and flight in [Flight.SPELL, Flight.CRESCENT, Flight.CINDER, Flight.RUNE]:
 		tile_world.add_dynamic_light(position, Color(proj_color.r * 0.72, proj_color.g * 0.72, proj_color.b * 0.72), 0.06)
 	if _flight_light != null: _refresh_flight_light()
 
@@ -254,10 +304,12 @@ func _physics_process(delta: float) -> void:
 		for st in get_tree().get_nodes_in_group("shootable_prop"):
 			if not is_instance_valid(st): continue
 			var s2d := st as Node2D
-			if global_position.distance_to(s2d.global_position) <= 15.0:
+			var prop_center := (st as ShootableProp).hit_position() if st is ShootableProp else s2d.global_position
+			if global_position.distance_to(prop_center) <= 15.0:
 				if st.has_method("on_shot_hit"):
 					st.call("on_shot_hit")
-				Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.32)
+				if not (st is ShootableProp and st.kind in ["fungal_core", "shadow_totem"]):
+					Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.32)
 				queue_free()
 				return
 
@@ -286,7 +338,8 @@ func _physics_process(delta: float) -> void:
 					e.call("apply_powder_coat", 5.5, gear.bonus("powder") if gear != null else 0)
 				if e.has_method("take_combat_hit"):
 					var hres: Dictionary = e.call("take_combat_hit", final_d, armor_dmg, pen_level,
-						vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base, gear, spent_round)
+						vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base, gear, spent_round, strike)
+					if hres.get("outcome") == "dead": continue
 					if applies_wall_pin and not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
 						e.call("try_apply_wall_pin", vel.x, 1.60)
 					if shooter != null and is_instance_valid(shooter) and shooter.has_method("notify_landed_hit"):
@@ -312,6 +365,7 @@ func _physics_process(delta: float) -> void:
 				if p.has_method("is_parry_active") and bool(p.call("is_parry_active")):
 					p.call("on_parry_success", null)
 					from_player = true
+					strike = WeaponVfx.Strike.PLAIN
 					if _flight_light != null:
 						_flight_light.queue_free()
 						_flight_light = null
@@ -321,14 +375,16 @@ func _physics_process(delta: float) -> void:
 					proj_color = Color("#fae078")
 					rotation = vel.angle()
 					life = 2.0
+					queue_redraw()
 					return
-				if is_web_slow and p.get("slow_timer") != null:
-					p.set("slow_timer", 3.5)
+				var landed := true
 				if p.has_method("take_ballistic_damage"):
-					p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, "怪物投射物", null, PlayerSide.Impact.NORMAL, -vel.normalized())
+					landed = p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, "怪物投射物", null, PlayerSide.Impact.NORMAL, -vel.normalized(), strike)
 				elif p.has_method("take_damage"):
 					p.call("take_damage", damage, vel.normalized() * knockback, "怪物投射物")
-				Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.34)
+				if landed:
+					if is_web_slow and p.get("slow_timer") != null: p.set("slow_timer", 3.5)
+					if strike == WeaponVfx.Strike.PLAIN: Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.34)
 				queue_free()
 				return
 

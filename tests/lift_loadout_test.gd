@@ -103,7 +103,7 @@ static func _lift(host: Node, check: Callable) -> void:
 	check.call(preview.routes.crypt.ok and preview.routes.crypt.fee == 80,"At exactly 80 copper after outfitting, the crypt becomes available by paid admission")
 	var confirm: Button
 	for control: Button in shop.find_children("*","Button",true,false):
-		if control.text.begins_with("整备 ·"): confirm = control
+		if control.text == "整备" and control.accessibility_name == "整备 · %s" % GameState.format_money(preview.cost): confirm = control
 	if confirm != null: confirm.pressed.emit()
 	check.call(confirm != null and GameState.gold == 80 and RaidRoutes.readiness(GameState.equip_slots) == preview.readiness and shop.visible,"One workshop confirmation equips the previewed kit without collecting the lift fare")
 	shop.close_modal()

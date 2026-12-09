@@ -114,6 +114,7 @@ static func action(parent: Control, words: String, pressed := Callable(), primar
 
 static func disclosure(parent: Control, caption: String, target: Control, hint: String) -> Button:
 	var button := action(parent, caption)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.toggle_mode = true
 	button.tooltip_text = hint
 	button.accessibility_name = hint
@@ -334,3 +335,4 @@ static func set_money_box(box: HBoxContainer, copper: int, prefix: String = "") 
 		lbl.add_theme_constant_override("outline_size", 1)
 		tips.append(str(item["tip"]))
 	box.tooltip_text = " ".join(tips)
+	box.accessibility_name = prefix + box.tooltip_text

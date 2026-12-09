@@ -832,11 +832,34 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	raid.player.rig.update_rig(0.055, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
 	_assert(absf(contact_angle) < 0.45 and is_equal_approx(raid.player.rig.front_arm.rotation, contact_angle),
 		"The blade crosses the target on the first active frame and holds if the attack clock stops")
+	var rig := raid.player.rig
+	_assert(rig.rear_arm.frame == CharacterRig.Pose.DRIVE and rig._layers[CharacterRig.Part.RIG].frame_coords.x == CharacterRig.Pose.DRIVE,
+		"At contact the lead boot, rear arm and load carriage all share the planted drive pose")
+	rig.sync_melee_pose(PlayerSide.MeleePhase.RECOVERY, 0.12, {"recovery":0.18})
+	rig.update_rig(0.0, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+	_assert(rig.rear_arm.frame == CharacterRig.Pose.FOLLOW, "The back heel lifts after contact, on the recovery clock")
+	rig.trigger_windup(0.2, 1)
+	rig.update_rig(0.0, CharacterRig.AnimState.IDLE, -1, PI, false, false)
+	_assert(rig.rear_arm.frame == CharacterRig.Pose.LOAD and rig.held_spr.material != null, "A mirrored reverse cut loads the rear leg and catches the bevel in the light")
+	rig.trigger_swing(1, false, "", true)
+	rig.sync_melee_pose(PlayerSide.MeleePhase.ACTIVE, 0.075, {"active":0.075})
+	rig.update_rig(0.0, CharacterRig.AnimState.IDLE, -1, PI, false, false)
+	_assert(rig.rear_arm.frame == CharacterRig.Pose.PIVOT and rig.body_root.position.x < 0 and rig.held_spr.material == null,
+		"A rising reverse cut pivots toward the committed side and ends its anticipation sheen")
+	for side in [-1, 1]:
+		rig.trigger_swing(0, true, "", true)
+		rig.sync_melee_pose(PlayerSide.MeleePhase.RECOVERY, 0.17, {"recovery":0.18})
+		rig.update_rig(0.0, CharacterRig.AnimState.IDLE, side, PI if side < 0 else 0.0, false, false)
+		_assert(rig.to_local(rig.muzzle_socket.global_position).y < 0.0, "A horizontal finisher turns the blade above the planted boot on side %d" % side)
 	raid.player.rig.cancel_swing()
 	raid.player.rig.set_combat_stance(1.0, false, 0.0)
 	raid.player.rig.update_rig(0.02, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
+	_assert(rig._focus.visible and rig._focus.frame_coords == Vector2i(4,0), "The iaido glint closes on the real charge threshold")
 	_assert(raid.player.rig._layers[CharacterRig.Part.COAT].frame_coords.x == CharacterRig.Pose.KNEEL,
 		"Holding LMB with Katana enters coiled Iaido sheath crouch")
+	var sheathed_tip := rig.to_local(rig.muzzle_socket.global_position)
+	_assert(sheathed_tip.y < 0.0 and sheathed_tip.x < rig.to_local(rig.hand_socket.global_position).x,
+		"The charged blade rests back along the hip while the hunter's feet remain planted")
 	raid.player.rig.set_combat_stance(0.0, false, 0.0)
 	raid.player._refresh_held_sprite()
 
@@ -857,6 +880,7 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 		raid.player._cancel_melee_swing()
 		raid.player._attack_with_weapon(raid.player.global_position + Vector2(22, -10))
 		_assert(raid.player._combo_step == expected_step, "Dagger 4-hit combo step -> %d" % expected_step)
+		_assert(raid.player._melee_data.strike == (WeaponVfx.Strike.FANG if expected_step == 0 else WeaponVfx.Strike.PLAIN), "Only the last of four dagger inputs carries the fang contact")
 
 	var dummy := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, raid.player.global_position + Vector2(24, 0), "skeleton", 2)
 	dummy.max_hp = 500
@@ -1007,7 +1031,13 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	_assert(fc.hp == shell_hp + 22, "An uninterrupted second of the fungal core channel restores 22 HP at 60 Hz")
 	var cores_copy: Array[Node] = fc._active_boss_nodes.duplicate()
 	for cnode in cores_copy:
-		for _h in range(3): (cnode as ShootableProp).on_shot_hit()
+		var core := cnode as ShootableProp
+		for hits in 3:
+			var at := core.hit_position() + Vector2(0,-5)
+			var pellet := Projectile.spawn(raid.entity_layer, null, at, Vector2.RIGHT*250, 9, 20, Color.WHITE)
+			pellet._physics_process(0.0)
+			_assert(core.hp == 2-hits and pellet.is_queued_for_deletion(), "A shot through the painted core registers once and is consumed")
+			pellet.free()
 	fc._physics_process(0.016)
 	_assert(fc._spr.frame_coords == Vector2i(6, 1), "Broken fungal cores expose the stunned body instead of the defensive shell")
 	_assert(fc._shell_heal_t <= 0.0 and fc._stun_t >= 2.5, "Destroying both Fungal Cores interrupts heal & stuns Boss")
@@ -1043,6 +1073,31 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 	var target := Vector2(96, 144)
 	var nest := Vector2(208, 144)
 	var sniper := CaveEnemy.spawn(arena, world, nest, "sniper_skeleton")
+	var spider := CaveEnemy.spawn(arena, world, nest, "cave_spider")
+	player.global_position = target
+	player._parry_window = 0
+	for dodging: bool in [false, true]:
+		spider._fire_ranged_pattern(Vector2.LEFT, player)
+		var silk := arena.get_child(-1) as Projectile
+		_assert(silk != null and silk.strike == WeaponVfx.Strike.WEB and silk._enemy_matter() == EnemyAttackCue.Flourish.WEB, "Spider silk keeps its painted shuttle and contact all the way from the cast")
+		silk.position = target + Vector2(0, -16)
+		player._invuln_timer = 0.3 if dodging else 0.0
+		player.slow_timer = 0.0
+		var before := GameState.hp
+		silk._physics_process(0.0)
+		_assert((GameState.hp < before) == (not dodging) and (player.slow_timer > 0.0) == (not dodging), "Silk sticks and registers a hit only on a vulnerable player")
+		silk.free()
+	spider._fire_ranged_pattern(Vector2.LEFT, player)
+	var reflected := arena.get_child(-1) as Projectile
+	reflected.position = target + Vector2(0,-16)
+	player._parry_window = 0.15
+	player._invuln_timer = 0
+	var guard_hp := GameState.hp
+	reflected._physics_process(0.0)
+	_assert(reflected.from_player and reflected.vel.x > 0 and reflected._enemy_matter() == EnemyAttackCue.Flourish.WEB and reflected.strike == WeaponVfx.Strike.PLAIN and GameState.hp == guard_hp, "A parried shuttle keeps its silhouette on the return flight without applying a hostile contact")
+	reflected.free()
+	spider.free()
+	player.slow_timer = 0
 	for dodge: bool in [false, true]:
 		player.global_position = target
 		player.velocity = Vector2.ZERO
@@ -1105,29 +1160,40 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 		world.set_tile(cell.x, cell.y, TileWorld.T_EMPTY)
 
 	var counts := {"mini_spider_queen":[3,6], "mini_fungal_colossus":[3,3], "mini_crimson_duke":[2,4], "boss_warden":[3,5,7], "lava_golem":[2]}
+	var missiles := {"mini_spider_queen":Projectile.Flight.WEB, "mini_fungal_colossus":Projectile.Flight.SPORE,
+		"mini_crimson_duke":Projectile.Flight.CRESCENT, "boss_warden":Projectile.Flight.RUNE, "lava_golem":Projectile.Flight.CINDER}
+	var signatures := {}
 	for species: String in counts:
 		var volley := Node2D.new()
 		arena.add_child(volley)
 		var foe := CaveEnemy.spawn(volley, world, nest, species)
+		if foe.is_boss(): signatures[foe._cue._flourish] = true
 		for phase: int in counts[species].size():
 			foe.boss_phase = phase + 1
 			foe._begin_windup(player, EnemyAttackPattern.windup(species))
 			foe._advance_windup(0.25, player)
 			var preview := foe._shot_velocities.duplicate()
+			foe._combat_art(CaveEnemy.Pose.LOCK)
+			var loaded := foe._spr.transform
 			var body := foe.global_position
 			player.global_position.y -= 28.0
 			foe._physics_process(0.30)
 			player.global_position = target
 			var i := 0
 			var aligned := true
+			var correct_flight := true
 			for child in volley.get_children():
 				var shot := child as Projectile
 				if shot == null: continue
+				var contact: int = {"mini_spider_queen": WeaponVfx.Strike.WEB, "mini_fungal_colossus": WeaponVfx.Strike.SPORE, "mini_crimson_duke": WeaponVfx.Strike.ROSE, "boss_warden": WeaponVfx.Strike.RUNE, "lava_golem": WeaponVfx.Strike.HEW}[species]
+				correct_flight = correct_flight and shot.flight == missiles[species] and shot.strike == contact
 				aligned = aligned and i < preview.size() and shot.vel.is_equal_approx(preview[i]) and shot.spawn_origin.is_equal_approx(body + EnemyAttackPattern.origin(species, shot.vel))
 				i += 1
 				shot.free()
 			_assert(aligned and i == counts[species][phase], "%s phase %d releases each indicated shot with its sampled trajectory" % [species, phase + 1])
+			_assert(correct_flight and loaded != foe._spr.transform, "%s phase %d changes body weight on release and fires its own missile art" % [species, phase+1])
 		volley.free()
+	_assert(signatures.size() == CaveEnemy.BOSS_KINDS.size(), "Each of the four bosses uses a distinct painted casting sequence")
 
 	var storm := CaveEnemy.spawn(arena, world, nest, "boss_warden")
 	storm.boss_phase = 3
@@ -1445,7 +1511,7 @@ func _test_inventory_interface() -> void:
 	loot.close_modal()
 	loot.open_container(contents,title)
 	loot._process(3.6)
-	_assert(loot._status_lbl.text=="搜索完毕" and not loot._take_all.disabled, "Returning to a partly emptied container can finish its final appraisal")
+	_assert(loot._status_lbl.text == "%d/%d" % [loot._search_total,loot._search_total] and loot._status_lbl.tooltip_text == "搜索完毕" and not loot._take_all.disabled, "Returning to a partly emptied container can finish its final appraisal")
 	var d_t1 := ItemDB.calc_search_duration(ItemInstance.create("ore_copper"), false, false)
 	var d_t4 := ItemDB.calc_search_duration(ItemInstance.create("ore_gold"), false, false)
 	var d_t6 := ItemDB.calc_search_duration(ItemInstance.create("relic_heart_of_moon"), false, false)
@@ -1633,13 +1699,13 @@ func _test_aerial_and_grapple_synergies() -> void:
 	# 3. Aerial ranged synergies: Handcannon Rocket Jump + Landing Cushion Blast + Shortbow hover + Longbow slowfall snipe
 	p.velocity = Vector2(0.0, -40.0)
 	var rj: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(0.1, 0.95).normalized(), true)
-	_assert(p.velocity.y <= -300.0 and str(rj["tag"]) == "★ 反冲跃升!", "Handcannon downward mid-air shot triggers Rocket Jump")
+	_assert(p.velocity.y <= -300.0 and str(rj["tag"]) == "★ 反冲跃升！", "Handcannon downward mid-air shot triggers Rocket Jump")
 	_assert(p.rig._swing_style == "rocket" and p.rig.rear_arm.frame == CharacterRig.Pose.LIFT, "Upward recoil tucks the hunter's legs")
 
 	p.velocity = Vector2(0.0, 320.0)
 	p._peak_fall_speed = 380.0
 	var cb: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(0.0, 1.0), true)
-	_assert(p._peak_fall_speed == 0.0 and p.velocity.y < 0.0 and str(cb["tag"]) == "★ 缓冲炮!", "Handcannon falling downward shot cancels fall damage via Cushion Blast")
+	_assert(p._peak_fall_speed == 0.0 and p.velocity.y < 0.0 and str(cb["tag"]) == "★ 缓冲炮！", "Handcannon falling downward shot cancels fall damage via Cushion Blast")
 	_assert(p.rig._swing_style == "cushion" and p.rig.rear_arm.frame == CharacterRig.Pose.AIR_AIM, "Fall braking braces the legs on the shot")
 
 	p._air_hover_t = 0.0
@@ -1648,7 +1714,7 @@ func _test_aerial_and_grapple_synergies() -> void:
 
 	p._air_slowfall_t = 0.10
 	var sn: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "longbow", Vector2(1, 0), false)
-	_assert(float(sn["crit_bonus"]) >= 0.20 and str(sn["tag"]) == "★ 凌空狙击!", "Longbow aerial slow-fall grants snipe crit bonus")
+	_assert(float(sn["crit_bonus"]) >= 0.20 and str(sn["tag"]) == "★ 凌空狙击！", "Longbow aerial slow-fall grants snipe crit bonus")
 
 	# 4. Grapple wall-hang snipe vs mid-grapple backflip release + Slingshot momentum + Grapple Melee Strike
 	p.grapple_active = true
@@ -1657,13 +1723,13 @@ func _test_aerial_and_grapple_synergies() -> void:
 	p.grapple_vel = Vector2.UP * 520.0
 	_assert(p._hook_display_tip() == p.grapple_tip + Vector2.DOWN * 8.0, "The closed jaws sit on the visible underside of a ceiling tile")
 	var wh: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "longbow", Vector2(1, 0), false)
-	_assert(p.grapple_active and int(wh["pen_bonus"]) == 1 and str(wh["tag"]) == "★ 悬吊狙击!", "Wall-hanging grapple shot stays anchored with snipe bonus")
+	_assert(p.grapple_active and int(wh["pen_bonus"]) == 1 and str(wh["tag"]) == "★ 悬吊狙击！", "Wall-hanging grapple shot stays anchored with snipe bonus")
 	p.rig.grip_hook(true, p.grapple_tip)
 	_assert(p.is_hanging_from_hook() and p.rig._hook_arm.visible and not p.rig.rear_arm.visible, "The off hand holds the rope while the weapon hand is free")
 
 	p.grapple_tip = p.global_position + Vector2(120, -40)
 	var bf: Dictionary = WeaponBehaviors.apply_aerial_ranged_synergy(p, "handcannon", Vector2(1, 0), true)
-	_assert(not p.grapple_active and p.velocity.x < -120.0 and str(bf["tag"]) == "★ 飞索脱身射!", "Mid-grapple cannon shot releases grapple into backflip recoil")
+	_assert(not p.grapple_active and p.velocity.x < -120.0 and str(bf["tag"]) == "★ 飞索脱身射！", "Mid-grapple cannon shot releases grapple into backflip recoil")
 	_assert(not p.rig._hook_arm.visible and p.rig.rear_arm.visible and p.rig._swing_style == "release_flip", "The release shot drops the rope on the same frame as the flip")
 
 	p.grapple_active = true

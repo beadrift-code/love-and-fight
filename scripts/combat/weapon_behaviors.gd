@@ -272,6 +272,7 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 ## 按住左键蓄满后松开（或达到阈值触发）的专属重招！
 static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: Vector2, charge_held: float) -> bool:
 	var subtype: String = str(wdef.get("subtype", "sword"))
+	var strike := WeaponVfx.strike_for(subtype, true)
 	var req: float = charge_threshold(subtype)
 	if req <= 0.0 or charge_held < req:
 		return false
@@ -293,17 +294,19 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			if p.rig != null: p.rig.trigger_strike(Vector2(p.facing, 0), 2, true, "thrust")
 			p._invuln_timer = maxf(p._invuln_timer, 0.24)
 			var dash_vec := Vector2(signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing)) * 88.0, 0.0)
-			WeaponVfx.spawn_iaido_line(p.get_parent(), center, center + dash_vec * 1.15, "dagger")
+			WeaponVfx.charged_stroke(p.get_parent(), center, dash_vec.normalized(), strike, dash_vec.length())
 			AudioManager.play_sfx("sfx_slash", -3.0, 0.12)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
-				if not is_instance_valid(e): continue
+				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
 				var e2d := e as Node2D
 				var dx: float = e2d.global_position.x - p.global_position.x
 				if absf(e2d.global_position.y - p.global_position.y) < 34.0 and signf(dx) == signf(dash_vec.x) and absf(dx) <= 98.0:
-					if e.has_method("add_bleed_stacks"): e.call("add_bleed_stacks", 2)
+					if e.has_method("add_bleed_stacks"):
+						e.call("add_bleed_stacks", 2)
+						if int(e.get("hp")) <= 0: continue
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 2.15)), armor_dmg * 1.3, pen + 1,
-							Vector2(signf(dash_vec.x) * 110.0, -60.0), true, true, 24.0, true, 3.5)
+							Vector2(signf(dash_vec.x) * 110.0, -60.0), true, true, 24.0, true, 3.5, null, {}, strike)
 						hit_nodes.append(e)
 			p.velocity.x = signf(dash_vec.x) * 290.0
 			p._action_cd = 0.28
@@ -313,20 +316,20 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.35, 0.48, 0.60))
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 2, true, "iaido")
 			var reach_b: float = float(wdef.get("reach", 48.0)) * 1.65
-			WeaponVfx.spawn_iaido_line(p.get_parent(), center - aim_dir * 12.0, center + aim_dir * reach_b, "blade")
-			WeaponVfx.spawn_slash(p.get_parent(), center, aim_dir, reach_b * 0.92, "blade", 0, true, int(wdef.get("rarity", 3)), true)
+			WeaponVfx.charged_stroke(p.get_parent(), center, aim_dir, strike, reach_b)
 			AudioManager.play_sfx("sfx_slash", -2.0, 0.05)
-			Fx.camera_punch_zoom(p.get_tree(), 1.045, 0.10)
 			p.velocity.x += signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing)) * 135.0
 			for e in p.get_tree().get_nodes_in_group("enemy"):
-				if not is_instance_valid(e): continue
+				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
 				var e2d := e as Node2D
 				var to_e: Vector2 = (e2d.global_position + Vector2(0, -16)) - center
 				if to_e.length() <= reach_b and to_e.normalized().dot(aim_dir) > -0.15:
-					if e.has_method("add_bleed_stacks"): e.call("add_bleed_stacks", 3)
+					if e.has_method("add_bleed_stacks"):
+						e.call("add_bleed_stacks", 3)
+						if int(e.get("hp")) <= 0: continue
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.85)), armor_dmg * 1.35, pen + 1,
-							aim_dir * 210.0, true, true, 34.0, true, 4.4)
+							aim_dir * 210.0, true, true, 34.0, true, 4.4, null, {}, strike)
 						hit_nodes.append(e)
 			p._action_cd = 0.36
 
@@ -335,16 +338,16 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			WeaponVfx.spawn_afterimage(p.rig)
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 2, true, "thrust")
 			var reach_sw: float = float(wdef.get("reach", 46.0)) * 1.55
-			WeaponVfx.spawn_thrust(p.get_parent(), center, aim_dir, reach_sw, "sword", 2, true, int(wdef.get("rarity", 2)))
+			WeaponVfx.charged_stroke(p.get_parent(), center, aim_dir, strike, reach_sw)
 			p.velocity.x += signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing)) * 150.0
 			AudioManager.play_sfx("sfx_heavy_swing", -3.5, 0.08)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
-				if not is_instance_valid(e): continue
+				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
 				var to_e2: Vector2 = ((e as Node2D).global_position + Vector2(0, -16)) - center
 				if to_e2.length() <= reach_sw and to_e2.normalized().dot(aim_dir) > 0.35:
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.65)), armor_dmg * 1.4, pen + 1,
-							aim_dir * 230.0, true, true, 42.0, true, 3.8)
+							aim_dir * 230.0, true, true, 42.0, true, 3.8, null, {}, strike)
 						hit_nodes.append(e)
 			p._action_cd = 0.32
 
@@ -352,19 +355,18 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			# 裂地重劈：高跳蓄势劈穿前方整片敌人
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 1, true, "slam")
 			var reach_ax: float = float(wdef.get("reach", 48.0)) * 1.50
-			WeaponVfx.spawn_slash(p.get_parent(), center, aim_dir, reach_ax, "axe", 0, true, int(wdef.get("rarity", 3)))
+			WeaponVfx.charged_stroke(p.get_parent(), center, aim_dir, strike, reach_ax)
 			if p.is_on_floor():
 				WeaponVfx.spawn_slam_shock(p.get_parent(), p.global_position + Vector2(p.facing * 28, 0), 58.0, "axe")
 			AudioManager.play_sfx("sfx_heavy_swing", -2.0, 0.06)
-			Fx.camera_punch_zoom(p.get_tree(), 1.05, 0.11)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
-				if not is_instance_valid(e): continue
+				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
 				var to_e3: Vector2 = ((e as Node2D).global_position + Vector2(0, -16)) - center
 				if to_e3.length() <= reach_ax and to_e3.normalized().dot(aim_dir) > -0.1:
 					var low_bonus: float = 1.45 if (float(e.get("hp")) < float(e.get("max_hp")) * 0.4 or float(e.get("vulnerable_t")) > 0.0) else 1.0
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.90 * low_bonus)), armor_dmg * 1.6, pen + 1,
-							(aim_dir + Vector2(0, -0.3)).normalized() * 280.0, true, true, 58.0, true, 5.0)
+							(aim_dir + Vector2(0, -0.3)).normalized() * 280.0, true, true, 58.0, true, 5.0, null, {}, strike)
 						hit_nodes.append(e)
 			p._action_cd = 0.44
 
@@ -374,20 +376,19 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			var shock_center := p.global_position + Vector2(p.facing * 18, 0)
 			var shock_radius := 76.0
 			if p.rig != null: p.rig.trigger_strike(hammer_dir, 1, true, "slam")
-			WeaponVfx.spawn_slash(p.get_parent(), center, hammer_dir, 54.0, "mace", 0, true, int(wdef.get("rarity", 3)))
+			WeaponVfx.charged_stroke(p.get_parent(), shock_center, Vector2.RIGHT, strike, shock_radius)
 			if p.is_on_floor():
 				WeaponVfx.spawn_slam_shock(p.get_parent(), shock_center, shock_radius, "mace")
 			else:
 				WeaponVfx.spawn_spin_ring(p.get_parent(), shock_center, shock_radius, "mace")
 			AudioManager.play_sfx("sfx_explosion", -4.0, 0.08)
 			AudioManager.play_sfx("sfx_heavy_swing", -2.5, 0.05)
-			Fx.camera_punch_zoom(p.get_tree(), 1.05, 0.11)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
-				if not is_instance_valid(e): continue
+				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
 				if (e as Node2D).global_position.distance_to(shock_center) <= shock_radius:
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.65)), armor_dmg * 2.4, pen + 1,
-							Vector2(p.facing * 110.0, -220.0), false, true, 68.0, true, 5.2)
+							Vector2(p.facing * 110.0, -220.0), false, true, 68.0, true, 5.2, null, {}, strike)
 						hit_nodes.append(e)
 					if e.has_method("apply_launch_airborne"):
 						e.call("apply_launch_airborne", 0.75, -230.0)
@@ -399,17 +400,17 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			var c_dir: float = signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing))
 			var rush_dir := Vector2(c_dir, 0)
 			if p.rig != null: p.rig.trigger_strike(rush_dir, 2, true, "rush_thrust")
-			WeaponVfx.spawn_thrust(p.get_parent(), center, rush_dir, 104.0, "spear", 2, true, int(wdef.get("rarity", 3)))
+			WeaponVfx.charged_stroke(p.get_parent(), center, rush_dir, strike, 104.0)
 			p.velocity.x = c_dir * 280.0
 			AudioManager.play_sfx("sfx_heavy_swing", -3.5, 0.08)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
-				if not is_instance_valid(e): continue
+				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
 				var e2d := e as Node2D
 				var dx_s: float = e2d.global_position.x - p.global_position.x
 				if absf(e2d.global_position.y - p.global_position.y) < 34.0 and signf(dx_s) == c_dir and absf(dx_s) <= 104.0:
 					if e.has_method("take_combat_hit"):
 						var hres: Dictionary = e.call("take_combat_hit", int(round(base_dmg * 1.60)), armor_dmg * 1.35, pen + 1,
-							Vector2(c_dir * 260.0, -40.0), true, true, 38.0, true, 4.0)
+							Vector2(c_dir * 260.0, -40.0), true, true, 38.0, true, 4.0, null, {}, strike)
 						if not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
 							e.call("try_apply_wall_pin", c_dir, 1.60)
 						hit_nodes.append(e)
@@ -436,6 +437,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 					int(round(base_dmg * 0.88)), 85.0, Color("#6ee08a"), true, 0, 0, false, pen, armor_dmg, 0.25,
 					float(wdef.get("gravity_scale", 0.40)))
 				spr.air_drag = float(wdef.get("air_drag", 0.35))
+				spr.strike = strike
 				spr.flight = Projectile.Flight.ARROW
 				spr.applies_mark = true
 				spr.apply_ranged_skill_gear(p, Vector2.ZERO, cartridge, tether)
@@ -465,6 +467,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 				int(round(base_dmg * 1.60 * float(lb_syn["dmg_mult"]))), 240.0, Color("#fae078"), true, 0,
 				int(wdef.get("pierce", 1)) + 2, false, pen + 1 + int(lb_syn["pen_bonus"]), armor_dmg * 1.5, 1.0, lb_grav, 0.0, 1.85)
 			lpr.air_drag = 0.18
+			lpr.strike = strike
 			lpr.flight = Projectile.Flight.ARROW
 			lpr.poise_dmg = 38.0
 			lpr.hitstop_dur = 0.052
@@ -499,6 +502,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 				int(round(base_dmg * 1.38 * float(ml_syn["dmg_mult"]))), 300.0, Color("#fae078"), true, 0,
 				int(wdef.get("pierce", 0)) + 1, false, pen + 1 + int(ml_syn["pen_bonus"]), armor_dmg * 1.55, minf(1.0, 0.55 + float(ml_syn["crit_bonus"])), 0.09)
 			mpr.air_drag = 0.24
+			mpr.strike = strike
 			mpr.flight = Projectile.Flight.ROUND
 			mpr.applies_powder = true
 			mpr.poise_dmg = 48.0
@@ -514,8 +518,11 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 	p._action_cd = p.weapon_recovery(p._action_cd)
 	p.emit_weapon_noise(wdef)
 	if not hit_nodes.is_empty():
+		if strike in [WeaponVfx.Strike.DRAW, WeaponVfx.Strike.HEW, WeaponVfx.Strike.BELL]:
+			Fx.camera_punch_zoom(p.get_tree(), 1.045, 0.10)
 		p.notify_landed_hit("melee")
-		CombatFeedback.apply_local_hitstop(p, hit_nodes, 0.095, false)
+		var stop: float = {WeaponVfx.Strike.FANG: 0.06, WeaponVfx.Strike.POINT: 0.075, WeaponVfx.Strike.BELL: 0.11}.get(strike, 0.09)
+		CombatFeedback.apply_local_hitstop(p, hit_nodes, stop, false)
 	return true
 
 
@@ -610,7 +617,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 			# 挂在岩壁/天花板上稳态悬吊狙击：不松钩，+15% 暴击、+1 穿甲
 			res["crit_bonus"] = 0.15
 			res["pen_bonus"] = 1
-			res["tag"] = "★ 悬吊狙击!"
+			res["tag"] = "★ 悬吊狙击！"
 		else:
 			# 飞索飞行中开火 / 短筒炮挂墙开火：自动松钩 + 后空翻反冲脱身 + 0.22s 无敌帧 + 25% 增伤！
 			p.release_grapple(false)
@@ -619,7 +626,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 			p._invuln_timer = maxf(p._invuln_timer, 0.22)
 			res["dmg_mult"] = 1.25
 			res["crit_bonus"] = 0.18
-			res["tag"] = "★ 飞索脱身射!"
+			res["tag"] = "★ 飞索脱身射！"
 			WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.84, 0.48, 0.58))
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "release_flip")
 		return res
@@ -632,7 +639,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 		res["dmg_mult"] = 1.20
 		res["pen_bonus"] = 1
 		res["vel_add"] = p._slingshot_vel * 0.42
-		res["tag"] = "★ 惯性射击!"
+		res["tag"] = "★ 惯性射击！"
 		WeaponVfx.spawn_afterimage(p.rig, Color(0.55, 0.90, 1.0, 0.52))
 		if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "momentum_shot")
 		return res
@@ -646,7 +653,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 				p.velocity.x -= aim_dir.x * 150.0
 				p.cushion_fall()
 				res["dmg_mult"] = 1.15
-				res["tag"] = "★ 反冲跃升!"
+				res["tag"] = "★ 反冲跃升！"
 				WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.52, 0.24, 0.60))
 				if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "rocket")
 			else:
@@ -655,7 +662,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 				p.velocity.x -= aim_dir.x * 95.0
 				p.cushion_fall()
 				res["dmg_mult"] = 1.20
-				res["tag"] = "★ 缓冲炮!"
+				res["tag"] = "★ 缓冲炮！"
 				if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "cushion")
 				res["braked_fall"] = true
 			PhysicsFx.spawn_dust_burst(p.get_parent(), p.tile_world, p.global_position, Vector2.UP, 7)
@@ -667,7 +674,7 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 			# 长弓 / 火绳枪凌空缓降狙击：高暴击与增伤
 			res["dmg_mult"] = 1.15
 			res["crit_bonus"] = 0.22
-			res["tag"] = "★ 凌空狙击!"
+			res["tag"] = "★ 凌空狙击！"
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "air_snipe")
 	return res
 

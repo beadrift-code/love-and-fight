@@ -3,6 +3,9 @@ extends RefCounted
 ## Native UI pixels. Atlas order matches tools/pixel_art/combat_marks.py.
 const ATLAS := preload("res://assets/vfx/combat_marks.png")
 const SIZE := Vector2(16, 16)
+const BADGES := preload("res://assets/vfx/combat_badges.png")
+const BADGE_SIZE := Vector2(10, 10)
+const BADGE_STEP := 12
 const INK := Color("#201924")
 const PAPER := Color("#f2e5cc")
 const GOLD := Color("#edc47c")
@@ -34,10 +37,15 @@ static func region(mark: StringName) -> Rect2:
 	return Rect2(Vector2(index % 8, floori(index / 8.0)) * SIZE, SIZE)
 
 
-static func texture(mark: StringName) -> AtlasTexture:
+static func badge_region(mark: StringName) -> Rect2:
+	var index := KEYS.find(mark)
+	return Rect2(Vector2(index % 8, floori(index / 8.0)) * BADGE_SIZE, BADGE_SIZE)
+
+
+static func texture(mark: StringName, badge := false) -> AtlasTexture:
 	var icon := AtlasTexture.new()
-	icon.atlas = ATLAS
-	icon.region = region(mark)
+	icon.atlas = BADGES if badge else ATLAS
+	icon.region = badge_region(mark) if badge else region(mark)
 	return icon
 
 

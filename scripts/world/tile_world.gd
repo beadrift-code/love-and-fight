@@ -90,6 +90,9 @@ var destructible: bool = true
 var enable_lighting: bool = false
 
 var _fg_grid := PackedByteArray()
+var _effect_tiles: ImageTexture
+var _effect_tiles_dirty := true
+var _terrain_materials: Dictionary[bool, ShaderMaterial] = {}
 var _bg_grid := PackedByteArray()
 var _building := false
 static var _frames := PackedInt32Array()
@@ -184,6 +187,7 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 	_fg_grid.resize(width * height)
 	_building = defer_drawing
 	_fg_grid.fill(T_EMPTY)
+	_invalidate_effect_tiles()
 	_bg_grid.resize(width * height)
 	_bg_grid.fill(BG_NONE)
 	_damage_map.clear()
@@ -437,6 +441,7 @@ func set_tile(tx: int, ty: int, tid: int) -> void:
 	var pos := Vector2i(tx, ty)
 	_light_dirty = true
 	_fg_grid[key] = tid
+	if old != tid: _invalidate_effect_tiles()
 	_damage_map.erase(key)
 	_cracking_tiles.erase(pos)
 	if _building: return
@@ -447,6 +452,39 @@ func set_tile(tx: int, ty: int, tid: int) -> void:
 	for y in range(maxi(ty - 1, 0), mini(ty + 2, height)):
 		for x in range(maxi(tx - 1, 0), mini(tx + 2, width)):
 			_draw_foreground(Vector2i(x, y), get_tile(x, y))
+
+
+func _invalidate_effect_tiles() -> void:
+	if _effect_tiles_dirty: return
+	_effect_tiles_dirty = true
+	if _effect_tiles != null: _refresh_effect_tiles.call_deferred()
+
+
+func _refresh_effect_tiles() -> void:
+	if not _effect_tiles_dirty: return
+	var grid := Image.create_from_data(width, height, false, Image.FORMAT_R8, _fg_grid)
+	if _effect_tiles == null: _effect_tiles = ImageTexture.create_from_image(grid)
+	elif _effect_tiles.get_size() == Vector2(width, height): _effect_tiles.update(grid)
+	else: _effect_tiles.set_image(grid)
+	_effect_tiles_dirty = false
+
+
+## Both the base ink and its highlights use the same live foreground as mining and collisions.
+func terrain_effect_material(edge_only: bool) -> ShaderMaterial:
+	_refresh_effect_tiles()
+	if not _terrain_materials.has(edge_only):
+		var solid_ids := 0
+		for id: int in TILE_META:
+			if TILE_META[id].solid: solid_ids |= 1 << id
+		var ink := ShaderMaterial.new()
+		ink.shader = preload("res://scripts/effects/mine_motion.gdshader")
+		ink.set_shader_parameter("foreground", _effect_tiles)
+		ink.set_shader_parameter("tile_size", float(TILE_SIZE))
+		ink.set_shader_parameter("solid_ids", solid_ids)
+		ink.set_shader_parameter("platform_id", T_PLATFORM)
+		ink.set_shader_parameter("edge_only", edge_only)
+		_terrain_materials[edge_only] = ink
+	return _terrain_materials[edge_only]
 
 
 func world_to_tile(wpos: Vector2) -> Vector2i:
