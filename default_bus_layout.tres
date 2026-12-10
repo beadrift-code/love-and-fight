@@ -4,17 +4,25 @@
 ceiling_db = -1.0
 
 [sub_resource type="AudioEffectEQ6" id="FoleyBody"]
-band_db/32_hz = -2.5
-band_db/100_hz = 2.4
-band_db/320_hz = 2.0
+band_db/32_hz = -3.0
+band_db/100_hz = 1.6
+band_db/320_hz = -1.8
+band_db/3200_hz = 2.4
 
 [sub_resource type="AudioEffectCompressor" id="FoleyDynamics"]
-threshold = -11.0
-ratio = 2.0
-gain = 4.5
-attack_us = 1800.0
-release_ms = 95.0
-mix = 0.82
+threshold = -10.0
+ratio = 2.2
+gain = 3.2
+attack_us = 14000.0
+release_ms = 85.0
+mix = 0.78
+
+[sub_resource type="AudioEffectEQ6" id="UiCrisp"]
+band_db/32_hz = -6.0
+band_db/100_hz = -2.0
+band_db/320_hz = -1.5
+band_db/3200_hz = 2.0
+band_db/10000_hz = 1.2
 
 [resource]
 bus/0/name = &"Master"
@@ -28,3 +36,7 @@ bus/1/effect/1/effect = SubResource("FoleyDynamics")
 bus/1/effect/1/enabled = true
 bus/2/name = &"Music"
 bus/2/send = &"Master"
+bus/3/name = &"UI"
+bus/3/send = &"Master"
+bus/3/effect/0/effect = SubResource("UiCrisp")
+bus/3/effect/0/enabled = true

@@ -47,7 +47,10 @@ var gatehouse := false
 var phase := Phase.PREPARE
 var _patrons: Array = []
 var _seller := {}
-var _appraisals := VBoxContainer.new()
+var _appraiser_slot: VBoxContainer
+var _appraiser_text: Label
+const DayReport := preload("res://scripts/ui/gatehouse_day_report.gd")
+var _day_report: DayReport
 var _candidate_panel: PanelContainer
 var _appraisal_tween: Tween
 var _bust := Bust.new()
@@ -136,13 +139,20 @@ func _ready() -> void:
 		phase = Phase.LEAVING
 		_refresh()
 		_lift_card(_card))
-	_candidate_panel = CounterSkin.panel(_stage,CounterSkin.VELLUM,8,6)
-	_candidate_panel.position = Vector2(468,80)
-	_candidate_panel.size.x = 164
-	_candidate_panel.add_child(_appraisals)
-	_card.candidates_changed.connect(func():
-		_refresh_candidates()
-		if _candidate_panel.visible and not _card.opinion.is_empty(): _lift_card(_candidate_panel))
+	if gatehouse:
+		_appraiser_slot = InventorySkin.column(_stage,0)
+		_appraiser_slot.position = Vector2(468,80)
+		_appraiser_slot.size.x = 164
+		_candidate_panel = CounterSkin.panel(_appraiser_slot,CounterSkin.VELLUM,8,7)
+		var column := InventorySkin.column(_candidate_panel,5)
+		var heading := InventorySkin.row(CounterSkin.panel(column,CounterSkin.MOSS,4,3),5)
+		InventorySkin.picture(heading,preload("res://assets/sprites/portraits/estate_appraiser.png"),Vector2(40,40))
+		CounterSkin.label(heading,"驻店鉴定师",Desk.BRASS)
+		_appraiser_text = CounterSkin.label(column,"",CounterSkin.INK)
+		_appraiser_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_card.candidates_changed.connect(func():
+			_refresh_candidates()
+			if _candidate_panel.visible and not _card.opinion.is_empty(): _lift_card(_appraiser_slot))
 	_stage.add_child(_ledger)
 	_ledger.position = Vector2(462,73)
 	_ledger.size = Vector2(171,108)
@@ -150,7 +160,7 @@ func _ready() -> void:
 	_stage.add_child(_price)
 	_price.position = Vector2(255,310)
 	_price.changed.connect(_on_price_changed)
-	_price.submitted.connect(_activate)
+	_price.submitted.connect(_finish_price_edit)
 	_main = _button("",Rect2(515,309,105,27),_activate,true)
 	_pass = _button("送客",Rect2(203,309,68,27),_decline)
 	_haggle = _button("议价一次",Rect2(414,309,91,27),_negotiate)
@@ -161,6 +171,9 @@ func _ready() -> void:
 	if not gatehouse:
 		_change_lot = _button("重选拍品",Rect2(8,290,178,27),_prepare_lots)
 		_build_welcome()
+	_day_report = DayReport.new() if gatehouse else preload("res://scripts/ui/auction_session_report.gd").new()
+	_stage.add_child(_day_report)
+	_day_report.dismissed.connect(_close_day_report)
 	_card.observed.connect(func():
 		var visit := EstateBusiness.visitor()
 		if not visit.is_empty():
@@ -203,8 +216,12 @@ func _button(words: String, rect: Rect2, callback: Callable, primary := false) -
 
 func open_modal() -> void:
 	show()
+	if not gatehouse:
+		AudioManager.play_bgm("bgm_auction", -8.5, 0.9)
 	_start()
-	if phase == Phase.WELCOME: return
+	if not gatehouse and not _day_report.visible and phase==Phase.WELCOME:
+		_show_unread_auction_report()
+	if phase == Phase.WELCOME or _day_report.visible: return
 	if _price.visible: _price.fields[0].grab_focus()
 	elif _main.visible: _main.grab_focus()
 
@@ -212,10 +229,13 @@ func open_modal() -> void:
 func close_modal() -> void:
 	_card.stop_scan()
 	hide()
+	if not gatehouse:
+		AudioManager.play_bgm("bgm_hub", -9.0, 1.0)
 	closed.emit()
 
 
 func _start() -> void:
+	_day_report.hide()
 	_crowd_pattern = ("%d/%d" % [GameState.patron_seed,GameState.day]).hash()
 	_patrons = []
 	_seller = {}
@@ -366,7 +386,7 @@ func _position_card_contents(card: Button, row: Control) -> void:
 func _select_lot(index: int) -> void:
 	if phase != Phase.WELCOME or not result.is_empty() or index < 0 or index >= _lots.size(): return
 	_selected = index
-	AudioManager.play_sfx("sfx_pack", -10, 0.05)
+	AudioManager.play_sfx("sfx_page", -7, 0.045)
 	phase = Phase.PREPARE
 	var item := _lots[index]
 	var base := EstateBusiness.valuation(item)
@@ -381,6 +401,7 @@ func _select_lot(index: int) -> void:
 	result = ""
 	_price.fill(recommended)
 	_refresh()
+	_lift_card(_card)
 	_price.fields[0].grab_focus()
 
 
@@ -436,41 +457,45 @@ func _show_visitor(v: Dictionary) -> void:
 
 
 func _refresh_candidates() -> void:
-	for child in _appraisals.get_children():
-		_appraisals.remove_child(child)
-		child.queue_free()
-	_candidate_panel.visible = gatehouse and phase==Phase.OFFER and _card.unknown
+	if not gatehouse: return
+	_candidate_panel.visible = phase==Phase.OFFER and _card.unknown
 	if not _candidate_panel.visible: return
-	var heading := InventorySkin.row(CounterSkin.panel(_appraisals,CounterSkin.MOSS,4,3),5)
-	InventorySkin.picture(heading,preload("res://assets/sprites/portraits/estate_appraiser.png"),Vector2(40,40))
-	CounterSkin.label(heading,"驻店鉴定师",Desk.BRASS)
 	var report := _card.opinion
-	var line := ""
-	if _card.found.is_empty(): line = "借我看看印记和磨痕。"
-	elif report.is_empty(): line = "再找一处，我才好开口。"
-	elif report.unsure: line = "抱歉，领主。它的来历，我也看不出来。"
+	if _card.found.is_empty(): _appraiser_text.text = "先翻翻边角，那里藏不住磨痕。"
+	elif report.is_empty(): _appraiser_text.text = "单凭这一处，我可不敢说。"
+	elif report.has("hint"): _appraiser_text.text = report.hint
+	elif report.unsure: _appraiser_text.text = "抱歉，领主。这件我看不准。"
 	else:
 		var odds := "零一二三四五六七八九十"[int(report.confidence)]
-		line = "我有%s成把握，是%s。" % [odds,ItemDB.get_item(report.id).name]
-	var speech := CounterSkin.label(_appraisals,line,CounterSkin.INK)
-	speech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	speech.custom_minimum_size.x = 143
-	if not report.is_empty() and not report.unsure:
-		CounterSkin.label(_appraisals,"回收约　"+GameState.format_money(report.value),CounterSkin.RUBRIC)
-	if not _card.found.is_empty():
-		var marks := PackedStringArray()
-		for i in _card.found: marks.append(_card.MARKS[_card.stock][i])
-		var clues := CounterSkin.label(_appraisals," · ".join(marks),CounterSkin.FADED)
-		clues.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_candidate_panel.reset_size()
-	_candidate_panel.size.x = 164
+		_appraiser_text.text = "有点像%s。我只有%s成把握。" % [ItemDB.get_item(report.id).name,odds]
+
+
+func _show_unread_auction_report() -> void:
+	var a: Dictionary = GameState.business.get("auction",{})
+	if a.get("book_seen",false) or _day_report.visible: return
+	var book := EstateBusiness.auction_report()
+	if not book.is_empty(): _day_report.present(book)
+
+
+func _close_day_report() -> void:
+	var v: Dictionary = EstateBusiness.visitor() if gatehouse else GameState.business.auction
+	if not v.get("book_seen",false):
+		var before := GameState.to_save_dict()
+		v.book_seen = true
+		var error := EstateBusiness.receipt(before,"")
+		if not error.is_empty():
+			_day_report.show_error(error)
+			return
+	_day_report.hide()
+	close_modal()
+
 
 func _lift_card(card: Control) -> void:
 	if _appraisal_tween: _appraisal_tween.kill()
-	var rest := 69.0 if card==_card else 80.0
+	var rest := (69.0 if gatehouse else 45.0) if card==_card else 80.0
 	card.position.y = rest+7
 	_appraisal_tween = create_tween()
-	_appraisal_tween.tween_property(card,"position:y",rest,0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_appraisal_tween.tween_method(func(y: float): card.position.y = roundf(y), rest + 7, rest, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _has_next_guest() -> bool:
 	var current := EstateBusiness.visitor()
@@ -480,7 +505,10 @@ func _has_next_guest() -> bool:
 func _activate() -> void:
 	_warning = ""
 	if phase == Phase.DONE:
-		if gatehouse and _has_next_guest():
+		if gatehouse and not _has_next_guest():
+			_day_report.present(EstateBusiness.gatehouse_book())
+			return
+		if gatehouse:
 			_warning = EstateBusiness.next_visitor()
 			if _warning.is_empty():
 				_show_visitor(EstateBusiness.visitor())
@@ -491,9 +519,9 @@ func _activate() -> void:
 		if not gatehouse and EstateBusiness.auction().get("active",false):
 			_start()
 			return
-		if not gatehouse and int(EstateBusiness.auction().get("number",0)) < EstateBusiness.LOTS_PER_SESSION:
+		if int(EstateBusiness.auction().get("number",0)) < EstateBusiness.LOTS_PER_SESSION:
 			_prepare_lots()
-		else: close_modal()
+		else: _day_report.present(EstateBusiness.auction_report())
 	elif phase == Phase.DECIDE and not gatehouse:
 		var a := EstateBusiness.auction()
 		_warning = EstateBusiness.settle_lot(true)
@@ -520,7 +548,9 @@ func _activate() -> void:
 		_warning = EstateBusiness.start_lot(_lots[_selected],_price.value())
 		if _warning.is_empty():
 			_show_lot(EstateBusiness.auction())
-			AudioManager.play_sfx("sfx_auction_open", -10, 0.02)
+			AudioManager.play_sfx("sfx_auction_open", -8, 0.02)
+			_slip.stamp()
+		else: UiFeedback.result(_price, false, "")
 		_refresh()
 	elif gatehouse and phase == Phase.OFFER: _trade("deal")
 
@@ -547,6 +577,15 @@ func _shill(rate: float) -> void:
 		phase = Phase.LEAVING
 		AudioManager.play_sfx("sfx_unsold", -7, 0.03)
 	_refresh()
+
+
+func _finish_price_edit() -> void:
+	if not _price.is_visible_in_tree() or phase != Phase.PREPARE: return
+	if _main.disabled:
+		UiFeedback.result(_price, false, "")
+	else:
+		_main.grab_focus()
+		UiFeedback.focus_tick()
 
 
 func _on_price_changed() -> void:
@@ -592,6 +631,7 @@ func _next_bid() -> void:
 
 func _toggle_lens() -> void:
 	_card.toggle_lens()
+	if not _card.lens and _lens.is_visible_in_tree(): _lens.grab_focus()
 
 
 func _trade(action: String) -> void:
@@ -602,12 +642,16 @@ func _trade(action: String) -> void:
 		_negotiated = v.haggled
 		_accepted = v.accepted
 		result = v.result
+		if action == "deal" and v.done and _accepted:
+			AudioManager.play_sfx("sfx_coin" if guest == 5 else "sfx_counter_seal", -4.5, 0.025)
+			_slip.stamp()
 		if v.done:
 			_card.stop_scan()
 			if _accepted and guest!=5:
 				phase = Phase.VERIFY
 				_card._begin_scan(true)
 			else: phase = Phase.LEAVING
+	elif action == "deal": UiFeedback.result(_wallet, false, "")
 	_refresh()
 
 
@@ -651,6 +695,9 @@ func _process(delta: float) -> void:
 					AudioManager.play_sfx("sfx_pack", -12, 0.06)
 				else: _finish_bid_arrival()
 				_refresh()
+				if gatehouse:
+					if _lens.visible: _lens.grab_focus()
+					else: _main.grab_focus()
 		Phase.OFFER:
 			if not gatehouse:
 				_remaining -= delta
@@ -734,12 +781,12 @@ func _refresh() -> void:
 	_main.visible = (prep and available) or phase==Phase.DONE or trading or deciding
 	_main.disabled = false
 	if phase==Phase.DONE:
-		_main.text = "下一件" if not gatehouse and int(EstateBusiness.auction().get("number",0)) < EstateBusiness.LOTS_PER_SESSION else "离席"
-		if gatehouse and _has_next_guest(): _main.text = "接下一位"
+		_main.text = "下一件" if not gatehouse and int(EstateBusiness.auction().get("number",0)) < EstateBusiness.LOTS_PER_SESSION else "查看拍卖报告"
+		if gatehouse: _main.text = "接下一位" if _has_next_guest() else "查看日结"
 		if not gatehouse and EstateBusiness.auction().get("active",false): _main.text = "重试本件"
 	elif deciding:
 		_main.text = "落槌成交"
-	elif trading: _main.text = "交货收款" if guest==5 else "收货"
+	elif trading: _main.text = "交货收款" if guest==5 else "确认回收"
 	else: _main.text = "摇铃接客" if gatehouse else "发起拍卖"
 	_haggle.visible = trading and not _negotiated
 	_pass.visible = trading
@@ -791,12 +838,21 @@ func _refresh() -> void:
 		else: _slip.present("当前最高",int(latest.amount),str(_patrons[int(latest.buyer)].name))
 		if phase==Phase.OFFER: _speech.text = str(_patrons[guest].name) + " · " + str(_patrons[guest].trade) + "　" + GameState.format_money(offer)
 	_painting.queue_redraw()
-	if visible and phase in [Phase.DECIDE, Phase.DONE]: _main.grab_focus()
+	if visible and phase in [Phase.DECIDE, Phase.DONE]:
+		if gatehouse and phase==Phase.DONE and not _has_next_guest() and not EstateBusiness.visitor().get("book_seen",false):
+			if not _day_report.visible: _day_report.present(EstateBusiness.gatehouse_book())
+		elif not gatehouse and phase==Phase.DONE:
+			_show_unread_auction_report()
+			if not _day_report.visible: _main.grab_focus()
+		else: _main.grab_focus()
 
 
 func _input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if not gatehouse and phase == Phase.PREPARE: _prepare_lots()
-		elif gatehouse and _card.lens and phase == Phase.OFFER: _toggle_lens()
+		if _day_report.visible: _close_day_report()
+		elif not gatehouse and phase == Phase.PREPARE: _prepare_lots()
+		elif gatehouse and _card.lens and phase == Phase.OFFER:
+			_card.stop_scan()
+			_toggle_lens()
 		else: close_modal()

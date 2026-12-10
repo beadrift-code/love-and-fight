@@ -41,7 +41,7 @@ var _sell_btn: Button
 var _sale_quote := {}
 var _watched: Array[GridInventory] = []
 var _notice_left := 0.0
-const CONTROLS := "左键取放　R 旋转　双击/右键穿戴或使用\nShift 快移　Alt＋右键拆分　X/Del 丢弃(仓库除外)"
+const CONTROLS := "左键取放　R 旋转　双击/右键穿戴或使用\nShift 快移　Alt＋右键拆分　X/Del 丢弃（仓库除外）"
 
 
 func _ready() -> void:
@@ -108,7 +108,7 @@ func _build_pack() -> void:
 	var keys_col := InventorySkin.column(lower,2)
 	var kc_lbl := InventorySkin.heading(keys_col,"safe","钥匙串",InventorySkin.GOLD)
 	kc_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	kc_lbl.tooltip_text = "阵亡永久保留 · 仅限收纳钥匙、门禁卡与开锁器具\n鸦羽声望 Lv.2/3 自动扩容至 6/9 格"
+	kc_lbl.tooltip_text = "阵亡永久保留 · 仅限收纳钥匙、门禁卡与开锁器具\n鸦羽声望 2/3 阶自动扩容至 6/9 格"
 	_kc_view = _grid(keys_col)
 	InventorySkin.rule(content)
 	var weight := InventorySkin.row(content)
@@ -412,7 +412,7 @@ func _unequip_slot(key: String) -> void:
 		if GameState.carrier_contents_fit(key):
 			var result := GameState.change_equipped(key,null,show_stash)
 			if result.ok:
-				AudioManager.play_sfx("sfx_rummage",-6.0,0.12)
+				UiFeedback.result(_slot_widgets[key], true, "sfx_fit")
 				refresh_ui()
 				return
 			msg = result.msg
@@ -420,6 +420,7 @@ func _unequip_slot(key: String) -> void:
 	it.gx = original_cell.x
 	it.gy = original_cell.y
 	it.rotated = original_rotation
+	UiFeedback.result(_slot_widgets[key], false, "")
 	_show_notice(msg)
 
 

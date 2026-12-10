@@ -20,7 +20,7 @@ var _status_lbl: Label
 var _notice: Label
 var _bp_view: TarkovGridView
 var _sb_view: TarkovGridView
-var _box_view: TarkovGridView
+var _box_view: LootContentsView
 var _take_all: Button
 var _help: Button
 var _badge: TextureRect
@@ -58,6 +58,7 @@ func _ready() -> void:
 	_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(_badge)
 	_title_lbl = InventorySkin.label(header,"",InventorySkin.GOLD)
+	InventorySkin.menu_caption(_title_lbl)
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -95,7 +96,9 @@ func _ready() -> void:
 	_status_lbl = InventorySkin.heading(box,"search","",InventorySkin.GOLD)
 	_status_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	_status_lbl.accessibility_name = "箱内鉴定进度"
-	_box_view = _grid(box)
+	_box_view = LootContentsView.new()
+	_box_view.item_confirmed.connect(_collect_item)
+	_grid(box, _box_view)
 	_notice = InventorySkin.label(box,"",InventorySkin.SAFE)
 	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_notice.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -112,6 +115,7 @@ func _ready() -> void:
 	_weight_lbl = InventorySkin.label(load_row,"",InventorySkin.SILVER)
 	_weight_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	_take_all = InventorySkin.action(bottom,"全取",_on_take_all_revealed,true)
+	InventorySkin.menu_caption(_take_all)
 	_take_all.tooltip_text = "收取箱内所有已鉴定物品"
 	_take_all.accessibility_name = _take_all.tooltip_text
 	content.move_child(hint,-1)
@@ -120,11 +124,11 @@ func _ready() -> void:
 	_transfer = WeaponTransferPanel.new()
 	root.add_child(_transfer)
 	_transfer.applied.connect(func(message: String): _update_weight_label(); _announce(message,InventorySkin.SAFE))
+	_panel.minimum_size_changed.connect(_fit_panel, CONNECT_DEFERRED)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 
 
-func _grid(parent: Control) -> TarkovGridView:
-	var grid := TarkovGridView.new()
+func _grid(parent: Control, grid := TarkovGridView.new()) -> TarkovGridView:
 	grid.equipment_changed.connect(_on_gear_equipped_in_raid)
 	grid.part_transfer_requested.connect(func(item: ItemInstance): _pointer.dismiss(); _transfer.open_for(item,false))
 	grid.carry_changed.connect(_refresh_status)
@@ -182,7 +186,8 @@ func open_container(inv: GridInventory, title: String, kind_column := 0) -> void
 	_chest_icon.region = Rect2(maxi(0,kind_column)*32,0,32,32)
 	_badge.texture = _chest_icon if kind_column>=0 else InventorySkin.symbol("bag")
 	visible = true
-	_help.grab_focus()
+	if inv.items.is_empty(): _help.grab_focus()
+	else: _box_view.grab_focus()
 	AudioManager.play_sfx("sfx_chest_open", -4.5, 0.08)
 	_bind_grids()
 	container_inv.changed.connect(_contents_changed)
@@ -319,6 +324,14 @@ func _process(delta: float) -> void:
 		if _notice_left<=0:
 			_notice.text = ""
 			_notice.tooltip_text = ""
+	if _notice_left <= 0:
+		var selected := _box_view.selected_item() if _box_view.has_focus() and UiFeedback.navigating else null
+		var caption := ""
+		if selected != null:
+			caption = str(ItemDB.get_item(selected.def_id).name) if selected.searched else "待鉴定"
+		if _notice.text != caption:
+			_notice.text = caption
+			_notice.add_theme_color_override("font_color", InventorySkin.SILVER)
 	if _searching_inst == null: return
 	_search_elapsed += delta
 	_box_view.search_progress = _search_elapsed/maxf(0.1,_search_dur)
@@ -343,11 +356,11 @@ func _process(delta: float) -> void:
 		if not _searching_inst.treasure_revealed: _box_view.flash_revealed_item(_searching_inst)
 		treasure_card.reveal(_searching_inst, _panel, _box_view.item_screen_center(_searching_inst))
 	elif tier==0 or tier>=5:
-		AudioManager.play_sfx("sfx_reveal_high",-2.0,0.05)
+		AudioManager.play_rarity_reveal(tier)
 		_box_view.flash_revealed_item(_searching_inst)
 		_announce(str(data.name),ItemDB.get_rarity_info(tier).color)
 	else:
-		AudioManager.play_sfx("sfx_reveal",-6.0,0.1)
+		AudioManager.play_rarity_reveal(tier)
 	container_inv.changed.emit()
 	_pick_next_unsearched()
 
@@ -378,7 +391,7 @@ func _on_take_all_revealed() -> void:
 			transferred += container_inv.transfer_to(it, GameState.backpack)
 		moved += transferred
 		if transferred<count: blocked = true
-	if moved>0: AudioManager.play_sfx("sfx_pack",-6.0,0.1)
+	if moved > 0 or blocked: UiFeedback.result(_bp_view, moved > 0, "sfx_pack")
 	if blocked: _announce("背包空间不足",InventorySkin.GOLD)
 	_refresh_status()
 
@@ -392,9 +405,13 @@ func try_collect_selected_chest_item() -> bool:
 		TarkovGridView.cancel_drag_restore()
 	elif _box_view != null and _box_view.is_mouse_over():
 		target = _box_view.pointed_item()
-	if target == null:
-		return false
+	return _collect_item(target)
+
+
+func _collect_item(target: ItemInstance) -> bool:
+	if target == null or container_inv == null or container_inv.get_by_uid(target.uid) != target: return false
 	if not target.searched:
+		if _searching_inst == target: return true
 		_searching_inst = target
 		_search_elapsed = 0.0
 		_search_beat_stage = 0
@@ -414,8 +431,7 @@ func try_collect_selected_chest_item() -> bool:
 		moved += container_inv.transfer_to(target, GameState.backpack)
 	if container_inv.get_by_uid(target.uid) != null:
 		moved += container_inv.transfer_to(target, GameState.rig_inv)
-	if moved > 0:
-		AudioManager.play_sfx("sfx_pack", -6.0, 0.1)
+	UiFeedback.result(_pack_heading, moved > 0, "sfx_pack")
 	if moved < orig_cnt:
 		_announce("背包空间不足", InventorySkin.GOLD)
 	_refresh_status()

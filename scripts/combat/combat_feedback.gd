@@ -12,49 +12,49 @@ const WEAPON_FEEL: Dictionary = {
 	"dagger": {
 		"weight": "light", "windup": 0.032, "active": 0.060, "recovery": 0.085,
 		"lunge": 58.0, "poise_dmg": 11.0, "hitstop": 0.028, "shake": 2.1,
-		"swing_vfx": "dagger-flurry", "swing_sfx": "sfx_slash_light", "swing_pitch": 1.18,
+		"swing_vfx": "dagger-flurry", "swing_sfx": "sfx_wpn_dagger_swing", "hit_sfx": "sfx_hit_pierce", "swing_pitch": 1.06,
 	},
 	"blade": {
 		"weight": "medium", "windup": 0.058, "active": 0.075, "recovery": 0.125,
 		"lunge": 86.0, "poise_dmg": 20.0, "hitstop": 0.044, "shake": 2.9,
-		"swing_vfx": "claw-swipe", "swing_sfx": "sfx_slash_light", "swing_pitch": 1.04,
+		"swing_vfx": "claw-swipe", "swing_sfx": "sfx_wpn_blade_swing", "hit_sfx": "sfx_hit", "swing_pitch": 1.02,
 	},
 	"sword": {
 		"weight": "medium", "windup": 0.065, "active": 0.080, "recovery": 0.135,
 		"lunge": 82.0, "poise_dmg": 24.0, "hitstop": 0.048, "shake": 3.0,
-		"swing_vfx": "sword-slash", "swing_sfx": "sfx_slash", "swing_pitch": 0.98,
+		"swing_vfx": "sword-slash", "swing_sfx": "sfx_slash", "hit_sfx": "sfx_hit", "swing_pitch": 0.98,
 	},
 	"spear": {
 		"weight": "medium", "windup": 0.068, "active": 0.078, "recovery": 0.145,
 		"lunge": 108.0, "poise_dmg": 25.0, "hitstop": 0.050, "shake": 3.1,
-		"swing_vfx": "sword-slash", "swing_sfx": "sfx_spear_thrust", "swing_pitch": 0.92,
+		"swing_vfx": "sword-slash", "swing_sfx": "sfx_spear_thrust", "hit_sfx": "sfx_hit_pierce", "swing_pitch": 0.96,
 	},
 	"shield": {
 		"weight": "medium", "windup": 0.075, "active": 0.085, "recovery": 0.155,
 		"lunge": 95.0, "poise_dmg": 34.0, "hitstop": 0.058, "shake": 3.6,
-		"swing_vfx": "shield-block", "swing_sfx": "sfx_shield_swing", "swing_pitch": 0.85,
+		"swing_vfx": "shield-block", "swing_sfx": "sfx_shield_swing", "hit_sfx": "sfx_hit_blunt", "swing_pitch": 0.88,
 	},
 	"axe": {
 		"weight": "heavy", "windup": 0.125, "active": 0.095, "recovery": 0.210,
 		"lunge": 112.0, "poise_dmg": 40.0, "hitstop": 0.074, "shake": 4.4,
-		"swing_vfx": "heavy-cleave", "swing_sfx": "sfx_heavy_swing", "swing_pitch": 0.94,
+		"swing_vfx": "heavy-cleave", "swing_sfx": "sfx_wpn_axe_swing", "hit_sfx": "sfx_heavy_hit", "swing_pitch": 0.98,
 	},
 	"mace": {
 		"weight": "heavy", "windup": 0.130, "active": 0.095, "recovery": 0.215,
 		"lunge": 106.0, "poise_dmg": 54.0, "hitstop": 0.080, "shake": 4.8,
-		"swing_vfx": "hammer-smash", "swing_sfx": "sfx_heavy_swing", "swing_pitch": 0.86,
+		"swing_vfx": "hammer-smash", "swing_sfx": "sfx_wpn_mace_swing", "hit_sfx": "sfx_hit_blunt", "swing_pitch": 0.96,
 	},
 	"flail": {
 		"weight": "heavy", "windup": 0.118, "active": 0.105, "recovery": 0.195,
 		"lunge": 76.0, "poise_dmg": 38.0, "hitstop": 0.068, "shake": 4.2,
-		"swing_vfx": "hammer-smash", "swing_sfx": "sfx_chain_swing", "swing_pitch": 0.90,
+		"swing_vfx": "hammer-smash", "swing_sfx": "sfx_chain_swing", "hit_sfx": "sfx_hit_blunt", "swing_pitch": 0.94,
 	},
-	"shortbow": {"weight": "light", "poise_dmg": 9.0, "hitstop": 0.018, "shake": 1.3},
-	"longbow": {"weight": "medium", "poise_dmg": 22.0, "hitstop": 0.036, "shake": 2.4},
-	"crossbow": {"weight": "medium", "poise_dmg": 16.0, "hitstop": 0.024, "shake": 1.8},
-	"matchlock": {"weight": "heavy", "poise_dmg": 38.0, "hitstop": 0.052, "shake": 4.2},
-	"handcannon": {"weight": "heavy", "poise_dmg": 44.0, "hitstop": 0.058, "shake": 4.8},
-	"magic": {"weight": "medium", "poise_dmg": 18.0, "hitstop": 0.028, "shake": 2.0},
+	"shortbow": {"weight": "light", "poise_dmg": 9.0, "hitstop": 0.018, "shake": 1.3, "hit_sfx": "sfx_hit_arrow"},
+	"longbow": {"weight": "medium", "poise_dmg": 22.0, "hitstop": 0.036, "shake": 2.4, "hit_sfx": "sfx_hit_arrow"},
+	"crossbow": {"weight": "medium", "poise_dmg": 16.0, "hitstop": 0.024, "shake": 1.8, "hit_sfx": "sfx_hit_arrow"},
+	"matchlock": {"weight": "heavy", "poise_dmg": 38.0, "hitstop": 0.052, "shake": 4.2, "hit_sfx": "sfx_hit"},
+	"handcannon": {"weight": "heavy", "poise_dmg": 44.0, "hitstop": 0.058, "shake": 4.8, "hit_sfx": "sfx_heavy_hit"},
+	"magic": {"weight": "medium", "poise_dmg": 18.0, "hitstop": 0.028, "shake": 2.0, "hit_sfx": "sfx_hit_magic"},
 }
 
 
@@ -91,7 +91,7 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 	var mark: StringName = &""
 	var tint := CombatMarks.PAPER
 
-	_play_impact(outcome, is_crit, is_execution, armor_broken, poise_broken and not is_kill, heavy_contact)
+	_play_impact(outcome, is_crit, is_execution, armor_broken, poise_broken and not is_kill, heavy_contact, target)
 
 	# 1. Execution Strike (最高优先级演出)
 	if is_execution:
@@ -136,7 +136,7 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 	WeaponVfx.strike_contact(parent, hit_pos, hit_dir, strike, impact)
 
 
-static func _play_impact(outcome: String, crit: bool, execution: bool, broken: bool, stagger: bool, heavy: bool) -> void:
+static func _play_impact(outcome: String, crit: bool, execution: bool, broken: bool, stagger: bool, heavy: bool, target: Node2D = null) -> void:
 	if execution:
 		AudioManager.play_sfx("sfx_heavy_execute" if heavy else "sfx_execute", -1.5, 0.05)
 	elif broken:
@@ -148,8 +148,25 @@ static func _play_impact(outcome: String, crit: bool, execution: bool, broken: b
 	elif outcome == "partial":
 		AudioManager.play_sfx("sfx_armor_graze", -6, 0.08)
 	elif heavy:
-		AudioManager.play_sfx("sfx_heavy_hit", -2.5 if crit else -3.5, 0.06)
+		var wdef_h: Dictionary = GameState.active_weapon_data()
+		var sub_h: String = "magic" if str(wdef_h.get("wtype", "")) == "magic" else str(wdef_h.get("subtype", "axe"))
+		var hsfx: String = str(get_feel(sub_h).get("hit_sfx", "sfx_heavy_hit"))
+		AudioManager.play_sfx(hsfx if hsfx in ["sfx_hit_blunt", "sfx_heavy_hit"] else "sfx_heavy_hit", -2.5 if crit else -3.5, 0.06)
 	elif crit:
 		AudioManager.play_sfx("sfx_hit_crit", -2.5, 0.07)
 	else:
-		AudioManager.play_sfx("sfx_hit", -5, 0.10)
+		var wdef: Dictionary = GameState.active_weapon_data()
+		var sub: String = "magic" if str(wdef.get("wtype", "")) == "magic" else str(wdef.get("subtype", "sword"))
+		var hit_cue: String = str(get_feel(sub).get("hit_sfx", "sfx_hit"))
+		AudioManager.play_sfx(hit_cue, -4.5, 0.10)
+	# 敌人材质受击叠加层（史莱姆湿黏 / 骸骨脆裂 / 岩石厚重 / 重甲金铁）
+	if target != null and is_instance_valid(target) and outcome != "block" and not broken:
+		var k := str(target.get("kind"))
+		if k in ["slime", "spore_bomber", "mini_fungal_colossus"]:
+			AudioManager.play_sfx("sfx_mob_slime", -11.5, 0.10, 65, 1.18)
+		elif k in ["skeleton", "sniper_skeleton", "cave_spider", "mini_spider_queen"]:
+			AudioManager.play_sfx("sfx_bone_cast", -10.5, 0.10, 65, 1.12)
+		elif k == "lava_golem":
+			AudioManager.play_sfx("sfx_mine_rock", -9.5, 0.08, 65, 0.90)
+		elif k in ["abyss_shieldbearer", "boss_warden", "mimic", "mini_crimson_duke"]:
+			AudioManager.play_sfx("sfx_armor_graze", -11.5, 0.08, 65, 1.08)

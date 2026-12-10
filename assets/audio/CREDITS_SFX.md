@@ -71,6 +71,10 @@
 
 SFX 总线在 100 Hz 和 320 Hz 分别提升 2.4 dB 和 2 dB，配合并行压缩抬高声音主体。音乐单独进入主输出，音量滑块继续控制各自的总线。
 
+### 竖井调度、撤离回执与历史旧音 CC0 全量替换
+
+原振荡器合成的 7 条 UI/竖井音（`sfx_lift_selector`、`sfx_lift_latch`、`sfx_lift_descent`、`sfx_survey_pin`、`sfx_haul_return`、`sfx_menu_tune`、`sfx_menu_return`），以及原 LibreQuake/Red Eclipse 遗留的 9 条旧音（`sfx_rummage`、`sfx_arcane`、`sfx_devour`、`sfx_explosion`、`sfx_ricochet`、`sfx_reload`、`sfx_reveal`、`sfx_reveal_high`、`sfx_crate_smash`），现已全部替换为上列同一固定版本 Kenney **RPG Audio / Impact Sounds（CC0 1.0）** 真实录制素材叠层，统一为单声道 44.1 kHz 16-bit PCM，峰值控制于 -1.8 dBFS、零削波。同时已清理爆音冗余旧底（`sfx_hit.wav`、`sfx_slash.wav`、`sfx_step.ogg`）与未调用的科幻/现代枪孤儿文件，并在矿洞 Boss 战中正式接入 `bgm_boss.wav`。
+
 ## 播放与验收
 
 - 普通格子操作使用短拟音。钱币声用于资金变化，脚步声按实际地面位移触发。角色受伤、Boss 预警、完美弹反和珍稀揭晓可使用预留声部。
@@ -97,3 +101,7 @@ SFX 总线在 100 Hz 和 320 Hz 分别提升 2.4 dB 和 2 dB，配合并行压�
 5. **背景音乐 (BGM)**
    - `bgm_hub.wav`：用户账号在 Google Flow Music 生成。
    - `bgm_raid.wav`、`bgm_boss.wav`：用户自主提供。
+
+### 拍卖报告与回收日结
+
+- `sfx_counter_unfold.wav` 使用 Beussa 在 Freesound 发布的 [Page turned（749880）](https://freesound.org/people/Beussa/sounds/749880/)，作品标注 CC0。采用公开的高质量 Ogg 试听版，裁去首尾静音，转为单声道 44.1 kHz PCM。

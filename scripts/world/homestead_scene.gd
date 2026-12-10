@@ -6,7 +6,6 @@ const MAP_W: int = 190
 const MAP_H: int = 44
 const GROUND_Y: int = 33
 const STREET := preload("res://scripts/world/estate_street.gd")
-const ESTATE_ZOOM := Vector2.ONE
 const CAMERA_RISE := 120.0
 
 
@@ -44,10 +43,13 @@ var _nearest_hotspot: Dictionary = {}
 var _girl_ai: Dictionary = {}
 var _npc_anim_t: float = 0.0
 var _gift_time := 0.0
-var _gold_before_trade: int = 0
 
 
 func _ready() -> void:
+	AudioManager.set_space_preset("estate")
+	AudioManager.set_low_hp_tension(false)
+	AudioManager.set_menu_muffle(false)
+	AudioManager.play_ambience("amb_estate", -15.5)
 	AudioManager.play_bgm("bgm_hub", -9.0)
 	_setup_parallax()
 
@@ -83,7 +85,7 @@ func _ready() -> void:
 
 	cam = Camera2D.new()
 	cam.add_to_group("main_cam")
-	cam.zoom = ESTATE_ZOOM
+	cam.zoom = TileWorld.WORLD_ZOOM
 	cam.position.y = -CAMERA_RISE
 	cam.limit_left = 0
 	cam.limit_right = MAP_W * 16
@@ -111,17 +113,11 @@ func _ready() -> void:
 	add_child(inv_modal)
 
 	shop_modal = ShopModal.new()
-	shop_modal.closed.connect(func():
-		if guide_tracker != null and GameState.gold > _gold_before_trade:
-			guide_tracker.complete_step("sell_loot")
-		_sync_player_lock())
+	shop_modal.closed.connect(_sync_player_lock)
 	add_child(shop_modal)
 
 	auction_modal = AuctionModal.new()
-	auction_modal.closed.connect(func():
-		if guide_tracker != null and GameState.gold > _gold_before_trade:
-			guide_tracker.complete_step("sell_loot")
-		_sync_player_lock())
+	auction_modal.closed.connect(_sync_player_lock)
 	add_child(auction_modal)
 	gatehouse_modal = AuctionModal.new()
 	gatehouse_modal.gatehouse = true
@@ -167,7 +163,9 @@ func _ready() -> void:
 	add_child(story_modal)
 
 	prologue_cinematic = PrologueCinematic.new()
-	prologue_cinematic.finished.connect(_sync_player_lock)
+	prologue_cinematic.finished.connect(func():
+		_sync_player_lock()
+		_show_day_pacing_banner())
 	add_child(prologue_cinematic)
 
 	pause_modal = PauseMenuModal.new()
@@ -176,6 +174,13 @@ func _ready() -> void:
 
 	report_modal = RaidReportModal.new()
 	report_modal.closed.connect(_after_raid_report)
+	report_modal.go_auction_requested.connect(func():
+		_sync_player_lock()
+		auction_modal.open_modal()
+		_sync_player_lock())
+	report_modal.redeploy_requested.connect(func():
+		_sync_player_lock()
+		_confirm_and_launch_raid())
 	add_child(report_modal)
 	if GameState.last_raid_report.is_empty():
 		_check_story_cutscenes()
@@ -198,8 +203,7 @@ func _on_romance_changed(gid: String) -> void:
 	var state: Dictionary = GameState.girls_state.get(gid, {})
 	var status: String = state.get("status", "away")
 	var visible_now := status == "visiting"
-	var old: Dictionary = _girl_ai.get(gid, {})
-	if visible_now != (not old.is_empty()) or (visible_now and old.get("settled") != (status == "settled")):
+	if visible_now != _girl_ai.has(gid):
 		_rebuild_placed_furniture_and_npcs()
 
 
@@ -345,6 +349,7 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		var tree := Sprite2D.new()
 		tree.texture = preload("res://assets/sprites/furniture/estate_trees.png")
 		tree.hframes = 2
+		tree.material = STREET.SCENERY_MATERIAL
 		tree.frame = x % 2
 		tree.flip_h = x % 3 == 0
 		tree.position = Vector2(x * 16, GROUND_Y * 16 - 48)
@@ -356,6 +361,7 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	house.name = "LordsHouse"
 	house.texture = preload("res://assets/sprites/furniture/estate_lords_house.png")
 	house.centered = false
+	house.material = STREET.SCENERY_MATERIAL
 	house.position = threshold-Vector2(house.texture.get_width()/2.0,house.texture.get_height())
 	house.z_index = -4
 	_furn_layer.add_child(house)
@@ -372,6 +378,7 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		var nspr := Sprite2D.new()
 		nspr.texture = load("res://assets/sprites/characters/%s.png" % str(sh["npc"])) as Texture2D
 		nspr.hframes = 4
+		nspr.material = STREET.ACTOR_MATERIAL
 		nspr.position = Vector2(wx + 12.0, wy - 24.0)
 		nspr.add_to_group("market_vendor")
 		_npc_layer.add_child(nspr)
@@ -392,15 +399,16 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		if not ResourceLoader.exists(sp_file):
 			sp_file = "res://assets/sprites/characters/girl_vivian_sheet.png"
 		gspr.texture = load(sp_file) as Texture2D
-		gspr.hframes = 5
-		gspr.position = gpos + Vector2(0, -24.0)
+		gspr.hframes = 6
+		gspr.material = STREET.ACTOR_MATERIAL
+		gspr.position = gpos - Vector2(0, gspr.texture.get_height() * 0.5)
 		_npc_layer.add_child(gspr)
 
 		var hs_idx: int = _hotspots.size()
 		_hotspots.append({"pos": gpos + Vector2(0, -16.0), "kind": "girl", "param": gid, "label": "E  与%s交谈" % str(gdef.get("name", ""))})
 		_girl_ai[gid] = {
 			"spr": gspr, "min_x": min_x, "max_x": max_x,
-			"target_x": gpos.x, "pause_t": 1.8, "hs_idx": hs_idx, "settled": (st == "settled")
+			"target_x": gpos.x, "pause_t": 1.8, "hs_idx": hs_idx
 		}
 
 	# 5. Abyss Elevator
@@ -428,6 +436,31 @@ func _add_auction_flag() -> void:
 func _after_raid_report() -> void:
 	_sync_player_lock()
 	_check_story_cutscenes()
+	_show_day_pacing_banner()
+
+
+func _show_day_pacing_banner() -> void:
+	if DisplayServer.get_name().contains("headless") or story_banner == null or _any_modal_open():
+		return
+	var seen: Array = GameState.guide_state.get("seen_hints", [])
+	var key := "pacing_day_%d" % GameState.day
+	if key in seen:
+		return
+	var title := ""
+	var text := ""
+	if GameState.day == 1 and GameState.prologue_seen:
+		title = "第 1 日 · 初入鸦巢"
+		text = "先找薇薇安打个招呼，再去右侧竖井下矿——首箱必出金，塞进安全箱沿绿烟撤离！"
+	elif GameState.day == 2:
+		title = "第 2 日 · 拍卖会开张"
+		text = "白紫散货可一键清仓，金红秘宝留给拍卖柜台搏高价！"
+	elif GameState.day == 3:
+		title = "第 3 日 · 深度构筑就绪"
+		text = "工坊改装与伙伴契约已全面开放，往深层矿井冲击更高收益！"
+	if text != "":
+		seen.append(key)
+		GameState.guide_state["seen_hints"] = seen
+		story_banner.show_line(title, text, "#fae078", 5.5)
 
 
 func _on_hud_menu_requested() -> void:
@@ -442,16 +475,19 @@ func _any_modal_open() -> bool:
 
 
 func _sync_player_lock() -> void:
+	var modal_open := _any_modal_open()
 	if player != null:
-		player.controls_locked = _any_modal_open()
+		player.controls_locked = modal_open
 	if story_banner != null:
 		story_banner.visible = not inv_modal.visible
 	if guide_tracker != null:
-		guide_tracker.set_suppressed(_any_modal_open())
+		guide_tracker.set_suppressed(modal_open)
+	var muffle := modal_open and not auction_modal.visible and not prologue_cinematic.visible
+	AudioManager.set_menu_muffle(muffle)
 
 
 func _reveal_estate() -> void:
-	var landmarks: Array = [{"pos": Vector2(STREET.WEST_GATE_X, GROUND_Y - 1) * TileWorld.TILE_SIZE, "kind": "gate", "name": "暗月庄园西门"}]
+	var landmarks: Array = [{"pos": Vector2(STREET.WEST_GATE_X, GROUND_Y - 1) * TileWorld.TILE_SIZE, "kind": "gate", "name": "鸦巢庄园西门"}]
 	for spot in _hotspots:
 		if spot["kind"] in ["manor","raid_elevator", "stash", "workbench", "shop", "auction", "gatehouse", "accounts"]:
 			landmarks.append(spot)
@@ -473,7 +509,6 @@ func _process(delta: float) -> void:
 	_gift_time = maxf(0.0, _gift_time - delta)
 	_npc_anim_t += delta * 2.4
 	var market_frame := int(_npc_anim_t) % 4
-	var idle_frame := market_frame % 2
 	for n in get_tree().get_nodes_in_group("market_vendor"):
 		if n is Sprite2D: (n as Sprite2D).frame = market_frame
 
@@ -484,12 +519,12 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(spr): continue
 		if romance_modal.visible and romance_modal.girl_id == gid:
 			spr.flip_h = player.position.x < spr.position.x
-			spr.frame = 4 if _gift_time > 0.0 else idle_frame
+			spr.frame = 5 if _gift_time > 0.0 else 0
 			continue
 		var pause_t: float = float(ai["pause_t"])
 		if pause_t > 0.0:
 			ai["pause_t"] = pause_t - delta
-			spr.frame = (3 if idle_frame == 0 else 0) if bool(ai["settled"]) else idle_frame
+			spr.frame = 0
 			if float(ai["pause_t"]) <= 0.0:
 				ai["target_x"] = randf_range(float(ai["min_x"]), float(ai["max_x"]))
 		else:
@@ -501,7 +536,7 @@ func _process(delta: float) -> void:
 				var dir: float = signf(dx)
 				spr.position.x += dir * 26.0 * delta
 				spr.flip_h = (dir < 0.0)
-				spr.frame = 2 if (int(_npc_anim_t * 2.0) % 2 == 0) else 1
+				spr.frame = 1 + int(_npc_anim_t * 4.0) % 4
 				var hs_i: int = int(ai["hs_idx"])
 				if hs_i >= 0 and hs_i < _hotspots.size():
 					_hotspots[hs_i]["pos"].x = spr.position.x
@@ -519,10 +554,29 @@ func _process(delta: float) -> void:
 				best_d = d
 				_nearest_hotspot = hs
 	if hud != null:
-		hud.context_prompt = str(_nearest_hotspot.get("label", "")) if not _nearest_hotspot.is_empty() else ""
+		var lbl := str(_nearest_hotspot.get("label", ""))
+		if lbl != "" and GameState.day == 1 and str(_nearest_hotspot.get("kind", "")) in ["auction", "gatehouse", "gallery", "accounts", "facility"]:
+			lbl += " · 第 2 日起常用"
+		hud.context_prompt = UiFeedback.interaction_hint(lbl)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		if map_overlay.full_map_open and event.button_index in [JOY_BUTTON_BACK,JOY_BUTTON_B]:
+			map_overlay.toggle_full_map()
+		elif _any_modal_open(): return
+		else:
+			match event.button_index:
+				JOY_BUTTON_START: _on_hud_menu_requested()
+				JOY_BUTTON_BACK: map_overlay.toggle_full_map()
+				JOY_BUTTON_Y: inv_modal.open_modal(true)
+				JOY_BUTTON_A:
+					if _nearest_hotspot.is_empty(): return
+					_activate_hotspot(_nearest_hotspot)
+				_: return
+		_sync_player_lock()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if (map_overlay.full_map_open and event.keycode in [KEY_M, KEY_ESCAPE]) or (event.keycode == KEY_M and not _any_modal_open()):
 			map_overlay.toggle_full_map()
@@ -531,12 +585,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if _any_modal_open(): return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_Z:
-			Fx.finish_camera_punch(cam)
-			cam.zoom = TileWorld.WORLD_ZOOM if cam.zoom == ESTATE_ZOOM else ESTATE_ZOOM
-			_frame_conversation(false)
-			get_viewport().set_input_as_handled()
-		elif event.keycode in [KEY_TAB, KEY_I]:
+		if event.keycode in [KEY_TAB, KEY_I]:
 			inv_modal.open_modal(true)
 			_sync_player_lock()
 			get_viewport().set_input_as_handled()
@@ -559,15 +608,12 @@ func _activate_hotspot(hs: Dictionary) -> void:
 	var kind: String = str(hs.get("kind", ""))
 	var param: String = str(hs.get("param", ""))
 	if kind == "shop":
-		_gold_before_trade = GameState.gold
 		shop_modal.open_shop(param)
 	elif kind == "auction":
-		_gold_before_trade = GameState.gold
 		auction_modal.open_modal()
 		if guide_tracker != null:
 			guide_tracker.trigger_hint("auction")
 	elif kind == "gatehouse":
-		_gold_before_trade = GameState.gold
 		gatehouse_modal.open_modal()
 	elif kind == "manor": manor.open()
 	elif kind == "stash":
@@ -670,7 +716,7 @@ func _confirm_and_launch_raid() -> void:
 func _depart_on_route(route: String, custom_seed := -1) -> void:
 	if _departing: return
 	_departing = true
-	if DisplayServer.get_name() == "headless" or story_modal == null:
+	if DisplayServer.get_name() == "headless" or story_modal == null or GameState.day >= 3:
 		launch_night_raid(custom_seed,route)
 		return
 	var pid: String = GameState.active_partner_id
@@ -691,10 +737,10 @@ func launch_night_raid(custom_seed: int = -1, route := "shallow") -> void:
 	var fare := GameState.begin_deployment(route,custom_seed,departure_modal.tax_confirmed,departure_modal.pledges)
 	if not fare.ok:
 		_departing = false
-		_confirm_and_launch_raid()
+		departure_modal.open_modal(str(fare.msg))
+		_sync_player_lock()
 		return
-	AudioManager.play_sfx("sfx_bell", -3.0, 0.05)
-	SaveSystem.save_game()
+	AudioManager.play_sfx("sfx_lift_descent", -3.0, 0.015)
 	var tree: SceneTree = get_tree()
 	if tree != null:
 		tree.call_deferred("change_scene_to_file", "res://scenes/world/abyss_raid.tscn")

@@ -81,6 +81,7 @@ func _ready() -> void:
 	var who := InventorySkin.column(header, 2)
 	who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_merchant = InventorySkin.label(who, "", InventorySkin.GOLD)
+	InventorySkin.menu_caption(_merchant)
 	_rank = InventorySkin.label(who, "", InventorySkin.SILVER)
 	_rep = ProgressBar.new()
 	_rep.show_percentage = false
@@ -174,6 +175,7 @@ func _ready() -> void:
 	_own_materials.toggled.connect(func(_on: bool): refresh_shop())
 	var trade := InventorySkin.row(detail,5)
 	_action = InventorySkin.action(trade, "", _transact, true)
+	InventorySkin.menu_caption(_action)
 	_action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_price = InventorySkin.money_box(trade)
 	_status = InventorySkin.label(body, "", InventorySkin.SAFE)
@@ -201,6 +203,14 @@ func open_shop(kind: String) -> void:
 		tab.set_meta("key", key)
 	show()
 	refresh_shop()
+	_focus_section()
+
+
+func _focus_section() -> void:
+	for tab: Button in _tabs.get_children():
+		if tab.get_meta("key") == _section:
+			tab.grab_focus()
+			return
 
 
 func close_modal() -> void:
@@ -262,7 +272,7 @@ func _header() -> void:
 	_rep.max_value = 1200 if lvl == 2 else 600
 	_rep.value = _rep.max_value if lvl == 3 else (spent - 600 if lvl == 2 else spent)
 	_rep.tooltip_text = "声望 %d · %s" % [lvl, "已满" if lvl == 3 else "%s / %s" % [GameState.format_money(spent), GameState.format_money(600 if lvl == 1 else 1800)]]
-	_rank.text = "Lv.%d" % lvl
+	_rank.text = "%d 阶" % lvl
 	_merchant.tooltip_text = _rep.tooltip_text
 	_merchant.mouse_filter = Control.MOUSE_FILTER_PASS
 	InventorySkin.set_money_box(_gold_box, GameState.gold)
@@ -277,8 +287,8 @@ func _header() -> void:
 	for bar: HBoxContainer in [_tabs, _filters]:
 		for b: Button in bar.get_children():
 			var active: bool = b.get_meta("key") == (_section if bar == _tabs else _smith_filter)
-			b.add_theme_color_override("font_color", InventorySkin.GOLD if active else InventorySkin.SILVER)
-			b.add_theme_stylebox_override("normal", InventorySkin.flat(Color("#4a3b42") if active else InventorySkin.TILE, InventorySkin.GOLD if active else InventorySkin.LINE, 6, 2))
+			InventorySkin.style_key(b, active)
+			InventorySkin.menu_caption(b)
 	_filters.visible = shop_kind == "smith" and _section == "stock"
 
 
@@ -363,6 +373,8 @@ func _catalogue() -> void:
 
 func refresh_shop(select_first := true) -> void:
 	_status.visible = not _status.text.is_empty()
+	var focus := get_viewport().gui_get_focus_owner()
+	var focus_was_on_shelf := focus != null and _grid.is_ancestor_of(focus)
 	var sell := _section == "sell"
 	var half := Vector2(258,136) if sell else Vector2(300,163)
 	_panel.offset_left = -half.x
@@ -402,6 +414,9 @@ func refresh_shop(select_first := true) -> void:
 	_sell_all.visible = int(_batch_quote.get("count", 0)) > 0
 	if _sell_all.visible: _sell_all.text = "出售背包散货 · %d 件　+%s" % [_batch_quote.count, GameState.format_money(_batch_quote.gold)]
 	_select(_selection if _offers.has(_selection) else (str(_offers.keys()[0]) if select_first and not _offers.is_empty() else ""))
+	if focus_was_on_shelf:
+		if _tiles.has(_selection): _tiles[_selection].grab_focus()
+		else: _focus_section()
 
 
 func _select(key: String) -> void:
@@ -638,7 +653,7 @@ func _transact() -> void:
 			bark = "insure"
 	if res.get("ok",false):
 		_bark = NarrativeDB.get_merchant_line(shop_kind, "buy_red" if offer.get("item","") == "key_crimson_red" else bark)
-		AudioManager.play_sfx("sfx_forge" if offer.type == "repair" else ("sfx_bell" if offer.type == "room" else "sfx_coin"), -4.0, 0.08)
+	UiFeedback.result(_gold_box, res.get("ok", false), "sfx_forge" if offer.type == "repair" else ("sfx_bell" if offer.type == "room" else "sfx_coin"))
 	_status.text = str(res.get("msg",""))
 	_status.tooltip_text = _status.text
 	refresh_shop()
@@ -650,8 +665,8 @@ func _sell_everything() -> void:
 
 func _settle_sale(shown: Dictionary) -> void:
 	var result := EstateBuyback.settle(shown)
+	UiFeedback.result(_gold_box, result.ok and result.count > 0, "sfx_coin")
 	if result.ok and result.count > 0:
-		AudioManager.play_sfx("sfx_coin", -4.0, 0.08)
 		_bark = NarrativeDB.get_merchant_line(shop_kind,"sell")
 		_selection = ""
 	_status.text = result.msg
@@ -660,6 +675,6 @@ func _settle_sale(shown: Dictionary) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E]:
+	if visible and (event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E)):
 		close_modal()
 		get_viewport().set_input_as_handled()

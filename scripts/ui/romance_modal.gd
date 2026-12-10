@@ -313,7 +313,7 @@ func _refresh_view(dialogue_text: String) -> void:
 		ast_btn.disabled = claimed_ast
 		ast_btn.pressed.connect(func():
 			var ar: Dictionary = GameState.claim_girl_daily_assist(girl_id)
-			if bool(ar["ok"]): AudioManager.play_sfx("sfx_reveal_high", -4.0, 0.08)
+			if bool(ar["ok"]): AudioManager.play_sfx("sfx_bond_up", -4.5, 0.05)
 			current_expr = 1
 			_refresh_view(str(ar["msg"])))
 		_pacts_box.add_child(ast_btn)
@@ -324,7 +324,7 @@ func _refresh_view(dialogue_text: String) -> void:
 		date_btn.disabled = dated_ok
 		date_btn.pressed.connect(func():
 			var dr: Dictionary = GameState.trigger_furniture_date(girl_id, true)
-			if bool(dr["ok"]): AudioManager.play_sfx("sfx_affection", -10.0, 0.08)
+			if bool(dr["ok"]): AudioManager.play_sfx("sfx_bond_up", -5.5, 0.05)
 			current_expr = 2 if bool(dr["ok"]) else 1
 			var date_line: String = ("「%s」\n%s" % [NarrativeDB.get_girl_line(girl_id, "date"), str(dr["msg"])]) if bool(dr["ok"]) else str(dr["msg"])
 			_refresh_view(date_line))
@@ -344,7 +344,7 @@ func _refresh_view(dialogue_text: String) -> void:
 		sub_btn.disabled = is_sub
 		sub_btn.pressed.connect(func():
 			var sr: Dictionary = GameState.set_secondary_partner(girl_id)
-			if bool(sr["ok"]): AudioManager.play_sfx("sfx_reveal_high", -4.0, 0.06)
+			if bool(sr["ok"]): AudioManager.play_sfx("sfx_bond_up", -3.5, 0.04)
 			_refresh_view(str(sr["msg"])))
 		_pacts_box.add_child(sub_btn)
 
@@ -406,6 +406,8 @@ func _on_invite_settle() -> void:
 
 
 func _on_select_pact() -> void:
+	if GameState.secondary_partner_id == girl_id:
+		GameState.secondary_partner_id = GameState.active_partner_id
 	GameState.active_partner_id = girl_id
 	GameState._refresh_container_capacities()
 	GameState.state_changed.emit()

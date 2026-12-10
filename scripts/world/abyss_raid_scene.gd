@@ -21,6 +21,12 @@ const GATE_SHEET := preload("res://assets/sprites/furniture/vault_gates.png")
 const HATCH_DEPTHS := [35, 70, 105, 140]
 const NIGHT_SECONDS := 720.0
 const SAFE_ZONE_TILES: int = 16
+const BOSS_GATES := {
+	"mini_spider_queen": [Vector2i(36, 45), preload("res://scenes/world/boss_arenas/spider_queen.tscn"), "蛛丝巢穴", Color("#e5afe6")],
+	"mini_fungal_colossus": [Vector2i(118, 81), preload("res://scenes/world/boss_arenas/fungal_colossus.tscn"), "菌核温床", Color("#96f4c2")],
+	"mini_crimson_duke": [Vector2i(46, 130), preload("res://scenes/world/boss_arenas/crimson_duke.tscn"), "血月长廊", Color("#f0a0a9")],
+	"boss_warden": [Vector2i(88, 166), preload("res://scenes/world/boss_arenas/abyss_warden.tscn"), "封渊圣所", Color("#f4c57a")],
+}
 enum ExitAccess { READY, NEED_FARE, LEAVE_PACK, NEED_POWER, POWER_EXPIRING, NEED_WARDEN, NEED_CORE }
 const EXIT_NAMES := {
 	"free_hatch":"竖井闸门", "paid_cart":"矿车", "no_bag_hatch":"通风井",
@@ -67,6 +73,8 @@ var red_card_doors: Array[Dictionary] = []
 var blessing_altars: Array[Dictionary] = []
 # 四个分层应急闸及轨道梯、逃生井、圣坛
 var extractions: Array[Dictionary] = []
+var _extract_smoke_cd: float = 0.0
+var _extract_last_sec: int = -1
 # 五大生态群系左右分区 + 地底黑市营地 + 本局生成的地标计数
 var biome_layout: Dictionary = {}
 var underground_camp: Dictionary = {}
@@ -89,27 +97,45 @@ var _visited_biomes: Dictionary = {}
 var _camp_greeted: bool = false
 var _miasma_warn_stage: int = 0
 
+var _mine_space: Node2D
+var _mine_world: TileWorld
+var _mine_props: Node2D
+var _mine_entities: Node2D
+var _mine_chests: Array[Dictionary]
+var _mine_exits: Array[Dictionary]
+var _boss_gates: Dictionary = {}
+var _arenas: Dictionary[String, BossArena] = {}
+var _arena: BossArena
+var _arena_return := Vector2.ZERO
+var _arena_switching := false
+var _arena_fade: ColorRect
+
 
 func _ready() -> void:
 	raid_time_left += 30.0 * EstateBusiness.level("clock")
+	AudioManager.set_space_preset("cave")
 	AudioManager.play_bgm("bgm_raid", -9.0)
+	AudioManager.play_ambience("amb_mine_cave", -13.0)
 	GameState.phoenix_revive_used = false
 	raid_seed = GameState.current_raid_seed
 	_setup_cave_backdrop_and_darkness()
 
+	_mine_space = Node2D.new()
+	_mine_space.name = "MineSpace"
+	add_child(_mine_space)
 	tile_world = TileWorld.new()
 	tile_world.tile_mined.connect(_on_tile_mined)
 	tile_world.noise_emitted.connect(_on_noise_emitted)
-	add_child(tile_world)
+	_mine_space.add_child(tile_world)
 
 	prop_layer = Node2D.new()
 	prop_layer.z_index = 2
-	add_child(prop_layer)
+	_mine_space.add_child(prop_layer)
 
 	entity_layer = Node2D.new()
 	entity_layer.z_index = 4
 	entity_layer.child_entered_tree.connect(_register_enemy)
-	add_child(entity_layer)
+	_mine_space.add_child(entity_layer)
 
 	generate_underground(raid_seed)
 
@@ -117,7 +143,7 @@ func _ready() -> void:
 	player.tile_world = tile_world
 	player.position = Vector2(landing_tile() * TileWorld.TILE_SIZE) + Vector2(TileWorld.TILE_SIZE * 0.5, 0)
 	player.died.connect(_on_player_died)
-	add_child(player)
+	_mine_space.add_child(player)
 	player.enable_cave_lantern()
 
 	cam = Camera2D.new()
@@ -148,6 +174,7 @@ func _ready() -> void:
 	map_overlay = RaidMapOverlay.new()
 	add_child(map_overlay)
 	map_overlay.setup(tile_world)
+	map_overlay.full_map_changed.connect(_sync_locks)
 
 	inv_modal = InventoryModal.new()
 	inv_modal.closed.connect(_sync_locks)
@@ -180,6 +207,16 @@ func _ready() -> void:
 	pause_modal = PauseMenuModal.new()
 	pause_modal.closed.connect(_sync_locks)
 	add_child(pause_modal)
+
+	var transition_layer := CanvasLayer.new()
+	transition_layer.layer = 45
+	add_child(transition_layer)
+	_arena_fade = ColorRect.new()
+	_arena_fade.color = Color("#130f1b")
+	_arena_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	transition_layer.add_child(_arena_fade)
+	_arena_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_arena_fade.hide()
 
 	_refresh_survey(14)
 	_update_terraria_cave_lighting()
@@ -450,22 +487,13 @@ func generate_underground(seed_val: int) -> void:
 
 	# 5b. 1层 & 2层区域小 Boss（矿道蛛母 / 菌窟腐化巨像）+ 爆裂火药桶与压板毒箭机关！
 	_carve_chamber_with_floor(28, 38, 14, 7, TileWorld.T_MOSS_COBBLE, TileWorld.BG_CAVE_ROCK)
-	CaveEnemy.spawn(entity_layer, tile_world, Vector2(36.0 * 16.0, 44.0 * 16.0), "mini_spider_queen", 1)
-
-
 	_spawn_explosive_barrel(Vector2(32.0 * 16.0, 44.0 * 16.0))
 
 	_carve_chamber_with_floor(110, 74, 14, 7, TileWorld.T_FUNGAL_ROCK, TileWorld.BG_DUNGEON_WALL)
-	CaveEnemy.spawn(entity_layer, tile_world, Vector2(118.0 * 16.0, 80.0 * 16.0), "mini_fungal_colossus", 2)
-
-
 	_spawn_explosive_barrel(Vector2(114.0 * 16.0, 80.0 * 16.0))
 
 	# 3层前哨 Boss：猩红大公爵（血族祭廊 ~128m）
 	_carve_chamber_with_floor(36, 122, 16, 8, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_CRIMSON_VELVET)
-	CaveEnemy.spawn(entity_layer, tile_world, Vector2(44.0 * 16.0, 129.0 * 16.0), "mini_crimson_duke", 3)
-
-
 	_spawn_typed_container(rng, Vector2(40.0 * 16.0, 129.0 * 16.0), "high", 3, false)
 
 	var barrels_placed: int = 0
@@ -503,9 +531,6 @@ func generate_underground(seed_val: int) -> void:
 		tile_world.set_tile(px_col + 1, 160, TileWorld.T_PLATFORM)
 	_register_extraction("ext_altar", "底层深渊传送圣坛", Vector2(80.0 * 16.0, 165.0 * 16.0),
 		"abyss_altar", 4.5)
-	CaveEnemy.spawn(entity_layer, tile_world, Vector2(86.0 * 16.0, 165.0 * 16.0), "boss_warden", 3)
-
-
 	_spawn_typed_container(rng, Vector2(72.0 * 16.0, 165.0 * 16.0), "boss_room", 3, false)
 
 	# Join the final doors to the main galleries after the rooms have stamped their walls.
@@ -530,7 +555,134 @@ func generate_underground(seed_val: int) -> void:
 		tile_world.set_tile(landing.x + 2, landing.y - 3, TileWorld.T_LANTERN)
 	_populate_rich_containers_and_enemies(rng)
 	_place_cave_details(seed_val)
+	_place_boss_gates()
 	tile_world.finish_generation()
+
+
+func _place_boss_gates() -> void:
+	for gate: Dictionary in _boss_gates.values():
+		gate.art.queue_free()
+	_boss_gates.clear()
+	for kind: String in BOSS_GATES:
+		var data: Array = BOSS_GATES[kind]
+		var cell: Vector2i = data[0]
+		# Keep the doorway and its return point on one stable landing.
+		for x in range(cell.x - 1, cell.x + 2):
+			tile_world.set_tile(x, cell.y, TileWorld.T_DUNGEON_BRICK)
+			for y in range(cell.y - 3, cell.y):
+				tile_world.set_tile(x, y, TileWorld.T_EMPTY)
+		var gate := Node2D.new()
+		gate.position = Vector2(cell * TileWorld.TILE_SIZE) + Vector2(8, 0)
+		gate.draw.connect(func():
+			BossArena.draw_gate(gate, Vector2.ZERO, Color("#4a4050"), Color("#a38b82"),
+				data[3], true, Time.get_ticks_msec() * 0.001))
+		prop_layer.add_child(gate)
+		tile_world.set_fixture_light(cell - Vector2i(0, 2), data[3] * 0.73)
+		_boss_gates[kind] = {"id":kind, "pos":gate.position, "title":data[2], "art":gate}
+
+
+func _switch_boss_space(gate: Dictionary = {}) -> void:
+	if raid_finished or _arena_switching: return
+	_arena_switching = true
+	_sync_locks()
+	# The whole transition is out of combat, including the physics tick that installs the new floor.
+	_arena_fade.modulate.a = 0.0
+	_arena_fade.show()
+	var fade := create_tween()
+	fade.tween_property(_arena_fade, "modulate:a", 1.0, 0.16)
+	var leaving: Node2D = _arena if _arena != null else _mine_space
+	leaving.process_mode = Node.PROCESS_MODE_DISABLED
+	await fade.finished
+	if raid_finished: return
+	if gate.is_empty():
+		_leave_boss_space()
+	else:
+		_enter_boss_space(gate)
+	await get_tree().physics_frame
+	fade = create_tween()
+	fade.tween_property(_arena_fade, "modulate:a", 0.0, 0.26)
+	await fade.finished
+	_arena_fade.hide()
+	_arena_switching = false
+	var active: Node2D = _arena if _arena != null else _mine_space
+	active.process_mode = Node.PROCESS_MODE_INHERIT
+	if _arena != null and is_instance_valid(_arena.boss):
+		var info := NarrativeDB.get_boss_data(_arena.boss_kind)
+		story_banner.show_line("", _arena.title + "  ·  " + str(info.name), "#" + _arena.light.to_html(false), 2.0, "", true)
+	_sync_locks()
+
+
+func _enter_boss_space(gate: Dictionary) -> void:
+	_arena_return = gate.pos - Vector2(17, 0)
+	_mine_world = tile_world
+	_mine_props = prop_layer
+	_mine_entities = entity_layer
+	_mine_chests = chests
+	_mine_exits = extractions
+	for exit in _mine_exits:
+		exit.active = false
+		exit.progress = 0.0
+	var kind: String = gate.id
+	var first := not _arenas.has(kind)
+	if first:
+		var packed: PackedScene = BOSS_GATES[kind][1]
+		_arenas[kind] = packed.instantiate() as BossArena
+	_arena = _arenas[kind]
+	_arena.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(_arena)
+	player.reparent(_arena)
+	remove_child(_mine_space)
+	tile_world = _arena.world
+	prop_layer = _arena.props
+	entity_layer = _arena.fighters
+	chests = _arena.chests
+	extractions = _arena.exits
+	if first:
+		entity_layer.child_entered_tree.connect(_register_enemy)
+		tile_world.noise_emitted.connect(_on_noise_emitted)
+		_arena.start()
+	_place_hunter_in_zone(_arena.feet(7), true)
+	AudioManager.play_sfx("sfx_gate", -4.5, 0.03)
+
+
+func _leave_boss_space() -> void:
+	add_child(_mine_space)
+	player.reparent(_mine_space)
+	remove_child(_arena)
+	_arena = null
+	tile_world = _mine_world
+	prop_layer = _mine_props
+	entity_layer = _mine_entities
+	chests = _mine_chests
+	extractions = _mine_exits
+	_place_hunter_in_zone(_arena_return, false)
+	_refresh_survey()
+
+
+func _place_hunter_in_zone(at: Vector2, in_arena: bool) -> void:
+	player.switch_battlefield(tile_world, at)
+	atmosphere.tile_world = tile_world
+	atmosphere.ground_y_px = float(_arena.floor_row() * TileWorld.TILE_SIZE if in_arena else SURFACE_Y * TileWorld.TILE_SIZE)
+	cam.zoom = Vector2.ONE if in_arena else TileWorld.WORLD_ZOOM
+	cam.limit_left = 0 if in_arena else 2 * TileWorld.TILE_SIZE
+	cam.limit_right = (tile_world.width if in_arena else MAP_W - 2) * TileWorld.TILE_SIZE
+	cam.limit_bottom = tile_world.height * TileWorld.TILE_SIZE
+	cam.position.y = -96.0 if in_arena else 0.0
+	cam.offset = Vector2.ZERO
+	cam.make_current()
+	cam.reset_smoothing()
+	cam.force_update_scroll()
+	_set_depth_light(32 if in_arena else maxi(0, tile_world.world_to_tile(at).y - SURFACE_Y))
+	_update_terraria_cave_lighting()
+	ui_overlay.queue_redraw()
+
+
+func _exit_tree() -> void:
+	# Detached stages still own their loot and actors until the raid ends.
+	for stage: BossArena in _arenas.values():
+		if stage.get_parent() == null: stage.free()
+	if is_instance_valid(_mine_space) and _mine_space.get_parent() == null:
+		_mine_space.free()
 
 
 func _place_cave_details(seed_val: int) -> void:
@@ -693,7 +845,7 @@ func _build_underground_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> vo
 
 
 func _at_camp() -> bool:
-	return not raid_finished and not underground_camp.is_empty() and (player.global_position + Vector2(0,-14)).distance_to(underground_camp.pos) < 42.0
+	return _arena == null and not raid_finished and not underground_camp.is_empty() and (player.global_position + Vector2(0,-14)).distance_to(underground_camp.pos) < 42.0
 
 
 func use_underground_camp() -> void:
@@ -1295,12 +1447,19 @@ func _drop_boss_treasure(pos: Vector2, id: String) -> void:
 
 func _register_enemy(node: Node) -> void:
 	if node is CaveEnemy:
-		node.killed.connect(_on_enemy_killed)
-		if node.is_boss(): node.boss_event.connect(_on_boss_event)
+		if not node.killed.is_connected(_on_enemy_killed):
+			node.killed.connect(_on_enemy_killed)
+		if node.is_boss() and not node.boss_event.is_connected(_on_boss_event):
+			node.boss_event.connect(_on_boss_event)
 
 
 func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 	kills_count += 1
+	if _arena != null and kind == _arena.boss_kind:
+		_arena.cleared = true
+		if kind == "boss_warden":
+			_register_extraction("ext_sanctum", "封渊圣所 · 底层深渊传送圣坛",
+				_arena.feet(_arena.room_tiles.x - 6), "abyss_altar", 4.5)
 	if kind == "boss_warden":
 		boss_defeated = true
 		Fx.float_text(self, player.global_position, "深渊守坛骑士已讨伐！圣坛传送门解锁！", Color("#fae078"))
@@ -1348,7 +1507,7 @@ func _stock_enemy_equipment(bag: GridInventory, rng: RandomNumberGenerator, kind
 	var elite := kind in ["sniper_skeleton","shadow_assassin","abyss_shieldbearer","crimson_warlock","lava_golem"]
 	var chance := 0.30 if boss else (0.15 if mini_boss else (0.07 if elite else 0.025))
 	if rng.randf()>=chance: return false
-	var depth := _depth_tier_for_ty(tile_world.world_to_tile(pos).y)
+	var depth := _arena.depth if _arena != null else _depth_tier_for_ty(tile_world.world_to_tile(pos).y)
 	var low := 4 if boss else maxi(1,depth-1)
 	var high := 6 if boss else mini(5,depth+2)
 	var pool := ItemDB.get_weapons_by_tier(low,high) if rng.randf()<0.55 else ItemDB.get_armors_by_tier(low,high)
@@ -1395,17 +1554,37 @@ func _on_item_dropped(inst: ItemInstance) -> void:
 func _on_player_died(cause: String) -> void:
 	if raid_finished: return
 	raid_finished = true
-	GameState.fail_raid_death(cause, kills_count, tile_world.blocks_mined_count, max_depth_m)
-	_return_to_estate()
+	_finish_settlement(GameState.fail_raid_death(cause, kills_count, tile_world.blocks_mined_count, max_depth_m))
 
 
 func trigger_extraction_success(ext_name: String) -> void:
+	AudioManager.play_sfx("sfx_extract_done", -2.5, 0.02)
+	AudioManager.set_low_hp_tension(false)
 	if raid_finished: return
 	raid_finished = true
-	AudioManager.play_sfx("sfx_bell", -2.0, 0.05)
 	GameState.complete_guide_step("extract_loot")
-	GameState.complete_raid_extraction(ext_name, kills_count, tile_world.blocks_mined_count, max_depth_m, _exit_fare_paid)
-	_return_to_estate()
+	_finish_settlement(GameState.complete_raid_extraction(ext_name, kills_count, tile_world.blocks_mined_count, max_depth_m, _exit_fare_paid))
+
+
+func _finish_settlement(report: Dictionary) -> void:
+	if not report.is_empty():
+		_return_to_estate()
+		return
+	get_tree().paused = true
+	var retry := AcceptDialog.new()
+	retry.process_mode = Node.PROCESS_MODE_ALWAYS
+	retry.title = "矿井结算"
+	retry.dialog_text = "进度尚未保存。请检查存储空间，然后重试。"
+	retry.ok_button_text = "重试保存"
+	retry.dialog_hide_on_ok = false
+	retry.confirmed.connect(func():
+		if GameState.retry_raid_settlement().is_empty(): return
+		retry.hide()
+		get_tree().paused = false
+		_return_to_estate())
+	retry.canceled.connect(func(): retry.popup_centered.call_deferred())
+	add_child(retry)
+	retry.popup_centered()
 
 
 func _return_to_estate() -> void:
@@ -1415,7 +1594,7 @@ func _return_to_estate() -> void:
 
 
 func _on_hud_menu_requested() -> void:
-	if raid_finished or inv_modal.visible or loot_modal.visible or camp_modal.visible or map_overlay.full_map_open or pause_modal.visible:
+	if raid_finished or _arena_switching or inv_modal.visible or loot_modal.visible or camp_modal.visible or map_overlay.full_map_open or pause_modal.visible:
 		return
 	pause_modal.open_modal(true)
 	_sync_locks()
@@ -1424,14 +1603,17 @@ func _on_hud_menu_requested() -> void:
 func _sync_locks() -> void:
 	var sorting_items := inv_modal.visible or loot_modal.visible or camp_modal.visible or (pause_modal != null and pause_modal.visible)
 	var reading_map := map_overlay != null and map_overlay.full_map_open
-	if map_overlay != null: map_overlay.visible = not sorting_items
-	if hud != null: hud.set_field_controls_visible(not sorting_items and not reading_map)
+	if map_overlay != null: map_overlay.visible = not sorting_items and _arena == null
+	if hud != null: hud.set_field_controls_visible(not sorting_items and not reading_map and not _arena_switching)
 	if player != null:
-		player.controls_locked = sorting_items or reading_map
+		player.controls_locked = sorting_items or reading_map or _arena_switching
 	if story_banner != null:
-		story_banner.visible = not sorting_items and not reading_map
+		story_banner.visible = not sorting_items and not reading_map and not _arena_switching
 	if guide_tracker != null:
-		guide_tracker.set_suppressed(sorting_items or reading_map)
+		guide_tracker.set_suppressed(sorting_items or reading_map or _arena != null or _arena_switching)
+	if _arena != null:
+		_arena.combat_hud.visible = not sorting_items and not _arena_switching
+	AudioManager.set_menu_muffle(sorting_items or reading_map)
 
 
 func _process(delta: float) -> void:
@@ -1439,6 +1621,7 @@ func _process(delta: float) -> void:
 		return
 	if camp_modal.visible and not _at_camp(): camp_modal.close_modal()
 	_sync_locks()
+	if _arena_switching: return
 
 	raid_time_left -= delta
 	_check_raid_narrative_beats()
@@ -1447,6 +1630,13 @@ func _process(delta: float) -> void:
 		if _miasma_tick >= 1.2:
 			_miasma_tick = 0.0
 			player.take_ballistic_damage(10, 0.0, 6, Vector2.ZERO, "破晓深渊瘴气侵蚀")
+
+	if _arena != null:
+		hud.raid_time_left = raid_time_left
+		_update_terraria_cave_lighting()
+		_update_extractions_and_prompts(delta)
+		ui_overlay.queue_redraw()
+		return
 
 	var cur_depth: int = maxi(0, int((player.global_position.y / 16.0) - float(SURFACE_Y)))
 	_set_depth_light(cur_depth)
@@ -1476,7 +1666,7 @@ func _process(delta: float) -> void:
 			var dart := Projectile.spawn(entity_layer, tile_world, d_origin, Vector2(float(dt["dir_x"]) * 340.0, 0.0),
 				14, 70.0, Color("#6ee08a"), false, 0, 0, false, 2, 5.0, 0.0)
 			dart.flight = Projectile.Flight.DART
-			GameState.poison_time = maxf(GameState.poison_time, 12.0)
+			dart.poison_seconds = 12.0
 	if hud != null:
 		hud.raid_time_left = raid_time_left
 		hud.raid_depth_m = cur_depth
@@ -1516,14 +1706,18 @@ func _update_terraria_cave_lighting() -> void:
 	if player.rig != null:
 		player.rig.adapt_to_torchlight(tile_world.get_tile_light_rgb(p_tile.x, p_tile.y))
 	if atmosphere != null:
-		atmosphere.active_biome = get_biome_at(p_tile.x, p_tile.y)
-		var near_boss: float = 0.0
+		atmosphere.active_biome = _arena.biome if _arena != null else get_biome_at(p_tile.x, p_tile.y)
+		var near_boss: float = float(_arena != null and not _arena.cleared)
 		for en in get_tree().get_nodes_in_group("enemy"):
 			if is_instance_valid(en) and en.has_method("is_boss") and bool(en.call("is_boss")):
 				if (en as Node2D).global_position.distance_to(player.global_position) <= 290.0:
 					near_boss = 1.0
 					break
 		atmosphere.boss_tension = near_boss
+		var is_deep_layer := _depth_tier_for_ty(p_tile.y) >= 3 or GameState.has_raid_modifier("blood_moon")
+		var target_bgm := "bgm_boss" if near_boss > 0.5 else ("bgm_raid_deep" if is_deep_layer else "bgm_raid")
+		AudioManager.play_bgm(target_bgm, -8.0 if near_boss > 0.5 else (-8.5 if is_deep_layer else -9.0))
+	AudioManager.set_low_hp_tension(GameState.hp > 0 and float(GameState.hp) / maxf(1.0, float(GameState.get_max_hp())) < 0.25)
 
 
 ## 动态深度压力刷怪波：玩家离开 16 格出生安全区后，越深刷怪越快、越强！
@@ -1643,6 +1837,7 @@ func _exit_hint(ext: Dictionary) -> String:
 
 
 func _refresh_survey(radius := -1) -> void:
+	if _arena != null: return
 	var sites: Array[Dictionary] = []
 	var extraction_speed := GameState.get_extract_speed_mult()
 	var power_gate_id := ""
@@ -1664,6 +1859,9 @@ func _refresh_survey(radius := -1) -> void:
 			"short_name":"索道营地","detail":berth,"hint":berth + "。可在此补给，撤离请前往出口。"})
 	if radius < 0:
 		radius = roundi(12.0 * (1.0 + float(GameState.get_accessory_modifiers().fog_radius_bonus)))
+	for gate: Dictionary in _boss_gates.values():
+		sites.append({"id":gate.id, "kind":"boss_gate", "name":gate.title, "pos":gate.pos,
+			"cleared": _arenas.has(gate.id) and _arenas[gate.id].cleared})
 	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), sites, chests, radius)
 
 
@@ -1677,6 +1875,16 @@ func _consider_interaction(best: Dictionary, from: Vector2, at: Vector2, reach: 
 
 func _nearby_interaction(at: Vector2) -> Dictionary:
 	var best := {"kind":"","distance":INF}
+	if _arena != null:
+		if _arena.cleared:
+			_consider_interaction(best,at,_arena.feet(4) - Vector2(0,14),44,"boss_return")
+			for exit in extractions:
+				_consider_interaction(best,at,exit.pos-Vector2(0,14),48,"exit",exit)
+		for chest in chests:
+			_consider_interaction(best,at,chest.pos-Vector2(0,14),38,"chest",chest)
+		return best
+	for gate: Dictionary in _boss_gates.values():
+		_consider_interaction(best,at,gate.pos - Vector2(0,14),42,"boss_gate",gate)
 	_consider_interaction(best,at,_power_pos-Vector2(0,14),32,"power")
 	for exit in extractions:
 		_consider_interaction(best,at,exit.pos-Vector2(0,14),48,"exit",exit)
@@ -1699,6 +1907,10 @@ func _nearby_interaction(at: Vector2) -> Dictionary:
 func _interaction_hint(target: Dictionary, speed_mult: float) -> String:
 	var data: Dictionary = target.get("data",{})
 	match target.kind:
+		"boss_gate":
+			var prefix := "返回" if _arenas.has(data.id) else "挑战"
+			return "E  %s%s" % [prefix, data.title]
+		"boss_return": return "E  返回矿道"
 		"power": return "E  拉下总电闸 · 秘道开放 90 秒" if _power_left <= 0.0 else "秘道供电中 · %d 秒" % ceili(_power_left)
 		"camp": return "E  索道营地"
 		"red_door": return "E  刷红卡开门 · 持有 %d" % GameState.count_carried_item("key_crimson_red")
@@ -1722,7 +1934,8 @@ func _update_extractions_and_prompts(delta: float) -> void:
 	var speed_mult := GameState.get_extract_speed_mult()
 	var powered_seconds := minf(delta,_power_left)
 	_power_left = maxf(0.0,_power_left-delta)
-	_power_switch.frame = 1 if _power_left > 0.0 else 0
+	if _arena == null:
+		_power_switch.frame = 1 if _power_left > 0.0 else 0
 	var prompt := ""
 	if player._melee_phase == PlayerSide.MeleePhase.NONE and player.roll_timer <= 0 and player.reload_timer <= 0:
 		prompt = _interaction_hint(_nearby_interaction(ppos),speed_mult)
@@ -1730,6 +1943,8 @@ func _update_extractions_and_prompts(delta: float) -> void:
 		prompt = "开锁中 · %.1f 秒" % maxf(0.0,float(_active_lock_target.dur)-float(_active_lock_target.progress))
 
 	# 5. Update Fixed Extractions
+	_extract_smoke_cd = maxf(0.0, _extract_smoke_cd - delta)
+	var any_extract_active := false
 	for ext in extractions:
 		var fitting: Sprite2D = ext["spr"]
 		var stage := (2 if float(ext.progress) >= float(ext.duration) * 0.65 else 1) if ext.active else 0
@@ -1740,8 +1955,12 @@ func _update_extractions_and_prompts(delta: float) -> void:
 			tile_world.set_fixture_light(ext.lamp_tile, hue * (1.0 + stage * 0.24))
 		var epos: Vector2 = ext["pos"]
 		var d: float = ppos.distance_to(epos)
+		if d <= 175.0 and _extract_smoke_cd <= 0.0:
+			_extract_smoke_cd = 0.85
+			AudioManager.play_sfx_at("sfx_extract_smoke", epos, -11.5, 0.08, 220.0)
 		var kind: String = str(ext["kind"])
 		if ext.active:
+			any_extract_active = true
 			var speed := _exit_speed(ext, speed_mult)
 			var elapsed := powered_seconds if kind == "power_gate" else delta
 			var progress := float(ext.progress) + elapsed * speed
@@ -1754,7 +1973,12 @@ func _update_extractions_and_prompts(delta: float) -> void:
 				ext.progress = 0.0
 				continue
 			ext.progress = progress
-			prompt = "%s · %.1f 秒" % [ext.name, maxf(0.0, ext.duration - ext.progress) / speed]
+			var rem_t := maxf(0.0, ext.duration - ext.progress) / speed
+			var rem_sec := int(ceilf(rem_t))
+			if rem_sec > 0 and rem_sec <= 3 and rem_sec != _extract_last_sec:
+				_extract_last_sec = rem_sec
+				AudioManager.play_sfx("sfx_extract_tick", -5.5, 0.02, 220, 1.0 + float(3 - rem_sec) * 0.08)
+			prompt = "%s · %.1f 秒" % [ext.name, rem_t]
 			if finished:
 				if kind == "paid_cart":
 					_exit_fare_paid = int(ext.fare)
@@ -1763,12 +1987,14 @@ func _update_extractions_and_prompts(delta: float) -> void:
 					GameState.consume_carried_item("relic_abyss_core", 1)
 				trigger_extraction_success(str(ext.name))
 				return
+	if not any_extract_active:
+		_extract_last_sec = -1
 
 	if hud != null:
-		hud.context_prompt = "" if loot_modal.visible or inv_modal.visible or camp_modal.visible or map_overlay.full_map_open else prompt
+		hud.context_prompt = "" if loot_modal.visible or inv_modal.visible or camp_modal.visible or map_overlay.full_map_open else UiFeedback.interaction_hint(prompt)
 
 	# 首次下矿引导：摸过第一个箱子或身怀战利品后，用边缘路标动态指向最近的绿烟撤离点
-	if guide_tracker != null and not GameState.is_guide_step_done("extract_loot"):
+	if _arena == null and guide_tracker != null and not GameState.is_guide_step_done("extract_loot"):
 		var has_loot := GameState.has_guide_hint("first_chest_gold") or not GameState.safe_box.items.is_empty() or not GameState.backpack.items.is_empty()
 		if has_loot and not extractions.is_empty():
 			var best_ext: Dictionary = {}
@@ -1842,19 +2068,36 @@ func _draw_world_overlays() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _arena_switching:
+		get_viewport().set_input_as_handled()
+		return
 	if raid_finished or inv_modal.visible or loot_modal.visible or camp_modal.visible or (pause_modal != null and pause_modal.visible):
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_M:
+	if event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_START and not map_overlay.full_map_open:
+			_on_hud_menu_requested()
+			get_viewport().set_input_as_handled()
+		elif not map_overlay.full_map_open and event.button_index == JOY_BUTTON_A:
+			_try_interact_in_raid()
+			get_viewport().set_input_as_handled()
+		elif not map_overlay.full_map_open and event.button_index == JOY_BUTTON_Y:
+			inv_modal.open_modal(false)
+			_sync_locks()
+			get_viewport().set_input_as_handled()
+		elif _arena == null and (event.button_index == JOY_BUTTON_BACK or (map_overlay.full_map_open and event.is_action_pressed("ui_cancel"))):
 			if not map_overlay.full_map_open: _refresh_survey()
 			map_overlay.toggle_full_map()
-			_sync_locks()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_M and _arena == null:
+			if not map_overlay.full_map_open: _refresh_survey()
+			map_overlay.toggle_full_map()
 			var vp1: Viewport = get_viewport()
 			if vp1 != null: vp1.set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
 			if map_overlay.full_map_open:
 				map_overlay.toggle_full_map()
-				_sync_locks()
 			else:
 				pause_modal.open_modal(true)
 				_sync_locks()
@@ -1971,10 +2214,14 @@ func _on_loot_closed() -> void:
 
 
 func _try_interact_in_raid() -> void:
-	if raid_finished or not _active_lock_target.is_empty(): return
+	if raid_finished or _arena_switching or not _active_lock_target.is_empty(): return
 	var target := _nearby_interaction(player.global_position + Vector2(0,-14))
 	var data: Dictionary = target.get("data",{})
 	match target.kind:
+		"boss_gate":
+			_switch_boss_space.call_deferred(data)
+		"boss_return":
+			_switch_boss_space.call_deferred()
 		"power":
 			if _power_left <= 0.0:
 				_power_left = 90.0
@@ -2046,8 +2293,8 @@ func _try_interact_in_raid() -> void:
 			elif bid == "speed": GameState.raid_run_buffs["speed_bonus"] = float(GameState.raid_run_buffs.get("speed_bonus", 0.0)) + 0.18
 			elif bid == "supply":
 				GameState.hp = GameState.get_max_hp()
-				var remaining := GameState.rig_inv.add_item_auto("ammo_silver_ap", 15)
-				remaining = GameState.backpack.add_item_auto("ammo_silver_ap", remaining)
+				var remaining := GameState.rig_inv.add_item_auto("ammo_silver_ap", 15,false,true,true)
+				remaining = GameState.backpack.add_item_auto("ammo_silver_ap", remaining,false,true,true)
 				if remaining > 0: WorldDrop.spawn(entity_layer, tile_world, alt.pos, "ammo_silver_ap", remaining)
 			AudioManager.play_sfx("sfx_arcane", -4.0, 0.08)
 			Fx.play_vfx(self, "hex-sigil", alt["pos"] + Vector2(0, -16), 0.45)
@@ -2121,7 +2368,7 @@ func _check_raid_narrative_beats() -> void:
 	if story_banner == null or player == null:
 		return
 	var ptc: Vector2i = tile_world.world_to_tile(player.global_position)
-	if ptc.y >= SURFACE_Y + 14:
+	if _arena == null and ptc.y >= SURFACE_Y + 14:
 		var bkey: String = get_biome_at(ptc.x, ptc.y)
 		if not _visited_biomes.has(bkey):
 			_visited_biomes[bkey] = true
