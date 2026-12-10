@@ -18,6 +18,8 @@ var _gold_box: HBoxContainer = null
 var _gold_lbl: Label = null
 var _gear_lbl: Label = null
 var _ammo_mark: ColorRect
+var _estate_marks: HBoxContainer
+var _tax_days: Label
 var _time_lbl: Label = null
 var _pact_lbl: Label = null
 var _hint_lbl: Label = null
@@ -183,6 +185,11 @@ func _build_hud() -> void:
 	_time_lbl = Label.new()
 	_time_lbl.add_theme_color_override("font_color", Color("#8ce6eb"))
 	tl_v.add_child(_time_lbl)
+	if not is_raid_mode:
+		_estate_marks = InventorySkin.row(tl_v,4)
+		for mark in [["find_porter_badge","门房来客"],["find_auction_gavel","灰鸦拍卖日"],["find_pay_envelope","教会税期"]]:
+			InventorySkin.picture(_estate_marks,InventorySkin.item_icon(mark[0]),Vector2(15,15),mark[1])
+		_tax_days = InventorySkin.label(_estate_marks,"",InventorySkin.SILVER)
 	if is_raid_mode:
 		_time_lbl.add_theme_color_override("font_color", Color("#cdc2af"))
 		_time_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -385,6 +392,27 @@ func _update_dynamic_labels() -> void:
 			_time_lbl.text = "%d月%d日 · 余%d天" % [
 				GameState.get_month(), GameState.get_day_in_month(), GameState.get_days_left_in_month()
 			]
+			if is_instance_valid(_estate_marks):
+				var today := GameState.day
+				var visit: Dictionary = GameState.business.get("visitor",{})
+				_estate_marks.get_child(0).visible = today>=2 and not (int(visit.get("day",0))==today and visit.get("done",false))
+				_estate_marks.get_child(1).visible = today%3==0
+				_estate_marks.get_child(1).modulate = Color("#c87070") if EstateBusiness.is_overdue() else Color.WHITE
+				_estate_marks.get_child(1).tooltip_text = "税账逾期 · 教会暂禁拍卖" if EstateBusiness.is_overdue() else "灰鸦拍卖日"
+				_estate_marks.get_child(2).visible = not GameState.seen_ending
+				_tax_days.visible = not GameState.seen_ending
+				var debt := int(GameState.business.get("arrears", 0))
+				if EstateBusiness.is_overdue():
+					_tax_days.text = "逾期 · %s" % GameState.format_money(debt)
+					_tax_days.add_theme_color_override("font_color", InventorySkin.DANGER)
+				elif debt > 0:
+					_tax_days.text = "欠税 · %s" % GameState.format_money(debt)
+					_tax_days.add_theme_color_override("font_color", InventorySkin.GOLD)
+				else:
+					var days := (30-today%30)%30
+					_tax_days.text = "%d天" % days if days>3 else "%d天 · %s" % [days,GameState.format_money(EstateBusiness.tax())]
+					_tax_days.add_theme_color_override("font_color", InventorySkin.SILVER)
+
 
 
 func _update_conditions() -> void:

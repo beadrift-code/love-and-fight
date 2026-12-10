@@ -81,8 +81,8 @@ func _prepare(preset: Dictionary, insure: bool) -> Dictionary:
 		gear[slot] = _take_gear(id,available)
 		if gear[slot] == null:
 			bought_slots[slot] = true
-			_buy(id,1,"smith")
 			gear[slot] = ItemInstance.create(id)
+			gear[slot].cost_basis = _buy(id,1,"smith")
 		else: owned += 1
 	# This source holds items in transit while the two hands, carriers and warehouse trade places.
 	var outgoing := GridInventory.new()
@@ -163,11 +163,13 @@ func _take_gear(id: String, available: Dictionary) -> ItemInstance:
 	return best
 
 
-func _buy(id: String, count: int, merchant: String) -> void:
+func _buy(id: String, count: int, merchant: String) -> int:
 	var data := ItemDB.get_item(id)
 	if int(data.get("req_rep",1)) > GameState.get_merchant_level(merchant) and locked.is_empty():
 		locked = "%s需%s声望 %d" % [data.name,"巴林" if merchant == "smith" else "药商",int(data.req_rep)]
-	purchases[merchant] += maxi(1,roundi(float(data.price)*count*(1.0-discount)))
+	var cost := maxi(1,roundi(float(data.price)*count*(1.0-discount)))
+	purchases[merchant] += cost
+	return cost
 
 
 func _supply(id: String, target: int) -> bool:
@@ -208,11 +210,14 @@ func _supply(id: String, target: int) -> bool:
 				if need == 0: break
 			if need == 0: break
 	if need > 0:
-		var remaining := need
-		for bag in bags: remaining = bag.add_item_auto(id,remaining)
-		if remaining > 0: return false
 		purchase += need
-	if purchase > 0: _buy(id,purchase,"smith" if ammo else "alchemy")
+		var cost := _buy(id,purchase,"smith" if ammo else "alchemy")
+		var goods := ItemInstance.create(id,need)
+		goods.cost_basis = cost*need/purchase
+		for bag in bags:
+			if bag.try_place_instance_auto(goods): return true
+		return false
+	if purchase>0: _buy(id,purchase,"smith" if ammo else "alchemy")
 	return true
 
 
@@ -223,6 +228,7 @@ func _real_item(planned: ItemInstance, originals: Dictionary) -> ItemInstance:
 	item.gy = planned.gy
 	item.rotated = planned.rotated
 	item.count = planned.count
+	item.cost_basis = planned.cost_basis
 	item.raid_count = planned.raid_count
 	item.insured = planned.insured
 	if StashCases.TYPES.has(item.def_id) and item != planned:

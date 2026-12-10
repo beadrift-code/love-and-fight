@@ -90,6 +90,7 @@ var _miasma_warn_stage: int = 0
 
 
 func _ready() -> void:
+	raid_time_left += 30.0 * EstateBusiness.level("clock")
 	AudioManager.play_bgm("bgm_raid", -9.0)
 	GameState.phoenix_revive_used = false
 	raid_seed = GameState.current_raid_seed
@@ -1484,6 +1485,8 @@ func _update_terraria_cave_lighting() -> void:
 	# If the hand extends into rock, the light stays on the hunter's side of the wall.
 	var light_tile := tile_world.world_to_tile(lamp) if EnemyAttackPattern.clear_segment(tile_world, chest, lamp) else p_tile
 	tile_world.update_terraria_lighting(cam_tile, light_tile, p_rgb, SURFACE_Y)
+	if player.rig != null:
+		player.rig.adapt_to_torchlight(tile_world.get_tile_light_rgb(p_tile.x, p_tile.y))
 	if atmosphere != null:
 		atmosphere.active_biome = get_biome_at(p_tile.x, p_tile.y)
 		var near_boss: float = 0.0
@@ -1628,7 +1631,7 @@ func _refresh_survey(radius := -1) -> void:
 	sites.append({"id":"power_switch", "kind":"power_switch", "pos":_power_pos, "name":"矿道总电闸",
 		"short_name":"总电闸", "route":power_gate_id, "detail":"供电 %d 秒" % ceili(_power_left) if _power_left > 0 else "合闸供电 90 秒"})
 	if not underground_camp.is_empty():
-		var berth := "本趟货位可用" if GameState.raid_shipment.is_empty() else "本趟货物已寄出"
+		var berth := "本趟货位可用 ×%d" % MineCamp.cargo_remaining() if MineCamp.cargo_remaining()>0 else "本趟货物已寄出"
 		sites.append({"id":"mine_camp","kind":"mine_camp","pos":underground_camp.pos,"name":"铜牙索道营地",
 			"short_name":"索道营地","detail":berth,"hint":berth + "。可在此补给，撤离请前往出口。"})
 	if radius < 0:

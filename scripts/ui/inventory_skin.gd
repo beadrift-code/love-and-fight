@@ -18,14 +18,18 @@ const MARKS := preload("res://assets/sprites/ui/ui_inventory_marks.png")
 const SYMBOLS := ["bag","rig","safe","stash","primary","secondary","pickaxe","helmet","armor","legs","charm","scale","coin","lantern","search","sealed","bleed","fracture","poison"]
 
 
-static func panel() -> PanelContainer:
-	var p := PanelContainer.new()
+static func frame_style() -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()
 	s.texture = FRAME
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
 		s.set_texture_margin(side,5)
 		s.set_content_margin(side,8)
-	p.add_theme_stylebox_override("panel",s)
+	return s
+
+
+static func panel() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel",frame_style())
 	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	return p
 
@@ -192,6 +196,9 @@ static func furniture_preview(id: String) -> Texture2D:
 
 
 static func draw_item(canvas: Control, id: String, box: Rect2, rotated := false, tint := Color.WHITE) -> void:
+	if ItemDB.get_item(id).get("cat") == "loot":
+		draw_icon(canvas, item_icon(id), box, rotated, tint, 2.0, true)
+		return
 	var detailed := item_preview(id)
 	if detailed == null: return
 	var logical := detailed.get_size() / 2.0
@@ -202,6 +209,7 @@ static func draw_item(canvas: Control, id: String, box: Rect2, rotated := false,
 
 static func item_preview(id: String) -> Texture2D:
 	if not _previews.has(id):
+		if _previews.size() >= 32: _previews.erase(_previews.keys()[0])
 		var path := "res://assets/sprites/items/inspection/%s.png" % id
 		_previews[id] = load(path) if ResourceLoader.exists(path) else item_icon(id)
 	return _previews[id]

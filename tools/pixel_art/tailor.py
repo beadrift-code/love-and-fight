@@ -216,18 +216,7 @@ def load_carriage(c,slot,tier):
     # Portions actually visible from the side. Keep the face, grip and knees clear.
     if slot=="bag":
         if tier == 2:
-            # The delver's rolled blanket and oilcloth pack sit behind the scarf.
-            bag = c.surface
-            bag.poly("#36434e",(2,20),(4,16),(11,15),(15,19),(14,30),(12,35),
-                     (5,36),(1,32),edge=INK)
-            bag.poly("#556967",(3,22),(7,19),(11,19),(11,28),(9,33),(4,32))
-            bag.line("#8a9382",(3,23),(5,21),(8,20))
-            bag.poly("#53616a",(1,16),(3,14),(11,14),(14,16),(14,19),(11,21),
-                     (3,21),(1,19),edge=INK)
-            bag.line("#93a398",(3,16),(5,15),(10,15))
-            bag.line("#37414a",(3,18),(4,19),(6,19))
-            bag.line("#745444",(8,15),(9,20),(8,29),width=2)
-            bag.box("#b18d63",(7,24,10,26)); bag.dot("#534542",(9,25))
+            c.surface.paste(hunter.costume("pack"), (0, 0))
             return
         edge=[6,6,5,5,4,4][tier-1]; left=[3,2,1,1,0,0][tier-1]
         shade,body,hi,trim,_=[LINEN,LEATHER,DEEP_TEAL,VOID,EMBER,VOID][tier-1]
@@ -239,12 +228,7 @@ def load_carriage(c,slot,tier):
         if tier==6: c.line(ICE,(1,10),(3,8),(5,10),(3,12),(1,10))
     else:
         if tier == 1:
-            rig = c.surface
-            rig.poly("#654b45",(13,23),(15,22),(26,29),(26,31),(23,30),edge=INK)
-            rig.line("#b5906b",(15,23),(19,25))
-            rig.poly("#765348",(21,29),(26,28),(29,29),(28,34),(24,35),(21,33),edge=INK)
-            rig.line("#b18661",(22,30),(26,29),(28,30))
-            rig.dot("#d4ad79",(25,32))
+            c.surface.paste(hunter.costume("harness"), (0, 0))
             return
         c.line(WALNUT,(7,10),(13,15),width=2); c.line(BRASS,(7,10),(12,14))
         for x in ([11] if tier==1 else ([8,12] if tier<4 else [6,10,14])):

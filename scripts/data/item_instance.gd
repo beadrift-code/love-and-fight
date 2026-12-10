@@ -6,6 +6,7 @@ static var _next_uid: int = 1000
 
 var uid: int = 0
 var def_id: String = ""
+var cost_basis := 0  # Purchase and repair cost of this physical stack, in copper.
 var count: int = 1
 var raid_count := 0  # Units of this stack found on the current expedition.
 var treasure_revealed := false
@@ -149,12 +150,24 @@ func split_off(amount: int) -> ItemInstance:
 	part.durability = durability
 	part.rotated = rotated
 	part.treasure_revealed = treasure_revealed
+	part.cost_basis = cost_for(amount)
 	part.raid_count = take_units(amount)
 	return part
 
 
 ## Move found units first so split, merge, sale and partial pickup conserve provenance.
+func trade_basis() -> int:
+	var total := cost_basis
+	for part: Dictionary in sockets.values(): total += int(part.get("cost_basis",0))
+	return total
+
+
+func cost_for(amount: int) -> int:
+	return cost_basis * mini(amount,count) / maxi(1,count)
+
+
 func take_units(amount: int) -> int:
+	cost_basis -= cost_for(amount)
 	var found := mini(raid_count, amount)
 	raid_count -= found
 	count -= amount
@@ -186,6 +199,7 @@ func to_dict() -> Dictionary:
 		"quality": quality, "affixes": affixes.duplicate(true), "sockets": sockets.duplicate(true),
 		"def_id": def_id,
 		"count": count,
+		"cost_basis": cost_basis,
 		"rotated": rotated,
 		"gx": gx,
 		"gy": gy,
@@ -217,6 +231,7 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 		inst.uid = _next_uid
 	elif inst.uid >= _next_uid:
 		_next_uid = inst.uid + 1
+	inst.cost_basis = maxi(0,int(d.get("cost_basis",0)))
 	inst.def_id = str(d.get("def_id", ""))
 	inst.count = maxi(1, int(d.get("count", 1)))
 	inst.rotated = bool(d.get("rotated", false)) and inst.can_rotate()

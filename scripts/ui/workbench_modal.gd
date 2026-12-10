@@ -22,7 +22,17 @@ var _museum_depth := 0
 var _museum_source := ""
 var _museum_selected := ""
 var _show_pedestals := false
+var _facility_focus := ""
+const Desk := preload("res://scripts/ui/estate_desk.gd")
+const SITE_ART := {
+	"workshop": preload("res://assets/sprites/furniture/prop_workbench.png"),
+	"winch": preload("res://assets/sprites/furniture/prop_elevator_cage.png"),
+	"clock": preload("res://assets/sprites/items/inspection/find_founder_watch.png"),
+	"cellar": preload("res://assets/sprites/furniture/furn_wine_cabinet.png"),
+	"gate": preload("res://assets/sprites/furniture/prop_carriage.png"),
+}
 const MUSEUM_PAGE_SIZE := 6
+var _estate_wallet: Label
 var _balance_box: HBoxContainer
 
 
@@ -45,13 +55,15 @@ func _ready() -> void:
 	_panel.offset_bottom = 153
 	var body := InventorySkin.column(_panel, 5)
 	var header := InventorySkin.row(body, 5)
-	for title: String in ["锻造", "悬赏", "陈列", "补给", "配装"]:
+	for title: String in ["锻造", "悬赏", "陈列", "补给", "配装", "领地"]:
 		_tab_btns.append(InventorySkin.action(header, title, open_tab.bind(_tab_btns.size())))
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(space)
 	_balance_box = InventorySkin.money_box(header, GameState.gold)
+	_estate_wallet = Desk.label(header,"",Desk.BRASS)
 	var close := InventorySkin.action(header, "×", close_modal)
+	Desk.button_style(close)
 	close.tooltip_text = "关闭 · Esc"
 	close.accessibility_name = "关闭工坊"
 	InventorySkin.rule(body)
@@ -75,7 +87,7 @@ func _ready() -> void:
 
 func open_tab(idx := 0) -> void:
 	_transfer.dismiss()
-	current_tab = clampi(idx, 0, 4)
+	current_tab = clampi(idx, 0, 5)
 	_scroll.scroll_vertical = 0
 	_status_lbl.text = ""
 	show()
@@ -88,6 +100,11 @@ func close_modal() -> void:
 	closed.emit()
 
 
+func open_facility(key: String) -> void:
+	_facility_focus = key
+	open_tab(5)
+
+
 func open_gallery() -> void:
 	_show_pedestals = true
 	open_tab(2)
@@ -97,20 +114,24 @@ func refresh_ui() -> void:
 	for n in _list_box.get_children():
 		_list_box.remove_child(n)
 		n.queue_free()
+	_panel.add_theme_stylebox_override("panel",Desk.surface() if current_tab == 5 else InventorySkin.frame_style())
 	var half_height := 133 if current_tab == 4 else 153
 	_panel.offset_top = -half_height
 	_panel.offset_bottom = half_height
+	_balance_box.visible = current_tab != 5
+	_estate_wallet.visible = current_tab == 5
+	_estate_wallet.text = GameState.format_money(GameState.gold)
 	InventorySkin.set_money_box(_balance_box, GameState.gold)
 	for i in _tab_btns.size():
 		var tab := _tab_btns[i]
-		tab.add_theme_stylebox_override("normal", InventorySkin.flat(InventorySkin.TILE, InventorySkin.GOLD if i == current_tab else InventorySkin.LINE, 8, 2))
-		tab.add_theme_color_override("font_color", InventorySkin.GOLD if i == current_tab else InventorySkin.SILVER)
+		Desk.button_style(tab, i == current_tab)
 	match current_tab:
 		0: _forge()
 		1: _bounties()
 		2: _trophies()
 		3: _restock()
 		4: _loadouts()
+		5: _estate()
 
 
 func _card(parent: Control) -> PanelContainer:
@@ -384,7 +405,7 @@ func _museum_cards(ids: Array[String]) -> void:
 		var panel := _card(grid)
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var row := InventorySkin.row(panel, 6)
-		var art := InventorySkin.picture(row, InventorySkin.item_preview(id), Vector2(52, 51), data.desc)
+		var art := InventorySkin.picture(row, InventorySkin.item_icon(id), Vector2(52, 51), data.desc)
 		if owned == 0: art.modulate = Color("#78717a")
 		var info := InventorySkin.column(row, 1)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -591,3 +612,168 @@ func _unhandled_input(event: InputEvent) -> void:
 	if visible and not _transfer.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E]:
 		close_modal()
 		get_viewport().set_input_as_handled()
+
+
+func _estate() -> void:
+	var spread := InventorySkin.row(_list_box,8)
+	var index := InventorySkin.column(Desk.panel(spread),4)
+	Desk.label(index,"领地事务",Desk.BRASS)
+	var subjects: Array = [""]
+	subjects.append_array(EstateBusiness.FACILITIES.keys())
+	for key: String in subjects:
+		var title := "庄园账本" if key.is_empty() else str(EstateBusiness.FACILITIES[key][0])
+		var link := Desk.button(index,title,open_facility.bind(key),key == _facility_focus)
+		link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		link.custom_minimum_size.x = 102
+		link.icon = InventorySkin.symbol("coin") if key.is_empty() else SITE_ART[key]
+		link.add_theme_constant_override("icon_max_width",17)
+		link.expand_icon = true
+	var page := Desk.panel(spread)
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var content := InventorySkin.column(page,6)
+	if _facility_focus in EstateBusiness.FACILITIES:
+		_facility_page(content,_facility_focus)
+	else:
+		_accounts_page(content)
+
+
+func _accounts_page(account: Control) -> void:
+	var head := InventorySkin.row(account,6)
+	InventorySkin.picture(head,InventorySkin.item_icon("find_wax_matrix_book"),Vector2(32,28))
+	Desk.label(head,"庄园账本",Desk.BRASS).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Desk.label(head,"第 %d 天" % GameState.day,Desk.QUIET)
+	var totals := InventorySkin.row(account,5)
+	Desk.metric(totals,"本季净收益",GameState.format_money(int(GameState.business.get("profit",0))))
+	var due := (30 - GameState.day % 30) % 30
+	var term := "今日税期" if due == 0 else "距税期 %d 天" % due
+	if GameState.seen_ending: term = "已免税"
+	elif int(GameState.business.get("closed_season",0)) == GameState.day: term = "本季已出账"
+	Desk.metric(totals,term,GameState.format_money(EstateBusiness.tax()) if term != "本季已出账" else "已结算")
+	var accounts: Dictionary = GameState.business.get("accounts",{})
+	if not accounts.is_empty():
+		var entries := InventorySkin.column(account,2)
+		var toggle := InventorySkin.disclosure(account,"本季流水",entries,"查看经营收支与成本")
+		Desk.button_style(toggle)
+		account.move_child(toggle,entries.get_index())
+		for category: String in accounts:
+			var amount := int(accounts[category])
+			if amount == 0: continue
+			var entry := InventorySkin.row(entries,4)
+			Desk.label(entry,category,Desk.QUIET).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			Desk.label(entry,GameState.format_money(amount),Desk.RED if amount < 0 else Desk.CREAM)
+	var debt := int(GameState.business.get("arrears",0))
+	if debt>0 and not GameState.seen_ending:
+		var overdue := EstateBusiness.is_overdue()
+		var line := InventorySkin.row(account,5)
+		var debt_col := InventorySkin.DANGER if overdue else InventorySkin.GOLD
+		Desk.label(line,("逾期 %s · 原到期日第 %d 天" if overdue else "欠税 %s · 宽限至第 %d 天") % [GameState.format_money(debt),int(GameState.business.get("deadline",0))], debt_col)
+		Desk.button(line,"现金补缴",func():
+			var before := GameState.to_save_dict()
+			EstateBusiness.apply_tax([],GameState.gold,false)
+			_estate_result(EstateBusiness.receipt(before,"已更新税账"))).disabled = GameState.gold==0
+		if overdue:
+			var notice := Desk.label(account,"拍卖暂停 · 每日滞纳金 5%",Desk.RED)
+			notice.tooltip_text = "每日 1 至 25 银，累计最多 15 金。补缴后恢复拍卖。"
+			notice.mouse_filter = Control.MOUSE_FILTER_PASS
+		if GameState.business.get("sealed","")=="stash":
+			Desk.label(account,"主仓底行暂停存入",Desk.RED)
+		if debt>GameState.gold:
+			var goods_list := EstateBusiness.collateral()
+			if not goods_list.is_empty():
+				var pledges := InventorySkin.column(account,2)
+				var pick := InventorySkin.disclosure(account,"抵税藏品",pledges,"现金优先，藏品按估价六成抵税，多余找零")
+				Desk.button_style(pick)
+				account.move_child(pick,pledges.get_index())
+				for goods in goods_list:
+					var value := maxi(1,EstateBusiness.valuation(goods)*60/100)
+					var remaining := debt-GameState.gold-value
+					var row := InventorySkin.row(pledges,4)
+					InventorySkin.picture(row,InventorySkin.item_icon(goods.def_id),Vector2(22,22))
+					var title := Desk.label(row,"%s ×%d" % [ItemDB.get_item(goods.def_id).name,goods.count])
+					title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+					title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					Desk.label(row,("余欠 " if remaining>=0 else "找零 ")+GameState.format_money(absi(remaining)),Desk.QUIET)
+					var use := Desk.button(row,"抵 "+GameState.format_money(value),func():
+						var before := GameState.to_save_dict()
+						var error := EstateBusiness.apply_tax([goods.uid],GameState.gold,false)
+						_estate_result(EstateBusiness.receipt(before,"已抵税") if error.is_empty() else error))
+					use.tooltip_text = title.text
+
+	if EstateBusiness.level("clock")>0:
+		Desk.label(account,"下场偏好 · "+EstateBusiness.forecast(),Desk.BRASS)
+
+
+func _facility_page(parent: Control, key: String) -> void:
+	var spec: Array = EstateBusiness.FACILITIES[key]
+	var rank := int(GameState.business.get("facilities",{}).get(key,0))
+	var sealed_here: bool = GameState.business.get("sealed","") == key
+	var state: String = "查封中" if sealed_here else ["待修","已修缮","已焕新"][rank]
+	Desk.place_header(parent,key,str(spec[0]),state,Desk.RED if sealed_here else Desk.BRASS)
+	var preview_rank := rank if sealed_here else mini(2,rank+1)
+	var benefit: String = {
+		"workshop":"修甲、投保减 %d%% · 库房 +%d 行" % [15*preview_rank,preview_rank],
+		"winch":"古墓维护 %s · 货运 %d 件" % [GameState.format_money(RaidRoutes.CRYPT_FARE-20*preview_rank),1+2*preview_rank],
+		"clock":"破晓延后 %d 秒 · 可查看下场偏好" % (30*preview_rank),
+		"cellar":"绷带、解毒剂每日各 %d 份 · 票房 +%d%%" % [preview_rank,[20,45][preview_rank-1]],
+		"gate":"来货更珍贵 · 买家预算提高",
+	}[key]
+	Desk.label(parent,("解封后" if sealed_here else "当前" if rank==2 else "修缮后" if rank==0 else "焕新后")+" · "+benefit)
+	if sealed_here:
+		Desk.button(parent,"查看欠税",open_facility.bind(""))
+	elif rank < 2:
+		var trade := InventorySkin.row(Desk.panel(parent,Desk.FELT),5)
+		var qty := 2 + 2 * rank
+		var price := int(spec[2]) * (rank + 1)
+		var have := GameState.count_all_owned(spec[1])
+		var ore_name := str(ItemDB.get_item(spec[1]).name)
+		InventorySkin.picture(trade,InventorySkin.item_icon(spec[1]),Vector2(20,20),ore_name)
+		var resources := Desk.label(trade,"%s　%d / %d" % [ore_name,have,qty],Desk.QUIET if have >= qty else Desk.RED)
+		resources.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Desk.label(trade,GameState.format_money(price),Desk.BRASS if GameState.gold >= price else Desk.RED)
+		var upgrade := Desk.button(trade,"修缮" if rank == 0 else "焕新",func(): _estate_result(EstateBusiness.upgrade(key)),true)
+		upgrade.disabled = have < qty or GameState.gold < price
+		upgrade.tooltip_text = "%s ×%d · %s" % [ore_name,qty,GameState.format_money(price)]
+	if key == "workshop": _armor_bench(parent)
+	if key == "clock" and EstateBusiness.level(key)>0:
+		Desk.label(parent,"下场偏好 · "+EstateBusiness.forecast(),Desk.BRASS)
+	if key == "cellar" and EstateBusiness.level(key)>0:
+		var claimed := int(GameState.business.get("harvest",0)) == GameState.day
+		Desk.button(parent,"今日已领药" if claimed else "领取今日药品",func(): _estate_result(EstateBusiness.harvest())).disabled = claimed
+
+
+func _estate_result(message: String) -> void:
+	_status_lbl.text = message
+	refresh_ui()
+	GameState.furniture_changed.emit()
+
+
+func _armor_bench(parent: Control) -> void:
+	InventorySkin.rule(parent)
+	var tray := InventorySkin.row(parent,5)
+	for slot in ["helmet","armor","legs"]:
+		var item: ItemInstance = GameState.equip_slots[slot]
+		var cell := InventorySkin.column(Desk.panel(tray,Desk.FELT),2)
+		var art := InventorySkin.item_preview(item.def_id) if item!=null else InventorySkin.symbol(slot)
+		InventorySkin.picture(cell,art,Vector2(36,30))
+		if item!=null:
+			var condition := ProgressBar.new()
+			condition.show_percentage = false
+			condition.custom_minimum_size = Vector2(36,4)
+			condition.add_theme_stylebox_override("background",Desk.surface(Desk.INK,Desk.INK,0,0))
+			condition.add_theme_stylebox_override("fill",Desk.surface(Desk.BRASS,Desk.BRASS,0,0))
+			condition.tooltip_text = "%s　%d / %d" % [ItemDB.get_item(item.def_id).name,item.durability,item.get_max_durability()]
+			condition.max_value = item.get_max_durability()
+			condition.value = item.durability
+			cell.add_child(condition)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tray.add_child(spacer)
+	var cost := GameState.get_repair_all_cost()
+	var money := Desk.label(tray,GameState.format_money(cost),Desk.BRASS)
+	money.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var repair_btn := Desk.button(tray,"修理护具",func():
+		var before := GameState.to_save_dict()
+		var result := GameState.repair_all_equipped()
+		_estate_result(EstateBusiness.receipt(before,result.msg) if result.ok else result.msg))
+	repair_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	repair_btn.disabled = cost<=0 or GameState.gold<cost

@@ -1,9 +1,5 @@
-"""Native 48 × 48 side-view residents and market workers.
-
-Feet, garments, head and working arm are painted separately. Each gesture moves
-the complete face and collar together, with the hem lagging the leading foot.
-"""
-from .canvas import Canvas
+"""Native 48 × 48 world sprites for the estate residents and market workers."""
+from .canvas import Canvas, character_cells
 from .world_profiles import VENDORS, head
 
 INK = "#241f30"
@@ -11,24 +7,24 @@ GOLD = "#d3a76e"
 CREAM = "#eed8ae"
 # Shadow, midtone and light for the clothing, hair and complexion.
 CLOTH = {
-    "vivian": ("#472940","#973f56","#c47078"), "arachne": ("#37283e","#75516f","#aa7895"),
+    "arachne": ("#37283e","#75516f","#aa7895"),
     "luna": ("#31515f","#599caa","#a5ded5"), "ignis": ("#46313d","#77504d","#b1785a"),
     "celine": ("#39354c","#655f79","#aaa3b5"), "smith": ("#553e40","#935c42","#bd875b"),
     "alchemy": ("#283e42","#4c6a62","#849389"), "furniture": ("#563c47","#946774","#c79796"),
 }
 HAIR = {
-    "vivian": ("#6f6177","#b2a2b0","#eee1d6"), "arachne": ("#3b293f","#694758","#a46b80"),
+    "arachne": ("#3b293f","#694758","#a46b80"),
     "luna": ("#3a697d","#65aabc","#c0e8df"), "ignis": ("#6c353f","#ae554a","#e19464"),
     "celine": ("#544c62","#8a8094","#c5b9c6"), "smith": ("#51424a","#92725d","#c7a284"),
     "alchemy": ("#4d4348","#807267","#b49d83"), "furniture": ("#593844","#965448","#d69268"),
 }
 SKIN = {
-    "vivian": ("#aa7c83","#dec2b6","#f7e1cc"), "arachne": ("#80515c","#b57865","#e4ad86"),
+    "arachne": ("#80515c","#b57865","#e4ad86"),
     "luna": ("#648e9c","#9cc9c6","#d8e9d3"), "ignis": ("#975e58","#c88b6b","#efba88"),
     "celine": ("#937f96","#c0afbc","#eadbce"), "smith": ("#89564d","#c68d70","#e8b98f"),
     "alchemy": ("#a28177","#d2b7a1","#edcfad"), "furniture": ("#995e58","#d09677","#f0be90"),
 }
-EYES = {"vivian":"#b74764","arachne":"#bc8460","luna":"#407c92","ignis":"#cc8640",
+EYES = {"arachne":"#bc8460","luna":"#407c92","ignis":"#cc8640",
         "celine":"#8b819a","smith":"#765645","alchemy":"#597a6d","furniture":"#806053"}
 
 
@@ -61,14 +57,12 @@ def back(c, kind, sway):
                (7,32),(11,34),(15,34),(20,29),edge=INK)
         c.line("#c57753",(tip+2,28),(7,33),(11,36),(14,36))
         c.line("#ded095",(tip+1,27),(tip+2,29))
-    if kind in ("vivian","arachne","luna","ignis","celine"):
+    if kind in ("arachne","luna","ignis","celine"):
         end=30 if kind=="celine" else 28
         c.poly(dark,(16,9),(23,6),(29,9),(29,17),(26,22),(24+sway,end-1),(21+sway,end+2),
                (20+sway,end-2),(16+sway,end),(15+sway,end-5),(11+sway,end-3),(14,19),(12,17),edge=INK)
         c.poly(mid,(16,14),(18,13),(19,19),(17+sway,25),(14+sway,27),(16,20))
         c.line(lit,(16,17),(17,19),(15+sway,24))
-        if kind=="vivian":
-            c.line("#d7c5c4",(21,18),(20,22),(22,24),(21+sway,27),(19+sway,28))
 
 
 def bodice(c, kind, sway):
@@ -88,9 +82,9 @@ def bodice(c, kind, sway):
         c.line("#6ba9b3",(19,31),(17,34),(14,35))
         c.dot("#dbeac4",(24,27),(30,39),(16,38))
         return
-    if kind in ("vivian","arachne","celine","alchemy"):
-        # Gown widths and hemlines distinguish the three estate dresses and the travelling coat.
-        wide = {"vivian":9,"arachne":5,"celine":6,"alchemy":4}[kind]
+    if kind in ("arachne","celine","alchemy"):
+        # Gown widths and hemlines distinguish the dresses and the travelling coat.
+        wide = {"arachne":5,"celine":6,"alchemy":4}[kind]
         far,left,right=16-wide+sway,19-wide+sway,29+wide+sway
         c.poly(s,(19,19),(25,17),(31,20),(32,24),(28,29),(29,33),(right-2,39),
                (right,43),(right-2,45),(27,44),(23,46),(16,44),(far,45),(far+2,41),
@@ -100,21 +94,7 @@ def bodice(c, kind, sway):
                (left,43),(left+5,39),(20,36))
         c.line(l,(left,42),(left+5,38),(21,34))
         c.line(s,(24,34),(22,38),(19,41))
-        if kind=="vivian":
-            c.poly("#6c364c",(18,29),(24,30),(27,28),(27,32),(24,33),(19,32))
-            c.poly("#c49891",(24,21),(28,20),(27,24),(25,27),(23,24))
-            c.line("#f0d6ba",(24,21),(25,23),(27,21))
-            c.line("#e6c3a3",(19,31),(23,32),(26,30))
-            c.poly("#653247",(20,33),(23,34),(18,39),(12,41),(13,38))
-            c.line("#d58688",(left+1,42),(left+4,43),(17,42),(21,43))
-            c.line("#ab626f",(26,36),(29,37),(31,41))
-            c.poly("#502e42",(16,22),(18,20),(22,23),(22,27),(19,25),(16,24))
-            c.line("#d2aea4",(19,21),(21,23),(24,24))
-            c.line("#a56876",(20,25),(23,27),(21,29),(24,30))
-            c.line("#dec0ac",(right-5,41),(right-4,42),(right-2,42))
-            c.line("#9e5867",(left+4,40),(17,40),(19,39))
-            c.dot(CREAM,(25,25),(23,31))
-        elif kind=="arachne":
+        if kind=="arachne":
             # Taut silk stitches fan out from the waist.
             c.line("#b5a1ac",(18,23),(22,26),(26,23),(29,22))
             c.line("#bc907d",(17,29),(22,31),(26,29))
@@ -206,12 +186,10 @@ def front_arm(c, kind, frame):
     c.line(mid,shoulder,elbow,width=5)
     c.line(lit,(shoulder[0]-1,shoulder[1]),(shoulder[0]-2,shoulder[1]+2),(ex-1,ey-1))
     c.line(skin,elbow,hand,width=3)
-    if kind in ("vivian","celine","arachne","luna","alchemy"):
+    if kind in ("celine","arachne","luna","alchemy"):
         c.line(sleeve,elbow,(hx-2,hy+1),width=4)
         c.line(lit,(hx-3,hy-1),(hx-2,hy+1))
-        if kind=="vivian":
-            c.line("#d6b1ac",(ex-1,ey-1),(ex,ey+1),(ex+1,ey+1))
-        elif kind=="arachne":
+        if kind=="arachne":
             c.dot("#c7ab95",(ex,ey-1),(hx-2,hy+1))
     else:
         c.line(tone,(ex+1,ey-1),(hx,hy),width=2)
@@ -247,6 +225,8 @@ def lantern(c, drop):
 
 
 def figure(kind, frame):
+    if kind == "vivian":
+        return character_cells("vivian_world.png", 48)[frame]
     vendor = kind in VENDORS
     stride = 0 if vendor else (0,-1,2,0,0)[frame]
     bob = (0,1,0,0)[frame] if vendor else (0,1,0,1,0)[frame]

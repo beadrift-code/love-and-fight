@@ -292,7 +292,7 @@ func discard_hovered_item() -> bool:
 
 
 func _merge_space(item: ItemInstance, target: ItemInstance) -> int:
-	if target == null or target == item or not item.can_stack_with(target): return 0
+	if target == null or target == item or not inventory.accepts_stack(target) or not item.can_stack_with(target): return 0
 	return maxi(0,int(ItemDB.get_item(item.def_id).get("max_stack",1))-target.count)
 
 
@@ -318,6 +318,7 @@ func _handle_left_click(cx: int, cy: int) -> void:
 		var origin: Vector2i = Vector2i(cx, cy) - drag_state.grab_cell
 		var amount := mini(item.count,_merge_space(item,target))
 		if amount > 0:
+			target.cost_basis += item.cost_for(amount)
 			target.count += amount
 			target.raid_count += item.take_units(amount)
 			if item.count == 0:
@@ -434,7 +435,10 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,custom_minimum_size),InventorySkin.INK)
 	for y in inventory.rows:
 		for x in inventory.cols:
-			InventorySkin.slot(self,_rect_at(Vector2i(x,y)),InventorySkin.WELL,InventorySkin.LINE)
+			var cell := _rect_at(Vector2i(x,y))
+			InventorySkin.slot(self,cell,InventorySkin.WELL,InventorySkin.LINE)
+			if y >= inventory.rows-inventory.closed_rows or inventory.reserved_return.has_point(Vector2i(x,y)):
+				draw_line(cell.position+Vector2(2,2),cell.end-Vector2(2,2),InventorySkin.MUTED)
 	var picked: ItemInstance = drag_state.get("inst")
 	for it in inventory.items:
 		var box := _rect_at(Vector2i(it.gx,it.gy),it.get_size())

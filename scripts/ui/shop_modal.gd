@@ -560,26 +560,30 @@ func _buy_item(id: String, qty: int, cost: int) -> Dictionary:
 	var d := ItemDB.get_item(id)
 	var slot := GameState.slot_for_item_cat(d.cat)
 	var where := ""
+	var purchased := ItemInstance.create(id,qty)
+	purchased.cost_basis = cost
 	if slot != "" and qty == 1:
-		var equipped := GameState.change_equipped(slot,ItemInstance.create(id),true)
+		var equipped := GameState.change_equipped(slot,purchased,true)
 		if not equipped.ok: return equipped
 		var old: ItemInstance = equipped.previous
 		if old != null and not GameState.backpack.try_place_instance_auto(old): GameState.store_at_home(old)
 		where = "已装备"
 	elif ItemDB.is_keychain_item(id) and GameState.keychain.has_space_for(id, qty, true):
-		GameState.keychain.add_item_auto(id, qty, true)
+		purchased.insured = true
+		GameState.keychain.try_place_instance_auto(purchased)
 		GameState._refresh_container_capacities()
 		where = "已挂入钥匙串"
 	elif d.cat in ["ammo","consumable"] and GameState.rig_inv.has_space_for(id, qty):
-		GameState.rig_inv.add_item_auto(id, qty)
+		GameState.rig_inv.try_place_instance_auto(purchased)
 		where = "已放入胸挂"
 	elif GameState.backpack.has_space_for(id, qty):
-		GameState.backpack.add_item_auto(id, qty)
+		GameState.backpack.try_place_instance_auto(purchased)
 		where = "已放入背包"
 	elif GameState.stash.has_space_for(id, qty):
-		GameState.stash.add_item_auto(id, qty)
+		GameState.stash.try_place_instance_auto(purchased)
 		where = "已送入仓库"
 	else: return {"ok":false, "msg":"背包与仓库已满"}
+	EstateBusiness.ledger(-cost,"商店购货",false)
 	GameState.add_gold(-cost)
 	GameState.add_merchant_spent(shop_kind, cost)
 	return {"ok":true, "msg":"%s　%s ×%d" % [where,d.name,qty]}
@@ -608,9 +612,10 @@ func _transact() -> void:
 				res = {"ok":false,"msg":"背包与仓库已满"}
 			else:
 				GameState.daily_black_market[offer.index].sold = true
-				if offer.has("instance"):
-					if not GameState.backpack.try_place_instance_auto(offer.instance): GameState.store_at_home(offer.instance)
-				else: GameState.deliver_home_supply(offer.item, offer.qty, GameState.backpack)
+				var goods: ItemInstance = offer.instance if offer.has("instance") else ItemInstance.create(offer.item,offer.qty)
+				goods.cost_basis = int(offer.price)
+				if not GameState.backpack.try_place_instance_auto(goods): GameState.store_at_home(goods)
+				EstateBusiness.ledger(-int(offer.price),"黑市购货",false)
 				GameState.add_gold(-offer.price)
 				GameState.add_merchant_spent(shop_kind, offer.price)
 				res = {"ok":true,"msg":"已购入　%s ×%d" % [offer.name,offer.qty]}

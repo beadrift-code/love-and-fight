@@ -50,3 +50,7 @@ if __name__ == "__main__":
         [r"EXPEDITION RESULT .* kills [1-9]\d* .* blocks [1-9]\d* .* corpse \w+", r"EXPEDITION SCENE FLOW .* 0 failures"])
     run(engine, "三箱装包复测通过", ["--quit-after", "2400", "--script", "res://tests/packing_benchmark.gd"],
         [r'"locked_vault".*每格估值＋安全箱和胸挂'])
+    run(engine, "Estate business regression passed", ["--fixed-fps", "60", "--quit-after", "5000", "res://tests/auction_rehearsal.tscn"],
+        [r"ESTATE BUSINESS: 0 failures"])
+    run(engine, "Inspection art catalogue passed", ["--quit-after", "1200", "res://tests/inspection_gallery_rehearsal.tscn"],
+        [r"INSPECTION ART: 450 catalogue textures loaded, hashes match, cache bounded"])

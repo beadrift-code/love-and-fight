@@ -59,10 +59,17 @@ static func settle(shown: Dictionary) -> Dictionary:
 	var proceeds := int(fresh.gold)
 	for index in range(grid.items.size() - 1, -1, -1):
 		if fresh.stacks.has(grid.items[index].uid): grid.items.remove_at(index)
+	var previous_business := GameState.business.duplicate(true)
+	var cost := 0
+	for item: ItemInstance in previous_items:
+		if fresh.stacks.has(item.uid): cost += item.trade_basis()
+	EstateBusiness.ledger(proceeds,"商人回收")
+	EstateBusiness.ledger(-cost,"已售货成本")
 	GameState.gold += proceeds
 	GameState.merchant_spent[merchant] = previous_standing + proceeds
 	# Observers see the change only after inventory, money and standing are on disk together.
 	if not SaveSystem.save_game():
+		GameState.business = previous_business
 		grid.items.assign(previous_items)
 		GameState.gold -= proceeds
 		if had_standing: GameState.merchant_spent[merchant] = previous_standing

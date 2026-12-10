@@ -7,6 +7,8 @@ signal changed
 var cols: int = 6
 var rows: int = 5
 var items: Array[ItemInstance] = []
+var closed_rows := 0
+var reserved_return := Rect2i()
 var allows_storage_cases := false
 var accepts_filter: Callable = Callable()
 
@@ -89,8 +91,9 @@ func can_place(inst: ItemInstance, x: int, y: int, rot: bool, ignore_uid: int = 
 	if not accepts_def(inst.def_id):
 		return false
 	var sz: Vector2i = inst.get_size_for_rot(rot)
-	if x < 0 or y < 0 or x + sz.x > cols or y + sz.y > rows:
+	if x < 0 or y < 0 or x + sz.x > cols or y + sz.y > rows-closed_rows:
 		return false
+	if reserved_return.intersects(Rect2i(Vector2i(x,y),sz)): return false
 	for other in items:
 		if other.uid == ignore_uid or other.uid == inst.uid:
 			continue
@@ -134,9 +137,10 @@ func try_place_instance_auto(inst: ItemInstance) -> bool:
 	var max_st: int = _get_max_stack(inst.def_id)
 	if max_st > 1:
 		for existing in items:
-			if existing != inst and existing.can_stack_with(inst) and existing.count < max_st:
+			if accepts_stack(existing) and existing != inst and existing.can_stack_with(inst) and existing.count < max_st:
 				var space: int = max_st - existing.count
 				var add_n: int = mini(space, inst.count)
+				existing.cost_basis += inst.cost_for(add_n)
 				existing.count += add_n
 				existing.raid_count += inst.take_units(add_n)
 				if inst.count <= 0:
@@ -162,23 +166,32 @@ func transfer_to(inst: ItemInstance, target: GridInventory, limit: int = -1) -> 
 	if amount <= 0:
 		return 0
 	var copy := ItemInstance.from_dict(inst.to_dict())
+	copy.cost_basis = inst.cost_for(amount)
 	copy.count = amount
 	copy.raid_count = mini(copy.raid_count, amount)
 	if amount < inst.count:
 		ItemInstance._next_uid += 1
 		copy.uid = ItemInstance._next_uid
+	var transfer_cost := copy.cost_basis
 	var placed := target.try_place_instance_auto(copy)
 	var moved := amount if placed else amount - copy.count
 	if moved == inst.count:
 		remove_by_uid(inst.uid)
 	elif moved > 0:
+		var remaining_cost := inst.cost_basis - transfer_cost + (0 if placed else copy.cost_basis)
 		inst.take_units(moved)
+		inst.cost_basis = remaining_cost
 		changed.emit()
 	return moved
 
 
 ## Plan on copies. If a tightly hand-packed layout beats first-fit, keep every live slot.
+func accepts_stack(item: ItemInstance) -> bool:
+	return closed_rows==0 or item.gy+item.get_size().y <= rows-closed_rows
+
+
 func organize() -> bool:
+	if closed_rows>0: return false
 	var packed: Array[ItemInstance] = []
 	var partial := {}
 	var originals := {}
@@ -191,6 +204,7 @@ func organize() -> bool:
 			for stack: ItemInstance in stacks:
 				if not stack.can_stack_with(copy): continue
 				var moved := mini(limit - stack.count, copy.count)
+				stack.cost_basis += copy.cost_for(moved)
 				stack.count += moved
 				stack.raid_count += copy.take_units(moved)
 				if copy.count == 0: break
@@ -205,6 +219,9 @@ func organize() -> bool:
 		return a.uid < b.uid)
 	var occupied := PackedByteArray()
 	occupied.resize(cols * rows)
+	var held := reserved_return.intersection(Rect2i(0,0,cols,rows))
+	for y in range(held.position.y,held.end.y):
+		for x in range(held.position.x,held.end.x): occupied[y*cols+x] = 1
 	for copy in packed:
 		var size := copy.get_base_size()
 		var found := false
@@ -226,6 +243,7 @@ func organize() -> bool:
 		item.gx = copy.gx
 		item.gy = copy.gy
 		item.rotated = copy.rotated
+		item.cost_basis = copy.cost_basis
 		item.count = copy.count
 		item.raid_count = copy.raid_count
 		items.append(item)
@@ -255,7 +273,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 	var modified: bool = false
 	if max_st > 1 and searched:
 		for existing in items:
-			if existing.def_id == def_id and existing.count < max_st and existing.searched and existing.insured == insured:
+			if accepts_stack(existing) and existing.def_id == def_id and existing.count < max_st and existing.searched and existing.insured == insured:
 				var take: int = mini(max_st - existing.count, rem)
 				existing.count += take
 				if found_in_raid: existing.raid_count += take
@@ -324,6 +342,8 @@ func split_stack(uid: int) -> bool:
 func copy_layout() -> GridInventory:
 	var sim := GridInventory.new(cols, rows, allows_storage_cases)
 	sim.accepts_filter = accepts_filter
+	sim.closed_rows = closed_rows
+	sim.reserved_return = reserved_return
 	for it in items:
 		sim.items.append(ItemInstance.from_dict(it.to_dict()))
 	return sim
@@ -339,7 +359,7 @@ func stack_space(def_id: String, count: int, insured := false, physical: ItemIns
 	var room := 0
 	if limit > 1:
 		for item in items:
-			if item.def_id == def_id and (item.can_stack_with(physical) if physical != null else item.searched and item.insured == insured):
+			if accepts_stack(item) and item.def_id == def_id and (item.can_stack_with(physical) if physical != null else item.searched and item.insured == insured):
 				room += maxi(0, limit - item.count)
 				if room >= count: return count
 	return room
@@ -354,6 +374,8 @@ func capacity_for_stack(def_id: String, count: int, insured := false, physical: 
 	var unreserved := free_cells() - reserved_cells if reserved_cells > 0 else cols * rows
 	var layout := GridInventory.new(cols, rows, allows_storage_cases)
 	layout.accepts_filter = accepts_filter
+	layout.closed_rows = closed_rows
+	layout.reserved_return = reserved_return
 	layout.items.assign(items)
 	while room < count:
 		var footprint := ItemInstance.new()
@@ -426,10 +448,10 @@ func total_weight_kg() -> float:
 
 
 func free_cells() -> int:
-	var free := cols * rows
+	var usable := Rect2i(0,0,cols,rows-closed_rows)
+	var free := usable.get_area()-usable.intersection(reserved_return).get_area()
 	for item in items:
-		var size := item.get_size()
-		free -= size.x * size.y
+		free -= usable.intersection(Rect2i(Vector2i(item.gx,item.gy),item.get_size())).get_area()
 	return free
 
 

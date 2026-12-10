@@ -6,6 +6,11 @@ const MIN_CARGO_VALUE := 80
 const KIT_PRICE := 65
 
 
+static func cargo_remaining() -> int:
+	var used: int = 0 if GameState.raid_shipment.is_empty() else 1 + GameState.raid_shipment.get("earlier",[]).size()
+	return maxi(0,1+2*EstateBusiness.level("winch")-used)
+
+
 static func offer(item: ItemInstance) -> Dictionary:
 	if item == null or not item.searched or GameState.backpack.get_by_uid(item.uid) != item:
 		return {"ok":false,"msg":"请选择背包里的已鉴定物品"}
@@ -14,7 +19,7 @@ static func offer(item: ItemInstance) -> Dictionary:
 	var space := 0
 	for place in places: space += int(place.count)
 	var problem := ""
-	if not GameState.raid_shipment.is_empty(): problem = "本趟货位已用"
+	if cargo_remaining()==0: problem = "本趟货位已用"
 	elif value < MIN_CARGO_VALUE: problem = "整组货值须达 " + GameState.format_money(MIN_CARGO_VALUE)
 	elif space < item.count: problem = "庄园还需收下 %d 件的空间" % (item.count-space)
 	elif GameState.gold < POSTAGE: problem = "运费差 " + GameState.format_money(POSTAGE-GameState.gold)
@@ -29,6 +34,12 @@ static func dispatch(item: ItemInstance, displayed: Dictionary) -> Dictionary:
 	# The entire group must fit before any unit leaves the field. Spent and unsent quotes cannot be reused.
 	var receipt := {"id":item.def_id,"uid":item.uid,"count":item.count,"grade":item.display_grade(),
 		"value":quote.value,"fee":POSTAGE,"places":quote.places}
+	if not GameState.raid_shipment.is_empty():
+		var last := GameState.raid_shipment.duplicate(true)
+		var earlier: Array = last.get("earlier",[])
+		last.erase("earlier")
+		earlier.append(last)
+		receipt.earlier = earlier
 	GameState.raid_shipment = receipt
 	# A shipment is separate from the finds the player carries through an exit.
 	item.raid_count = 0

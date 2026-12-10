@@ -88,8 +88,10 @@ func open_modal() -> void:
 	if int(report.get("home_recovered",0)) > 0:
 		InventorySkin.heading(overview,"safe","救回 %d 件" % int(report.home_recovered),InventorySkin.SAFE)
 		InventorySkin.heading(paper,"safe","救援已送回 %d 件 · 请查收仓库或待领包裹" % int(report.home_recovered),InventorySkin.SAFE)
-	var receipt: Dictionary = report.get("shipment",{})
-	if not receipt.is_empty():
+	var last: Dictionary = report.get("shipment",{})
+	var receipts: Array = last.get("earlier",[]).duplicate()
+	if not last.is_empty(): receipts.append(last)
+	for receipt: Dictionary in receipts:
 		var posted := InventorySkin.row(paper,6)
 		InventorySkin.heading(posted,"stash","索道已送达",InventorySkin.SAFE)
 		var location := PackedStringArray()

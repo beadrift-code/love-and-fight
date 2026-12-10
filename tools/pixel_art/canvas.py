@@ -1,5 +1,7 @@
 """Small integer-pixel drawing surface shared by the town, equipment and bestiary masters."""
+from functools import lru_cache
 from pathlib import Path
+from shutil import copyfile
 from PIL import Image, ImageDraw
 
 SPRITES = Path(__file__).resolve().parents[2] / "assets" / "sprites"
@@ -45,6 +47,11 @@ class Canvas:
 def save(im, relative):
     path = SPRITES / relative
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.parent == SPRITES / "items/inspection":
+        master = Path(__file__).with_name("masters") / "inspection" / path.name
+        if master.is_file():
+            copyfile(master, path)
+            return
     im.resize((im.width * 2, im.height * 2), Image.Resampling.NEAREST).save(path)
 
 
@@ -54,6 +61,16 @@ def strip(frames):
     for i, frame in enumerate(frames):
         image.paste(frame, (i * width, 0))
     return image
+
+
+@lru_cache(maxsize=None)
+def character_cells(filename, width):
+    """Read a strip of registered, native-size frames from an editable pixel master."""
+    with Image.open(Path(__file__).with_name("masters") / filename) as master:
+        sheet = master.convert("RGBA")
+    if sheet.width % width:
+        raise ValueError(f"{filename} has a partial {width}-pixel cell")
+    return tuple(sheet.crop((x, 0, x + width, sheet.height)) for x in range(0, sheet.width, width))
 
 
 def gem(c, x, y, size, color, glint=GOLD):

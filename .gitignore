@@ -12,3 +12,6 @@ builds/
 export/
 *.pck
 *.apk
+
+# Local promo recordings
+recordings/

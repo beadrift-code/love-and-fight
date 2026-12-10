@@ -20,6 +20,8 @@ var map_overlay: RaidMapOverlay
 var _map_timer := 0.0
 var inv_modal: InventoryModal = null
 var shop_modal: ShopModal = null
+var auction_modal: AuctionModal
+var gatehouse_modal: AuctionModal
 var romance_modal: RomanceModal = null
 var departure_modal: DepartureModal
 var _return_to_lift := false
@@ -120,6 +122,14 @@ func _ready() -> void:
 	shop_modal = ShopModal.new()
 	shop_modal.closed.connect(_sync_player_lock)
 	add_child(shop_modal)
+
+	auction_modal = AuctionModal.new()
+	auction_modal.closed.connect(_sync_player_lock)
+	add_child(auction_modal)
+	gatehouse_modal = AuctionModal.new()
+	gatehouse_modal.gatehouse = true
+	gatehouse_modal.closed.connect(_sync_player_lock)
+	add_child(gatehouse_modal)
 
 	romance_modal = RomanceModal.new()
 	romance_modal.closed.connect(_end_conversation)
@@ -432,6 +442,9 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 			banner.z_index = -2
 			_furn_layer.add_child(banner)
 
+	_add_auction_flag()
+	_add_facilities()
+
 	# Merchants stand in front of their corresponding street facades.
 	for sh: Dictionary in STREET.SHOPS:
 		var wx: float = float(int(sh.x) * TileWorld.TILE_SIZE)
@@ -538,6 +551,30 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	# 5. Abyss Elevator
 	var elev_pos := Vector2(STREET.SHAFT_X * 16.0, float(GROUND_Y * 16) - 16.0)
 	_hotspots.append({"pos": elev_pos, "kind": "raid_elevator", "param": "", "name": "深渊升降井", "label": "E  乘升降笼入夜"})
+
+
+func _add_auction_flag() -> void:
+	var foot := Vector2((STREET.WEST_GATE_X + 3) * TileWorld.TILE_SIZE, GROUND_Y * TileWorld.TILE_SIZE)
+	var flag := Node2D.new()
+	flag.position = foot
+	_furn_layer.add_child(flag)
+	flag.draw.connect(func():
+		flag.draw_rect(Rect2(-13, -59, 3, 59), Color("#6a4b3c"))
+		flag.draw_rect(Rect2(-15, -60, 28, 3), InventorySkin.GOLD)
+		flag.draw_colored_polygon(PackedVector2Array([Vector2(-9,-57), Vector2(10,-57), Vector2(10,-33), Vector2(0,-38), Vector2(-9,-33)]), Color("#692d44"))
+		if GameState.day%3!=0: return
+		flag.draw_texture_rect(preload("res://assets/sprites/items/find_auction_gavel.png"), Rect2(-8,-56,17,17), false))
+	_hotspots.append({"pos":foot - Vector2(0,16), "kind":"auction", "name":"灰鸦拍卖行", "label":"E  灰鸦拍卖行 · 今日开拍" if GameState.day%3==0 else "E  拍卖预告 · 第 %d 天" % (GameState.day+3-GameState.day%3)})
+	var hatch := Node2D.new()
+	hatch.position = foot - Vector2(6 * TileWorld.TILE_SIZE, 0)
+	_furn_layer.add_child(hatch)
+	hatch.draw.connect(func():
+		hatch.draw_rect(Rect2(-23,-47,46,47), Color("#34332f"))
+		hatch.draw_rect(Rect2(-18,-38,36,22), Color("#1c2025"))
+		hatch.draw_rect(Rect2(-19,-15,38,4), Color("#926644"))
+		hatch.draw_colored_polygon(PackedVector2Array([Vector2(-26,-44), Vector2(-19,-53), Vector2(18,-53), Vector2(25,-44)]), Color("#566354"))
+		hatch.draw_texture_rect(preload("res://assets/sprites/furniture/furn_glow_lantern.png"), Rect2(9,-43,13,16), false))
+	_hotspots.append({"pos":hatch.position - Vector2(0,16), "kind":"gatehouse", "name":"门房收货台", "label":"E  开窗接客" if GameState.day>=2 else "E  门房 · 明日接客"})
 
 
 func _add_world_sign(pos: Vector2, txt: String, col: Color) -> Label:
@@ -682,7 +719,7 @@ func _on_hud_menu_requested() -> void:
 
 
 func _any_modal_open() -> bool:
-	return _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
+	return _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or auction_modal.visible or gatehouse_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -695,7 +732,7 @@ func _sync_player_lock() -> void:
 func _reveal_estate() -> void:
 	var landmarks: Array = [{"pos": Vector2(STREET.WEST_GATE_X, GROUND_Y - 1) * TileWorld.TILE_SIZE, "kind": "gate", "name": "暗月庄园西门"}]
 	for spot in _hotspots:
-		if spot["kind"] in ["raid_elevator", "stash", "workbench", "shop"]:
+		if spot["kind"] in ["raid_elevator", "stash", "workbench", "shop", "auction", "gatehouse"]:
 			landmarks.append(spot)
 	landmarks.append({"pos": Vector2(STREET.COACH_X, GROUND_Y - 1) * TileWorld.TILE_SIZE, "kind": "coach", "name": "访客驿站"})
 	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), landmarks, [], 18)
@@ -846,8 +883,11 @@ func _activate_hotspot(hs: Dictionary) -> void:
 	var kind: String = str(hs.get("kind", ""))
 	var param: String = str(hs.get("param", ""))
 	if kind == "shop": shop_modal.open_shop(param)
+	elif kind == "auction": auction_modal.open_modal()
+	elif kind == "gatehouse": gatehouse_modal.open_modal()
 	elif kind == "stash": inv_modal.open_modal(true)
 	elif kind == "workbench": workbench_modal.open_tab(0)
+	elif kind == "facility": workbench_modal.open_facility(param)
 	elif kind == "gallery": workbench_modal.open_gallery()
 	elif kind == "girl": romance_modal.open_for_girl(param)
 	elif kind == "raid_elevator":
@@ -866,6 +906,12 @@ func _check_story_cutscenes() -> void:
 		return
 	if GameState.discovered_mobs.has("boss_warden") and not GameState.seen_ending:
 		GameState.seen_ending = true
+		GameState.business.erase("sealed")
+		GameState.business.erase("arrears")
+		GameState.business.erase("deadline")
+		GameState.business.erase("penalty_total")
+		GameState.business.erase("penalty_day")
+		EstateBusiness.refresh_seal()
 		var settled_5: int = 0
 		var has_vow: bool = false
 		for gid in GameState.girls_state.keys():
@@ -915,7 +961,7 @@ func _depart_on_route(route: String, custom_seed := -1) -> void:
 
 
 func launch_night_raid(custom_seed: int = -1, route := "shallow") -> void:
-	var fare := GameState.begin_deployment(route,custom_seed)
+	var fare := GameState.begin_deployment(route,custom_seed,departure_modal.tax_confirmed,departure_modal.pledges)
 	if not fare.ok:
 		_departing = false
 		_confirm_and_launch_raid()
@@ -925,3 +971,30 @@ func launch_night_raid(custom_seed: int = -1, route := "shallow") -> void:
 	var tree: SceneTree = get_tree()
 	if tree != null:
 		tree.call_deferred("change_scene_to_file", "res://scenes/world/abyss_raid.tscn")
+
+
+func _add_facilities() -> void:
+	var sites := {"workshop":[38,"prop_workbench","furn_bookshelf"],"winch":[149,"prop_barrel","mechanism_barrel"],
+		"clock":[116,"furn_astral_orrery","furn_candelabra"],"cellar":[72,"prop_barrel","furn_alchemy_shelf"],
+		"gate":[28,"prop_barrel","furn_glow_lantern"]}
+	for key: String in sites:
+		var site: Array = sites[key]
+		var feet := Vector2(int(site[0])*16,GROUND_Y*16)
+		var rank := EstateBusiness.level(key)
+		var fixture := Node2D.new()
+		fixture.position = feet
+		_furn_layer.add_child(fixture)
+		var art := load("res://assets/sprites/furniture/%s.png" % site[1]) as Texture2D
+		fixture.draw.connect(func():
+			if rank>0 and key=="workshop":
+				fixture.draw_rect(Rect2(-22,-52,3,52),Color("#775546"))
+				fixture.draw_rect(Rect2(19,-52,3,52),Color("#775546"))
+				fixture.draw_colored_polygon(PackedVector2Array([Vector2(-27,-48),Vector2(-18,-59),Vector2(18,-59),Vector2(27,-48)]),Color("#5d6773"))
+			fixture.draw_texture_rect(art,Rect2(-16,-27,32,27),false,Color.WHITE if rank>0 else Color("#8c7770")))
+		if rank==2:
+			var addition := Sprite2D.new()
+			addition.texture = load("res://assets/sprites/furniture/%s.png" % site[2])
+			addition.scale = Vector2(28,32)/addition.texture.get_size()
+			addition.position = Vector2(24,-16)
+			fixture.add_child(addition)
+		_hotspots.append({"pos":feet-Vector2(0,16),"kind":"facility","param":key,"name":EstateBusiness.FACILITIES[key][0],"label":"E  领地修缮 · "+str(EstateBusiness.FACILITIES[key][0])})

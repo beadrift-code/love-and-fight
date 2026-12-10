@@ -96,7 +96,7 @@ func _refresh() -> void:
 		tile.queue_free()
 	var stock := GameState.backpack.items.filter(func(it: ItemInstance): return it.searched)
 	stock.sort_custom(func(a: ItemInstance,b: ItemInstance): return a.unit_value()*a.count > b.unit_value()*b.count)
-	var posted := not GameState.raid_shipment.is_empty()
+	var posted := MineCamp.cargo_remaining()==0
 	if not stock.is_empty() and GameState.backpack.get_by_uid(_selected_uid) == null: _selected_uid = stock[0].uid
 	for item: ItemInstance in stock:
 		var tile := ShopOfferTile.new()
@@ -121,7 +121,7 @@ func _refresh() -> void:
 func _select(uid: int) -> void:
 	_selected_uid = uid
 	var shipment := GameState.raid_shipment
-	var posted := not shipment.is_empty()
+	var posted := MineCamp.cargo_remaining()==0
 	for tile: ShopOfferTile in _slots.get_children():
 		tile.selected = not posted and int(tile.get_meta("uid")) == uid
 	var item := GameState.backpack.get_by_uid(uid)

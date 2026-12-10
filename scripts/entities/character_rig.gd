@@ -410,6 +410,13 @@ func update_equipment_preview(delta: float) -> void:
 	update_rig(delta, AnimState.IDLE, 1, angle, false, false)
 
 
+func adapt_to_torchlight(light: Color) -> void:
+	# The tile lightmap multiplies the finished sprite. Under amber light the
+	# slate wool needs a little more blue to stay distinct from skin and leather.
+	var warmth := smoothstep(0.10, 0.50, light.r - light.b)
+	body_root.modulate = Color(1.0, 1.0 + 0.13 * warmth, 1.0 + 0.62 * warmth)
+
+
 func update_rig(delta: float, state: int, side: int, world_angle: float, reloading: bool, hurt_flash: bool) -> void:
 	anim_state = state
 	if _swing > 0.0 and not _instant_aim.is_zero_approx():

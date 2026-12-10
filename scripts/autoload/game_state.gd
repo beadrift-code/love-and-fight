@@ -110,6 +110,8 @@ var _next_furn_uid: int = 1
 
 # 5 位怪物娘状态 + 主/副双契约共鸣（好感 Lv.4 永夜誓约解锁副契约！）
 var girls_state: Dictionary = {}
+var business: Dictionary = {}
+var patron_seed := 0
 var current_visitor_id: String = "vivian"
 var active_partner_id: String = "vivian"
 var secondary_partner_id: String = ""
@@ -130,6 +132,8 @@ func _ready() -> void:
 
 
 func reset_new_game() -> void:
+	patron_seed = randi_range(1,2147483646)
+	business = {}
 	day = 1
 	raid_route = "shallow"
 	raid_entry_fee = 0
@@ -762,6 +766,7 @@ func claim_quest_reward(q_idx: int) -> Dictionary:
 		consume_any_owned(q.item, int(q.target))
 		q.progress = q.target
 	var rg: int = int(q["reward_gold"])
+	EstateBusiness.ledger(rg,"委托赏金")
 	add_gold(rg)
 	add_merchant_spent(str(q["merchant"]), rg)
 	var ritem: String = str(q.get("reward_item", ""))
@@ -912,6 +917,7 @@ func mount_trophy_to_pedestal(def_id: String) -> Dictionary:
 	var item: ItemInstance = entry.item
 	var grid: GridInventory = entry.grid
 	var index := grid.items.find(item)
+	var basis := item.cost_basis
 	var found := item.take_units(1)
 	if item.count == 0: grid.items.remove_at(index)
 	var known: Variant = discovered_items.get(def_id)
@@ -923,6 +929,7 @@ func mount_trophy_to_pedestal(def_id: String) -> Dictionary:
 		else: discovered_items[def_id] = known
 		if item.count == 0: grid.items.insert(index, item)
 		item.count += 1
+		item.cost_basis = basis
 		item.raid_count += found
 		return {"ok":false, "msg":"存档写入失败，藏品已保留，可重新上架"}
 	grid.changed.emit()
@@ -956,7 +963,7 @@ const RESTOCK_TARGETS: Array[Dictionary] = [
 
 
 func stash_rows() -> int:
-	return int(STASH_ROWS[stash_level]) + (2 if museum_collection.size() >= MUSEUM_STASH else 0)
+	return int(STASH_ROWS[stash_level]) + int(business.get("facilities",{}).get("workshop",0)) + (2 if museum_collection.size() >= MUSEUM_STASH else 0)
 
 
 func upgrade_stash() -> bool:
@@ -1022,8 +1029,14 @@ func _restock(storage: GridInventory, rig: GridInventory, pack: GridInventory) -
 				var price := maxi(1, roundi(float(ItemDB.get_item(id).get("price", 1)) * (1.0 - discount)))
 				var allowed := mini(need, floori(float(budget) / price))
 				var remaining := allowed
-				for bag in bags:
-					remaining = bag.add_item_auto(id, remaining)
+				if allowed>0:
+					var goods := ItemInstance.create(id,allowed)
+					goods.cost_basis = allowed*price
+					for bag in bags:
+						if bag.try_place_instance_auto(goods):
+							remaining = 0
+							break
+						remaining = goods.count
 				var bought := allowed - remaining
 				budget -= bought * price
 				purchased += bought
@@ -1324,18 +1337,17 @@ func reload_primary_weapon() -> Dictionary:
 
 
 ## 铁匠维修所有已装备护甲/头盔/腿甲（阶梯维修费：lost_dur * (0.8 + 0.45 * tier)）
+func repair_weight(inst: ItemInstance) -> int:
+	if inst==null or inst.get_max_durability()<=inst.durability or inst.get_max_durability()<=0: return 0
+	var rate := 0.8+0.45*maxi(1,ItemDB.get_item_rarity(inst.def_id))
+	return maxi(8,roundi((inst.get_max_durability()-inst.durability)*rate))
+
+
 func get_repair_all_cost() -> int:
-	var cost: int = 0
-	for k in ["helmet", "armor", "legs"]:
-		var inst: ItemInstance = equip_slots.get(k)
-		if inst != null:
-			var md: float = inst.get_max_durability()
-			if md > 0.0 and inst.durability < md:
-				var tier: int = maxi(1, ItemDB.get_item_rarity(inst.def_id))
-				var rate: float = 0.8 + 0.45 * float(tier)
-				cost += maxi(8, int(round((md - inst.durability) * rate)))
+	var cost := 0
+	for slot in ["helmet","armor","legs"]: cost += repair_weight(equip_slots[slot])
 	var disc: float = float(get_accessory_modifiers()["repair_discount"])
-	return maxi(0, int(round(float(cost) * (1.0 - clampf(disc, 0.0, 0.50)))))
+	return maxi(0, int(round(float(cost) * (1.0-0.15*EstateBusiness.level("workshop")) * (1.0 - clampf(disc, 0.0, 0.50)))))
 
 
 func repair_all_equipped() -> Dictionary:
@@ -1344,12 +1356,21 @@ func repair_all_equipped() -> Dictionary:
 		return {"ok": false, "msg": "头盔、胸甲与腿甲耐久均满，无需维修。"}
 	if gold < cost:
 		return {"ok": false, "msg": "钱币不足（维修需 %s）" % format_money(cost)}
+	EstateBusiness.ledger(-cost,"护具维修",false)
 	add_gold(-cost)
 	add_merchant_spent("smith", cost)
-	for k in ["helmet", "armor", "legs"]:
-		var inst: ItemInstance = equip_slots.get(k)
-		if inst != null and inst.get_max_durability() > 0.0:
-			inst.durability = inst.get_max_durability()
+	var total_weight := 0
+	for k in ["helmet","armor","legs"]: total_weight += repair_weight(equip_slots[k])
+	var left := cost
+	for k in ["helmet","armor","legs"]:
+		var inst: ItemInstance = equip_slots[k]
+		var weight := repair_weight(inst)
+		if weight==0: continue
+		var allocation := left*weight/total_weight
+		inst.cost_basis += allocation
+		left -= allocation
+		total_weight -= weight
+		inst.durability = inst.get_max_durability()
 	state_changed.emit()
 	return {"ok": true, "msg": "已花 %s 将头盔、胸甲与腿甲全部修复至满耐久！" % format_money(cost)}
 
@@ -1368,7 +1389,7 @@ func insurance_for(slots: Dictionary) -> int:
 			if not inst.affixes.is_empty() or not inst.sockets.is_empty(): p += maxi(0,inst.unit_value()-int(def.get("sell_value",0)))
 			cost += maxi(10, int(round(float(p) * 0.12)))
 	var disc: float = float(get_accessory_modifiers()["insure_discount"])
-	return maxi(0, int(round(float(cost) * (1.0 - clampf(disc, 0.0, 0.75)))))
+	return maxi(0, int(round(float(cost) * (1.0-0.15*EstateBusiness.level("workshop")) * (1.0 - clampf(disc, 0.0, 0.75)))))
 
 
 func insure_all_equipped() -> Dictionary:
@@ -1917,11 +1938,18 @@ func handle_return_finds(sell: bool, apply := false, shown := {}) -> Dictionary:
 	if not sell: state.stash = warehouse.to_array()
 	state.last_raid_report.finds = revised
 	state.gold += result.coins
+	if result.coins>0:
+		var basis := 0
+		for line: Dictionary in result.lines:
+			basis += int(line.item.get("cost_basis",0))*int(line.count)/int(line.item.count)
+		EstateBusiness.post(state.business,"商人回收",result.coins)
+		EstateBusiness.post(state.business,"已售货成本",-basis)
 	if result.coins > 0: state.merchant_spent.smith = int(merchant_spent.get("smith", 0)) + int(result.coins)
 	if not SaveSystem.write_save(state):
 		return {"count":0, "coins":0, "left":result.left + result.count, "saved":false}
 	_move_return_finds(sell, live, stash, entries)
 	if result.coins > 0:
+		business = state.business.duplicate(true)
 		merchant_spent.smith = state.merchant_spent.smith
 		add_gold(result.coins)
 	result.saved = true
@@ -1970,9 +1998,22 @@ func departure_quote(route: String) -> Dictionary:
 	return RaidRoutes.quote(route, RaidRoutes.readiness(equip_slots), gold)
 
 
-func begin_deployment(route: String, custom_seed := -1) -> Dictionary:
+func begin_deployment(route: String, custom_seed := -1, accept_tax := false, pledges: Array = []) -> Dictionary:
 	var fare := departure_quote(route)
 	if not fare.ok: return fare
+	if EstateBusiness.tax_due_today() and not accept_tax: return {"ok":false,"msg":"请先核对本季税单"}
+	if EstateBusiness.auction().get("active",false):
+		var error := EstateBusiness.settle_lot(true)
+		if not error.is_empty(): return {"ok":false,"msg":error}
+		fare = departure_quote(route)
+		if not fare.ok: return fare
+	if EstateBusiness.tax_due_today():
+		var prior := to_save_dict()
+		var error := EstateBusiness.apply_tax(pledges,gold-int(fare.fee),true)
+		if not error.is_empty(): return {"ok":false,"msg":error}
+		if not SaveSystem.save_game():
+			load_save_dict(prior)
+			return {"ok":false,"msg":"税单保存失败，请重试"}
 	if fare.fee > 0: add_gold(-int(fare.fee))
 	prepare_night_raid(custom_seed, route)
 	raid_entry_fee = int(fare.fee)
@@ -2158,6 +2199,7 @@ func _advance_to_next_day() -> void:
 		if str(girls_state[current_visitor_id].get("status", "")) == "visiting":
 			invite_girl_to_settle(current_visitor_id)
 	day += 1
+	EstateBusiness.on_new_day()
 	hp = get_max_hp()
 	stamina = max_stamina
 	bleeding_time = 0.0
@@ -2203,7 +2245,7 @@ func to_save_dict() -> Dictionary:
 	for item in home_parcels:
 		parcels_out.append(item.to_dict())
 	return {
-		"version": 5, "relief_day": relief_day, "raid_route": raid_route, "home_parcels": parcels_out, "day": day, "gold": gold,
+		"version": 6, "business": business.duplicate(true), "patron_seed":patron_seed, "relief_day": relief_day, "raid_route": raid_route, "home_parcels": parcels_out, "day": day, "gold": gold,
 		"ward_used": ward_used, "raid_entry_fee":raid_entry_fee, "raid_shipment":raid_shipment.duplicate(true),
 		"equip_slots": eq_out,
 		"primary_mag": primary_mag.duplicate(),
@@ -2241,6 +2283,8 @@ func to_save_dict() -> Dictionary:
 
 
 func load_save_dict(d: Dictionary) -> void:
+	patron_seed = int(d.get("patron_seed",104729))
+	business = d.business.duplicate(true) if d.get("business") is Dictionary else {}
 	last_raid_report = d.last_raid_report.duplicate(true) if d.get("last_raid_report") is Dictionary else {}
 	raid_entry_fee = maxi(0,int(d.get("raid_entry_fee",0)))
 	raid_shipment = d.raid_shipment.duplicate(true) if d.get("raid_shipment") is Dictionary else {}
@@ -2261,6 +2305,8 @@ func load_save_dict(d: Dictionary) -> void:
 	var saved_market: Array = d.black_market if d.get("black_market") is Array else []
 	for offer in saved_market:
 		if offer is Dictionary and offer.get("gear") is Dictionary: saved_instances.append(offer.gear)
+	var lot: Dictionary = business.get("auction", {})
+	if lot.get("item") is Dictionary: saved_instances.append(lot.item)
 	for raw in saved_instances:
 		if raw is Dictionary: ItemInstance.reserve_saved_ids(raw)
 	if d.has("equip_slots") and d["equip_slots"] is Dictionary:
@@ -2282,6 +2328,7 @@ func load_save_dict(d: Dictionary) -> void:
 	if saved_targets is Dictionary:
 		for id in saved_targets:
 			restock_targets[str(id)] = clampi(int(saved_targets[id]), 0, 999)
+	backpack.reserved_return = Rect2i()
 	backpack.clear()
 	rig_inv.clear()
 	safe_box = GridInventory.new(2, 2)
@@ -2295,6 +2342,10 @@ func load_save_dict(d: Dictionary) -> void:
 	home_parcels.clear()
 	for raw in d.get("home_parcels", []):
 		if raw is Dictionary: home_parcels.append(ItemInstance.from_dict(raw))
+	if lot.get("active",false):
+		var held := ItemInstance.from_dict(lot.item)
+		var storage := stash if lot.source=="stash" else backpack
+		storage.reserved_return = Rect2i(Vector2i(held.gx,held.gy),held.get_size())
 	var displaced := stash.load_array(d.get("stash", []))
 	displaced.append_array(safe_box.load_array(d.get("safe_box", [])))
 	displaced.append_array(keychain.load_array(d.get("keychain", [])))
@@ -2302,6 +2353,7 @@ func load_save_dict(d: Dictionary) -> void:
 	displaced.append_array(backpack.load_array(d.get("backpack", [])))
 	for item in displaced:
 		store_at_home(item)
+	EstateBusiness.refresh_seal()
 	if d.has("furniture_bag") and d["furniture_bag"] is Dictionary:
 		furniture_bag = (d["furniture_bag"] as Dictionary).duplicate(true)
 	if d.has("lair_rooms") and d["lair_rooms"] is Array:
