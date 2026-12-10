@@ -361,6 +361,30 @@ func _test_compact_estate() -> void:
 	estate.free()
 
 
+func _test_world_torch_attachment(raid: AbyssRaidScene) -> void:
+	var world := raid.tile_world
+	var player := raid.player
+	var old_slot := player.active_slot
+	var old_position := player.global_position
+	var center := world.tile_to_world_center(raid.SPAWN_TILE.x, raid.SPAWN_TILE.y - 3)
+	player.global_position = center + Vector2(0, 16)
+	player.set_hotbar_slot(2)
+	for side in [-1, 1]:
+		player.rig.update_rig(0, CharacterRig.AnimState.IDLE, side, 0.0 if side > 0 else PI, false, false)
+		var tip := world.world_to_tile(player.rig.get_lamp_origin(true))
+		var previous := world.get_tile(tip.x, tip.y)
+		world.set_tile(tip.x, tip.y, TileWorld.T_EMPTY)
+		raid._update_terraria_cave_lighting()
+		_assert(tip != world.world_to_tile(center) and world._last_light_player == tip, "The real mine light follows the painted flame on either side of the hunter")
+		world.set_tile(tip.x, tip.y, TileWorld.T_STONE)
+		raid._update_terraria_cave_lighting()
+		_assert(world._last_light_player == world.world_to_tile(center), "A flame pushed into rock keeps its light source on the player's side")
+		world.set_tile(tip.x, tip.y, previous)
+	player.global_position = old_position
+	player.set_hotbar_slot(old_slot)
+	raid._update_terraria_cave_lighting()
+
+
 func _test_compact_raid(raid: AbyssRaidScene) -> void:
 	var world := raid.tile_world
 	_assert(Vector2i(world.width, world.height) == Vector2i(160, 180), "Seeded raid occupies 160 by 180 tiles")
@@ -408,6 +432,7 @@ func _test_compact_raid(raid: AbyssRaidScene) -> void:
 				var flame_x := rig.get_lamp_origin(true).x - rig.global_position.x
 				flame_clear = flame_clear and flame_x * side > 18.0
 		_assert(flame_clear, "The carried torch clears the face looking up, ahead and down on either side")
+		_test_world_torch_attachment(raid)
 		rig.set_held_item("wpn_crossbow")
 		var muzzle_right := rig.aim_muzzle_at(rig.global_position + Vector2(120, -24))
 		var muzzle_left := rig.aim_muzzle_at(rig.global_position + Vector2(-120, -24))

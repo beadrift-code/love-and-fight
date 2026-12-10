@@ -97,11 +97,11 @@ def body_layer(frame, layer):
         hunter.legs(cell, STRIDES[frame], gaiters=True)
         return cell.im
     if layer in (1, SHIRT_UNDER_HELMET):
-        hunter.shirt(cell, fitted=layer == SHIRT_UNDER_HELMET)
+        hunter.shirt(cell, fitted=layer == SHIRT_UNDER_HELMET, pose=frame)
     elif layer == 2:
         hunter.greatcoat(cell, frame)
     elif layer == 3:
-        hunter.hat(cell)
+        hunter.hat(cell,frame)
     elif layer == 4:
         cell.poly("#647581",(12,13),(13,7),(17,4),(25,3),(29,6),(31,11),(29,13),(23,13),(18,15),(17,19),(13,19),edge=hunter.INK)
         cell.line("#bbcac5",(14,10),(17,6),(22,5),(25,5))

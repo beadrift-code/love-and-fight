@@ -1470,14 +1470,20 @@ func _process(delta: float) -> void:
 func _update_terraria_cave_lighting() -> void:
 	if tile_world == null or not tile_world.use_terraria_lighting or player == null:
 		return
-	var p_tile: Vector2i = tile_world.world_to_tile(player.global_position + Vector2(0, -16))
+	var chest := player.global_position + Vector2(0, -16)
+	var p_tile: Vector2i = tile_world.world_to_tile(chest)
 	var cam_tile: Vector2i = tile_world.world_to_tile(cam.get_screen_center_position()) if cam != null else p_tile
 	var h_bonus: float = GameState.get_helmet_light_bonus()
-	var p_rgb := Color(0.22 + h_bonus * 0.72, 0.21 + h_bonus * 0.68, 0.26 + h_bonus * 0.50)
-	if player.active_slot == 2 and GameState.count_carried_item("item_torch") > 0:
-		# Holding Torch [3] emits full warm Terraria handheld torchlight!
-		p_rgb = Color(1.05, 0.82, 0.42)
-	tile_world.update_terraria_lighting(cam_tile, p_tile, p_rgb, SURFACE_Y)
+	var p_rgb := Color(0.29 + h_bonus * 0.72, 0.29 + h_bonus * 0.68, 0.33 + h_bonus * 0.50)
+	var lamp := player.global_position + Vector2(0, -26)
+	if player.rig != null:
+		var torch_out := player.active_slot == 2 and player.rig.held_spr.is_visible_in_tree() and GameState.count_carried_item("item_torch") > 0
+		if torch_out or h_bonus > 0.0:
+			lamp = player.rig.get_lamp_origin(torch_out)
+		if torch_out: p_rgb = Color(1.05, 0.82, 0.42)
+	# If the hand extends into rock, the light stays on the hunter's side of the wall.
+	var light_tile := tile_world.world_to_tile(lamp) if EnemyAttackPattern.clear_segment(tile_world, chest, lamp) else p_tile
+	tile_world.update_terraria_lighting(cam_tile, light_tile, p_rgb, SURFACE_Y)
 	if atmosphere != null:
 		atmosphere.active_biome = get_biome_at(p_tile.x, p_tile.y)
 		var near_boss: float = 0.0

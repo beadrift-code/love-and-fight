@@ -6,7 +6,7 @@ from .canvas import (
     ROSE, ICE, flame, save, strip,
 )
 
-from .people import boots, profile
+from .people import boots, worker_face
 
 MASTERS = Path(__file__).parent / "masters"
 STONE = "#706670"
@@ -136,7 +136,7 @@ def shift_worker(frame, porter=False):
     body.line("#a4b4ac",(17,22),(21,20),(24,22))
     body.line("#463b41",(15,32),(21,33),(28,30),width=2)
     body.box(BRASS,(22,31,24,33))
-    profile(body,"furniture" if porter else "smith")
+    worker_face(body,"furniture" if porter else "smith")
     if not porter:
         body.poly("#73625c",(20,14),(23,15),(25,17),(29,16),(32,16),(31,20),
                   (28,22),(24,21),(22,19),(20,19))

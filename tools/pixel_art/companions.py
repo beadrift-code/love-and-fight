@@ -4,7 +4,7 @@ from PIL import Image
 from .canvas import SPRITES, strip, save
 from .people import figure
 
-RESIDENTS = ("vivian", "arachne", "luna", "ignis", "celine")
+from .world_profiles import RESIDENTS
 
 
 def build():
