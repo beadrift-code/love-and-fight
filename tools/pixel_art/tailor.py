@@ -1,9 +1,28 @@
 """Hunter wardrobe on the same joints and foot anchors as the unarmoured body."""
 from .canvas import Canvas, INK, OAK, WALNUT, BRASS, GOLD, SILVER, IRON, MID, ICE, PARCH
-from .people import base
+from . import hunter
 
-FITTED_FACE = base("hunter").crop((9, 4, 21, 11))
 CLOSED_HELMETS = {"helm_t4_inquisitor", "helm_t6_crimson", "helm_t3_bone", "helm_t5_dragon"}
+
+class WearPattern:
+    """Draft on the joint grid and ink the garment directly at world resolution."""
+
+    def __init__(self, width=20, height=24):
+        self.surface = Canvas(2*width, 2*height)
+
+    def poly(self, color, *points, edge=None):
+        self.surface.poly(color, *((2*x,2*y) for x,y in points), edge=edge)
+
+    def line(self, color, *points, width=1):
+        self.surface.line(color, *((2*x,2*y) for x,y in points), width=2*width-1)
+
+    def box(self, color, bounds, edge=None):
+        x,y,right,bottom = bounds
+        self.surface.box(color,(2*x,2*y,2*right+1,2*bottom+1),edge)
+
+    def dot(self, color, *points):
+        for x,y in points:
+            self.surface.line(color,(2*x,2*y),(2*x+1,2*y))
 
 # Lines are painted at the logical brush size. Gaps in visors, horns and hood openings
 # show the hunter's face underneath in every pose.
@@ -70,10 +89,22 @@ def helmet(c, identity, palette):
     if identity in CLOSED_HELMETS:
         c.poly(palette[0],(7,5),(10,3),(14,4),(15,7),(13,10),(9,10),(7,8),edge=INK)
     else:
-        c.paste(FITTED_FACE,(6,5))
-    for dy,row in enumerate(rows):
+        hunter.face(c.surface, fitted=True)
+    plate = Canvas(40,48)
+    for dy, row in enumerate(rows):
         for dx,mark in enumerate(row):
-            if mark!=".": c.dot(colors[mark],(x+dx,y+dy))
+            if mark == ".": continue
+            px,py = 2*(x+dx),2*(y+dy)
+            plate.box(colors[mark],(px,py,px+1,py+1))
+            left = row[dx-1] if dx else "."
+            above = rows[dy-1][dx] if dy and dx<len(rows[dy-1]) else "."
+            if mark == "#" and above == "." and left == ".":
+                plate.dot((0,0,0,0),(px,py))
+            elif mark == "m" and above == "l":
+                plate.line(palette[2],(px,py),(px+1,py))
+            elif mark == "l" and left != "l" and above != "l":
+                plate.dot("#ede0c4",(px,py))
+    c.surface.paste(plate.im,(0,0))
 
 
 def chest(c,row):
@@ -134,13 +165,7 @@ def chest(c,row):
 def legwear(c,row,stride):
     s,m,l,g,a=DRESS["legs"][row]
     if row == 0:
-        # Starter canvas trousers are tucked into two leather boots. Keep a gap in the stance.
-        for front, (hip, knee, ankle, toe) in enumerate(stride):
-            c.line(INK, hip, knee, ankle, width=4)
-            c.line("#687684" if front else "#424957", hip, knee, width=3)
-            c.line("#805748" if front else "#52414a", knee, ankle, width=2)
-            c.line(INK, ankle, toe, width=3)
-            c.line("#a87958" if front else "#624e4a", ankle, (toe[0]-1,toe[1]), width=2)
+        hunter.legs(c.surface,stride,gaiters=True)
         return
     plated=row in (1,3,4,5,10)
     for front,(hip,knee,ankle,toe) in enumerate(stride):
@@ -179,12 +204,12 @@ def legwear(c,row,stride):
 
 
 def arm(row):
-    c=Canvas(10,7); s,m,l,g,a=DRESS["armor"][row]
+    c=WearPattern(10,7); s,m,l,g,a=DRESS["armor"][row]
     heavy=row in (2,3,4,5,7)
     c.poly(s,(0,3),(1,1),(4,0 if heavy else 1),(6,2),(6,3),(9,4),(8,6),(4,5),(1,5),edge=INK)
     c.line(m,(1,3),(3,1 if heavy else 2),(6,3),width=2); c.dot(l,(2,2),(3,1 if heavy else 2))
     if row in (4,5,10,11): c.line(g,(5,3),(4,4)); c.dot(a,(7,4))
-    return c.im
+    return c.surface.im
 
 
 def load_carriage(c,slot,tier):
@@ -192,12 +217,17 @@ def load_carriage(c,slot,tier):
     if slot=="bag":
         if tier == 2:
             # The delver's rolled blanket and oilcloth pack sit behind the scarf.
-            c.poly("#36434e",(1,9),(3,7),(6,7),(7,9),(7,15),(5,18),(1,17),edge=INK)
-            c.box("#526a6c",(2,10,5,15))
-            c.box("#4b5a62",(1,7,6,10),INK)
-            c.line("#83918a",(2,8),(5,8))
-            c.line("#8b7057",(3,10),(3,14))
-            c.dot("#b59872",(3,13))
+            bag = c.surface
+            bag.poly("#36434e",(2,20),(4,16),(11,15),(15,19),(14,30),(12,35),
+                     (5,36),(1,32),edge=INK)
+            bag.poly("#556967",(3,22),(7,19),(11,19),(11,28),(9,33),(4,32))
+            bag.line("#8a9382",(3,23),(5,21),(8,20))
+            bag.poly("#53616a",(1,16),(3,14),(11,14),(14,16),(14,19),(11,21),
+                     (3,21),(1,19),edge=INK)
+            bag.line("#93a398",(3,16),(5,15),(10,15))
+            bag.line("#37414a",(3,18),(4,19),(6,19))
+            bag.line("#745444",(8,15),(9,20),(8,29),width=2)
+            bag.box("#b18d63",(7,24,10,26)); bag.dot("#534542",(9,25))
             return
         edge=[6,6,5,5,4,4][tier-1]; left=[3,2,1,1,0,0][tier-1]
         shade,body,hi,trim,_=[LINEN,LEATHER,DEEP_TEAL,VOID,EMBER,VOID][tier-1]
@@ -209,9 +239,12 @@ def load_carriage(c,slot,tier):
         if tier==6: c.line(ICE,(1,10),(3,8),(5,10),(3,12),(1,10))
     else:
         if tier == 1:
-            c.line("#593e44",(7,12),(12,15),width=2)
-            c.box("#765348",(11,14,14,17),INK)
-            c.line("#ab8156",(12,15),(13,15))
+            rig = c.surface
+            rig.poly("#654b45",(13,23),(15,22),(26,29),(26,31),(23,30),edge=INK)
+            rig.line("#b5906b",(15,23),(19,25))
+            rig.poly("#765348",(21,29),(26,28),(29,29),(28,34),(24,35),(21,33),edge=INK)
+            rig.line("#b18661",(22,30),(26,29),(28,30))
+            rig.dot("#d4ad79",(25,32))
             return
         c.line(WALNUT,(7,10),(13,15),width=2); c.line(BRASS,(7,10),(12,14))
         for x in ([11] if tier==1 else ([8,12] if tier<4 else [6,10,14])):

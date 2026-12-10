@@ -11,13 +11,17 @@ const LIGHTNING_RADIUS := 34.0
 const BLINK_TRAVEL := 0.22
 const BLINK_STRIKE := 0.26
 const BAT_WINDUP := 0.30
+const HEAL_REACH := 120.0
 const HOPPERS := ["slime", "mimic", "spore_bomber"]
 
 static func origin(kind: String, velocity := Vector2.ZERO) -> Vector2:
 	match kind:
+		"shadow_assassin": return Vector2(signf(velocity.x) * 17.0, -19.0)
+		"abyss_shieldbearer": return Vector2(signf(velocity.x) * 20.0, -28.0)
+		"crimson_warlock": return Vector2(signf(velocity.x) * 10.0, -34.0)
 		"lava_golem": return Vector2(signf(velocity.x) * 12.0, -6.0)
 		"cave_spider": return Vector2(0, -12)
-		"goblin_bomber", "mini_spider_queen", "crimson_warlock": return Vector2(0, -18)
+		"goblin_bomber", "mini_spider_queen": return Vector2(0, -18)
 		"mini_fungal_colossus": return Vector2(0, -26)
 		"boss_warden": return Vector2(0, -24)
 		_: return Vector2(0, -22)

@@ -1,11 +1,13 @@
-"""Paint the hunter, held equipment and first mine bay on the world's two-pixel grid."""
+"""Paint the native-size hunter, held equipment and first mine bay."""
 from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw
 if __package__:
-    from .pixel_art.people import base as person_base
+    from .pixel_art import hunter
+    from .pixel_art.canvas import Canvas, strip
 else:
-    from pixel_art.people import base as person_base
+    from pixel_art import hunter
+    from pixel_art.canvas import Canvas, strip
 
 SPRITES = Path(__file__).resolve().parents[1] / "assets/sprites"
 PAL = {
@@ -21,7 +23,6 @@ PAL = {
     "F": "#bc6c71", "N": "#342938", "U": "#edbe90",
 }
 INK = {key: ImageColor.getcolor(value, "RGBA") for key, value in PAL.items()}
-HUNTER = person_base("hunter")
 SHIRT_UNDER_HELMET = 7
 
 
@@ -87,106 +88,38 @@ OFFSETS = [(0, 0), (0, 1), (1, 0), (0, 1), (1, 0), (0, 1), (0, -1), (0, 0),
            (-2, 2), (2, 1), (1, 0), (-1, 0), (-1, 1), (2, 3), (0, 0), (-2,1), (2,0), (1,3)]
 
 
-def legs(image, frame):
-    draw = ImageDraw.Draw(image)
-    for far, (hip, knee, ankle, toe) in enumerate(STRIDES[frame]):
-        line(draw, (hip, knee, ankle), "k", 4)
-        line(draw, (hip, knee), "n" if not far else "C", 3 if far else 2)
-        line(draw, (knee, ankle), "z" if not far else "m", 2)
-        line(draw, [(ankle[0] - 1, ankle[1]), (toe[0], toe[1])], "k", 3)
-        line(draw, [(ankle[0], ankle[1]), (toe[0] - 1, toe[1] - 1)], "m" if not far else "w", 2)
-        if far:
-            line(draw, [(knee[0]-1, knee[1]-1),knee], "B")
-            draw.point((ankle[0],ankle[1]-1),fill=PAL["t"])
-            draw.point((toe[0]-1,toe[1]-1),fill=PAL["c"])
-
-
-def upper(image, frame, layer):
-    dx, dy = OFFSETS[frame]
-
-    def stamp(x, y, rows):
-        bitmap(image, x + dx, y + dy, rows)
-
+def body_layer(frame, layer):
+    cell = Canvas(40, 48)
+    if layer == 0:
+        hunter.legs(cell, STRIDES[frame])
+        return cell.im
+    if layer == 6:
+        hunter.legs(cell, STRIDES[frame], gaiters=True)
+        return cell.im
     if layer in (1, SHIRT_UNDER_HELMET):
-        stamp(6, 9, [
-            "...kDDDk", "..kTTIITk", ".kTTTIIIk", "kDbTTTTDk", "kDbDDDbbk",
-            ".kbbCCbk", ".kbCCbbk", ".kmmwmwk", ".kkddnkk",
-        ])
-        if layer == SHIRT_UNDER_HELMET:
-            return  # The equipped helmet supplies its own opening and fitted face.
-        # Hair behind the brim also supplies a complete silhouette with the hat unequipped.
-        stamp(5, 1, [
-            "....NNNNNN", "..NNaaccwwN", ".NwaccwwwawN", "NwwaawwwaaaaN",
-            "NwwwwwNNaaN", "NwwwwN", ".NwwNN", ".NwwN", "..NN",
-        ])
-        image.alpha_composite(HUNTER.crop((9, 4, 21, 11)), (7+dx, 4+dy))
+        hunter.shirt(cell, fitted=layer == SHIRT_UNDER_HELMET)
     elif layer == 2:
-        trail = 2 if frame in (2, 4, 6, 7, 11, 12, 14, 15, 18, 19, 22, 23, 25, 26) else 0
-        d = ImageDraw.Draw(image)
-        d.polygon([(7+dx,10+dy),(11+dx,12+dy),(9+dx,17+dy),(7+dx,20+dy),
-                   (6+dx,18+dy),(2+dx-trail,20+dy),(4+dx-trail,15+dy)],fill=PAL["o"])
-        line(d, [(7+dx,12+dy),(5+dx-trail,16+dy),(3+dx-trail,18+dy)], "V",2)
-        if frame in (18, 19, 25, 26):
-            tip_y = 12 if frame in (18,25) else 15
-            d.polygon([(8,12),(7,18),(1,tip_y+3),(0,tip_y),(4,tip_y+1)], fill=PAL["o"])
-            line(d, [(1,tip_y+1),(4,tip_y+3),(7,16)], "j")
-        stamp(5, 9, [
-            "....oDDDDo", "...oTTIIITk", "..oVVTTIITo", ".oFVVVTTDVo",
-            "oVVVVVVDVVo", "ojVVVVDoVVo", ".jVjjjoFVVo", ".jVVoojFFVo",
-            ".jVjjo.VVVo", "ojVjo..jVVo", "ojjo....jjo",
-        ])
+        hunter.greatcoat(cell, frame)
     elif layer == 3:
-        # The brim and feather are an independent equipment part. Leave an entire row above the eyes.
-        image.alpha_composite(HUNTER.crop((2, 0, 22, 4)), (dx, dy))
-        image.alpha_composite(HUNTER.crop((3, 4, 10, 5)), (1+dx, 4+dy))
-        image.alpha_composite(HUNTER.crop((4, 5, 9, 6)), (2+dx, 5+dy))
-    elif layer == 4:  # Metal helmet for non-leather headgear.
-        stamp(5, 3, [
-            "....kkk", "..knsslk", ".kbsbbssk", ".knbbnbbk", "kdbblslssk",
-            ".kndkkk", ".knbk", "..kk",
-        ])
-    elif layer == 5:  # Breastplate worn over the duster by higher-tier armour.
-        stamp(7, 11, [
-            ".kkddk", "knsllbk", "kbsbbbk", ".knsbnk", ".kbnsgk", "..kdkk",
-        ])
+        hunter.hat(cell)
+    elif layer == 4:
+        cell.poly("#647581",(12,13),(13,7),(17,4),(25,3),(29,6),(31,11),(29,13),(23,13),(18,15),(17,19),(13,19),edge=hunter.INK)
+        cell.line("#bbcac5",(14,10),(17,6),(22,5),(25,5))
+    elif layer == 5:
+        cell.poly("#596976",(12,23),(18,19),(24,22),(29,21),(29,26),(25,32),(20,34),(15,31),edge=hunter.INK)
+        cell.line("#b0bbb6",(14,23),(18,21),(24,24),(27,23))
+    dx, dy = OFFSETS[frame]
+    pose = Image.new("RGBA", cell.im.size)
+    pose.paste(cell.im, (2*dx, 2*dy))
+    return pose
 
 
 def build_hunter():
-    atlas = Image.new("RGBA", (20 * len(OFFSETS), 24 * (SHIRT_UNDER_HELMET + 1)))
-    for frame in range(len(OFFSETS)):
-        for layer in range(SHIRT_UNDER_HELMET + 1):
-            cell = Image.new("RGBA", (20, 24))
-            if layer == 0:
-                legs(cell, frame)
-            elif layer == 6:  # Independent gaiters wrap the visible shin on every pose.
-                _, knee, ankle, _ = STRIDES[frame][1]
-                d = ImageDraw.Draw(cell)
-                line(d, [knee, ankle], "w", 2)
-                line(d, [(knee[0]-1, knee[1]), (knee[0]+1, knee[1])], "s")
-                d.point((knee[0]+1, knee[1]+1), fill=PAL["g"])
-            else:
-                upper(cell, frame, layer)
-            atlas.paste(cell, (frame * 20, layer * 24))
-    save(atlas, "characters/hunter_layers.png")
-    rear = Image.new("RGBA", (20*len(OFFSETS), 24))
-    for frame,(dx,dy) in enumerate(OFFSETS):
-        cell=Image.new("RGBA",(20,24)); d=ImageDraw.Draw(cell)
-        elbow, hand = {
-            11: ((7,14),(10,10)), 12: ((5,12),(2,10)), 13: ((6,9),(7,6)),
-            14: ((6,10),(7,7)), 15: ((10,14),(15,13)), 16: ((5,12),(3,10)),
-            17: ((5,13),(6,10)), 18: ((4,12),(1,9)), 19: ((6,14),(10,15)),
-            20: ((5,9),(8,5)), 21: ((11,14),(16,11)),
-            22: ((4,11),(1,8)), 23: ((12,12),(15,9)),
-            24: ((4,12),(4,7)), 25: ((4,11),(0,8)), 26: ((12,13),(15,15)),
-        }.get(frame, ((7,14), (6,16) if frame in (2,6,10) else (13,15)))
-        elbow=(elbow[0]+dx,elbow[1]+dy)
-        hand=(hand[0]+dx,hand[1]+dy)
-        line(d, [(9+dx,11+dy),elbow,hand],"k",3)
-        line(d, [(9+dx,11+dy),elbow,hand],"C",2)
-        d.point((elbow[0],elbow[1]-1),fill=PAL["B"])
-        d.point(hand,fill=PAL["S"]);d.point((hand[0]+1,hand[1]),fill=PAL["u"])
-        rear.paste(cell,(frame*20,0))
-    save(rear, "characters/hunter_rear_arm.png")
+    atlas = Image.new("RGBA", (40*len(OFFSETS), 48*(SHIRT_UNDER_HELMET+1)))
+    for layer in range(SHIRT_UNDER_HELMET+1):
+        atlas.paste(strip([body_layer(i,layer) for i in range(len(OFFSETS))]),(0,layer*48))
+    atlas.save(SPRITES / "characters/hunter_layers.png")
+    strip([hunter.rear_arm(i,shift) for i,shift in enumerate(OFFSETS)]).save(SPRITES / "characters/hunter_rear_arm.png")
 
 
 def build_held():
@@ -194,14 +127,12 @@ def build_held():
         from .pixel_art.held_illustrations import frame
     else:
         from pixel_art.held_illustrations import frame
-    # The starting gear shares a 20×14 frame, with the wrist at (4, 8).
-    atlas = Image.new("RGBA", (100, 14))
-    for i, (item, kind) in enumerate([("pick_copper", "pick"), ("wpn_shortsword", "sword"), ("wpn_crossbow", "crossbow")]):
-        held = frame(item, kind, tip=(18, 7), size=(20, 14), grip=(4, 8))
-        atlas.paste(held, (20 * i, 0))
-    bitmap(atlas, 60, 6, [".kDDNk", "kbbDDNk", "kbbDDNNmk", ".kDDNwwak", "...NNmmk"])
-    bitmap(atlas, 80, 7, [".muk", "mUeUk", ".fUUk", "..mk"])
-    save(atlas, "characters/hunter_held.png")
+    cells = []
+    for item, kind in (("pick_copper", "pick"), ("wpn_shortsword", "sword"), ("wpn_crossbow", "crossbow")):
+        weapon = frame(item, kind, tip=(18,7), size=(20,14), grip=(4,8))
+        cells.append(weapon.resize((40,28), Image.Resampling.NEAREST))
+    cells.extend((hunter.near_sleeve(), hunter.hand()))
+    strip(cells).save(SPRITES / "characters/hunter_held.png")
 
 
 def build_inventory_art():

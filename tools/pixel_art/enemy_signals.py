@@ -190,11 +190,7 @@ def gel_pressure(d, k, release):
 
 
 def common_release(d, k, group):
-    if group == "wing":
-        for n in range(3):
-            x,y = 23-k*2-n*2, 19+n*4
-            d.line([(x+5,y),(x,y+1),(x-3,y-1)],fill=("#d4bddc" if k < 3 else "#857694"))
-    elif group == "pounce":
+    if group == "pounce":
         for side in (-1,1):
             x = 24+side*(4+2*k)
             d.line([(x-side*3,22),(x,21-k),(x+side*2,22-k)],fill=("#d6bd97" if k < 3 else "#8e7973"))
@@ -212,29 +208,10 @@ def common_release(d, k, group):
             x,y = 22+i*2+k*(1+i%2),24+(i-2)*(2+k)-k
             d.polygon([(x-2,y+2),(x-1,y-1),(x+1,y-2),(x+1,y)],fill=("#f8b76d" if k < 3 else "#aa6955"))
             if k < 2: d.point((x,y-1),fill="#fff2ba")
-    elif group == "shadow":
-        for i in range(3):
-            x,y = 20+i*2+k,24+i*3-3
-            d.line([(x-5,y+2),(x+8-k,y-2)],fill=("#e8bbde" if k < 2 else "#966a9a"))
-    elif group == "iron":
-        for side in (-1,1):
-            x,y = 25+k*2,24+side*(3+k)
-            d.line([(x-4,y+side*3),(x,y),(x+1,24+side*2)],fill=("#e2cb9d" if k < 3 else "#8f8592"))
-    elif group == "orb":
-        for i in range(3):
-            a = i*math.tau/3+k*0.33
-            x,y = shell_point(24,24,4+k*2,4+k*2,a)
-            d.polygon([(x-2,y),(x,y-2),(x+2,y),(x,y+2)],fill=("#e7b7dc" if k < 3 else "#9e78a6"))
     elif group == "bomb":
         for n in range(3):
             x,y=26+k*2+n*3,21-k-n*2
             d.rectangle((x,y,x+1,y+1),fill="#ffcb88" if n==1 else "#bc6d52")
-    elif group == "gel":
-        for n in range(4):
-            x=24+(-1 if n%2 else 1)*(3+k*2+n)
-            y=24-round(math.sin((k+1)*math.pi/7)*(4+n))
-            d.ellipse((x-2,y-1,x+2,y+2),fill="#537c8b")
-            d.point((x-1,y-1),fill="#b5e4d9")
     elif group == "jaw":
         for side in (-1,1):
             x,y=24+side*(4+k*2),24-k

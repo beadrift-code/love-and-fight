@@ -6,7 +6,9 @@ enum Art { STEEL, BLADE, CLEAVE, THRUST, GROUND, SPIN, CUT, FLASH, AIR, GUARD, M
 	RISE_CUT, AIR_STAB, SLIPSTREAM, CUSHION, LANDING, HOOK_CONTACT,
 	KNIFE, CHAIN, CHAIN_RING, MOON_EDGE, BOW_SNAP, SCATTER, HAMMER_WAVE, STAR_CAST }
 enum Contact { BLOCK, PARTIAL, FLESH, CRITICAL, EXECUTE, SHATTER }
-enum Strike { PLAIN = -1, EDGE, DRAW, FANG, POINT, HEW, BELL, LINK, GUARD, FLETCH, SHOT, WEB, SPORE, ROSE, RUNE, STORM, SHELL }
+enum Strike { PLAIN = -1, EDGE, DRAW, FANG, POINT, HEW, BELL, LINK, GUARD, FLETCH, SHOT, WEB, SPORE, ROSE, RUNE, STORM, SHELL, SHADOW_KNIFE, RIVET, HEX }
+# The last row of the contact atlas plays when a recipient actually recovers health.
+const MEND_ART := Strike.HEX + 1
 const CONTACT_SHEET := preload("res://assets/vfx/combat_contact.png")
 const STRIKE_CONTACTS := preload("res://assets/vfx/strike_contacts.png")
 const FINISHERS := preload("res://assets/vfx/finishing_strokes.png")

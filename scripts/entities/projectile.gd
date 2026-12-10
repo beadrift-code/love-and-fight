@@ -15,6 +15,8 @@ var _viewer: PlayerSide
 var _cast_by_enemy := false
 static var _light_material: ShaderMaterial
 var _flight_frame := 0
+var _orb_wake := PackedVector2Array()
+var _wake_elapsed := 0.0
 
 var vel: Vector2 = Vector2.RIGHT * 320.0
 var damage: int = 18
@@ -201,13 +203,20 @@ func _enemy_matter() -> int:
 
 
 func _matter_scale() -> Vector2:
-	var size_factor := 1.0 if flight in [Flight.CINDER, Flight.CRESCENT, Flight.RUNE] else 0.78
+	var size_factor := 1.0 if flight in [Flight.CINDER, Flight.CRESCENT, Flight.RUNE, Flight.KNIFE, Flight.RIVET, Flight.SPELL] else 0.78
 	return Vector2(size_factor, -size_factor if vel.x < 0 else size_factor)
 
 
 func _draw() -> void:
 	var matter := _enemy_matter()
 	if matter >= 0:
+		for i in _orb_wake.size():
+			var center := to_local(_orb_wake[i])
+			var fade := float(i + 1) / _orb_wake.size()
+			var radius := 1.0 + fade * 1.8
+			var tint := Color("#e985ae")
+			tint.a = fade * 0.80
+			draw_circle(center, radius, tint)
 		var cell := EnemyAttackCue.MATTER_CELL
 		draw_set_transform(Vector2(-5, 0), 0, _matter_scale())
 		var tint := Color("#ffe3a1") if from_player else Color.WHITE
@@ -259,6 +268,13 @@ func _physics_process(delta: float) -> void:
 			rotation = vel.angle()
 
 	var next_pos: Vector2 = position + vel * delta
+	if flight == Flight.SPELL and is_homing and not from_player and _flight_light != null:
+		_wake_elapsed += delta
+		if _wake_elapsed >= 0.04:
+			_wake_elapsed = fmod(_wake_elapsed, 0.04)
+			if _orb_wake.size() == 6: _orb_wake.remove_at(0)
+			_orb_wake.append(global_position)
+		queue_redraw()
 	if tile_world != null:
 		var tc_next: Vector2i = tile_world.world_to_tile(next_pos)
 		if tile_world.is_solid(tc_next.x, tc_next.y):
@@ -366,6 +382,7 @@ func _physics_process(delta: float) -> void:
 					p.call("on_parry_success", null)
 					from_player = true
 					strike = WeaponVfx.Strike.PLAIN
+					_orb_wake.clear()
 					if _flight_light != null:
 						_flight_light.queue_free()
 						_flight_light = null

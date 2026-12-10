@@ -1075,6 +1075,7 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 	var sniper := CaveEnemy.spawn(arena, world, nest, "sniper_skeleton")
 	var spider := CaveEnemy.spawn(arena, world, nest, "cave_spider")
 	player.global_position = target
+	_test_deep_enemy_casts(arena, world, player, nest)
 	player._parry_window = 0
 	for dodging: bool in [false, true]:
 		spider._fire_ranged_pattern(Vector2.LEFT, player)
@@ -1222,6 +1223,61 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 	_assert(sac.is_queued_for_deletion() and GameState.poison_time == 0, "A hunter can leave the marked area before the ruptured sac explodes")
 	player.global_position = saved_position
 	arena.free()
+
+
+func _test_deep_enemy_casts(arena: Node2D, world: TileWorld, player: PlayerSide, nest: Vector2) -> void:
+	var cases := {
+		"shadow_assassin": [Projectile.Flight.KNIFE, WeaponVfx.Strike.SHADOW_KNIFE],
+		"abyss_shieldbearer": [Projectile.Flight.RIVET, WeaponVfx.Strike.RIVET],
+		"crimson_warlock": [Projectile.Flight.SPELL, WeaponVfx.Strike.HEX],
+	}
+	for species: String in cases:
+		var holder := Node2D.new()
+		arena.add_child(holder)
+		var foe := CaveEnemy.spawn(holder, world, nest, species)
+		var port := foe.muzzle_offset(Vector2.LEFT)
+		_assert(port.x < 0 and foe.muzzle_offset(Vector2.RIGHT) == Vector2(-port.x, port.y), "%s mirrors its painted release point with its body" % species)
+		var solid := world.world_to_tile(nest + port)
+		world.set_tile(solid.x, solid.y, TileWorld.T_STONE)
+		_assert(foe.muzzle_offset(Vector2.LEFT) == Vector2(0, port.y), "%s cannot poke its release point through rock" % species)
+		world.set_tile(solid.x, solid.y, TileWorld.T_EMPTY)
+
+		var bystander: CaveEnemy
+		if species == "crimson_warlock":
+			bystander = CaveEnemy.spawn(holder, world, nest + Vector2(64, 0), "skeleton")
+		var ally := CaveEnemy.spawn(holder, world, nest + Vector2(48, 0), "slime")
+		if species == "crimson_warlock": ally.hp = ally.max_hp - 32
+		var hp_before := ally.hp
+		foe._begin_windup(player, EnemyAttackPattern.windup(species))
+		if species == "crimson_warlock":
+			_assert(foe._heal_target == ally and ally.hp == hp_before, "The spell marks one wounded recipient without healing early")
+			foe.apply_stun(0.3)
+			_assert(foe._heal_target == null and foe._shot_velocities.is_empty() and ally.hp == hp_before, "Interrupting the book cancels both its mark and its orb")
+			foe._stun_t = 0.0
+			foe._begin_windup(player, EnemyAttackPattern.windup(species))
+			bystander.hp -= 1
+			foe._advance_windup(0.01, player)
+			_assert(foe._heal_target == ally, "A newly wounded bystander does not steal the visible healing mark")
+			bystander.hp = bystander.max_hp
+		foe._advance_windup(EnemyAttackPattern.windup(species) - 0.10, player)
+		var direction := foe._shot_velocities[0]
+		foe._physics_process(0.11)
+		var shot: Projectile
+		for child in holder.get_children():
+			if child is Projectile: shot = child
+		_assert(shot != null and shot.flight == cases[species][0] and shot.strike == cases[species][1] and shot.vel.is_equal_approx(direction) and shot.spawn_origin.is_equal_approx(nest + port), "%s releases the locked shot from its real hand, shield or spellbook" % species)
+		if species == "crimson_warlock":
+			_assert(shot != null and shot.is_homing and ally.hp == hp_before + 28 and foe._heal_target == null, "Spell release simultaneously launches a homing orb and heals its marked ally by 28")
+			foe._begin_windup(player, EnemyAttackPattern.windup(species))
+			ally.global_position = nest + Vector2(EnemyAttackPattern.HEAL_REACH + 4, 0)
+			foe._advance_windup(0.02, player)
+			foe._fire_ranged_pattern(foe._attack_dir, player, foe._shot_velocities)
+			_assert(foe._heal_target == null and ally.hp == hp_before + 28, "A wound outside healing reach loses its mark and receives no pulse")
+			ally.global_position = nest + Vector2(48, 0)
+			ally.hp = ally.max_hp
+			foe._begin_windup(player, EnemyAttackPattern.windup(species))
+			_assert(foe._heal_target == null and not foe._shot_velocities.is_empty(), "The book still prepares its orb when nearby allies are healthy")
+		holder.free()
 
 
 func _test_12_procedural_biomes_pois_and_camp() -> void:

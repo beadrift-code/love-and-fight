@@ -205,7 +205,7 @@ def humanoid(c,f,kind,phase):
     x=c.w//2; floor=c.h-1; y=floor-13+(f in [1,3,6]); reach=3 if f==5 else (-2 if f==4 else 0)
     boss=kind in BOSSES; y-=3 if boss else 0
     if f in (COIL,LOCK):
-        x -= 2 if kind in ("mini_crimson_duke","shadow_assassin","skeleton","goblin_bomber") else 1
+        x -= 2 if kind in ("mini_crimson_duke","skeleton","goblin_bomber") else 1
         y += 2 if f==LOCK and kind!="boss_warden" else 1
     elif f==FOLLOW:
         x+=2
@@ -213,15 +213,14 @@ def humanoid(c,f,kind,phase):
     if kind=="sniper_skeleton" and f in (4,5): y+=2 if f==4 else 1
     if kind=="goblin_bomber" and f==4: y+=1
     clothes={"skeleton":("#595360","#898491"),"goblin_bomber":("#6d6153","#aa9a6c"),
-             "sniper_skeleton":("#455565","#8493a1"),"shadow_assassin":("#48394e","#917395"),
-             "abyss_shieldbearer":("#444b5a","#87919c"),"crimson_warlock":("#65384b","#bd6d79"),
+             "sniper_skeleton":("#455565","#8493a1"),
              "mini_crimson_duke":("#773e53","#cd8083"),"boss_warden":("#414859","#9096a8")}
     coat,hi=clothes[kind]; bone="#d5c8aa"
     for side in [-1,1]:
         stride = (4 if side == 1 else 1) if f in PREPARE + RELEASE else (2 if (f+(side==1))%4<2 else 0)
         c.line(INK,(x+side*2,y+6),(x+side*(2+stride),floor-2),(x+side*(3+stride)+1,floor),width=3)
         c.line(IRON if kind!="skeleton" else bone,(x+side*2,y+6),(x+side*(2+stride),floor-3))
-    cloak=kind in ["crimson_warlock","shadow_assassin","mini_crimson_duke","boss_warden"]
+    cloak=kind in ["mini_crimson_duke","boss_warden"]
     if cloak:
         hem=4 if f in PREPARE + RELEASE or phase else 1
         c.poly(coat,(x-3,y-3),(x+3,y),(x+5,floor-3),(x+1,floor-5),(x-4,floor-1),(x-4,floor-4),(x-7-hem,floor-2),edge=INK)
@@ -259,12 +258,12 @@ def humanoid(c,f,kind,phase):
             c.poly(BRASS,(x+side*2,y-9),(x+side*6,y-13-phase*2),(x+side*5,y-8),edge=WALNUT)
         gem(c,x,y,2,WINE)
     hx=x+4+reach; hy=y+1-(2 if f==4 else 0)
-    if kind in ("skeleton","boss_warden","mini_crimson_duke","shadow_assassin"):
+    if kind in ("skeleton","boss_warden","mini_crimson_duke"):
         if kind == "boss_warden" and f == 7:
             hand = (x+5,y-6); end = (x+8,max(0,y-19))
             c.line("#deb772",(x+9,2),(x+7,5),(x+10,5),(x+8,7))
         elif f in (COIL,LOCK):
-            if kind in ("mini_crimson_duke","shadow_assassin"):
+            if kind=="mini_crimson_duke":
                 hand=(x+1,y+3); end=(x-10,y+(5 if f==LOCK else 1))
             elif kind=="boss_warden":
                 hand=(x+1,y-5); end=(x+(1 if f==LOCK else -6),max(0,y-18))
@@ -286,14 +285,6 @@ def humanoid(c,f,kind,phase):
         if f==LOCK:
             c.line("#f4d8b5",(tx-1,ty),(tx+1,ty))
             if kind=="boss_warden": c.line(ROSE,(hx+1,hy-1),(tx+1,ty+3))
-    elif kind=="crimson_warlock":
-        if f in (COIL, LOCK):
-            hx, hy = x+4, y-(5 if f==LOCK else 2)
-        else:
-            hy-=3 if f in (4,5) else 0
-        c.poly(WINE,(hx-3,hy-1),(hx,hy),(hx+3,hy-2),(hx+6,hy-2),(hx+4,hy+3),(hx,hy+4),(hx-4,hy+2),edge=INK)
-        c.line(PARCH,(hx-3,hy-1),(hx,hy+1),(hx+4,hy-1))
-        if f in PREPARE + RELEASE: gem(c,hx+1,hy-(5 if f==5 else 3),3 if f in (5,LOCK) else 2,WINE,PARCH if f==LOCK else ROSE)
     elif kind=="sniper_skeleton":
         hx=x+3; hy=y-3 if f==4 else (y-4 if f==5 else y+2)
         tx=c.w-1 if f==4 else c.w-3
@@ -310,21 +301,13 @@ def humanoid(c,f,kind,phase):
         if f not in RELEASE:
             c.oval("#675969",(hx-2,hy-3,hx+3,hy+2),INK); c.line(BRASS,(hx,hy-3),(hx+1,hy-5))
             c.dot(GOLD,(hx+1,hy-5))
-    elif kind=="abyss_shieldbearer":
-        hx=x+2 if f in PREPARE else x+7 if f in RELEASE else x+6
-        hy=y+3 if f==6 else y-2 if f==LOCK else y
-        c.poly(IRON,(hx-2,hy-7),(hx+3,hy-9),(hx+6,hy-8),(hx+7,hy-4),(hx+6,hy+7),(hx+2,hy+10),(hx-2,hy+7),edge=INK)
-        c.poly(MID,(hx,hy-6),(hx+3,hy-7),(hx+5,hy-5),(hx+4,hy+5),(hx+2,hy+7),(hx,hy+5),edge=SILVER)
-        c.line(BRASS,(hx+2,hy-5),(hx+2,hy+5)); c.dot(GOLD,(hx+2,hy))
-        if f in PREPARE + RELEASE:
-            c.line(INK,(hx+2,hy),(hx+7,hy),width=3)
-            c.line(PARCH if f==LOCK else SILVER,(hx+3,hy-1),(hx+7,hy-1))
     c.line(hi,(x,y-1),(hx-2,hy+2),(hx,hy),width=2)
 
 
 
-def build():
-    for kind,(w,h) in SIZES.items():
+def build(kinds=SIZES):
+    for kind in kinds:
+        w,h=SIZES[kind]
         rows=3 if kind=="boss_warden" else (2 if kind in BOSSES else 1)
         sheet=Image.new("RGBA",(w*12,h*rows))
         for phase in range(rows):

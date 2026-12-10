@@ -9,12 +9,18 @@ const FLOURISH_SHEET := preload("res://assets/vfx/enemy_flourish.png")
 const MATTER := preload("res://assets/vfx/enemy_matter.png")
 const MATTER_CELL := Vector2(40,40)
 const FLOURISH_CELL := Vector2(96,96)
+const BLINK_SEAM := Flourish.JAW + 1
+const MEND_MARK := BLINK_SEAM + 1
 const GLINT := preload("res://scripts/effects/enemy_attack_glint.gdshader")
 const CELL := Vector2(30, 30)
 const DARK := Color("#322935")
 const COLORS := [Color("#df927b"), Color("#c4a9cf"), Color("#accc8e"), Color("#eea371"),
 	Color("#c895b4"), Color("#df99a0"), Color("#c7aad9"), Color("#efc982"),
 	Color("#c4b39a"), Color("#c59bc0"), Color("#cfbda4"), Color("#efcf95")]
+const TELL_RIMS := {
+	Flourish.SHADOW: Color("#c79dcf"), Flourish.IRON: Color("#e4bd83"),
+	Flourish.ORB: Color("#e5a0a9"), Flourish.WING: Color("#d3a1b9"), Flourish.GEL: Color("#a4d6c1"),
+}
 
 var _rim: Sprite2D
 var _source: Sprite2D
@@ -42,8 +48,14 @@ func setup(source: Sprite2D) -> void:
 	_rim.vframes = source.vframes
 	var mat := ShaderMaterial.new()
 	mat.shader = GLINT
-	mat.set_shader_parameter("glint", COLORS[_mark])
+	mat.set_shader_parameter("glint", TELL_RIMS.get(_flourish, COLORS[_mark]))
 	mat.set_shader_parameter("midtone", 0.23)
+	if _flourish in TELL_RIMS:
+		mat.set_shader_parameter("contour", 0.68)
+		if _enemy.tile_world != null and _enemy.tile_world.use_terraria_lighting and DisplayServer.get_name() != "headless":
+			material = _enemy.tile_world.terrain_effect_material(false)
+			_enemy.tile_world.bind_effect_terrain(mat)
+			mat.set_shader_parameter("clip_to_terrain", true)
 	_rim.material = mat
 	add_child(_rim)
 	set_physics_process(false)
@@ -116,11 +128,17 @@ func _draw() -> void:
 	if _enemy._blink_pending:
 		var entry := to_local(_enemy._blink_destination)
 		var progress := 1.0 - (_enemy._telegraph_t - EnemyAttackPattern.BLINK_STRIKE) / EnemyAttackPattern.BLINK_TRAVEL
-		_stamp(Mark.BLINK, entry - Vector2(0, 18), progress, 0.0)
-		var gap := lerpf(16, 6, clampf(progress, 0, 1))
-		for side in [-1, 1]:
-			var foot := entry + Vector2(side * gap, -2)
-			_stroke(foot, foot + Vector2(side * 6, -5), COLORS[Mark.BLINK])
+		if _enemy.kind == "shadow_assassin":
+			var eyes := _enemy._observer.global_position + Vector2(0,-16)
+			if EnemyAttackPattern.clear_segment(_enemy.tile_world, eyes, _enemy._blink_destination + Vector2(0,-12)):
+				var side := -1.0 if eyes.x < _enemy._blink_destination.x else 1.0
+				_flourish_at(BLINK_SEAM,clampi(int(progress*4),0,3),entry,0,Vector2(side,1))
+		else:
+			_stamp(Mark.BLINK, entry - Vector2(0, 18), progress, 0.0)
+			var gap := lerpf(16, 6, clampf(progress, 0, 1))
+			for side in [-1, 1]:
+				var foot := entry + Vector2(side * gap, -2)
+				_stroke(foot, foot + Vector2(side * 6, -5), COLORS[Mark.BLINK])
 	if _enemy._fuse_t > 0.0:
 		var fuse := 1.0 - _enemy._fuse_t / EnemyAttackPattern.FUSE_TIME
 		_field(Vector2.ZERO, EnemyAttackPattern.FUSE_RADIUS, fuse, Mark.SPORE)
@@ -134,7 +152,9 @@ func _draw() -> void:
 		var progress := 1.0 - _enemy._telegraph_t / _enemy._windup_total
 		if _enemy.kind in EnemyAttackPattern.HOPPERS:
 			var side := -1 if _enemy._spr.flip_h else 1
-			if _enemy._fuse_t <= 0.0:
+			if _flourish == Flourish.GEL:
+				_paint_flourish(clampi(int(progress*4),0,3))
+			elif _enemy._fuse_t <= 0.0:
 				var row := Flourish.GILLS if _enemy.kind == "spore_bomber" else _flourish
 				_draw_matter(row, Vector2(side * 10, -4), 0, progress, 0.55 + 0.23 * progress)
 		else:
@@ -144,7 +164,7 @@ func _draw() -> void:
 		var progress := 1.0 - _enemy._bat_windup / EnemyAttackPattern.BAT_WINDUP
 		var start := Vector2(0, _enemy._rest_y)
 		_trace(start, dir * 155.0, 0.0, 0.36, progress, progress > 0.52)
-		_draw_matter(Flourish.WING, start, dir.angle(), progress, 0.72)
+		_paint_flourish(clampi(int(progress*4),0,3))
 	elif _enemy._bat_dive > 0.0:
 		_paint_flourish(4 + clampi(int((1.0-_enemy._bat_dive/0.38)*6),0,5))
 	elif _enemy._strike_pose > 0.0:
@@ -152,31 +172,31 @@ func _draw() -> void:
 
 
 func _paint_flourish(key: int) -> void:
-	var origin := EnemyAttackPattern.origin(_enemy.kind)
+	var origin := _enemy.muzzle_offset(_enemy._attack_dir)
 	var dir := _enemy._attack_dir
 	var angle := 0.0
 	var size_factor := 1.0
 	var side := -1.0 if _source.flip_h else 1.0
+	var upright := 1.0
 	if not _enemy.is_boss():
 		size_factor = 0.65
+		if _flourish in TELL_RIMS:
+			size_factor = 0.90
 		if _enemy.kind in EnemyAttackPattern.HOPPERS:
-			origin = to_local(_enemy._takeoff_at) + Vector2(0,-2)
+			origin = Vector2(0,-2)
+			if key >= 4: origin += to_local(_enemy._takeoff_at)
 		elif _flourish == Flourish.WING:
 			origin = Vector2(0,_enemy._rest_y)
 			dir = _enemy._bat_heading
-		if _enemy.kind not in EnemyAttackPattern.HOPPERS:
+		if _enemy.kind not in EnemyAttackPattern.HOPPERS and _flourish != Flourish.ORB:
 			angle = dir.angle()
 			side = 1.0
-	var src := Rect2(Vector2(key,_flourish)*FLOURISH_CELL, FLOURISH_CELL)
-	var dst := Rect2(-FLOURISH_CELL*0.5, FLOURISH_CELL)
+			if dir.x < 0 and _flourish in [Flourish.SHADOW,Flourish.IRON,Flourish.WING]: upright = -1.0
 	if _enemy.kind == "lava_golem":
 		for palm in [-1,1]:
-			draw_set_transform(EnemyAttackPattern.origin(_enemy.kind,Vector2(palm,0)),0.0,Vector2(palm,1)*size_factor)
-			draw_texture_rect_region(FLOURISH_SHEET,dst,src)
+			_flourish_at(_flourish, key, _enemy.muzzle_offset(Vector2(palm,0)), 0, Vector2(palm,1)*size_factor)
 	else:
-		draw_set_transform(origin.round(),angle,Vector2(side,1)*size_factor)
-		draw_texture_rect_region(FLOURISH_SHEET,dst,src)
-	draw_set_transform(Vector2.ZERO)
+		_flourish_at(_flourish, key, origin, angle, Vector2(side,upright)*size_factor)
 	if key >= 4 and key <= 8 and _flourish in [Flourish.BONE, Flourish.EMBER, Flourish.WEB]:
 		var t := (key - 4) / 5.0
 		for i in 3:
@@ -199,21 +219,48 @@ func _draw_matter(row: Flourish, at: Vector2, angle: float, progress: float, siz
 	draw_set_transform(Vector2.ZERO)
 
 
+func _flourish_at(row: int, key: int, at: Vector2, angle: float, size_factor: Vector2) -> void:
+	draw_set_transform(at.round(), angle, size_factor)
+	draw_texture_rect_region(FLOURISH_SHEET, Rect2(-FLOURISH_CELL*0.5,FLOURISH_CELL),
+		Rect2(Vector2(key,row)*FLOURISH_CELL,FLOURISH_CELL))
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw_paths(progress: float) -> void:
+	if _flourish in [Flourish.SHADOW, Flourish.IRON, Flourish.ORB]:
+		_paint_flourish(clampi(int(progress*4),0,3))
+		if _flourish == Flourish.ORB and is_instance_valid(_enemy._heal_target):
+			_draw_mending(progress, _enemy._heal_target)
+		return
 	var horizon := 0.32
 	match _enemy.kind:
 		"sniper_skeleton": horizon = 0.55
 		"mini_spider_queen", "mini_crimson_duke":
 			if _enemy.boss_phase == 2: horizon = 0.62
 		"mini_fungal_colossus", "goblin_bomber": horizon = 0.43
-		"crimson_warlock": horizon = 0.17 # Only the launch tangent is fixed; the orb then homes.
 	for vel in _enemy._shot_velocities:
-		var start := EnemyAttackPattern.origin(_enemy.kind, vel)
+		var start := _enemy.muzzle_offset(vel)
 		_trace(start, vel, EnemyAttackPattern.gravity_scale(_enemy.kind), horizon, progress, _enemy._aim_locked)
 	if _enemy.is_boss():
 		_paint_flourish(clampi(int(progress*4.0),0,3))
 	else:
 		_draw_muzzle(progress)
+
+
+func _draw_mending(progress: float, ally: CaveEnemy) -> void:
+	if ally.hp <= 0 or ally.hp >= ally.max_hp or ally.is_queued_for_deletion(): return
+	var receiver := ally.global_position + Vector2(0,ally._rest_y)
+	var eyes := _enemy._observer.global_position + Vector2(0,-16)
+	var start := _enemy.muzzle_offset(_enemy._attack_dir)
+	if not EnemyAttackPattern.clear_segment(_enemy.tile_world, eyes, receiver): return
+	if not EnemyAttackPattern.clear_segment(_enemy.tile_world, to_global(start), receiver): return
+	var end := to_local(receiver)
+	_flourish_at(MEND_MARK, clampi(int(progress*4),0,3), end, 0, Vector2.ONE*0.82)
+	for i in 3:
+		var u := fposmod(i / 3.0 + progress * 0.60, 1.0)
+		var p := (start.lerp(end,u) + Vector2(0,-8.0*sin(u*PI))).round()
+		if not EnemyAttackPattern.clear_segment(_enemy.tile_world, eyes, to_global(p)): continue
+		draw_colored_polygon(PackedVector2Array([p+Vector2(-3,0),p+Vector2(0,-3),p+Vector2(3,-3),p+Vector2(1,1)]),Color("#9ed5ac"))
 
 
 func _draw_muzzle(progress: float) -> void:

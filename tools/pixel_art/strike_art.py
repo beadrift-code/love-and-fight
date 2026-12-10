@@ -331,20 +331,21 @@ def matter(d, f, kind):
         d.line([(9,12),(12,h+1),(14,8)],fill=FIRE[3])
         d.polygon([(2,7-f%3),(4,5-f%3),(5,7-f%3)],fill=FIRE[1])
     elif kind == 9:
-        d.polygon([(2,14),(5,9),(16,5),(12,10),(5,12)],fill=SILK[1])
-        d.line([(7,10),(16,5)],fill=SILK[3])
-        d.line([(2,8+f%3),(5,7+f%3)],fill=SILK[1])
+        d.polygon([(1,13),(6,8),(9,9),(18,7),(13,11),(7,12),(3,14)],fill="#735a81")
+        d.line([(7,10),(12,9),(18,7)],fill="#eadce7",width=2)
+        d.polygon([(1,7+f%2),(3,5+f%2),(7,6),(3,8)],fill="#ac87af")
     elif kind == 10:
-        d.polygon([(3,8),(11,8),(13,6),(16,8),(16,12),(12,14),(10,12),(3,12)],fill=STEEL[0])
-        d.line([(4,9),(11,9),(13,7),(15,8)],fill=STEEL[3])
-        d.point((6+f,11),fill=BRONZE[2])
+        d.polygon([(2,8),(8,8),(10,6),(14,6),(18,9),(18,11),(14,14),(10,14),(8,12),(2,12)],fill=STEEL[0])
+        d.line([(3,9),(9,9),(11,7),(14,7),(17,9)],fill=BRONZE[3])
+        d.line([(11,8),(10,10),(12,13)],fill=STEEL[2],width=2)
+        d.point((5+f,11),fill=BRONZE[2])
     elif kind == 11:
         angle=f*math.pi/2
-        d.ellipse((6,6,14,14),fill=GARNET[0],outline=GARNET[2])
-        d.polygon([pt(10,10,2,angle+t*math.tau/3) for t in range(3)],fill=GARNET[3])
-        for i in range(3):
-            x,y=pt(10,10,7,angle+i*math.tau/3)
-            d.ellipse((x-1,y-1,x+1,y+1),fill=GARNET[1])
+        d.ellipse((5,5,15,15),fill=GARNET[0],outline=GARNET[2])
+        d.polygon([(8,10),(10,6),(12,10),(10,14)],fill=GARNET[3])
+        for i in range(2):
+            a=angle+i*math.pi
+            d.polygon([pt(10,10,9,a),pt(10,10,7,a+.72),pt(10,10,5,a+.98),pt(10,10,6,a+.24)],fill=GARNET[2])
     elif kind == 12:
         # Cast-iron shell, brass collar and the single live wick.
         d.ellipse((5,7,15,16),fill=STONE[0],outline=BRONZE[0])
@@ -363,11 +364,40 @@ def matter(d, f, kind):
         d.line([(6,14),(12,15-f%2),(15,13)],fill=BRONZE[2])
 
 
+def deep_contact(d, f, kind):
+    if kind == "knife":
+        # Two pieces of the same dark edge part along the direction of travel.
+        for side in (-1,1):
+            x,y=24+side*(2+f*2),24-side*f
+            d.polygon([(x-side*5,y+side*3),(x+side*3,y-side*3),(x+side*7,y-side*3),(x,y+side)],fill=SILK[1])
+            d.line([(x-side*3,y+side*2),(x+side*5,y-side*3)],fill=SILK[3 if f<3 else 2])
+    elif kind == "rivet":
+        for side in (-1,1):
+            x,y=24-f*2,24+side*(2+f*2)
+            d.polygon([(x-3,y),(x,y-2),(x+3,y),(x+1,y+3)],fill=STEEL[1])
+            d.line([(x-2,y),(x,y-2),(x+2,y-1)],fill=BRONZE[3 if f<3 else 2])
+        x=25+f*2
+        d.line([(x-4,18-f),(x,22),(x,26),(x-4,30+f)],fill=BRONZE[3 if f<3 else 2],width=2)
+    elif kind == "hex":
+        for i in range(3):
+            a=i*math.tau/3+f*.24
+            r=3+f*3
+            d.polygon([pt(24,24,r+3,a),pt(24,24,r+1,a+.55),pt(24,24,r-2,a+.73),pt(24,24,r-1,a+.1)],fill=GARNET[2])
+        if f<3: glint(d,24,24,4-f,GARNET[3])
+    else:
+        for side in (-1,1):
+            x,y=24+side*(8-f),28-f*2
+            d.polygon([(x-side*2,y+4),(x+side*3,y),(x+side*4,y-5),(x,y-4),(x-side*2,y)],fill="#579e87")
+            d.line([(x-side,y+1),(x+side*2,y-3)],fill="#d9efb8")
+        if f<4: glint(d,24,24-f,3-f//2,"#dcf8ca")
+
+
 def build():
     sheet("strike_contacts.png",48,6,(
         cut, lambda d,f:cut(d,f,True), fangs, pierce, cleave, bell, links, lambda d,f:bell(d,f,True),
         lambda d,f:pierce(d,f,BRONZE,True), lambda d,f:pierce(d,f,FIRE), web, bloom,
         rose_break, oath, lambda d,f:oath(d,f,True), lambda d,f:bloom(d,f,True),
+        *(lambda d,f,name=name: deep_contact(d,f,name) for name in ("knife","rivet","hex","mend")),
     ))
     sheet("weapon_focus.png",24,5,[lambda d,f,k=k:focus(d,f,k) for k in range(5)])
     sheet("finishing_strokes.png",64,6,[lambda d,f,k=k:finish(d,f,k) for k in range(8)])

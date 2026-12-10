@@ -28,10 +28,10 @@ const ATTACK_POSES := {
 	"skeleton": [Vector3(-3,-0.23,1.04), Vector3(4,0.20,0.95)],
 	"goblin_bomber": [Vector3(-3,-0.27,0.89), Vector3(3,0.22,1.06)],
 	"sniper_skeleton": [Vector3(1,0.08,0.89), Vector3(-3,-0.15,1.01)],
-	"abyss_shieldbearer": [Vector3(-1,-0.05,0.92), Vector3(3,0.13,0.96)],
+	"abyss_shieldbearer": [Vector3(2,-0.03,0.96), Vector3(-5,-0.10,0.94)],
 	"lava_golem": [Vector3(0,-0.06,1.12), Vector3(0,0.04,0.76)],
 	"shadow_assassin": [Vector3(-3,-0.16,0.83), Vector3(5,0.26,0.93)],
-	"crimson_warlock": [Vector3(-1,-0.14,1.08), Vector3(2,0.18,0.95)],
+	"crimson_warlock": [Vector3(-1,-0.06,1.12), Vector3(2,0.12,0.98)],
 	"mini_spider_queen": [Vector3(-3,-0.16,1.14), Vector3(4,0.15,0.85)],
 	"mini_fungal_colossus": [Vector3(0,0.04,0.78), Vector3(0,-0.08,1.17)],
 	"mini_crimson_duke": [Vector3(-4,-0.19,0.88), Vector3(6,0.27,0.96)],
@@ -97,6 +97,7 @@ var _windup_total := 0.0
 var _aim_locked := false
 var _attack_dir := Vector2.RIGHT
 var _shot_velocities := PackedVector2Array()
+var _heal_target: CaveEnemy
 var _spore_drift := PackedFloat32Array()
 var _blink_pending := false
 var _blink_destination := Vector2.ZERO
@@ -567,7 +568,10 @@ func _physics_process(delta: float) -> void:
 	if _fuse_t > 0.0:
 		pose = Pose.CHANNEL if _fuse_t < 0.36 else Pose.PREPARE
 	elif _telegraph_t > 0.0:
-		pose = Pose.LOCK if _aim_locked else (Pose.COIL if _telegraph_t < _windup_total * 0.72 else Pose.PREPARE)
+		if kind == "shadow_assassin" and _blink_pending:
+			pose = Pose.CHANNEL
+		else:
+			pose = Pose.LOCK if _aim_locked else (Pose.COIL if _telegraph_t < _windup_total * 0.72 else Pose.PREPARE)
 	elif _bat_windup > 0.0:
 		pose = Pose.LOCK if _bat_windup < 0.12 else (Pose.COIL if _bat_windup < 0.22 else Pose.PREPARE)
 	elif _bat_dive > 0.0:
@@ -613,20 +617,35 @@ func _begin_windup(player: PlayerSide, duration: float) -> void:
 	_windup_total = duration
 	_aim_locked = false
 	_spore_drift = EnemyAttackPattern.spore_offsets() if kind == "mini_fungal_colossus" else PackedFloat32Array()
+	if kind == "crimson_warlock": _heal_target = _find_wounded_ally()
 	_track_attack(player)
 
 
 func _track_attack(player: PlayerSide) -> void:
 	var muzzle := global_position + EnemyAttackPattern.origin(kind)
-	var aim := muzzle.direction_to(player.global_position + Vector2(0, -16))
+	var target := player.global_position + Vector2(0, -16)
+	var aim := muzzle.direction_to(target)
+	if kind in ["shadow_assassin", "abyss_shieldbearer", "crimson_warlock"]:
+		var from_hand := (global_position + muzzle_offset(aim)).direction_to(target)
+		if from_hand.dot(aim) > 0.0 and signf(from_hand.x) == signf(aim.x): aim = from_hand
 	if aim.is_zero_approx(): aim = Vector2.LEFT if _spr.flip_h else Vector2.RIGHT
 	_attack_dir = aim
 	if absf(aim.x) > 0.05: _spr.flip_h = aim.x < 0.0
 	_shot_velocities = EnemyAttackPattern.velocities(kind, boss_phase, aim, _spore_drift)
 
 
+func muzzle_offset(velocity_hint: Vector2) -> Vector2:
+	var tip := EnemyAttackPattern.origin(kind, velocity_hint)
+	if kind in ["shadow_assassin", "abyss_shieldbearer", "crimson_warlock"]:
+		var shoulder := Vector2(0, tip.y)
+		if not EnemyAttackPattern.clear_segment(tile_world, global_position + shoulder, global_position + tip):
+			return shoulder
+	return tip
+
+
 func _advance_windup(delta: float, player: PlayerSide) -> bool:
 	_telegraph_t = maxf(0.0, _telegraph_t - delta)
+	if kind == "crimson_warlock": _heal_target = _find_wounded_ally()
 	if _blink_pending and _telegraph_t <= EnemyAttackPattern.BLINK_STRIKE:
 		if not _can_blink_to(_blink_destination):
 			_interrupt_attack()
@@ -660,6 +679,7 @@ func _interrupt_attack() -> void:
 	_hop_attacking = false
 	_strike_pose = 0.0
 	_lightning_t = 0.0
+	_heal_target = null
 	_shot_velocities.clear()
 	if _cue != null: _cue.refresh(self)
 
@@ -670,7 +690,7 @@ func _combat_art(pose: int) -> void:
 	_spr.scale = _rest_scale
 	_spr.position = Vector2(0, _rest_y)
 	if pose != Pose.HURT:
-		if pose in [Pose.PREPARE, Pose.COIL, Pose.LOCK]:
+		if pose in [Pose.PREPARE, Pose.COIL, Pose.LOCK] or (pose == Pose.CHANNEL and _blink_pending):
 			_animate_attack_weight(false)
 		elif pose in [Pose.STRIKE, Pose.FOLLOW, Pose.SETTLE]:
 			_animate_attack_weight(true)
@@ -824,14 +844,17 @@ func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide, planned := PackedV
 	match kind:
 		"slime": AudioManager.play_sfx_at("sfx_mob_slime", global_position, -4.5, 0.12)
 		"cave_spider", "mini_spider_queen": AudioManager.play_sfx_at("sfx_mob_bite", global_position, -4.5, 0.12)
-		"goblin_bomber", "skeleton", "shadow_assassin", "abyss_shieldbearer": AudioManager.play_sfx_at("sfx_slash", global_position, -5.5, 0.10)
+		"goblin_bomber", "skeleton": AudioManager.play_sfx_at("sfx_slash", global_position, -5.5, 0.10)
+		"shadow_assassin": AudioManager.play_sfx_at("sfx_spear_thrust", global_position, -6.0, 0.08)
+		"abyss_shieldbearer": AudioManager.play_sfx_at("sfx_crossbow", global_position, -4.0, 0.04)
+		"crimson_warlock": AudioManager.play_sfx_at("sfx_shock", global_position, -7.0, 0.06)
 		"sniper_skeleton": AudioManager.play_sfx_at("sfx_crossbow", global_position, -3.0, 0.06)
 		"lava_golem":
 			AudioManager.play_sfx_at("sfx_mob_growl", global_position, -3.5, 0.10)
 			Fx.camera_shake(get_tree(), 4.0, 0.15)
 		"mini_fungal_colossus", "mini_crimson_duke", "boss_warden": AudioManager.play_sfx_at("sfx_boss_attack", global_position, -2.5, 0.08)
 	for shot_velocity in velocities:
-		var at := global_position + EnemyAttackPattern.origin(kind, shot_velocity)
+		var at := global_position + muzzle_offset(shot_velocity)
 		match kind:
 			"goblin_bomber":
 				var bomb := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 18, 160.0, Color("#ff8a65"), false, 0, 0, false, 2, 10.0, 0.0, EnemyAttackPattern.gravity_scale(kind), 36.0)
@@ -857,6 +880,7 @@ func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide, planned := PackedV
 				var orb := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 22, 110.0, Color("#ff5c6c"), false, 0, 0, false, 4, 12.0, 0.0)
 				orb.flight = Projectile.Flight.SPELL
 				orb.is_homing = true
+				orb.strike = WeaponVfx.Strike.HEX
 				_heal_nearby_ally()
 			"mini_crimson_duke":
 				var crescent := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 26, 170.0, Color("#ff5c6c"), false, 0, 0, true, 5, 16.0, 0.0)
@@ -869,19 +893,36 @@ func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide, planned := PackedV
 				var shot := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 16, 150.0, Color("#ded5d8"), false, 0, 0, false, 3, 10.0, 0.0)
 				match kind:
 					"skeleton": shot.flight = Projectile.Flight.BONE
-					"shadow_assassin": shot.flight = Projectile.Flight.KNIFE
-					"abyss_shieldbearer": shot.flight = Projectile.Flight.RIVET
+					"shadow_assassin":
+						shot.flight = Projectile.Flight.KNIFE
+						shot.strike = WeaponVfx.Strike.SHADOW_KNIFE
+					"abyss_shieldbearer":
+						shot.flight = Projectile.Flight.RIVET
+						shot.strike = WeaponVfx.Strike.RIVET
+
+
+func _find_wounded_ally() -> CaveEnemy:
+	if is_instance_valid(_heal_target) and _can_mend(_heal_target): return _heal_target
+	for node in get_tree().get_nodes_in_group(&"enemy"):
+		var ally := node as CaveEnemy
+		if ally != null and _can_mend(ally): return ally
+	return null
+
+
+func _can_mend(ally: CaveEnemy) -> bool:
+	return ally != self and ally.tile_world == tile_world and ally.hp > 0 and ally.hp < ally.max_hp \
+		and not ally.is_queued_for_deletion() and global_position.distance_to(ally.global_position) < EnemyAttackPattern.HEAL_REACH
 
 
 func _heal_nearby_ally() -> void:
-	for ally in get_tree().get_nodes_in_group("enemy"):
-		if ally == self or not is_instance_valid(ally) or (ally as Node2D).global_position.distance_to(global_position) >= 120.0: continue
-		var health := int(ally.get("hp"))
-		var maximum := int(ally.get("max_hp"))
-		if health < maximum:
-			ally.set("hp", mini(maximum, health + 28))
-			CombatReadout.pop(ally as Node2D, &"heal", mini(28, maximum - health), CombatMarks.MINT)
-			break
+	var ally := _find_wounded_ally()
+	_heal_target = null
+	if ally == null: return
+	var amount := mini(28, ally.max_hp - ally.hp)
+	ally.hp += amount
+	WeaponVfx.play_motion(ally.get_parent(), ally.global_position + Vector2(0, ally._rest_y), Vector2.RIGHT,
+		WeaponVfx.MEND_ART, 44.0, 0.38, WeaponVfx.STRIKE_CONTACTS)
+	CombatReadout.pop(ally, &"heal", amount, CombatMarks.MINT)
 
 
 func _trigger_spore_self_destruct() -> void:

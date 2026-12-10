@@ -20,6 +20,7 @@ var _pacts_box: HFlowContainer
 var _mode := 0
 var _tabs: Array[Button] = []
 var _gifts_box: HFlowContainer
+var _visit_stage: Dictionary = {}  # girl_id -> 0(打招呼) / 1(闲聊) / 2(谈留宿与回礼)
 
 
 func _ready() -> void:
@@ -159,12 +160,12 @@ func _greeting_line() -> String:
 	var tier: int = GameState.get_affection_tier(girl_id)
 	var th_nm: String = ItemDB.get_theme_label(str(gdef.get("theme", "gothic_crimson")))
 	if not settled:
-		var raw_v: String = NarrativeDB.get_girl_line(girl_id, "visit")
-		return "「%s」" % raw_v.format({
-			"theme": th_nm,
-			"days": GameState.get_days_left_in_month(),
-			"blessing": str(gdef.get("blessing_name", "")),
-		})
+		var stage: int = int(_visit_stage.get(girl_id, 0))
+		if stage == 0 and (bool(gs.get("talked_today", false)) or int(gs.get("affection", 0)) >= 20):
+			stage = 2
+			_visit_stage[girl_id] = 2
+		var vkey: String = "visit" if stage == 0 else ("visit_chat" if stage == 1 else "visit_offer")
+		return "「%s」" % NarrativeDB.get_girl_line(girl_id, vkey)
 	var rep: Dictionary = GameState.last_raid_report
 	if not rep.is_empty():
 		if not bool(rep.get("extracted", true)):
@@ -260,8 +261,29 @@ func _refresh_view(dialogue_text: String) -> void:
 		empty.text = "今天的礼物已送达。" if gs.get("gifted_today", false) else "背包和仓库里暂时没有可赠送的礼物。"
 		_gifts_box.add_child(empty)
 
-	# Branching Dialogue Options!
-	if not bool(gs.get("talked_today", false)):
+	# 徐徐推进的对话选项：初见打招呼 -> 闲聊熟络 -> 谈留宿与回礼 -> 日常互动
+	var vstage: int = int(_visit_stage.get(girl_id, 0))
+	if not settled and vstage == 0:
+		var b_hi := Button.new()
+		b_hi.text = "寒暄两句"
+		b_hi.pressed.connect(func(): _advance_visit_stage(1))
+		_actions_box.add_child(b_hi)
+
+		var b_mine := Button.new()
+		b_mine.text = "问问井下的动静"
+		b_mine.pressed.connect(func(): _on_branch_talk(false))
+		_actions_box.add_child(b_mine)
+	elif not settled and vstage == 1:
+		var b_stay := Button.new()
+		b_stay.text = "问她想不想留下来"
+		b_stay.pressed.connect(func(): _advance_visit_stage(2))
+		_actions_box.add_child(b_stay)
+
+		var b_mine2 := Button.new()
+		b_mine2.text = "聊聊今晚的矿道"
+		b_mine2.pressed.connect(func(): _on_branch_talk(false))
+		_actions_box.add_child(b_mine2)
+	elif not bool(gs.get("talked_today", false)):
 		var b1 := Button.new()
 		b1.text = "夸赞她的品味"
 		b1.pressed.connect(func(): _on_branch_talk(true))
@@ -327,6 +349,21 @@ func _refresh_view(dialogue_text: String) -> void:
 		_pacts_box.add_child(sub_btn)
 
 
+func _advance_visit_stage(next_stage: int) -> void:
+	_visit_stage[girl_id] = next_stage
+	AudioManager.play_sfx("sfx_bell", -8.0, 0.10)
+	current_expr = 1
+	var key: String = "visit_chat" if next_stage == 1 else "visit_offer"
+	var line: String = NarrativeDB.get_girl_line(girl_id, key)
+	if next_stage >= 2:
+		var res: Dictionary = GameState.talk_to_girl(girl_id, 1)
+		var gain: int = int(res.get("gain", 0))
+		if gain > 0:
+			_refresh_view("「%s」（好感 +%d）" % [line, gain])
+			return
+	_refresh_view("「%s」" % line)
+
+
 func _on_branch_talk(romantic: bool) -> void:
 	var res: Dictionary = GameState.talk_to_girl(girl_id, 2 if romantic else 0)
 	var gain: int = int(res.get("gain", 0))
@@ -365,7 +402,7 @@ func _on_invite_settle() -> void:
 		_refresh_view("「%s」（%s）" % [NarrativeDB.get_girl_line(girl_id, "settle"), str(res.get("msg", ""))])
 	else:
 		current_expr = 3
-		_refresh_view("「窝点还差一点条件：%s」" % str(res.get("msg", "")))
+		_refresh_view("「客房还差一点条件：%s」" % str(res.get("msg", "")))
 
 
 func _on_select_pact() -> void:

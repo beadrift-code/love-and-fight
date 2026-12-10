@@ -473,18 +473,23 @@ func _refresh_effect_tiles() -> void:
 func terrain_effect_material(edge_only: bool) -> ShaderMaterial:
 	_refresh_effect_tiles()
 	if not _terrain_materials.has(edge_only):
-		var solid_ids := 0
-		for id: int in TILE_META:
-			if TILE_META[id].solid: solid_ids |= 1 << id
 		var ink := ShaderMaterial.new()
 		ink.shader = preload("res://scripts/effects/mine_motion.gdshader")
-		ink.set_shader_parameter("foreground", _effect_tiles)
-		ink.set_shader_parameter("tile_size", float(TILE_SIZE))
-		ink.set_shader_parameter("solid_ids", solid_ids)
-		ink.set_shader_parameter("platform_id", T_PLATFORM)
+		bind_effect_terrain(ink)
 		ink.set_shader_parameter("edge_only", edge_only)
 		_terrain_materials[edge_only] = ink
 	return _terrain_materials[edge_only]
+
+
+func bind_effect_terrain(ink: ShaderMaterial) -> void:
+	_refresh_effect_tiles()
+	var solid_ids := 0
+	for id: int in TILE_META:
+		if TILE_META[id].solid: solid_ids |= 1 << id
+	ink.set_shader_parameter("foreground", _effect_tiles)
+	ink.set_shader_parameter("tile_size", float(TILE_SIZE))
+	ink.set_shader_parameter("solid_ids", solid_ids)
+	ink.set_shader_parameter("platform_id", T_PLATFORM)
 
 
 func world_to_tile(wpos: Vector2) -> Vector2i:
