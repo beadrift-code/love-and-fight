@@ -14,6 +14,8 @@ uniform float danger_pulse : hint_range(0.0, 1.0) = 0.0;
 uniform float poison_pulse : hint_range(0.0, 1.0) = 0.0;
 uniform float haze_strength : hint_range(0.0, 0.35) = 0.0;
 uniform vec3 haze_color : source_color = vec3(0.16, 0.14, 0.24);
+// PixelCore 胶片软肩高光压缩（低于 shoulder 原样保留，高于 shoulder 平滑收束不爆白）
+uniform float shoulder : hint_range(0.55, 1.0) = 0.78;
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
@@ -54,5 +56,13 @@ void fragment() {
 		split_col = mix(split_col, vec3(0.10, 0.46, 0.28), edge_p * 0.30);
 	}
 
-	COLOR = vec4(clamp(split_col, 0.0, 1.0), 1.0);
+	// 6. PixelCore 胶片软肩高光压缩（保护暗部与中灰，柔和收束火把/彩窗/爆炸过曝高光）
+	vec3 clamped = max(split_col, vec3(0.0));
+	if (shoulder < 0.999) {
+		float span = max(1.0 - shoulder, 0.001);
+		vec3 rolled = shoulder + span * (1.0 - exp(-(clamped - vec3(shoulder)) / span));
+		clamped = mix(clamped, rolled, step(vec3(shoulder), clamped));
+	}
+
+	COLOR = vec4(clamp(clamped, 0.0, 1.0), 1.0);
 }

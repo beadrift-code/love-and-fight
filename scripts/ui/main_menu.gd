@@ -15,42 +15,45 @@ func _build_menu() -> void:
 	add_child(bg)
 
 	var card := PanelContainer.new()
-	card.position = Vector2(36, 95)
-	card.custom_minimum_size.x = 199
+	card.position = Vector2(32, 88)
+	card.custom_minimum_size.x = 200
 	add_child(card)
 	var margin := MarginContainer.new()
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 6)
+		margin.add_theme_constant_override("margin_" + side, 8)
 	card.add_child(margin)
 	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 6)
+	actions.add_theme_constant_override("separation", 4)
 	margin.add_child(actions)
 	var title := Label.new()
-	title.text = "LOVE AND FIGHT"
-	title.add_theme_font_size_override("font_size", 18)
+	title.text = "鸦 巢"
+	InventorySkin.menu_caption(title, 24)
 	title.add_theme_color_override("font_color", Color("#edc586"))
 	actions.add_child(title)
 	if SaveSystem.has_save():
-		_menu_button(actions, "继续游戏", _on_continue)
-	_menu_button(actions, "新的领地", _on_new_game)
+		_menu_button(actions, "继续游戏", _on_continue).grab_focus()
+	var new_game := _menu_button(actions, "新的领地", _on_new_game)
 	_menu_button(actions, "退出", AudioManager.quit_game)
+	if get_viewport().gui_get_focus_owner() == null:
+		new_game.grab_focus()
 
 
-func _menu_button(parent: Control, caption: String, action: Callable) -> void:
+func _menu_button(parent: Control, caption: String, action: Callable) -> Button:
 	var button := Button.new()
+	InventorySkin.menu_caption(button)
 	button.text = caption
+	button.custom_minimum_size.y = 24
 	button.pressed.connect(action)
 	parent.add_child(button)
+	return button
 
 
 func _on_new_game() -> void:
-	AudioManager.play_sfx("sfx_bell", -4.0, 0.05)
 	GameState.reset_new_game()
 	get_tree().change_scene_to_file("res://scenes/world/homestead.tscn")
 
 
 func _on_continue() -> void:
-	AudioManager.play_sfx("sfx_bell", -4.0, 0.05)
 	if not SaveSystem.load_game():
 		GameState.reset_new_game()
 	get_tree().change_scene_to_file("res://scenes/world/homestead.tscn")

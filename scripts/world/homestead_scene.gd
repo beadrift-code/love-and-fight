@@ -6,8 +6,6 @@ const MAP_W: int = 190
 const MAP_H: int = 44
 const GROUND_Y: int = 33
 const STREET := preload("res://scripts/world/estate_street.gd")
-const ROOM_BANNERS := preload("res://assets/sprites/furniture/estate_livery.png")
-const RESIDENT_BANNERS := ["player", "vivian", "arachne", "luna", "ignis", "celine"]
 const ESTATE_ZOOM := Vector2.ONE
 const CAMERA_RISE := 120.0
 
@@ -17,6 +15,8 @@ var player: PlayerSide = null
 var cam: Camera2D = null
 var hud: HudBar = null
 var map_overlay: RaidMapOverlay
+const ManorInterior := preload("res://scripts/world/manor_interior.gd")
+var manor: ManorInterior
 var _map_timer := 0.0
 var inv_modal: InventoryModal = null
 var shop_modal: ShopModal = null
@@ -30,25 +30,21 @@ var workbench_modal: WorkbenchModal = null
 var story_modal: StoryCutsceneModal = null
 var prologue_cinematic: PrologueCinematic = null
 var story_banner: StoryBanner = null
+var guide_tracker: GuideTracker = null
 var pause_modal: PauseMenuModal = null
 var atmosphere: AtmosphereEngine = null
 
 var _furn_layer: Node2D = null
+var _street_facility_levels := {}
 var _npc_layer: Node2D = null
-var _build_overlay: Node2D = null
-var _build_bar: PanelContainer = null
-var _build_info_lbl: Label = null
-var _build_btns_box: HBoxContainer = null
 var report_modal: RaidReportModal
-
-var build_mode: bool = false
-var selected_furn_id: String = ""
 
 var _hotspots: Array[Dictionary] = []
 var _nearest_hotspot: Dictionary = {}
 var _girl_ai: Dictionary = {}
 var _npc_anim_t: float = 0.0
 var _gift_time := 0.0
+var _gold_before_trade: int = 0
 
 
 func _ready() -> void:
@@ -100,11 +96,6 @@ func _ready() -> void:
 	atmosphere = AtmosphereEngine.attach(self, "victorian_estate", tile_world, player, cam, float(GROUND_Y * 16))
 	_refresh_victorian_lights()
 
-	_build_overlay = Node2D.new()
-	_build_overlay.z_index = 14
-	_build_overlay.draw.connect(_draw_build_overlay)
-	add_child(_build_overlay)
-
 	hud = HudBar.new()
 	add_child(hud)
 	hud.bind_player(player, false)
@@ -120,11 +111,17 @@ func _ready() -> void:
 	add_child(inv_modal)
 
 	shop_modal = ShopModal.new()
-	shop_modal.closed.connect(_sync_player_lock)
+	shop_modal.closed.connect(func():
+		if guide_tracker != null and GameState.gold > _gold_before_trade:
+			guide_tracker.complete_step("sell_loot")
+		_sync_player_lock())
 	add_child(shop_modal)
 
 	auction_modal = AuctionModal.new()
-	auction_modal.closed.connect(_sync_player_lock)
+	auction_modal.closed.connect(func():
+		if guide_tracker != null and GameState.gold > _gold_before_trade:
+			guide_tracker.complete_step("sell_loot")
+		_sync_player_lock())
 	add_child(auction_modal)
 	gatehouse_modal = AuctionModal.new()
 	gatehouse_modal.gatehouse = true
@@ -136,6 +133,13 @@ func _ready() -> void:
 	romance_modal.conversation_opened.connect(_start_conversation)
 	romance_modal.gift_presented.connect(_present_gift)
 	add_child(romance_modal)
+
+	manor = ManorInterior.new()
+	add_child(manor)
+	manor.suspended = func(): return romance_modal.visible or inv_modal.visible or workbench_modal.visible
+	manor.station_requested.connect(func(kind: String): _activate_hotspot({"kind":kind}))
+	manor.talk_requested.connect(romance_modal.open_for_girl)
+	manor.closed.connect(_sync_player_lock)
 
 	workbench_modal = WorkbenchModal.new()
 	workbench_modal.closed.connect(_close_workbench)
@@ -154,6 +158,10 @@ func _ready() -> void:
 	story_banner = StoryBanner.new()
 	add_child(story_banner)
 
+	guide_tracker = GuideTracker.new()
+	add_child(guide_tracker)
+	guide_tracker.bind(cam, story_banner)
+
 	story_modal = StoryCutsceneModal.new()
 	story_modal.finished.connect(_sync_player_lock)
 	add_child(story_modal)
@@ -169,7 +177,6 @@ func _ready() -> void:
 	report_modal = RaidReportModal.new()
 	report_modal.closed.connect(_after_raid_report)
 	add_child(report_modal)
-	_create_build_mode_toolbar()
 	if GameState.last_raid_report.is_empty():
 		_check_story_cutscenes()
 	else:
@@ -190,7 +197,7 @@ func _exit_tree() -> void:
 func _on_romance_changed(gid: String) -> void:
 	var state: Dictionary = GameState.girls_state.get(gid, {})
 	var status: String = state.get("status", "away")
-	var visible_now := status in ["visiting", "settled"]
+	var visible_now := status == "visiting"
 	var old: Dictionary = _girl_ai.get(gid, {})
 	if visible_now != (not old.is_empty()) or (visible_now and old.get("settled") != (status == "settled")):
 		_rebuild_placed_furniture_and_npcs()
@@ -208,6 +215,8 @@ func _frame_conversation(active: bool) -> void:
 func _start_conversation(gid: String) -> void:
 	if _girl_ai.has(gid):
 		player.rig.set_social_pose(true, _girl_ai[gid].spr.global_position)
+	if guide_tracker != null and gid == "vivian":
+		guide_tracker.complete_step("talk_vivian")
 	_frame_conversation(true)
 
 
@@ -218,6 +227,8 @@ func _end_conversation() -> void:
 
 
 func _present_gift(gid: String, item: String) -> void:
+	if guide_tracker != null:
+		guide_tracker.complete_step("home_bond")
 	if not _girl_ai.has(gid):
 		return
 	_gift_time = 0.9
@@ -254,16 +265,6 @@ func _setup_parallax() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func _wallpaper_to_bg_id(wp: String) -> int:
-	match wp:
-		"gothic_crimson": return TileWorld.BG_CRIMSON_VELVET
-		"astral_mystic": return TileWorld.BG_ASTRAL_WALL
-		"glow_alchemy": return TileWorld.BG_ALCH_WALL
-		"spider_silk": return TileWorld.BG_ASTRAL_WALL
-		"lava_hearth": return TileWorld.BG_DARK_TIMBER
-	return TileWorld.BG_MANOR_STONE
-
-
 func _build_domain_terrain() -> void:
 	tile_world.setup_world(MAP_W, MAP_H, false, false, true)
 	for x in range(MAP_W):
@@ -294,50 +295,19 @@ func _build_domain_terrain() -> void:
 		for py in range(GROUND_Y - 3, GROUND_Y): tile_world.set_tile(lx, py, TileWorld.T_WOOD_BEAM)
 		tile_world.set_tile(lx, GROUND_Y - 4, TileWorld.T_LANTERN)
 
-	_stamp_manor_and_lair_shells()
+	for deck: Vector3i in STREET.DECKS:
+		for tx in range(deck.x,deck.y):
+			tile_world.set_tile(tx,GROUND_Y - deck.z*STREET.STOREY,TileWorld.T_PLATFORM)
 	tile_world.finish_generation()
 
 
-func _stamp_manor_and_lair_shells() -> void:
-	for x in range(80, 123):
-		for y in range(13, GROUND_Y):
-			tile_world.set_tile(x, y, TileWorld.T_EMPTY)
-			tile_world.set_bg(x, y, TileWorld.BG_NONE)
-
-	var any_upper_unlocked: bool = false
-	for r in GameState.lair_rooms:
-		if not bool(r.get("unlocked", false)): continue
-		var ridx: int = int(r["idx"])
-		if ridx >= 2: any_upper_unlocked = true
-		var rx: int = int(r["tx"])
-		var ry: int = int(r["ty"])
-		var rw: int = int(r["tw"])
-		var rh: int = int(r["th"])
-		var bg_id: int = _wallpaper_to_bg_id(str(r.get("wallpaper", "manor_stone")))
-
-		for yy in range(ry, ry + rh + 1):
-			for xx in range(rx, rx + rw):
-				if yy < GROUND_Y: tile_world.set_bg(xx, yy, bg_id)
-				var is_rf: bool = (yy == ry or yy == ry + rh)
-				var is_sw: bool = (xx == rx or xx == rx + rw - 1)
-				if is_rf:
-					tile_world.set_tile(xx, yy, TileWorld.T_MANOR_BRICK)
-				elif is_sw:
-					var is_door: bool = (yy >= ry + rh - 3 and yy < ry + rh)
-					if not is_door: tile_world.set_tile(xx, yy, TileWorld.T_MANOR_BRICK)
-
-	# Courtyard wooden platform staircase up to 2nd floor rooms (Room 2 & Room 3)!
-	if any_upper_unlocked:
-		for sy in [30, 27, 24]:
-			tile_world.set_tile(100, sy, TileWorld.T_PLATFORM)
-			tile_world.set_tile(101, sy, TileWorld.T_PLATFORM)
-
-
 func _on_furniture_or_room_updated() -> void:
-	_stamp_manor_and_lair_shells()
-	_rebuild_placed_furniture_and_npcs()
-	_refresh_build_toolbar()
-	_refresh_victorian_lights()
+	for key: String in _street_facility_levels:
+		if _street_facility_levels[key] != EstateBusiness.level(key):
+			_rebuild_placed_furniture_and_npcs()
+			break
+	if guide_tracker != null and not GameState.placed_furniture.is_empty():
+		guide_tracker.complete_step("home_bond")
 
 
 func _refresh_victorian_lights() -> void:
@@ -354,38 +324,12 @@ func _refresh_victorian_lights() -> void:
 		})
 	# 2. 维多利亚商业街特色光源（铁匠炉火、木作行暖窗、炼金铺幽绿灯、矿井冷蓝井口）
 	glows.append({"pos": Vector2(34.0 * 16.0 - 18.0, fy - 28.0), "col": Color(1.0, 0.44, 0.16, 0.36), "r": 76.0, "flicker": 0.14, "phase": 1.1})
-	glows.append({"pos": Vector2(50.0 * 16.0, fy - 34.0), "col": Color(1.0, 0.78, 0.44, 0.24), "r": 62.0, "flicker": 0.05, "phase": 2.3})
+	glows.append({"pos": Vector2(50.0 * 16.0, fy - STREET.STOREY*16 - 34.0), "col": Color(1.0, 0.78, 0.44, 0.24), "r": 62.0, "flicker": 0.05, "phase": 2.3})
 	glows.append({"pos": Vector2(66.0 * 16.0, fy - 32.0), "col": Color(0.28, 0.90, 0.76, 0.28), "r": 68.0, "flicker": 0.10, "phase": 3.5})
 	glows.append({"pos": Vector2(154.5 * 16.0, fy - 12.0), "col": Color(0.42, 0.68, 0.95, 0.24), "r": 74.0, "flicker": 0.06, "phase": 4.7})
-	# 3. 哥特庄园主厅彩窗暖阳 + 已解锁房间暖色室内环境光 + 玩家摆放的烛台/吊灯/壁炉/炼金釜/魂火灯实时彩光
-	glows.append({"pos": Vector2(89.5 * 16.0, fy - 42.0), "col": Color(1.0, 0.80, 0.44, 0.26), "r": 80.0, "energy": 0.56, "flicker": 0.03, "phase": 0.5})
-	for room: Dictionary in GameState.lair_rooms:
-		if not bool(room.get("unlocked", false)): continue
-		var rx: float = (float(room.tx) + float(room.tw) * 0.5) * 16.0
-		var ry: float = (float(room.ty) + float(room.th) * 0.55) * 16.0
-		glows.append({"pos": Vector2(rx, ry), "col": Color(0.98, 0.76, 0.48, 0.16), "r": 105.0, "energy": 0.36, "flicker": 0.03, "phase": float(room.idx)})
-	for pf in GameState.placed_furniture:
-		var fid: String = str(pf.get("furn_id", ""))
-		var fdef: Dictionary = ItemDB.get_furniture(fid)
-		if fdef.is_empty(): continue
-		var role: String = str(fdef.get("role", ""))
-		if role != "light" and fid not in ["furn_fireplace", "furn_cauldron", "furn_obsidian_brazier", "furn_star_altar", "furn_slime_fountain"]:
-			continue
-		var fw: float = float(fdef.get("tw", 1))
-		var fh: float = float(fdef.get("th", 1))
-		var fpos := Vector2((float(pf["tx"]) + fw * 0.5) * 16.0, (float(pf["ty"]) + fh * 0.45) * 16.0)
-		var lcol := Color(1.0, 0.74, 0.36, 0.34)
-		var lrad := 62.0
-		var lflk := 0.10
-		if fid in ["furn_soul_lantern", "furn_moon_chandelier", "furn_star_altar"]:
-			lcol = Color(0.46, 0.78, 1.0, 0.34); lrad = 68.0; lflk = 0.07
-		elif fid in ["furn_cauldron", "furn_glow_lantern", "furn_slime_fountain"]:
-			lcol = Color(0.32, 0.94, 0.76, 0.34); lrad = 66.0; lflk = 0.09
-		elif fid in ["furn_fireplace", "furn_obsidian_brazier"]:
-			lcol = Color(1.0, 0.48, 0.20, 0.42); lrad = 84.0; lflk = 0.15
-		elif fid in ["furn_silk_chandelier"]:
-			lcol = Color(0.84, 0.52, 1.0, 0.32); lrad = 66.0; lflk = 0.06
-		glows.append({"pos": fpos, "col": lcol, "r": lrad, "flicker": lflk, "phase": float(pf.get("uid", 1)) * 1.1})
+	# Exterior lamps flank the central raven-crest entrance.
+	for x in [98.4,103.6]:
+		glows.append({"pos":Vector2(x*16,fy-42),"col":Color(1.0,0.74,0.42,0.36),"r":52.0,"flicker":0.06})
 	atmosphere.set_static_glows(glows)
 
 
@@ -397,20 +341,6 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	_hotspots.clear()
 	_girl_ai.clear()
 
-	var rooflines: Dictionary = {}
-	for room: Dictionary in GameState.lair_rooms:
-		if room.get("unlocked", false):
-			var column := int(room.tx)
-			rooflines[column] = mini(int(room.ty), int(rooflines.get(column, room.ty)))
-	for x: int in rooflines:
-		var roof := Sprite2D.new()
-		roof.texture = preload("res://assets/sprites/furniture/estate_roofs.png")
-		roof.hframes = 2
-		roof.frame = 0 if x == int(GameState.lair_rooms[0].tx) else 1
-		roof.centered = false
-		roof.position = Vector2(x * 16 - 6, int(rooflines[x]) * 16 + 4 - roof.texture.get_height())
-		roof.z_index = -3
-		_furn_layer.add_child(roof)
 	for x: int in [16, 25, 74, 80, 121, 143, 167, 170]:
 		var tree := Sprite2D.new()
 		tree.texture = preload("res://assets/sprites/furniture/estate_trees.png")
@@ -421,26 +351,15 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		tree.z_index = -4
 		_furn_layer.add_child(tree)
 
-	for room: Dictionary in GameState.lair_rooms:
-		if not room.get("unlocked", false):
-			continue
-		var window_path := "res://assets/sprites/furniture/room_%s.png" % room.get("wallpaper", "manor_stone")
-		var wall := Sprite2D.new()
-		wall.texture = load(window_path) if ResourceLoader.exists(window_path) else preload("res://assets/sprites/furniture/room_manor_stone.png")
-		wall.centered = false
-		wall.z_index = -3
-		wall.position = Vector2(int(room.tx) + 1, int(room.ty) + 1) * TileWorld.TILE_SIZE
-		_furn_layer.add_child(wall)
-		var resident := RESIDENT_BANNERS.find(str(room.get("resident_id", "")))
-		if resident >= 0:
-			var banner := Sprite2D.new()
-			banner.name = "ResidentBanner%d" % int(room.idx)
-			banner.texture = ROOM_BANNERS
-			banner.hframes = RESIDENT_BANNERS.size()
-			banner.frame = resident
-			banner.position = Vector2(int(room.tx) + 3.5, int(room.ty) + 2.5) * TileWorld.TILE_SIZE
-			banner.z_index = -2
-			_furn_layer.add_child(banner)
+	var threshold := Vector2(101*16,GROUND_Y*16)
+	var house := Sprite2D.new()
+	house.name = "LordsHouse"
+	house.texture = preload("res://assets/sprites/furniture/estate_lords_house.png")
+	house.centered = false
+	house.position = threshold-Vector2(house.texture.get_width()/2.0,house.texture.get_height())
+	house.z_index = -4
+	_furn_layer.add_child(house)
+	_hotspots.append({"pos":threshold-Vector2(0,16),"kind":"manor","param":"","name":"领主宅正门","label":"E  进入领主宅"})
 
 	_add_auction_flag()
 	_add_facilities()
@@ -448,7 +367,7 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	# Merchants stand in front of their corresponding street facades.
 	for sh: Dictionary in STREET.SHOPS:
 		var wx: float = float(int(sh.x) * TileWorld.TILE_SIZE)
-		var wy: float = float(GROUND_Y * 16)
+		var wy: float = float(GROUND_Y * 16 - STREET.shop_rise(sh))
 
 		var nspr := Sprite2D.new()
 		nspr.texture = load("res://assets/sprites/characters/%s.png" % str(sh["npc"])) as Texture2D
@@ -459,78 +378,14 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 
 		_hotspots.append({"pos": Vector2(wx, wy - 16.0), "kind": "shop", "param": sh.id, "name": sh.map_name, "label": "E  交易 · %s" % sh.map_name})
 
-	# 2. Manor Stash Chest + Interactive Forge Workbench & T6 Trophy Pedestal!
-	var stash_pos := Vector2(96.0 * 16.0, float(GROUND_Y * 16) - 16.0)
-	var st_spr := Sprite2D.new()
-	st_spr.texture = load("res://assets/sprites/furniture/furn_stash_chest.png") as Texture2D
-	st_spr.position = stash_pos
-	_furn_layer.add_child(st_spr)
-	_hotspots.append({"pos": stash_pos, "kind": "stash", "param": "", "name": "主宅仓库", "label": "E  查看主宅仓库"})
-
-	var wb_pos := Vector2(92.5 * 16.0, float(GROUND_Y * 16) - 16.0)
-	var wb_spr := Sprite2D.new()
-	wb_spr.texture = load("res://assets/sprites/furniture/prop_workbench.png") as Texture2D
-	wb_spr.position = wb_pos
-	_furn_layer.add_child(wb_spr)
-	_hotspots.append({"pos": wb_pos, "kind": "workbench", "param": "", "name": "主宅工坊", "label": "E  打开主宅工坊"})
-
-	_build_trophy_gallery()
-
-	# 3. Placed Furniture & Room Plaques
-	for pf in GameState.placed_furniture:
-		var fdef: Dictionary = ItemDB.get_furniture(str(pf["furn_id"]))
-		if fdef.is_empty(): continue
-		var sp_path: String = str(fdef.get("sprite", ""))
-		if not ResourceLoader.exists(sp_path): continue
-		var fspr := Sprite2D.new()
-		fspr.texture = load(sp_path) as Texture2D
-		fspr.centered = false
-		fspr.position = Vector2(float(int(pf["tx"]) * 16), float(int(pf["ty"]) * 16))
-		_furn_layer.add_child(fspr)
-		if str(pf.furn_id) in ["furn_candelabra", "furn_amber_lamp", "furn_glow_lantern", "furn_obsidian_brazier", "furn_moon_chandelier", "furn_silk_chandelier"]:
-			var glow := Sprite2D.new()
-			glow.texture = preload("res://assets/sprites/furniture/candle_glow.png")
-			glow.position = Vector2(fspr.texture.get_width() / 2.0, fspr.texture.get_height() / 3.0)
-			glow.z_index = -1
-			var blend := CanvasItemMaterial.new()
-			blend.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-			glow.material = blend
-			fspr.add_child(glow)
-
-	for r in GameState.lair_rooms:
-		if not bool(r.get("unlocked", false)): continue
-		var ridx: int = int(r["idx"])
-		var ev: Dictionary = GameState.evaluate_room(ridx)
-		var rx_px: float = float((int(r["tx"]) + int(r["tw"]) / 2) * 16)
-		var ry_px: float = float(int(r["ty"]) * 16) - 14.0
-		if ridx == 0:
-			_add_world_sign(Vector2(rx_px, ry_px), "领主主宅 (舒适 %d)" % int(ev.get("comfort", 0)), Color("#ded5d8"))
-		else:
-			var res_id: String = str(r.get("resident_id", ""))
-			if res_id != "":
-				var gnm: String = str(ItemDB.get_girl(res_id).get("name", res_id))
-				_add_world_sign(Vector2(rx_px, ry_px), "♥ %s的窝点 (舒适 %d)" % [gnm, int(ev.get("comfort", 0))], Color("#e85d68"))
-			else:
-				_add_world_sign(Vector2(rx_px, ry_px), "%s | 舒适 %d (按B装修)" % [str(r["name"]), int(ev.get("comfort", 0))], Color("#8ce6eb"))
-
-	# 4. Visitor Carriage & All Active / Settled Monster Girls with Living AI!
-	var car_pos := Vector2(STREET.COACH_X * 16.0, float(GROUND_Y * 16) - 32.0)
-	_add_world_sign(Vector2(car_pos.x, car_pos.y - 42.0), "暗月访客驿站 (每10天新访客)", Color("#cfa8f5"))
-
 	for gid in GameState.girls_state.keys():
 		var gs: Dictionary = GameState.girls_state[gid]
 		var st: String = str(gs.get("status", "away"))
-		if st not in ["visiting", "settled"]: continue
+		if st != "visiting": continue
 		var gdef: Dictionary = ItemDB.get_girl(gid)
 		var gpos := Vector2(140.5 * 16.0, float(GROUND_Y * 16))
 		var min_x: float = 138.0 * 16.0
 		var max_x: float = 145.0 * 16.0
-		if st == "settled":
-			var l_idx: int = clampi(int(gs.get("lair_idx", 1)), 1, GameState.lair_rooms.size() - 1)
-			var lr: Dictionary = GameState.lair_rooms[l_idx]
-			gpos = Vector2(float((int(lr["tx"]) + 9) * 16), float((int(lr["ty"]) + int(lr["th"])) * 16))
-			min_x = float((int(lr["tx"]) + 3) * 16)
-			max_x = float((int(lr["tx"]) + int(lr["tw"]) - 3) * 16)
 
 		var gspr := Sprite2D.new()
 		var sp_file: String = str(gdef.get("sprite", "res://assets/sprites/characters/girl_vivian_sheet.png"))
@@ -554,154 +409,20 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 
 
 func _add_auction_flag() -> void:
-	var foot := Vector2((STREET.WEST_GATE_X + 3) * TileWorld.TILE_SIZE, GROUND_Y * TileWorld.TILE_SIZE)
-	var flag := Node2D.new()
-	flag.position = foot
-	_furn_layer.add_child(flag)
-	flag.draw.connect(func():
-		flag.draw_rect(Rect2(-13, -59, 3, 59), Color("#6a4b3c"))
-		flag.draw_rect(Rect2(-15, -60, 28, 3), InventorySkin.GOLD)
-		flag.draw_colored_polygon(PackedVector2Array([Vector2(-9,-57), Vector2(10,-57), Vector2(10,-33), Vector2(0,-38), Vector2(-9,-33)]), Color("#692d44"))
-		if GameState.day%3!=0: return
-		flag.draw_texture_rect(preload("res://assets/sprites/items/find_auction_gavel.png"), Rect2(-8,-56,17,17), false))
-	_hotspots.append({"pos":foot - Vector2(0,16), "kind":"auction", "name":"灰鸦拍卖行", "label":"E  灰鸦拍卖行 · 今日开拍" if GameState.day%3==0 else "E  拍卖预告 · 第 %d 天" % (GameState.day+3-GameState.day%3)})
-	var hatch := Node2D.new()
-	hatch.position = foot - Vector2(6 * TileWorld.TILE_SIZE, 0)
-	_furn_layer.add_child(hatch)
-	hatch.draw.connect(func():
-		hatch.draw_rect(Rect2(-23,-47,46,47), Color("#34332f"))
-		hatch.draw_rect(Rect2(-18,-38,36,22), Color("#1c2025"))
-		hatch.draw_rect(Rect2(-19,-15,38,4), Color("#926644"))
-		hatch.draw_colored_polygon(PackedVector2Array([Vector2(-26,-44), Vector2(-19,-53), Vector2(18,-53), Vector2(25,-44)]), Color("#566354"))
-		hatch.draw_texture_rect(preload("res://assets/sprites/furniture/furn_glow_lantern.png"), Rect2(9,-43,13,16), false))
-	_hotspots.append({"pos":hatch.position - Vector2(0,16), "kind":"gatehouse", "name":"门房收货台", "label":"E  开窗接客" if GameState.day>=2 else "E  门房 · 明日接客"})
-
-
-func _add_world_sign(pos: Vector2, txt: String, col: Color) -> Label:
-	var lbl := Label.new()
-	lbl.text = txt
-	lbl.visible = build_mode
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.add_to_group("estate_signs")
-	lbl.position = pos - Vector2(90, 0)
-	lbl.custom_minimum_size = Vector2(180, 16)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_color_override("font_color", col)
-	lbl.add_theme_constant_override("outline_size", 2)
-	lbl.add_theme_color_override("font_outline_color", Color("#292330"))
-	_furn_layer.add_child(lbl)
-	return lbl
-
-
-func _create_build_mode_toolbar() -> void:
-	var layer_ui := CanvasLayer.new()
-	layer_ui.layer = 20
-	add_child(layer_ui)
-
-	_build_bar = PanelContainer.new()
-	_build_bar.position = Vector2(8, 246)
-	_build_bar.size = Vector2(624, 68)
-	_build_bar.visible = false
-	layer_ui.add_child(_build_bar)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	_build_bar.add_child(vb)
-
-	_build_info_lbl = Label.new()
-	_build_info_lbl.text = "装修    左键摆放    右键收回    B 完成"
-	_build_info_lbl.add_theme_color_override("font_color", Color("#fae078"))
-	vb.add_child(_build_info_lbl)
-
-	var sc := ScrollContainer.new()
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(sc)
-
-	_build_btns_box = HBoxContainer.new()
-	_build_btns_box.add_theme_constant_override("separation", 5)
-	sc.add_child(_build_btns_box)
-
-
-func toggle_build_mode() -> void:
-	if _any_modal_open(): return
-	build_mode = not build_mode
-	player.build_mode_override = build_mode
-	_build_bar.visible = build_mode
-	if build_mode: _refresh_build_toolbar()
-	_build_overlay.queue_redraw()
-
-
-func _refresh_build_toolbar() -> void:
-	if _build_btns_box == null: return
-	for c in _build_btns_box.get_children(): c.queue_free()
-
-	var first_avail: String = ""
-	for fid in GameState.furniture_bag.keys():
-		var cnt: int = int(GameState.furniture_bag[fid])
-		if cnt <= 0: continue
-		if first_avail == "": first_avail = fid
-		var fdef: Dictionary = ItemDB.get_furniture(fid)
-		var btn := Button.new()
-		btn.text = "×%d" % cnt
-		btn.tooltip_text = "%s　%d×%d" % [fdef.name, fdef.tw, fdef.th]
-		btn.accessibility_name = str(fdef.name)
-		btn.icon = InventorySkin.furniture_preview(fid)
-		btn.add_theme_constant_override("icon_max_width", 20)
-		btn.toggle_mode = true
-		btn.set_pressed_no_signal(selected_furn_id == fid or (selected_furn_id == "" and first_avail == fid))
-		btn.pressed.connect(func():
-			selected_furn_id = fid
-			_refresh_build_toolbar())
-		_build_btns_box.add_child(btn)
-
-	if selected_furn_id == "" or int(GameState.furniture_bag.get(selected_furn_id, 0)) <= 0:
-		selected_furn_id = first_avail
-
-	for wp_pair in [["gothic_crimson", "墙:绯红"], ["spider_silk", "墙:蛛丝"], ["glow_alchemy", "墙:炼金"], ["lava_hearth", "墙:暖巢"], ["astral_mystic", "墙:星象"]]:
-		var wk: String = wp_pair[0]
-		var wbtn := Button.new()
-		wbtn.text = str(wp_pair[1]).get_slice(":", 1)
-		wbtn.icon = load("res://assets/sprites/furniture/room_%s.png" % wk)
-		wbtn.add_theme_constant_override("icon_max_width", 22)
-		wbtn.tooltip_text = "更换墙纸 · " + wbtn.text
-		wbtn.pressed.connect(func():
-			var ptc: Vector2i = tile_world.world_to_tile(player.global_position + Vector2(0, -16))
-			var r_idx: int = GameState.find_room_at_tile(ptc.x, ptc.y)
-			if r_idx < 0: r_idx = 1
-			GameState.set_room_wallpaper(r_idx, wk)
-			AudioManager.play_sfx("sfx_step", -5.0, 0.1))
-		_build_btns_box.add_child(wbtn)
-
-	if first_avail == "":
-		_build_info_lbl.text = "暂无家具　 木作行采购　 右键回收　 B 完成"
-	else:
-		var fd: Dictionary = ItemDB.get_furniture(selected_furn_id)
-		_build_info_lbl.text = "%s　%d×%d　 左键摆放　 右键回收　 B 完成" % [str(fd.get("name", "")), int(fd.get("tw", 1)), int(fd.get("th", 1))]
-
-
-func _draw_build_overlay() -> void:
-	if not build_mode: return
-	for r in GameState.lair_rooms:
-		if not bool(r.get("unlocked", false)): continue
-		var rx: int = int(r["tx"]) + 1
-		var ry: int = int(r["ty"]) + 1
-		var rw: int = int(r["tw"]) - 2
-		var rh: int = int(r["th"]) - 1
-		for gx in range(rx, rx + rw + 1):
-			_build_overlay.draw_line(Vector2(gx * 16, ry * 16), Vector2(gx * 16, (ry + rh) * 16), Color(0.85, 0.80, 0.95, 0.14), 1.0)
-		for gy in range(ry, ry + rh + 1):
-			_build_overlay.draw_line(Vector2(rx * 16, gy * 16), Vector2((rx + rw) * 16, gy * 16), Color(0.85, 0.80, 0.95, 0.14), 1.0)
-
-	if selected_furn_id != "" and int(GameState.furniture_bag.get(selected_furn_id, 0)) > 0:
-		var fdef: Dictionary = ItemDB.get_furniture(selected_furn_id)
-		var tc: Vector2i = tile_world.world_to_tile(get_global_mouse_position())
-		var fw: int = int(fdef.get("tw", 1))
-		var fh: int = int(fdef.get("th", 1))
-		var ok: bool = bool(GameState.can_place_furniture(selected_furn_id, tc.x, tc.y).get("ok", false))
-		var box := Rect2(Vector2(tc.x * 16, tc.y * 16), Vector2(fw * 16, fh * 16))
-		_build_overlay.draw_rect(box, Color(0.25, 0.88, 0.55, 0.35) if ok else Color(0.92, 0.25, 0.35, 0.35))
-		_build_overlay.draw_rect(box, Color("#8ce6eb") if ok else Color("#e85d68"), false, 1.5)
+	var foot := STREET.door_feet(STREET.AUCTION_DOOR, GROUND_Y)
+	var auction_day := GameState.day % 3 == 0
+	if auction_day:
+		var pennant := Sprite2D.new()
+		pennant.texture = preload("res://assets/sprites/furniture/estate_livery.png")
+		pennant.hframes = 6
+		pennant.position = foot + Vector2(30, -29)
+		pennant.scale = Vector2(0.5, 0.5)
+		_furn_layer.add_child(pennant)
+	_hotspots.append({"pos":foot - Vector2(0,16), "kind":"auction", "name":"灰鸦拍卖行", "label":"E  灰鸦拍卖行 · 今日开拍" if auction_day else "E  拍卖预告 · 第 %d 天" % (GameState.day+3-GameState.day%3)})
+	var hatch := STREET.door_feet(STREET.GATEHOUSE_DOOR, GROUND_Y)
+	_hotspots.append({"pos":hatch - Vector2(0,16), "kind":"gatehouse", "name":"门房收货台", "label":"E  开窗接客" if GameState.day>=2 else "E  门房 · 明日接客"})
+	var office := STREET.door_feet(STREET.ACCOUNTS_DOOR, GROUND_Y)
+	_hotspots.append({"pos":office - Vector2(0,16),"kind":"accounts","name":"庄园账房","label":"E  进入二楼账房"})
 
 
 func _after_raid_report() -> void:
@@ -712,14 +433,12 @@ func _after_raid_report() -> void:
 func _on_hud_menu_requested() -> void:
 	if _any_modal_open():
 		return
-	if build_mode:
-		toggle_build_mode()
 	pause_modal.open_modal(false)
 	_sync_player_lock()
 
 
 func _any_modal_open() -> bool:
-	return _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or auction_modal.visible or gatehouse_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
+	return (manor != null and manor.visible) or _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or auction_modal.visible or gatehouse_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -727,22 +446,30 @@ func _sync_player_lock() -> void:
 		player.controls_locked = _any_modal_open()
 	if story_banner != null:
 		story_banner.visible = not inv_modal.visible
+	if guide_tracker != null:
+		guide_tracker.set_suppressed(_any_modal_open())
 
 
 func _reveal_estate() -> void:
 	var landmarks: Array = [{"pos": Vector2(STREET.WEST_GATE_X, GROUND_Y - 1) * TileWorld.TILE_SIZE, "kind": "gate", "name": "暗月庄园西门"}]
 	for spot in _hotspots:
-		if spot["kind"] in ["raid_elevator", "stash", "workbench", "shop", "auction", "gatehouse"]:
+		if spot["kind"] in ["manor","raid_elevator", "stash", "workbench", "shop", "auction", "gatehouse", "accounts"]:
 			landmarks.append(spot)
 	landmarks.append({"pos": Vector2(STREET.COACH_X, GROUND_Y - 1) * TileWorld.TILE_SIZE, "kind": "coach", "name": "访客驿站"})
 	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), landmarks, [], 18)
 
 
 func _process(delta: float) -> void:
+	if not romance_modal.visible:
+		var height_up := clampf(GROUND_Y*16-player.position.y,0,STREET.STOREY*32)
+		var on_market := player.position.x >= 15*16 and player.position.x <= 64*16
+		var rise := maxf(16.0,CAMERA_RISE-height_up) if on_market else CAMERA_RISE
+		cam.position.y = move_toward(cam.position.y,-rise,190.0*delta)
 	_map_timer += delta
 	if _map_timer >= 0.25:
 		_map_timer = 0.0
 		_reveal_estate()
+		_update_guide_target()
 	_gift_time = maxf(0.0, _gift_time - delta)
 	_npc_anim_t += delta * 2.4
 	var market_frame := int(_npc_anim_t) % 4
@@ -780,11 +507,10 @@ func _process(delta: float) -> void:
 					_hotspots[hs_i]["pos"].x = spr.position.x
 
 	_sync_player_lock()
-	hud.visible = not _any_modal_open() and not build_mode
-	if build_mode: _build_overlay.queue_redraw()
+	hud.visible = not _any_modal_open()
 
 	_nearest_hotspot = {}
-	if player != null and not _any_modal_open() and not build_mode:
+	if player != null and not _any_modal_open():
 		var pcenter: Vector2 = player.global_position + Vector2(0, -16)
 		var best_d: float = 46.0
 		for hs in _hotspots:
@@ -792,9 +518,6 @@ func _process(delta: float) -> void:
 			if d < best_d:
 				best_d = d
 				_nearest_hotspot = hs
-	for sign_node in get_tree().get_nodes_in_group("estate_signs"):
-		var sign_label := sign_node as Label
-		sign_label.visible = build_mode and not _any_modal_open()
 	if hud != null:
 		hud.context_prompt = str(_nearest_hotspot.get("label", "")) if not _nearest_hotspot.is_empty() else ""
 
@@ -814,78 +537,44 @@ func _unhandled_input(event: InputEvent) -> void:
 			_frame_conversation(false)
 			get_viewport().set_input_as_handled()
 		elif event.keycode in [KEY_TAB, KEY_I]:
-			if build_mode: toggle_build_mode()
 			inv_modal.open_modal(true)
 			_sync_player_lock()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_B:
-			toggle_build_mode()
+			manor.open()
+			manor.toggle_edit()
+			_sync_player_lock()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
-			if build_mode:
-				toggle_build_mode()
-			else:
-				pause_modal.open_modal(false)
-				_sync_player_lock()
+			pause_modal.open_modal(false)
+			_sync_player_lock()
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_E and not build_mode and not _nearest_hotspot.is_empty():
+		elif event.keycode == KEY_E and not _nearest_hotspot.is_empty():
 			var vp: Viewport = get_viewport()
 			if vp != null:
 				vp.set_input_as_handled()
 			_activate_hotspot(_nearest_hotspot)
 
-	if build_mode and event is InputEventMouseButton and event.pressed:
-		var mpos: Vector2 = get_global_mouse_position()
-		var tc: Vector2i = tile_world.world_to_tile(mpos)
-		if event.button_index == MOUSE_BUTTON_LEFT and selected_furn_id != "":
-			var res: Dictionary = GameState.place_furniture_from_bag(selected_furn_id, tc.x, tc.y)
-			if bool(res.get("ok", false)): AudioManager.play_sfx("sfx_step", -4.0, 0.12)
-			else: Fx.float_text(self, mpos, str(res.get("msg", "无法摆放")), Color("#e85d68"))
-			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			var pres: Dictionary = GameState.pickup_furniture_at(tc.x, tc.y)
-			if bool(pres.get("ok", false)):
-				AudioManager.play_sfx("sfx_rummage", -6.0, 0.12)
-				Fx.float_text(self, mpos, "已收回家具", Color("#8ce6eb"))
-			get_viewport().set_input_as_handled()
-
-
-func _build_trophy_gallery() -> void:
-	var gallery := Node2D.new()
-	gallery.name = "TrophyGallery"
-	gallery.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_furn_layer.add_child(gallery)
-	var exhibits := EstateCollection.exhibit_ids()
-	for i in exhibits.size():
-		var id: String = exhibits[i]
-		var mounted := GameState.displayed_trophies.has(id)
-		if not mounted and not EstateCollection.AURAS.has(id): continue
-		var rail := Sprite2D.new()
-		rail.texture = preload("res://assets/sprites/furniture/gallery_rail.png")
-		rail.centered = false
-		rail.position = Vector2(84 * 16 - 12 + (i % 6) * 41, (GROUND_Y - 4) * 16 + floori(i / 6.0) * 37)
-		rail.self_modulate = Color.WHITE if mounted else Color("#93858c")
-		gallery.add_child(rail)
-		if not mounted: continue
-		var furnishing := ItemDB.get_furniture(ItemDB.furnishing_for_relic(id))
-		var art: Texture2D = load(furnishing.sprite) if not furnishing.is_empty() else InventorySkin.item_icon(id)
-		var specimen := Sprite2D.new()
-		specimen.name = id
-		specimen.texture = art
-		specimen.centered = false
-		specimen.position = Vector2(rail.position.x + floorf((39 - art.get_width()) / 2.0), rail.position.y - art.get_height())
-		gallery.add_child(specimen)
-	_hotspots.append({"pos":Vector2(87 * 16, GROUND_Y * 16 - 16), "kind":"gallery", "param":"",
-		"name":"主宅陈列架", "label":"E  查看陈列架"})
-
-
 func _activate_hotspot(hs: Dictionary) -> void:
 	var kind: String = str(hs.get("kind", ""))
 	var param: String = str(hs.get("param", ""))
-	if kind == "shop": shop_modal.open_shop(param)
-	elif kind == "auction": auction_modal.open_modal()
-	elif kind == "gatehouse": gatehouse_modal.open_modal()
-	elif kind == "stash": inv_modal.open_modal(true)
+	if kind == "shop":
+		_gold_before_trade = GameState.gold
+		shop_modal.open_shop(param)
+	elif kind == "auction":
+		_gold_before_trade = GameState.gold
+		auction_modal.open_modal()
+		if guide_tracker != null:
+			guide_tracker.trigger_hint("auction")
+	elif kind == "gatehouse":
+		_gold_before_trade = GameState.gold
+		gatehouse_modal.open_modal()
+	elif kind == "manor": manor.open()
+	elif kind == "stash":
+		inv_modal.open_modal(true)
+		if guide_tracker != null:
+			guide_tracker.trigger_hint("tab_stash")
+	elif kind == "accounts": workbench_modal.open_facility("")
 	elif kind == "workbench": workbench_modal.open_tab(0)
 	elif kind == "facility": workbench_modal.open_facility(param)
 	elif kind == "gallery": workbench_modal.open_gallery()
@@ -894,6 +583,44 @@ func _activate_hotspot(hs: Dictionary) -> void:
 		_confirm_and_launch_raid()
 		return
 	_sync_player_lock()
+
+
+func _update_guide_target() -> void:
+	if guide_tracker == null:
+		return
+	if GameState.day >= 4:
+		guide_tracker.complete_step("go_deeper", false)
+	var cur := GameState.current_guide_step_id()
+	if cur == "":
+		guide_tracker.clear_world_target()
+		return
+	if cur == "talk_vivian" and not _girl_ai.has("vivian"):
+		guide_tracker.set_world_target(101*16,"领主宅 / 客房")
+		return
+	if cur == "talk_vivian":
+		if _girl_ai.has("vivian") and is_instance_valid(_girl_ai["vivian"].spr):
+			guide_tracker.set_world_target(_girl_ai["vivian"].spr.global_position.x, "薇薇安")
+			return
+	var want_kind := ""
+	var lbl := ""
+	if cur == "enter_mine" or cur == "go_deeper":
+		want_kind = "raid_elevator"
+		lbl = "深渊竖井"
+	elif cur == "sell_loot":
+		want_kind = "auction"
+		lbl = "拍卖柜台"
+	elif cur == "home_bond":
+		if _girl_ai.has("vivian") and is_instance_valid(_girl_ai["vivian"].spr):
+			guide_tracker.set_world_target(_girl_ai["vivian"].spr.global_position.x, "薇薇安 / 客房")
+			return
+		want_kind = "manor"
+		lbl = "领主宅 / 客房"
+	if want_kind != "":
+		for hs in _hotspots:
+			if str(hs.get("kind", "")) == want_kind:
+				guide_tracker.set_world_target((hs["pos"] as Vector2).x, lbl)
+				return
+	guide_tracker.clear_world_target()
 
 
 func _check_story_cutscenes() -> void:
@@ -981,6 +708,7 @@ func _add_facilities() -> void:
 		var site: Array = sites[key]
 		var feet := Vector2(int(site[0])*16,GROUND_Y*16)
 		var rank := EstateBusiness.level(key)
+		_street_facility_levels[key] = rank
 		var fixture := Node2D.new()
 		fixture.position = feet
 		_furn_layer.add_child(fixture)

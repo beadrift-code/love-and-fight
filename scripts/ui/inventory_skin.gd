@@ -13,6 +13,7 @@ const GOLD := Color("#edc78b")
 const SAFE := Color("#9ac7ba")
 const DANGER := Color("#e99791")
 const FONT := preload("res://assets/fonts/game_pixel_font.tres")
+const MENU_FONT := preload("res://assets/fonts/fusion_pixel_12.ttf")
 const FRAME := preload("res://assets/sprites/ui/ui_inventory_frame.png")
 const MARKS := preload("res://assets/sprites/ui/ui_inventory_marks.png")
 const SYMBOLS := ["bag","rig","safe","stash","primary","secondary","pickaxe","helmet","armor","legs","charm","scale","coin","lantern","search","sealed","bleed","fracture","poison"]
@@ -70,6 +71,12 @@ static func label(parent: Control, words: String, color := PAPER) -> Label:
 	return result
 
 
+## Full-size menus have room for the native 12px CJK strokes used at the counters.
+static func menu_caption(control: Control, font_size := 12) -> void:
+	control.add_theme_font_override("font", MENU_FONT)
+	control.add_theme_font_size_override("font_size", font_size)
+
+
 static func symbol(key: String) -> AtlasTexture:
 	var sub := AtlasTexture.new()
 	sub.atlas = MARKS
@@ -97,17 +104,35 @@ static func rule(parent: Control) -> void:
 	parent.add_child(line)
 
 
+const KEY_ATLAS := preload("res://assets/sprites/ui/ui_pack_keys.png")
+static var _key_styles: Dictionary = {}
+
+
+static func _key_style(tile: int) -> StyleBoxTexture:
+	if _key_styles.has(tile): return _key_styles[tile]
+	var style := StyleBoxTexture.new()
+	style.texture = KEY_ATLAS
+	style.region_rect = Rect2(tile * 16, 0, 16, 16)
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		style.set_texture_margin(side, 4)
+		style.set_content_margin(side, 6 if side in [SIDE_LEFT, SIDE_RIGHT] else 2)
+	if tile in [2, 6]:
+		style.content_margin_top = 3
+		style.content_margin_bottom = 1
+	_key_styles[tile] = style
+	return style
+
+
 static func action(parent: Control, words: String, pressed := Callable(), primary := false) -> Button:
 	var b := Button.new()
 	b.text = words
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_stylebox_override("normal",flat(Color("#514047") if primary else TILE,Color("#ac8965") if primary else LINE,6,2))
-	b.add_theme_stylebox_override("hover",flat(Color("#634c4b"),GOLD,6,2))
-	b.add_theme_stylebox_override("pressed",flat(Color("#44353d"),GOLD,6,2))
-	b.add_theme_stylebox_override("disabled",flat(WELL,LINE,6,2))
-	var focus := flat(Color.TRANSPARENT,GOLD,0,0)
-	focus.draw_center = false
-	b.add_theme_stylebox_override("focus",focus)
+	var first := 4 if primary else 0
+	b.add_theme_stylebox_override("normal", _key_style(first))
+	b.add_theme_stylebox_override("hover", _key_style(first + 1))
+	b.add_theme_stylebox_override("pressed", _key_style(first + 2))
+	b.add_theme_stylebox_override("hover_pressed", _key_style(first + 2))
+	b.add_theme_stylebox_override("disabled", _key_style(3))
 	b.add_theme_color_override("font_color",GOLD if primary else SILVER)
 	b.add_theme_color_override("font_hover_color",PAPER)
 	b.add_theme_color_override("font_disabled_color",MUTED)
@@ -237,7 +262,7 @@ static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory,
 		elif id == 1:
 			var result := GameState.strip_parts(item,dest,"",at_home)
 			owner.tooltip_text = result.msg
-			AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
+			AudioManager.play_sfx("sfx_fit" if result.ok else "sfx_reject",-6.0)
 		owner.queue_redraw())
 	menu.popup_hide.connect(menu.queue_free)
 	menu.position = owner.get_screen_transform() * owner.get_local_mouse_position()

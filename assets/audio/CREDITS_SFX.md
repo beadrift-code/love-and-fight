@@ -1,6 +1,86 @@
-# 音效素材开源商用授权说明
+# 鸦巢音效目录与来源
 
-游戏内 20 个战斗、武器与拟音音效均采用真实开源 FPS/动作游戏音频库，全部可合法商用：
+## 矿井战斗拟音
+
+本组沿用下方 Sonniss GameAudioGDC 许可。近战按轻刃、长柄、重挥与链枷剪出不同的起音和长度。拉弓与近战各有发力和就绪声，重击在伤害结算时选择普通命中、破甲、失衡或处决的录音。参战者共用同一套矿井音乐和音效音量设置。
+
+| 来源与分卷 | 原录音 | 游戏用途 |
+| --- | --- | --- |
+| SoundBits · Just Whoosh 3 / Whoosh Essentials，2016 第 5 卷 | `Swoosh_Rope_Whip_075`、`Whoosh_Cloth_Leather_Fight_174`、`Whoosh_Rod_Pole_022` | 刀剑与长柄破风、衣袖发力、飞刀、蛛丝、蝠翼 |
+| SoundBits · Just Gore / Add On，同卷 | `Stab_Punch_Hit_136`、`Crunch_Rip_024` | 重击的低频撞击、破韧、处决和孢子囊破裂 |
+| SoundBits · Screams & Shouts 2 / Monsters，同卷 | `Monster_Roar_Growl_009`、`Monster_Struggle_Grunt_240` | 敌方喉音、唤魔师咏唱、菌岩巨像和守坛骑士的起手 |
+| MatiasMacSD · CREATURES ZONE，2017 第 5 卷 | `Creature_Dragon_Roar_01`、`Creature_Monster_Attack_09` | 转阶段吼声、蛛后、猩红公爵和符文发射 |
+| Eiravaein Works · Nocked，2019 第 2 卷 | `Nocked,archery,crossbow1,composite,string,functions,bolt,slideintorest,set,drag,nock,remove,clatter,alt`、`Nocked,archery,firing,loose,crossbow1,carbonbolt,atbow,snap,buzz,airy,bright,alt` | 拉弦、松弦、弩机与盾卫的铆钉 |
+| Audiobeast · The London Warehouse Firearms Library，2016 第 1 卷 | `Audiobeast_Small_Room_H&K_416_5.56_Assault_Rifle_05m_LS5_001_Single_Shot_x1` | 火器的击发瞬态、短筒炮和落雷的冲击层 |
+
+金属、链甲、铁砧、岩块和木头叠层取自下一节登记的同批来源。最终音效随游戏及同步实机演示使用。
+
+## 当前游戏使用的 Sonniss 拟音
+
+以下 12 个游戏音效使用 [Sonniss GameAudioGDC 官方合集](https://sonniss.com/gameaudiogdc/) 的 9 段原始素材。通过 [GitHub 文件索引](https://github.com/yansixing/gdc-bundle-finder) 定位年份与分卷，从官方页面所列镜像取样并核对 ZIP 条目。项目内使用裁切、调速、调整立体声宽度与叠层后的版本。下表优先于后文的历史配方。
+
+| 游戏声音 | 提供者、年份与卷号 | 源文件 |
+| --- | --- | --- |
+| 普通岩石两种、碎矿 | Alexander Kopeikin · *Rocks*，2016 第 1 卷；Mechanical Wave · *Rock, Brick and Dirt – Part 02*，2017 第 5 卷 | `rock impact medium 26.wav`、`rock tumble down debris long 06.wav`、`Hit Rock into Gravel_RBDII 06.wav` |
+| 矿脉两种、工坊打铁 | 矿脉取上述石击叠入 Mononeshot · *MEDIEVAL, Smithy*，2017 第 5 卷；打铁取同卷单击 | `MEDIEVAL, Smithy - 08 - Anvil hits - Tree hits.wav` |
+| 护甲格挡、半穿、破甲、完美弹反 | Double Trouble Audio · *Medieval Armor and Impacts*，2017 第 3 卷 | `Plate_Impact_Hard_02.wav`、`Chainmail_Impact_Hard_03.wav`、`Weapon_Impact_Parry_01.wav` |
+| 拍卖成交和流拍 | Wav Junction Sound Effects · *Tools*，2020 第 14 卷；Double Trouble Audio · *Wood Impacts and Debris*，2017 第 3 卷 | `0005_Hammer_on_Wood.wav`、`Impacts Hard - Short Wobbly Tail 01.wav` |
+
+本组依据下载时的 [GameAudioGDC 许可 v2.0](https://sonniss.com/gdc-bundle-license/) 用于游戏及同步演示。授权允许在商业游戏中使用和修改；原始和改编录音均不可作为独立音效素材再分发，团队成员可在本项目内协作。其余来源的授权见各自条目。
+
+## 柜台、背包、工坊与护甲拟音初版
+
+本批使用 Kenney 的 [RPG Audio](https://kenney.nl/assets/rpg-audio) 和 [Impact Sounds](https://kenney.nl/assets/impact-sounds)。两包均标注 [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。取样来自 [GitHub 固定版本](https://github.com/Mcamento8/open-game-sfx-index/tree/34bbe8b525b5ceff3804915ea745532af11f6055/audio)，23 个源文件均与该版本的 Git blob 哈希一致。游戏内文件采用单声道 44.1 kHz PCM，裁去首尾静音，依用途调整音高、尾音或叠层。表内省略游戏文件的 `sfx_` 前缀与源文件的 `.ogg` 后缀。
+
+| 游戏文件 | 玩家听到的操作 | 原始录音 |
+| --- | --- | --- |
+| pack_01、pack_02 | 背包移动、旋转、合堆 | handleSmallLeather、handleSmallLeather2 |
+| fit | 装卸配件、扣上装备 | metalLatch、clothBelt |
+| reject | 无效放置 | impactSoft_medium_000 |
+| page_01、page_02 | 翻拍品目录 | bookFlip1、bookFlip2 |
+| auction_open | 拍卖开场 | impactBell_heavy_000 |
+| bid | 一笔真实报价入账 | impactWood_light_000 |
+| sold | 成交双槌 | impactWood_heavy_000、impactWood_medium_000 |
+| unsold | 流拍单槌 | impactWood_medium_000、impactSoft_medium_000 |
+| lens | 开始查看鉴定痕迹 | cloth1、metalClick |
+| clue | 发现有效线索 | impactGlass_light_000 |
+| appraised | 最终验货揭晓 | bookClose、impactGlass_light_000 |
+| armor_block | 护甲挡下攻击 | impactPlate_heavy_000 |
+| armor_graze | 部分穿透 | impactPunch_medium_000、impactMetal_light_000 |
+| armor_break | 护甲破碎 | impactMetal_heavy_000、impactPlate_light_000、metalLatch |
+| forge | 重铸、制作 | impactMining_000、impactMetal_light_000 |
+| gate | 石门、撤离闸启动 | metalLatch、creak2 |
+| unlock | 撬锁、保险箱开锁 | metalClick、metalLatch |
+| storm_warning | 深渊守卫锁定落雷位置 | impactPlate_light_000 |
+| treasure | 六阶藏品首次揭晓 | handleCoins2、impactGlass_light_000、impactBell_heavy_000 |
+| affection | 约会、好感提升、入驻 | impactGlass_light_000 |
+
+### 矿道与柜台的重量感
+
+在原录音上增加以下材质层。石面、木台和金属使用各自的共振，落槌的两次撞击分别对齐。翻页、镜片和线索提示保留短促的起音。此次补层均来自上列固定版本的 Kenney Impact Sounds。
+
+| 游戏文件 | 增加的录音 |
+| --- | --- |
+| mine_rock_01、mine_rock_02、mine_break | impactMining_000；碎矿另加 impactPunch_medium_000 |
+| armor_block、forge | impactMetal_heavy_000 |
+| armor_break、armor_graze | impactPunch_medium_000；破甲另加 impactMetal_heavy_000 |
+| sold、unsold、gate | impactWood_heavy_000 |
+| bid | impactWood_medium_000 |
+| pack_01、pack_02、appraised | impactSoft_medium_000 |
+| treasure | 末音加入降一个八度的 impactBell_heavy_000 |
+
+SFX 总线在 100 Hz 和 320 Hz 分别提升 2.4 dB 和 2 dB，配合并行压缩抬高声音主体。音乐单独进入主输出，音量滑块继续控制各自的总线。
+
+## 播放与验收
+
+- 普通格子操作使用短拟音。钱币声用于资金变化，脚步声按实际地面位移触发。角色受伤、Boss 预警、完美弹反和珍稀揭晓可使用预留声部。
+- 单次命中按处决、破甲、失衡、格挡、部分穿透、暴击、普通命中的顺序选择一个主声。距离衰减仍由场景事件决定。
+- 音量设置调节 Music 与 SFX 两条总线，主输出限制在 −1 dB。常规回归会加载新素材并测试变体、冷却、声部池及即时静音。
+- 试听可通过环境变量 `LAF_SFX_PREVIEW` 指定输出 WAV 的绝对路径，再运行 `res://tests/audio_rehearsal.tscn`。每个事件间隔约 0.75 秒。
+
+## 历史素材登记
+
+以下保留项目原有来源记录。本次逐件核对范围为上表所列新增拟音。
 
 1. **LibreQuake** (https://github.com/MissLav/LibreQuake) — **BSD-3-Clause 开源协议**
    - 枪声 (`sfx_gunshot.wav`)、消音射击 (`sfx_silenced.wav`)、换弹 (`sfx_reload.wav`)、近战斩击 (`sfx_slash.wav`)、命中受击 (`sfx_hit.wav`)、金属弹反 (`sfx_parry.wav`)、护甲跳弹 (`sfx_ricochet.wav`)、油桶爆炸 (`sfx_explosion.wav`)、高压雷电 (`sfx_shock.wav`)、吞噬 (`sfx_devour.wav`)、秘法 (`sfx_arcane.wav`)、开箱门闩 (`sfx_rummage.wav`)、拾取 (`sfx_reveal.wav`)。

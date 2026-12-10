@@ -18,7 +18,7 @@ func setup(data: Dictionary) -> void:
 	accessibility_name = "%s，%s" % [offer.name, GameState.format_money(int(offer.price))]
 	if offer.type == "sell":
 		var item: ItemInstance = offer.instance
-		tooltip_text = "%s ×%d · 格位 %d,%d" % [offer.name, offer.qty, item.gx+1, item.gy+1]
+		tooltip_text = "点击售出 %s ×%d · 格位 %d,%d" % [offer.name, offer.qty, item.gx+1, item.gy+1]
 		accessibility_name = "%s，%s" % [tooltip_text, GameState.format_money(int(offer.price))]
 	if offer.type == "barter":
 		var inputs := PackedStringArray()

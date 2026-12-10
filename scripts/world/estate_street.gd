@@ -9,7 +9,16 @@ const SHOPS := [
 const COACH_X := 135.0
 const SHAFT_X := 154.5
 const WEST_GATE_X := 21
+const STOREY := 4
+const AUCTION_DOOR := Vector2i(24, 2)
+const GATEHOUSE_DOOR := Vector2i(18, 0)
+const ACCOUNTS_DOOR := Vector2i(22, 1)
+# Left/right tile edges and height in storeys. The same coordinates drive art and collision.
+const DECKS := [Vector3i(16,33,1), Vector3i(17,29,2), Vector3i(43,55,1)]
+# Upper landing, floor, and horizontal direction toward the foot of the stair.
+const STAIRS := [Vector3i(33,1,1), Vector3i(28,2,-1), Vector3i(55,1,1)]
 const FRONTS := preload("res://assets/sprites/furniture/estate_buildings.png")
+const GUILDHALL := preload("res://assets/sprites/furniture/estate_guildhall.png")
 const SKYLINE := preload("res://assets/sprites/backgrounds/estate_skyline.png")
 const BOUNDARY := preload("res://assets/sprites/furniture/estate_boundary.png")
 const GATE := preload("res://assets/sprites/furniture/estate_gate.png")
@@ -50,10 +59,16 @@ func build(map_width: int, ground_row: int) -> void:
 		wall.position = Vector2(span.x * TILE, floor_y - BOUNDARY.get_height())
 		wall.z_index = -8
 		add_child(wall)
+	var hall := _sprite(self, GUILDHALL, Vector2i.ONE, 0, Vector2(23 * TILE, floor_y), -4)
+	hall.self_modulate = Color("#eee5e2")
+	for deck: Vector3i in DECKS:
+		_balcony(deck.x*TILE, deck.y*TILE, floor_y-deck.z*STOREY*TILE)
+	for landing: Vector3i in STAIRS:
+		_stair(Vector2(landing.x*TILE,floor_y-landing.y*STOREY*TILE),landing.z)
 	for shop: Dictionary in SHOPS:
 		var facade := _sprite(self, FRONTS, Vector2i(3, 2), shop.front, Vector2(shop.x * TILE, floor_y), -3)
-		facade.self_modulate = Color(0.79, 0.81, 0.87)
-	_sprite(self, GATE, Vector2i(3, 1), 0, Vector2(WEST_GATE_X * TILE, floor_y), -3)
+		facade.self_modulate = Color("#e7e2e5")
+	_sprite(self, GATE, Vector2i(3, 1), 0, Vector2((WEST_GATE_X-7) * TILE, floor_y), -5)
 	for x in [28, 79, 141]:
 		_sprite(self, GATE, Vector2i(3, 1), 1, Vector2(x * TILE, floor_y), -2)
 	_sprite(self, GATE, Vector2i(3, 1), 2, Vector2(170 * TILE, floor_y), -3)
@@ -72,6 +87,56 @@ func build(map_width: int, ground_row: int) -> void:
 	_porter = _sprite(self, WORKERS, Vector2i(4, 2), 4, Vector2(0, floor_y), -1)
 	_hauler = _sprite(self, WORKERS, Vector2i(4, 2), 0, Vector2(0, floor_y), -1)
 	_process(0.0)
+
+
+static func shop_rise(shop: Dictionary) -> int:
+	return STOREY * TILE if shop.id == "furniture" else 0
+
+
+static func door_feet(door: Vector2i, ground_row: int) -> Vector2:
+	return Vector2(door.x, ground_row-door.y*STOREY)*TILE
+
+
+func _balcony(left: int, right: int, y: int) -> void:
+	var rail := Node2D.new()
+	rail.position = Vector2(left,y)
+	rail.z_index = -1
+	add_child(rail)
+	var width := right-left
+	rail.draw.connect(func():
+		rail.draw_rect(Rect2(0,-15,width,2),Color("#927e67"))
+		rail.draw_rect(Rect2(0,1,width,5),Color("#534447"))
+		for x in range(0,width,12):
+			rail.draw_rect(Rect2(x,-14,2,15),Color("#5c534f"))
+			if x%48 == 0:
+				rail.draw_rect(Rect2(x-1,-17,4,3),Color("#b9976e"))
+				rail.draw_line(Vector2(x,12),Vector2(x+12,4),Color("#594843"),3))
+
+
+func _stair(top: Vector2, direction: int) -> void:
+	var run := Vector2(8*TILE*direction,STOREY*TILE)
+	var stair := StaticBody2D.new()
+	stair.position = top
+	stair.z_index = -1
+	stair.collision_layer = 2
+	stair.collision_mask = 0
+	add_child(stair)
+	var surface := CollisionShape2D.new()
+	var tread := RectangleShape2D.new()
+	tread.size = Vector2(run.length(),4)
+	surface.shape = tread
+	surface.rotation = atan(run.y/run.x)
+	surface.position = run/2 + Vector2.DOWN.rotated(surface.rotation)*2
+	surface.one_way_collision = true
+	stair.add_child(surface)
+	stair.draw.connect(func():
+		stair.draw_line(Vector2(0,5),run+Vector2(0,5),Color("#4e3e40"),5)
+		for i in range(16):
+			var step := Vector2(i*8*direction,i*4)
+			stair.draw_rect(Rect2(step+Vector2(mini(0,8*direction),0),Vector2(9,4)),Color("#85664e"))
+			stair.draw_rect(Rect2(step+Vector2(mini(0,8*direction),0),Vector2(9,1)),Color("#c4a482"))
+			if i%4==0: stair.draw_rect(Rect2(step-Vector2(0,16),Vector2(2,18)),Color("#78685b"))
+		stair.draw_line(Vector2(0,-16),run-Vector2(0,16),Color("#a78c6c"),2))
 
 
 func _sprite(parent: Node2D, texture: Texture2D, frames: Vector2i, index: int, feet: Vector2, depth: int) -> Sprite2D:

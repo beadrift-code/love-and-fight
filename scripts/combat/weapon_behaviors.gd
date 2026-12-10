@@ -27,6 +27,14 @@ static func combo_step_mult(subtype: String, step: int) -> float:
 			return [1.0, 1.05, 1.35][clampi(step, 0, 2)]
 
 
+static func shot_sound(subtype: String) -> String:
+	match subtype:
+		"shortbow", "longbow": return "sfx_bow_loose"
+		"handcannon": return "sfx_shotgun"
+		"matchlock": return "sfx_gunshot"
+		_: return "sfx_crossbow"
+
+
 static func charge_threshold(subtype: String) -> float:
 	match subtype:
 		"dagger": return 0.28
@@ -160,7 +168,7 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.52, 0.94, 0.66, 0.55))
 			p.velocity = Vector2(-signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing)) * 185.0, -205.0)
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "retreat_shot")
-			AudioManager.play_sfx("sfx_crossbow", -4.0, 0.1)
+			AudioManager.play_sfx(shot_sound(subtype), -4.0, 0.1)
 			var sb_lift: float = -0.04 * absf(aim_dir.x) * signf(aim_dir.x)
 			var muzzle := p.weapon_origin(target_pos)
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 30.0, 0.0, subtype)
@@ -200,7 +208,7 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			GameState.state_changed.emit()
 			p._alt_skill_cd = p.weapon_recovery(1.45)
 			if p.rig != null: p.rig.trigger_recoil()
-			AudioManager.play_sfx("sfx_crossbow", -2.5, 0.06)
+			AudioManager.play_sfx(shot_sound(subtype), -2.5, 0.06)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 2.8, 0.10)
 			var c_dmg: int = int(round(float(wdef.get("damage", 22)) * 1.35))
 			var xb_lift: float = -0.025 * absf(aim_dir.x) * signf(aim_dir.x)
@@ -381,8 +389,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 				WeaponVfx.spawn_slam_shock(p.get_parent(), shock_center, shock_radius, "mace")
 			else:
 				WeaponVfx.spawn_spin_ring(p.get_parent(), shock_center, shock_radius, "mace")
-			AudioManager.play_sfx("sfx_explosion", -4.0, 0.08)
-			AudioManager.play_sfx("sfx_heavy_swing", -2.5, 0.05)
+			AudioManager.play_sfx("sfx_heavy_swing", -4.0, 0.05)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
 				if (e as Node2D).global_position.distance_to(shock_center) <= shock_radius:
@@ -428,7 +435,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			GameState.primary_mag["count"] = mag_s - shots
 			GameState.state_changed.emit()
 			if p.rig != null: p.rig.trigger_recoil()
-			AudioManager.play_sfx("sfx_crossbow", -3.5, 0.08)
+			AudioManager.play_sfx(shot_sound(subtype), -3.5, 0.08)
 			var muzzle := p.weapon_origin(target_pos)
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 35.0, 0.0, subtype)
 			for si in range(shots):
@@ -455,7 +462,7 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			GameState.primary_mag["count"] = mag_l - 1
 			GameState.state_changed.emit()
 			if p.rig != null: p.rig.trigger_recoil()
-			AudioManager.play_sfx("sfx_crossbow", -2.0, 0.05)
+			AudioManager.play_sfx(shot_sound(subtype), -2.0, 0.05)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 3.2, 0.11)
 			Fx.camera_punch_zoom(p.get_tree(), 1.035, 0.09)
 			var lb_syn: Dictionary = apply_aerial_ranged_synergy(p, "longbow", aim_dir, false)
@@ -634,7 +641,9 @@ static func apply_aerial_ranged_synergy(p: PlayerSide, subtype: String, aim_dir:
 	# B. 脱钩惯性窗口（Slingshot Momentum）：继承飞行初速度 + 20% 增伤 + 1 穿甲
 	if p._slingshot_t > 0.0:
 		var gear: ItemInstance = GameState.equip_slots.primary
-		if gear != null and gear.bonus("tether") > 0: res.crit_bonus = 1.0
+		if gear != null and gear.bonus("tether") > 0:
+			res.crit_bonus = 1.0
+			CombatReadout.trigger_trait(p,gear,"tether")
 		p._slingshot_t = 0.0
 		res["dmg_mult"] = 1.20
 		res["pen_bonus"] = 1

@@ -43,11 +43,14 @@ var gear: ItemInstance
 var spent_round := {}  # Shared across pellets from the same cartridge.
 var shooter: Node = null:
 	set(value):
+		if shooter == value: return
 		shooter = value
 		if value is PlayerSide:
 			if gear == null: gear = GameState.equip_slots.primary
 			if gear != null and not value.is_on_floor() and ItemDB.get_item(gear.def_id).get("wtype") == "ranged":
-				damage = maxi(1,roundi(damage * (1 + gear.bonus("falcon") * 0.01)))
+				if gear.bonus("falcon")>0:
+					CombatReadout.trigger_trait(value,gear,"falcon")
+					damage = maxi(1,roundi(damage * (1 + gear.bonus("falcon") * 0.01)))
 var applies_mark: bool = false
 var applies_powder: bool = false
 var applies_wall_pin: bool = false

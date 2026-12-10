@@ -287,7 +287,7 @@ func _rebuild_estate_point_lights() -> void:
 		var rad: float = float(sg.get("r", 64.0))
 		# 贴图直径 128px -> 半径 64px，按目标照明半径自适应缩放（比纯光晕更宽广以真实照亮周围墙面）
 		pl.texture_scale = clampf((rad * 2.15) / 64.0, 0.9, 4.8)
-		var base_e: float = float(sg.get("energy", clampf(col.a * 2.6, 0.45, 1.30)))
+		var base_e: float = float(sg.get("energy", clampf(col.a * 2.95, 0.55, 1.48)))
 		pl.energy = base_e
 		pl.blend_mode = Light2D.BLEND_MODE_ADD
 		pl.range_z_min = -4
@@ -555,10 +555,11 @@ func _draw_additive_glows() -> void:
 		var flk_amt: float = float(sg.get("flicker", 0.08))
 		var ph: float = float(sg.get("phase", 0.0))
 		var flick: float = 1.0 + (sin(_time * 6.5 + ph) * 0.55 + sin(_time * 13.7 + ph * 1.7) * 0.45) * flk_amt
-		var rad: float = float(sg.get("r", 48.0)) * 0.55 * (0.96 + 0.04 * flick)
+		# PixelCore "Landed Bloom" 原则：大幅收紧纯加色空气晕以消除暗墙上的灰蒙"肥皂泡"，墙面受光由 PointLight2D 乘材质底色着陆
+		var rad: float = float(sg.get("r", 48.0)) * 0.38 * (0.96 + 0.04 * flick)
 		var col: Color = sg["col"]
-		_draw_bloom(_glow_layer, spos, Vector2(rad, rad), Color(col.r, col.g, col.b, col.a * 0.65 * flick))
-		_draw_bloom(_glow_layer, spos, Vector2(rad * 0.34, rad * 0.34), Color(1.0, 0.94, 0.78, col.a * 0.52 * flick))
+		_draw_bloom(_glow_layer, spos, Vector2(rad, rad), Color(col.r, col.g, col.b, col.a * 0.34 * flick))
+		_draw_bloom(_glow_layer, spos, Vector2(rad * 0.30, rad * 0.30), Color(1.0, 0.94, 0.78, col.a * 0.46 * flick))
 
 	# 2. 地下矿洞动态扫描可视范围内的火把、灯笼、秘银/金/血晶矿脉与发光菌岩
 	if mode == "mine" and tile_world != null:

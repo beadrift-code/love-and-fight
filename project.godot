@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Love and Fight"
+config/name="鸦巢"
 config/description="暗黑奇幻横版挖掘 × 塔科夫式地底搜打撤 × 怪物娘筑巢恋爱"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
@@ -18,6 +18,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 [autoload]
 
 AudioManager="*res://scripts/autoload/audio_manager.gd"
+UiFeedback="*res://scripts/autoload/ui_feedback.gd"
 ItemDB="*res://scripts/autoload/item_db.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 SaveSystem="*res://scripts/autoload/save_system.gd"

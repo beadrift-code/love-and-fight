@@ -99,6 +99,18 @@ static func run(host: Node, check: Callable) -> void:
 	GameState.prepare_night_raid(11731)
 	var raid := AbyssRaidScene.new()
 	host.add_child(raid)
+	var quick_gun := ItemInstance.create("wpn_mlock_t3_carbine")
+	GameState.equip_item_instance("primary",quick_gun)
+	var base_reload := GameState.get_reload_speed_mult()
+	quick_gun.affixes = [{"id":"quick","value":15}]
+	GameState.primary_mag = {"count":0,"ammo_id":"ammo_lead"}
+	GameState.rig_inv.add_item_auto("ammo_lead",8)
+	var readout := CombatReadout.for_actor(raid.player)
+	var reload_started := raid.player.start_reload()
+	check.call(reload_started and is_equal_approx(GameState.get_reload_speed_mult(),base_reload*1.15)
+		and is_equal_approx(raid.player.reload_total,float(ItemDB.get_item(quick_gun.def_id).reload_time)/(base_reload*1.15))
+		and readout != null and readout._trait_id=="quick","快手实际缩短换弹动作，并在同一次换弹点亮对应词条")
+	raid.player.reload_timer = 0.0
 	var armory := GridInventory.new(6,4)
 	var seen_parts := {}
 	for i in 256:
@@ -107,9 +119,34 @@ static func run(host: Node, check: Callable) -> void:
 		for it in armory.items:
 			if ItemDB.get_item(it.def_id).cat=="mod" and not it.searched: seen_parts[it.def_id] = true
 	check.call(seen_parts.size()==GearCraft.PARTS.size(),"The actual mine armory stocks all twelve physical parts including gold attachments")
+	var chest_rates := {}
+	for type: String in ["normal","special","high","locked_safe","puzzle_vault","boss_room"]:
+		var with_gear := 0
+		for sample in 1000:
+			for entry in raid._roll_container_loot(rng,type,3,1.0):
+				if entry.begins_with("@"): continue
+				if ItemDB.get_item(entry).cat in GearCraft.ROLLABLE+["bag","rig"]:
+					with_gear += 1
+					break
+		chest_rates[type] = with_gear
+	check.call(chest_rates.normal in range(15,61) and chest_rates.high in range(85,155) and chest_rates.boss_room in range(250,355),"箱子每千次装备抽取处于新概率区间")
+	var kill_rates := {}
+	for kind: String in ["slime","shadow_assassin","mini_spider_queen","boss_warden"]:
+		var drops := 0
+		for sample in 1000:
+			var storage := GridInventory.new(6,4)
+			if raid._stock_enemy_equipment(storage,rng,kind,raid.player.position): drops += 1
+		kill_rates[kind] = drops
+	check.call(kill_rates.slime>0 and kill_rates.slime<kill_rates.shadow_assassin and kill_rates.shadow_assassin<kill_rates.mini_spider_queen and kill_rates.mini_spider_queen<kill_rates.boss_warden and kill_rates.boss_warden<370,"普通怪、精英、小首领与首领分别稀有掉装")
+	print("EQUIPMENT PER 1000 | chests ",chest_rates," | enemies ",kill_rates)
 	raid._on_enemy_killed("boss_warden",raid.player.position)
 	var corpse: GridInventory = raid.chests.back().container
 	var boss_gear: ItemInstance
+	# A kill can leave only a trophy. Exercise the same reward path with seeded rolls.
+	rng.seed = 3057
+	for trial in 64:
+		if corpse.items.any(func(it): return ItemDB.get_item(it.def_id).cat in GearCraft.ROLLABLE): break
+		raid._stock_enemy_equipment(corpse,rng,"boss_warden",raid.player.position)
 	for it in corpse.items:
 		if ItemDB.get_item(it.def_id).cat in GearCraft.ROLLABLE: boss_gear = it
 	check.call(boss_gear!=null and boss_gear.quality>=4 and not boss_gear.searched,"Defeating the guardian creates an appraisable rolled item in its corpse")

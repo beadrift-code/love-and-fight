@@ -28,6 +28,22 @@ var _hint: StringName
 var _hint_left := 0.0
 
 
+var _trait_id := ""
+var _trait_time := 0.0
+var _trait_color := CombatMarks.GOLD
+
+static func trigger_trait(actor: Node2D, gear: ItemInstance, key: String) -> void:
+	if gear == null: return
+	for a in gear.affixes:
+		if a.id!=key and GearCraft.SEAL_EFFECT.get(a.id,"")!=key: continue
+		var display := for_actor(actor)
+		if display == null: return
+		display._trait_id = a.id
+		display._trait_time = 1.15
+		display._trait_color = ItemDB.get_rarity_info(gear.quality).color
+		display.queue_redraw()
+		return
+
 func _ready() -> void:
 	add_to_group(&"combat_readout")
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -119,6 +135,7 @@ func _add_impact(actor: Node2D, at: Vector2, mark: StringName, amount: int, colo
 func _process(delta: float) -> void:
 	if not is_instance_valid(viewer):
 		return
+	_trait_time = maxf(0,_trait_time-delta)
 	for key in _impacts.keys():
 		var hit: Impact = _impacts[key]
 		hit.age += delta
@@ -149,6 +166,14 @@ func _draw() -> void:
 	_draw_conditions(camera)
 	for hit: Impact in _impacts.values():
 		_draw_hit(hit, camera)
+	if _trait_time>0 and not viewer.controls_locked:
+		var title: String = GearCraft.AFFIX[_trait_id][0]
+		var width := ceili(TEXT.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x)+27
+		var at := Vector2(8,61)
+		draw_rect(Rect2(at,Vector2(width,19)),Color("#211e2bef"))
+		draw_rect(Rect2(at,Vector2(2,19)),_trait_color)
+		draw_texture_rect_region(CombatMarks.ATLAS,Rect2(at+Vector2(4,1),Vector2(16,16)),CombatMarks.region(GearCraft.TRAIT_MARK[_trait_id]))
+		draw_string(TEXT,at+Vector2(22,14),title,HORIZONTAL_ALIGNMENT_LEFT,-1,12,_trait_color)
 	if _arc_left > 0.0 and not _arc_direction.is_zero_approx():
 		var center := camera * (viewer.global_position + Vector2(0, -18))
 		var r := 17.0 + (1.0 - _arc_left / ARC_TIME) * 4.0

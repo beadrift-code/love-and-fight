@@ -13,39 +13,57 @@ STONE = "#706670"
 DARK_STONE = "#504954"
 MOSS = "#747658"
 ARCHITECTURE = (
-    ((3, 12, 502, 423), (115, 94)),
-    ((508, 15, 1023, 424), (116, 88)),
-    ((1032, 10, 1534, 423), (113, 92)),
-    ((22, 429, 288, 991), (60, 128)),
-    ((292, 525, 992, 991), (153, 90)),
-    ((993, 425, 1530, 991), (132, 125)),
+    ((3, 12, 502, 423), (230, 188)),
+    ((508, 15, 1023, 424), (232, 176)),
+    ((1032, 10, 1534, 423), (226, 184)),
+    ((22, 429, 288, 991), (120, 256)),
+    ((292, 525, 992, 991), (306, 180)),
+    ((993, 425, 1530, 991), (264, 250)),
 )
 
 
-def cutout(source, bounds, max_size, colors):
-    part = source.crop(bounds)
-    solid = part.getchannel("A").point(lambda a: 255 if a >= 116 else 0)
-    part.putalpha(solid)
-    part = part.crop(solid.getbbox())
-    part.thumbnail(max_size, Image.Resampling.BOX)
-    alpha = part.getchannel("A").point(lambda a: 255 if a >= 110 else 0)
+def finish_sprite(part, colors):
+    alpha = part.getchannel("A").point(lambda a: 255 if a >= 115 else 0)
     result = part.convert("RGB").quantize(colors=colors, method=Image.Quantize.MEDIANCUT,
                                           dither=Image.Dither.NONE).convert("RGBA")
     result.putalpha(alpha)
     return result
 
 
-def sprite_sheet(master, entries, cell_size, columns, destination, colors=52):
+def cutout(source, bounds, max_size, colors):
+    part = source.crop(bounds)
+    silhouette = part.getchannel("A").point(lambda a: 255 if a >= 116 else 0)
+    part = part.crop(silhouette.getbbox())
+    part.thumbnail(max_size, Image.Resampling.LANCZOS)
+    return finish_sprite(part, colors)
+
+
+def storey_front(master, left, right, width, courses):
+    """Register the painted sills to the walkable floors, measured from the ground."""
+    source = Image.open(MASTERS / master).convert("RGBA")
+    front = Image.new("RGBA", (width, sum(height for _, _, height in courses)))
+    y = 0
+    for top, bottom, height in courses:
+        band = source.crop((left, top, right, bottom))
+        front.paste(band.resize((width, height), Image.Resampling.LANCZOS), (0, y))
+        y += height
+    return finish_sprite(front, 144)
+
+
+def sprite_sheet(master, entries, cell_size, columns, destination, replacements=None):
     source = Image.open(MASTERS / master).convert("RGBA")
     width, height = cell_size
     rows = (len(entries) + columns - 1) // columns
-    sheet = Canvas(columns * width, rows * height)
+    sheet = Image.new("RGBA", (columns * width, rows * height))
     for i, (bounds, fit) in enumerate(entries):
-        part = cutout(source, bounds, fit, colors)
+        if replacements and i in replacements:
+            part = replacements[i]
+        else:
+            part = cutout(source, bounds, fit, 112)
         x = (i % columns) * width + (width - part.width) // 2
         y = (i // columns + 1) * height - part.height
         sheet.paste(part, (x, y))
-    save(sheet.im, destination)
+    sheet.save(SPRITES / destination)
 
 
 def room_walls():
@@ -56,9 +74,9 @@ def room_walls():
         column, row = i % 2, i // 2
         left, right = (0, 949) if column == 0 else (949, source.width)
         top, bottom = (0, 276, 554)[row], (276, 554, source.height)[row]
-        wall = source.crop((left, top, right, bottom)).resize((128, 56), Image.Resampling.BOX)
-        wall = wall.quantize(colors=64, dither=Image.Dither.NONE).convert("RGB")
-        save(wall, f"furniture/room_{name}.png")
+        wall = source.crop((left, top, right, bottom)).resize((256, 112), Image.Resampling.LANCZOS)
+        wall = wall.quantize(colors=112, dither=Image.Dither.NONE).convert("RGB")
+        wall.save(SPRITES / f"furniture/room_{name}.png")
 
 
 def boundary():
@@ -182,25 +200,40 @@ def smoke(frame):
     return canvas.im
 
 
-def build():
-    sprite_sheet("estate_architecture.png", ARCHITECTURE, (160, 170), 3,
-                 "furniture/estate_buildings.png")
+def build_lords_house():
+    source = Image.open(MASTERS / "estate_lords_house.png").convert("RGBA")
+    cutout(source, (0,0,*source.size), (608,255), 144).save(SPRITES / "furniture/estate_lords_house.png")
+
+
+def build_scenery():
+    build_lords_house()
+    hall = storey_front("estate_guildhall.png", 14, 1238, 264,
+                        ((0, 576, 128), (576, 854, 64), (854, 1230, 64)))
+    hall.save(SPRITES / "furniture/estate_guildhall.png")
+    joinery = storey_front("estate_joinery.png", 39, 1291, 232,
+                           ((5, 802, 148), (802, 1149, 64)))
+    sprite_sheet("estate_architecture.png", ARCHITECTURE, (320, 340), 3,
+                 "furniture/estate_buildings.png", {1: joinery})
     sprite_sheet("estate_gate.png", (
-        ((25, 0, 1120, 710), (90, 76)), ((1136, 0, 1423, 710), (19, 47)),
-        ((1425, 0, 2172, 710), (66, 38)),
-    ), (90, 76), 3, "furniture/estate_gate.png")
+        ((25, 0, 1120, 710), (180, 152)), ((1136, 0, 1423, 710), (38, 94)),
+        ((1425, 0, 2172, 710), (132, 76)),
+    ), (180, 152), 3, "furniture/estate_gate.png")
     sprite_sheet("estate_roofs.png", (
-        ((0, 0, 2172, 399), (150, 51)), ((0, 399, 2172, 724), (150, 51))
-    ), (150, 51), 2, "furniture/estate_roofs.png")
+        ((0, 0, 2172, 399), (300, 102)), ((0, 399, 2172, 724), (300, 102))
+    ), (300, 102), 2, "furniture/estate_roofs.png")
     sprite_sheet("estate_props.png", (
-        ((7, 4, 423, 479), (42, 37)), ((440, 16, 1090, 478), (70, 45)),
-        ((1092, 9, 1536, 477), (34, 35)), ((0, 579, 533, 1013), (43, 27)),
-        ((585, 479, 909, 1013), (27, 39)), ((969, 566, 1532, 1013), (47, 35)),
-    ), (72, 48), 3, "furniture/estate_fittings.png")
+        ((7, 4, 423, 479), (84, 74)), ((440, 16, 1090, 478), (140, 90)),
+        ((1092, 9, 1536, 477), (68, 70)), ((0, 579, 533, 1013), (86, 54)),
+        ((585, 479, 909, 1013), (54, 78)), ((969, 566, 1532, 1013), (94, 70)),
+    ), (144, 96), 3, "furniture/estate_fittings.png")
     room_walls()
     skyline = Image.open(MASTERS / "estate_skyline.png").convert("RGBA")
-    strip_art = cutout(skyline, (0, 0, *skyline.size), (768, 235), 40)
-    save(strip_art, "backgrounds/estate_skyline.png")
+    strip_art = cutout(skyline, (0, 0, *skyline.size), (1536, 470), 80)
+    strip_art.save(SPRITES / "backgrounds/estate_skyline.png")
+
+
+def build():
+    build_scenery()
     save(boundary(), "furniture/estate_boundary.png")
     save(banners(), "furniture/estate_livery.png")
     build_workers()

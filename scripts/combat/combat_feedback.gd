@@ -32,7 +32,7 @@ const WEAPON_FEEL: Dictionary = {
 	"shield": {
 		"weight": "medium", "windup": 0.075, "active": 0.085, "recovery": 0.155,
 		"lunge": 95.0, "poise_dmg": 34.0, "hitstop": 0.058, "shake": 3.6,
-		"swing_vfx": "shield-block", "swing_sfx": "sfx_parry", "swing_pitch": 0.85,
+		"swing_vfx": "shield-block", "swing_sfx": "sfx_shield_swing", "swing_pitch": 0.85,
 	},
 	"axe": {
 		"weight": "heavy", "windup": 0.125, "active": 0.095, "recovery": 0.210,
@@ -47,7 +47,7 @@ const WEAPON_FEEL: Dictionary = {
 	"flail": {
 		"weight": "heavy", "windup": 0.118, "active": 0.105, "recovery": 0.195,
 		"lunge": 76.0, "poise_dmg": 38.0, "hitstop": 0.068, "shake": 4.2,
-		"swing_vfx": "hammer-smash", "swing_sfx": "sfx_heavy_swing", "swing_pitch": 0.90,
+		"swing_vfx": "hammer-smash", "swing_sfx": "sfx_chain_swing", "swing_pitch": 0.90,
 	},
 	"shortbow": {"weight": "light", "poise_dmg": 9.0, "hitstop": 0.018, "shake": 1.3},
 	"longbow": {"weight": "medium", "poise_dmg": 22.0, "hitstop": 0.036, "shake": 2.4},
@@ -84,16 +84,17 @@ static func apply_local_hitstop(attacker: Node, targets: Array, base_dur: float,
 
 static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit_dir: Vector2,
 		outcome: String, final_dmg: int, is_crit: bool, is_execution: bool,
-		armor_broken: bool, poise_broken: bool, is_kill: bool, shake_base: float = 2.8, target: Node2D = null, strike := WeaponVfx.Strike.PLAIN) -> void:
+		armor_broken: bool, poise_broken: bool, is_kill: bool, shake_base: float = 2.8, target: Node2D = null, strike := WeaponVfx.Strike.PLAIN, heavy_contact := false) -> void:
 	if parent == null:
 		return
 	var impact := WeaponVfx.Contact.FLESH
 	var mark: StringName = &""
 	var tint := CombatMarks.PAPER
 
+	_play_impact(outcome, is_crit, is_execution, armor_broken, poise_broken and not is_kill, heavy_contact)
+
 	# 1. Execution Strike (最高优先级演出)
 	if is_execution:
-		AudioManager.play_sfx("sfx_execute", -1.5, 0.05)
 		impact = WeaponVfx.Contact.EXECUTE
 		mark = &"execute"
 		tint = CombatMarks.ROSE
@@ -101,15 +102,11 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 		Fx.camera_punch_zoom(tree, 1.055, 0.11)
 	# 2. Blocked by High-Tier Armor (清脆弹刀火花)
 	elif outcome == "block":
-		AudioManager.play_sfx("sfx_ricochet", -4.0, 0.10)
-		AudioManager.play_sfx("sfx_parry", -7.0, 0.12)
 		impact = WeaponVfx.Contact.BLOCK
 		mark = &"block"
 		Fx.directional_shake(tree, -hit_dir, 1.6, 0.08)
 	# 3. Partial Penetration (金属闷响 + 碎火花带血)
 	elif outcome == "partial":
-		AudioManager.play_sfx("sfx_hit", -5.0, 0.10)
-		AudioManager.play_sfx("sfx_ricochet", -10.0, 0.14)
 		impact = WeaponVfx.Contact.PARTIAL
 		if is_crit:
 			mark = &"crit"
@@ -118,30 +115,41 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 	# 4. Full Penetration or Unarmored Flesh (沉重肉响 + 血雾飞溅)
 	else:
 		if is_crit:
-			AudioManager.play_sfx("sfx_hit_crit", -2.5, 0.07)
 			impact = WeaponVfx.Contact.CRITICAL
 			mark = &"crit"
 			tint = CombatMarks.GOLD
-		else:
-			AudioManager.play_sfx("sfx_hit", -5.0, 0.10)
 		Fx.directional_shake(tree, hit_dir, shake_base * (1.30 if is_crit else 1.0), 0.12)
 		if is_crit:
 			Fx.camera_punch_zoom(tree, 1.032, 0.08)
 
 	# 5. Secondary Milestone Events: Armor Shatter / Poise Break / Kill Punch
 	if armor_broken:
-		AudioManager.play_sfx("sfx_crate_smash", -3.0, 0.08)
 		if not is_execution:
 			impact = WeaponVfx.Contact.SHATTER
 			mark = &"shatter"
 		Fx.camera_punch_zoom(tree, 1.04, 0.09)
-	if poise_broken and not is_kill:
-		AudioManager.play_sfx("sfx_stagger_break", -2.5, 0.06)
-	if strike in [WeaponVfx.Strike.HEW, WeaponVfx.Strike.BELL] and outcome != "block":
-		AudioManager.play_sfx_at("sfx_land_heavy", hit_pos, -10.0, 0.06)
 	var subject := target if target != null else parent as Node2D
 	if subject != null:
 		CombatReadout.pop(subject, mark, final_dmg, tint, hit_pos)
 	if is_kill:
 		Fx.directional_shake(tree, hit_dir, maxf(3.6, shake_base * 1.2), 0.13)
 	WeaponVfx.strike_contact(parent, hit_pos, hit_dir, strike, impact)
+
+
+static func _play_impact(outcome: String, crit: bool, execution: bool, broken: bool, stagger: bool, heavy: bool) -> void:
+	if execution:
+		AudioManager.play_sfx("sfx_heavy_execute" if heavy else "sfx_execute", -1.5, 0.05)
+	elif broken:
+		AudioManager.play_sfx("sfx_heavy_shatter" if heavy else "sfx_armor_break", -3, 0.06)
+	elif stagger:
+		AudioManager.play_sfx("sfx_heavy_stagger" if heavy else "sfx_stagger_break", -3, 0.06)
+	elif outcome == "block":
+		AudioManager.play_sfx("sfx_armor_block", -5, 0.09)
+	elif outcome == "partial":
+		AudioManager.play_sfx("sfx_armor_graze", -6, 0.08)
+	elif heavy:
+		AudioManager.play_sfx("sfx_heavy_hit", -2.5 if crit else -3.5, 0.06)
+	elif crit:
+		AudioManager.play_sfx("sfx_hit_crit", -2.5, 0.07)
+	else:
+		AudioManager.play_sfx("sfx_hit", -5, 0.10)

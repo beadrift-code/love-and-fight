@@ -2,6 +2,9 @@ extends Node
 ## 统一开源商用音效、环境音与背景音乐管理器（支持多变体随机池、防爆音限流、距离衰减与音量调节）
 
 const MAX_VOICES := 20
+# 普通声部最多 17 个，给危险预警、受伤和稀有发现留空间。
+const RESERVED_VOICES := 3
+const PRIORITY_CUES := ["sfx_boss_roar", "sfx_player_hurt", "sfx_parry_perfect", "sfx_execute", "sfx_heavy_execute", "sfx_heavy_shatter", "sfx_reveal_high", "sfx_armor_break", "sfx_storm_warning", "sfx_brood_call", "sfx_colossus_draw", "sfx_duke_draw", "sfx_warden_draw", "sfx_treasure"]
 const DEFAULT_COOLDOWN_MS := 42
 const SETTINGS_PATH := "user://audio_settings.cfg"
 
@@ -15,10 +18,15 @@ var _amb_base_db: float = -16.0
 var _variant_cache: Dictionary = {}   # sfx_name -> Array[AudioStream]
 var _last_variant: Dictionary = {}    # sfx_name -> int
 var _last_play_ms: Dictionary = {}    # sfx_name -> int
-var _active_voices: int = 0
+var _voices: Array[AudioStreamPlayer] = []
+var _rng := RandomNumberGenerator.new()
 var _quitting := false
 
-var muted: bool = false
+var muted: bool = false:
+	set(value):
+		muted = value
+		if is_node_ready():
+			_apply_channel_volumes()
 var master_vol: float = 1.0           # 0.0 .. 1.0
 var bgm_vol: float = 0.85             # 0.0 .. 1.0
 var sfx_vol: float = 0.90             # 0.0 .. 1.0
@@ -31,9 +39,11 @@ func _ready() -> void:
 		_load_settings()
 		get_tree().auto_accept_quit = false
 	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.bus = &"Music"
 	_bgm_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_bgm_player)
 	_amb_player = AudioStreamPlayer.new()
+	_amb_player.bus = &"Music"
 	_amb_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_amb_player)
 	_apply_channel_volumes()
@@ -75,10 +85,19 @@ func _vol_to_db(linear: float) -> float:
 
 
 func _apply_channel_volumes() -> void:
+	_set_bus_level(&"SFX", sfx_vol)
+	_set_bus_level(&"Music", bgm_vol)
 	if _bgm_player != null:
-		_bgm_player.volume_db = _bgm_base_db + _vol_to_db(master_vol * bgm_vol)
+		_bgm_player.volume_db = _bgm_base_db
 	if _amb_player != null:
-		_amb_player.volume_db = _amb_base_db + _vol_to_db(master_vol * bgm_vol)
+		_amb_player.volume_db = _amb_base_db
+
+
+func _set_bus_level(bus_name: StringName, level: float) -> void:
+	var bus := AudioServer.get_bus_index(bus_name)
+	var gain := master_vol * level
+	AudioServer.set_bus_volume_db(bus, _vol_to_db(gain))
+	AudioServer.set_bus_mute(bus, muted or gain <= 0.001)
 
 
 func _save_settings() -> void:
@@ -178,8 +197,6 @@ func _resolve_variants(sfx_name: String) -> Array:
 func play_sfx(sfx_name: String, vol_db: float = -4.0, pitch_jitter: float = 0.08, cooldown_ms: int = DEFAULT_COOLDOWN_MS) -> void:
 	if muted or master_vol <= 0.001 or sfx_vol <= 0.001:
 		return
-	if _active_voices >= MAX_VOICES:
-		return
 	var now_ms := Time.get_ticks_msec()
 	if cooldown_ms > 0 and _last_play_ms.has(sfx_name):
 		if now_ms - int(_last_play_ms[sfx_name]) < cooldown_ms:
@@ -187,26 +204,33 @@ func play_sfx(sfx_name: String, vol_db: float = -4.0, pitch_jitter: float = 0.08
 	var variants := _resolve_variants(sfx_name)
 	if variants.is_empty():
 		return
+	var player := _acquire_voice(sfx_name in PRIORITY_CUES)
+	if player == null: return
 	var idx := 0
 	if variants.size() > 1:
 		var prev := int(_last_variant.get(sfx_name, -1))
-		idx = randi() % variants.size()
-		if idx == prev:
-			idx = (idx + 1) % variants.size()
+		idx = _rng.randi_range(0, variants.size() - 1) if prev < 0 else (prev + _rng.randi_range(1, variants.size() - 1)) % variants.size()
 		_last_variant[sfx_name] = idx
 	_last_play_ms[sfx_name] = now_ms
-	var stream: AudioStream = variants[idx]
-	var player := AudioStreamPlayer.new()
-	player.stream = stream
-	player.volume_db = vol_db + _vol_to_db(master_vol * sfx_vol)
-	player.pitch_scale = randf_range(maxf(0.5, 1.0 - pitch_jitter), 1.0 + pitch_jitter)
-	_active_voices += 1
-	add_child(player)
-	player.finished.connect(func():
-		_active_voices = maxi(0, _active_voices - 1)
-		player.queue_free()
-	)
+	player.stream = variants[idx]
+	player.volume_db = vol_db
+	player.pitch_scale = _rng.randf_range(maxf(0.5, 1.0 - pitch_jitter), 1.0 + pitch_jitter)
 	player.play()
+
+
+func _acquire_voice(priority: bool) -> AudioStreamPlayer:
+	var limit := MAX_VOICES if priority else MAX_VOICES - RESERVED_VOICES
+	for i in mini(_voices.size(), limit):
+		if not _voices[i].playing:
+			return _voices[i]
+	if _voices.size() >= limit:
+		return null
+	var player := AudioStreamPlayer.new()
+	player.bus = &"SFX"
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(player)
+	_voices.append(player)
+	return player
 
 
 ## 带 2D 距离衰减的音效播放（用于怪物、爆炸与远处环境互动）

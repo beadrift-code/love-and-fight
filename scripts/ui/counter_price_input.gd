@@ -4,6 +4,7 @@ signal changed
 signal submitted
 
 const Desk := preload("res://scripts/ui/estate_desk.gd")
+const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
 const FONT := Desk.FONT
 const UNITS := ["金", "银", "铜"]
 const FACTORS := [100, 10, 1]
@@ -30,8 +31,8 @@ func _ready() -> void:
 		field.add_theme_font_override("font",FONT)
 		field.add_theme_font_size_override("font_size",14)
 		field.add_theme_color_override("font_color",COLORS[i])
-		field.add_theme_stylebox_override("normal",Desk.surface(Desk.INK,Desk.EDGE,3,1))
-		field.add_theme_stylebox_override("focus",Desk.surface(Desk.FELT,Desk.BRASS,3,1))
+		field.add_theme_stylebox_override("normal",CounterSkin.frame(CounterSkin.SLATE,3,2))
+		field.add_theme_stylebox_override("focus",CounterSkin.frame(CounterSkin.MOSS,3,2))
 		cell.add_child(field)
 		fields.append(field)
 		var unit := InventorySkin.label(cell,UNITS[i],COLORS[i])

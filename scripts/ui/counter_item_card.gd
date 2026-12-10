@@ -2,29 +2,46 @@ extends Control
 ## The same mounted artwork is used for sale lots and for goods under examination.
 
 const Desk := preload("res://scripts/ui/estate_desk.gd")
+const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
 const FONT := Desk.FONT
 
 const GOLD := InventorySkin.GOLD
-const PAPER := InventorySkin.PAPER
-const MUTED := InventorySkin.SILVER
+const PAPER := CounterSkin.INK
+const MUTED := CounterSkin.FADED
 const ART := Rect2(14,38,150,124)
 const IDS := [
-	"find_porter_badge", "find_tuition_medal", "find_rook_seal",
-	"arm_inquisitor_plate", "ammo_silver_ap", "med_antidote",
-	"find_cap_badge", "find_cask_seal", "find_ore_streakplate",
-	"find_spur_gear", "find_points_key", "find_lens_loupe",
-	"find_mourning_locket", "find_meridian_compass", "find_theater_opera_lens",
-	"find_engine_plate", "find_pilgrim_lantern", "relic_chalice",
-	"arm_t3_brigandine", "arm_t4_bloodcoat", "ammo_abyss_tungsten", "med_splint",
+	"find_porter_badge",
+	"find_tuition_medal",
+	"find_rook_seal",
+	"find_cap_badge",
+	"find_cask_seal",
+	"find_ore_streakplate",
+	"find_spur_gear",
+	"find_points_key",
+	"find_lens_loupe",
+	"find_mourning_locket",
+	"find_meridian_compass",
+	"find_theater_opera_lens",
+	"find_engine_plate",
+	"find_pilgrim_lantern",
+	"relic_chalice",
+	"find_founder_watch",
+	"find_oldmoon_astrolabe",
+	"find_rift_goblet",
+]
+# A loupe can distinguish broad silhouettes before individual marks resolve.
+const SHAPES := [
+	["find_porter_badge","find_tuition_medal","find_cap_badge"],
+	["find_rook_seal","find_cask_seal","find_spur_gear"],
+	["find_lens_loupe","find_meridian_compass","find_mourning_locket","find_founder_watch","find_oldmoon_astrolabe"],
+	["find_engine_plate","find_ore_streakplate","find_points_key"],
+	["find_theater_opera_lens","find_pilgrim_lantern","relic_chalice","find_rift_goblet"],
 ]
 # Observations are indexed by physical feature. Similar features are deliberately shared across lookalikes.
 const MARKS := [
 	["深刻编号", "磨亮的铜边", "皮革挂耳"],
 	["灯与书的浅纹", "磨亮的铜边", "褪色织带"],
 	["鸦首刻面", "磨亮的铜边", "底部反刻字"],
-	["分片锻纹", "松动的铆钉", "皮革挂耳"],
-	["成排银尖", "匣盖包角", "木匣搭扣"],
-	["绿色药液", "瓶颈蜡封", "药师标签"],
 	["双脚别针", "磨亮的铜边", "交叉矿镐"],
 	["扭合铁丝", "压扁铅饼", "未剪丝尾"],
 	["三色矿痕", "无釉白瓷", "边角崩口"],
@@ -37,18 +54,14 @@ const MARKS := [
 	["日出浮雕", "磨亮的铜边", "穿钉耳孔"],
 	["分格云母窗", "黄铜提环", "烟熏暗面"],
 	["镀金杯沿", "浮雕杯壁", "底座瓣纹"],
-	["分片锻纹", "松动的铆钉", "靛色衬里"],
-	["礼装金纹", "暗红下摆", "束袖护片"],
-	["黑钨弹芯", "匣盖包角", "木匣搭扣"],
-	["橡木夹板", "麻布绑带", "成对木柄"],
+	["升笼时刻","黄铜表壳","双页铰链"],
+	["中央空孔","黄铜刻环","星位游标"],
+	["深红杯壁","镀金杯沿","底座瓣纹"],
 ]
 const SITES := [
 	[Vector2(.48,.67), Vector2(.82,.82), Vector2(.51,.20)],
 	[Vector2(.52,.59), Vector2(.86,.73), Vector2(.49,.16)],
 	[Vector2(.37,.14), Vector2(.30,.73), Vector2(.60,.88)],
-	[Vector2(.48,.45), Vector2(.72,.28), Vector2(.25,.76)],
-	[Vector2(0.280,0.619), Vector2(0.435,0.144), Vector2(0.494,0.806)],
-	[Vector2(0.279,0.632), Vector2(0.337,0.160), Vector2(0.798,0.660)],
 	[Vector2(0.226,0.704), Vector2(0.550,0.304), Vector2(0.450,0.425)],
 	[Vector2(0.121,0.218), Vector2(0.360,0.446), Vector2(0.788,0.489)],
 	[Vector2(0.493,0.511), Vector2(0.693,0.268), Vector2(0.640,0.861)],
@@ -61,10 +74,9 @@ const SITES := [
 	[Vector2(0.502,0.282), Vector2(0.836,0.675), Vector2(0.150,0.739)],
 	[Vector2(0.334,0.604), Vector2(0.518,0.042), Vector2(0.721,0.688)],
 	[Vector2(0.289,0.121), Vector2(0.613,0.357), Vector2(0.485,0.868)],
-	[Vector2(0.197,0.478), Vector2(0.463,0.540), Vector2(0.729,0.853)],
-	[Vector2(0.495,0.692), Vector2(0.279,0.790), Vector2(0.162,0.344)],
-	[Vector2(0.327,0.458), Vector2(0.482,0.101), Vector2(0.196,0.804)],
-	[Vector2(0.616,0.137), Vector2(0.438,0.530), Vector2(0.241,0.875)],
+	[Vector2(.52,.54),Vector2(.56,.16),Vector2(.31,.64)],
+	[Vector2(.50,.59),Vector2(.85,.58),Vector2(.68,.49)],
+	[Vector2(.48,.28),Vector2(.51,.08),Vector2(.50,.88)],
 ]
 
 var item_id := ""
@@ -74,22 +86,29 @@ signal observed
 signal lens_changed(active: bool)
 
 var quantity := 1
-var condition := 1.0
-var extra_range := Vector2i.ZERO
-var extra_tag := ""
+var compact := false
+var opinion_seed := 0
+var opinion: Dictionary = {}
+var spinning := false
+var elapsed := 0.0
+var pending_mark := -1
+var verifying := false
+var _ring := Control.new()
+signal verification_finished
+const SCAN_TIME := 0.75
+
+func art_bounds() -> Rect2:
+	return Rect2(11,30,128,91) if compact else ART
 var stock := -1
 var unknown := false
 var revealed := false
 var lens := false
 var found: Array[int] = []
-var estimate := ""
-var estimate_value := ""
 var lens_pos := ART.get_center()
 var _art := TextureRect.new()
 var _material := ShaderMaterial.new()
 var _key_site := -1
-var _estimate_tween: Tween
-var _estimate_progress := 0.0
+signal candidates_changed
 
 
 func _ready() -> void:
@@ -101,15 +120,18 @@ func _ready() -> void:
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	add_child(_art)
+	add_child(_ring)
+	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ring.draw.connect(_draw_ring)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
 
 
-func display(id: String, sample := -1, units := 1, condition_factor := 1.0, bundle_range := Vector2i.ZERO, bundle_tag := "") -> void:
+func display(id: String, sample := -1, units := 1, seed_value := 0) -> void:
 	quantity = units
-	condition = condition_factor
-	extra_range = bundle_range
-	extra_tag = bundle_tag
+	opinion_seed = seed_value
+	stop_scan()
 	stock = sample
 	item_id = id
 	caption = ""
@@ -118,27 +140,27 @@ func display(id: String, sample := -1, units := 1, condition_factor := 1.0, bund
 	revealed = false
 	lens = false
 	found.clear()
-	estimate = ""
-	estimate_value = ""
-	if _estimate_tween: _estimate_tween.kill()
-	_estimate_progress = 0.0
+	opinion.clear()
 	_key_site = -1
 	_art.texture = InventorySkin.item_preview(item_id)
 	if _art.texture == null:
 		_art.texture = InventorySkin.symbol("sealed")
 	var native := _art.texture.get_size().max(Vector2.ONE)
-	_art.size = (native * minf(ART.size.x/native.x, ART.size.y/native.y)).round()
-	_art.position = (ART.get_center()-_art.size/2).round()
-	lens_pos = ART.get_center()
+	_art.size = (native * minf(art_bounds().size.x/native.x, art_bounds().size.y/native.y)).round()
+	_art.position = (art_bounds().get_center()-_art.size/2).round()
+	lens_pos = art_bounds().get_center()
 	_sync_lens()
 
 
 func toggle_lens() -> void:
-	if not unknown or revealed: return
+	if not unknown or revealed or spinning: return
 	lens = not lens
 	lens_changed.emit(lens)
 	_key_site = -1
-	if lens: grab_focus()
+	if lens:
+		grab_focus()
+		_appraise()
+	else: candidates_changed.emit()
 	_sync_lens()
 
 
@@ -153,7 +175,7 @@ func _site(index: int) -> Vector2:
 
 
 func examine(at: Vector2) -> void:
-	if not lens or revealed: return
+	if not lens or revealed or spinning: return
 	lens_pos = at
 	var nearest := -1
 	var distance := 12.0
@@ -163,9 +185,8 @@ func examine(at: Vector2) -> void:
 			nearest = i
 			distance = gap
 	if nearest >= 0 and nearest not in found:
-		found.append(nearest)
-		observed.emit()
-		if found.size() >= 2: _appraise()
+		pending_mark = nearest
+		_begin_scan(false)
 	_sync_lens()
 
 
@@ -173,48 +194,78 @@ func restore_marks(saved: Array) -> void:
 	if not unknown: return
 	for index in saved:
 		if int(index) in [0,1,2] and int(index) not in found: found.append(int(index))
-	if found.size() >= 2:
-		_appraise(false)
-		_estimate_progress = 1.0
+	if not found.is_empty(): _appraise()
 	_sync_lens()
 
 
-func _appraise(animate := true) -> void:
-	# Equal priors. Each matching observation strongly outweighs mismatches across the expanded catalogue.
-	var total := 0
-	var winner := 0
-	var strongest := 0
-	for candidate in range(IDS.size()):
-		var weight := 1
-		for feature in found:
-			if MARKS[candidate][feature] == MARKS[stock][feature]: weight *= 7
-		total += weight
-		if weight > strongest:
-			strongest = weight
-			winner = candidate
-	var confidence := float(strongest)/total
-	var data := ItemDB.get_item(IDS[winner])
-	var value := maxi(1,roundi(int(data.sell_value)*quantity*condition))
-	var spread := 0.12 + (1.0-confidence)*0.55
-	var lo := maxi(1, floori(value * (1.0 - spread))) + extra_range.x
-	var hi := ceili(value * (1.0 + spread)) + extra_range.y
-	estimate = "%s  %d%%" % [data.name,roundi(confidence*100)]
-	var prefix := extra_tag + " " if not extra_tag.is_empty() else ""
-	estimate_value = "%s%s～%s" % [prefix, GameState.format_money(lo), GameState.format_money(hi)]
+func _appraise() -> void:
+	opinion = judge(item_id,found,opinion_seed,quantity)
+	candidates_changed.emit()
 
-	if animate and found.size() == 2:
-		AudioManager.play_sfx("sfx_rummage",-12)
-		_estimate_tween = create_tween()
-		_estimate_tween.tween_method(_open_estimate,0.0,1.0,0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	elif found.size() >= 2:
-		if _estimate_tween: _estimate_tween.kill()
-		_estimate_progress = 1.0
+static func judge(id: String, marks: Array, seed_value: int, units := 1) -> Dictionary:
+	if marks.size()<2 or id not in IDS: return {}
+	var mask := 0
+	for mark in marks: mask |= 1 << int(mark)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d/%d" % [seed_value,mask]).hash()
+	var thorough := marks.size()==3
+	if rng.randf() < (0.13 if thorough else 0.24): return {"unsure":true}
+	var confidence := rng.randi_range(6,8) if thorough else rng.randi_range(4,6)
+	var guess := id
+	if rng.randf()>=confidence/10.0:
+		var options: Array[String] = []
+		for group: Array in SHAPES:
+			if id not in group: continue
+			for other: String in group:
+				if other==id: continue
+				options.append(other)
+				for mark in marks:
+					if MARKS[IDS.find(other)][mark]==MARKS[IDS.find(id)][mark]: options.append(other)
+		if not options.is_empty(): guess = options[rng.randi_range(0,options.size()-1)]
+	return {"id":guess,"confidence":confidence,"value":EstateBusiness.resale_value(guess)*units,"unsure":false}
 
+func _begin_scan(final_check: bool) -> void:
+	verifying = final_check
+	spinning = true
+	elapsed = 0
+	AudioManager.play_sfx("sfx_lens", -12, 0.03)
+	_ring.queue_redraw()
 
-func _open_estimate(value: float) -> void:
-	_estimate_progress = value
-	queue_redraw()
+func stop_scan() -> void:
+	spinning = false
+	verifying = false
+	pending_mark = -1
+	elapsed = 0
+	_ring.queue_redraw()
 
+func _process(delta: float) -> void:
+	if not spinning or not is_visible_in_tree(): return
+	elapsed += delta
+	_ring.queue_redraw()
+	if elapsed < (1.15 if verifying else SCAN_TIME): return
+	var final_check := verifying
+	var index := pending_mark
+	stop_scan()
+	if final_check:
+		reveal()
+		AudioManager.play_sfx("sfx_appraised", -7, 0.02)
+		verification_finished.emit()
+	elif index>=0 and index not in found:
+		found.append(index)
+		observed.emit()
+		_appraise()
+		_sync_lens()
+		AudioManager.play_sfx("sfx_clue", -13, 0.04)
+
+func _draw_ring() -> void:
+	if not spinning: return
+	var at := art_bounds().get_center() if verifying else _site(pending_mark)
+	var angle := elapsed*TAU*1.6
+	_ring.draw_circle(at,12,Color("#202226de"))
+	_ring.draw_arc(at,10,0,TAU,32,Desk.EDGE,1.0)
+	_ring.draw_arc(at,10,angle,angle+4.4,26,Desk.BRASS,2.0)
+	_ring.draw_line(at+Vector2(2,2),at+Vector2(5,5),Desk.CREAM,2)
+	_ring.draw_arc(at-Vector2.ONE,4,0,TAU,16,Desk.CREAM,1.0)
 
 func _sync_lens() -> void:
 	_material.set_shader_parameter("obscured", unknown and not revealed)
@@ -229,12 +280,12 @@ func _sync_lens() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not unknown or revealed: return
-	if event is InputEventMouseMotion and lens:
-		lens_pos = event.position.clamp(ART.position,ART.end)
+	if not unknown or revealed or spinning: return
+	if event is InputEventMouseMotion and lens and not spinning:
+		lens_pos = event.position.clamp(art_bounds().position,art_bounds().end)
 		_sync_lens()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		if ART.has_point(event.position):
+		if art_bounds().has_point(event.position):
 			if not lens: toggle_lens()
 			examine(event.position)
 			accept_event()
@@ -255,22 +306,32 @@ func _line(words: String, y: int, color := PAPER, font_size := 12) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Desk.INK)
-	draw_rect(Rect2(Vector2.ZERO,size),Desk.EDGE,false,1)
-	var mat := ART.grow(4)
-	draw_rect(mat,Desk.FELT)
-	draw_rect(mat,Desk.EDGE,false,1)
-	InventorySkin.corners(self,mat,Desk.BRASS)
-	for i in range(3):
-		if unknown and not revealed:
-			draw_rect(Rect2(73+i*13,227,8,2),Desk.BRASS if i in found else Desk.EDGE)
-	if has_focus() and lens: InventorySkin.corners(self,ART.grow(1),GOLD)
+	draw_style_box(CounterSkin.frame(CounterSkin.VELLUM),Rect2(Vector2.ZERO,size))
+	var mat := art_bounds().grow(3)
+	draw_style_box(CounterSkin.frame(CounterSkin.MOSS if compact else CounterSkin.WINE),mat)
+	if compact and unknown:
+		for i in 3:
+			var at := Vector2(size.x/2-15+i*15,size.y-10)
+			draw_circle(at,3,CounterSkin.FADED)
+			draw_circle(at,2,CounterSkin.RUBRIC if i in found else Color("#cfb78c"))
+	if has_focus() and lens: InventorySkin.corners(self,art_bounds().grow(1),GOLD)
 	var known := not unknown or revealed
 	var title := "来历待辨"
 	if known and not item_id.is_empty():
 		title = str(ItemDB.get_item(item_id).name)
-	draw_line(Vector2(12,30),Vector2(size.x-12,30),Desk.EDGE)
-	_line(title,22,Desk.BRASS,14)
+	var divider := 24 if compact else 30
+	draw_line(Vector2(12,divider),Vector2(size.x-12,divider),Desk.EDGE)
+	_line(title,18 if compact else 22,CounterSkin.INK,12 if compact else 14)
+	if compact:
+		if known:
+			_line("预估价值" if revealed else caption,142,MUTED)
+			_line(GameState.format_money(EstateBusiness.resale_value(item_id)*quantity),159,CounterSkin.RUBRIC,14)
+		elif not opinion.is_empty() and not opinion.unsure:
+			_line("预估价值 · 待核",142,MUTED)
+			_line(GameState.format_money(opinion.value),159,CounterSkin.RUBRIC,14)
+		else:
+			_line("价值待定" if not found.is_empty() else "查验物痕",145,MUTED)
+		return
 	if not unknown:
 		_line(caption,188)
 		_line(note,211,MUTED)
@@ -281,11 +342,4 @@ func _draw() -> void:
 		_line("用放大镜查看细部",205)
 	else:
 		_line(" · ".join(found.map(func(i): return MARKS[stock][i])),179,PAPER,10)
-		if estimate.is_empty():
-			_line("再找一处独立痕迹",204,MUTED)
-		else:
-			var rise := roundi(7*(1-_estimate_progress))
-			draw_rect(Rect2(17,184+rise, size.x-34,35-rise),Desk.RAISED)
-			draw_line(Vector2(17,184+rise),Vector2(size.x-17,184+rise),GOLD)
-			_line(estimate,198+rise,GOLD)
-			_line(estimate_value,214+rise,PAPER,11 if estimate_value.length() > 10 else 12)
+		_line("已辨痕迹  %d / 3" % found.size(),205,MUTED)

@@ -177,8 +177,9 @@ func _test_market_counters() -> void:
 	shop._tiles["wpn_sbow_t1_oak"].pressed.emit()
 	var cost: int = shop._offers[shop._selection].price
 	shop._action.pressed.emit()
-	_assert(GameState.equipped_weapon == "wpn_sbow_t1_oak" and GameState.gold == balance - cost, "Counter equips exactly the item and charges the quoted price")
-	_assert(GameState.count_all_owned("wpn_shortsword") >= 1, "Counter returns the previously equipped weapon")
+	var sec_after: ItemInstance = GameState.equip_slots.get("secondary")
+	_assert(sec_after != null and sec_after.def_id == "wpn_sbow_t1_oak" and GameState.gold == balance - cost, "Counter equips ranged weapon to ranged slot and charges the quoted price")
+	_assert(GameState.equipped_weapon == "wpn_shortsword" and GameState.count_all_owned("wpn_crossbow") >= 1, "Counter keeps melee weapon intact and returns the previously equipped ranged weapon")
 	shop._set_filter("ammo_pick")
 	shop._select("ammo_lead")
 	var rounds := GameState.count_carried_item("ammo_lead")

@@ -2,13 +2,11 @@ extends Control
 ## One row per spoken offer. Auction settlement stays in the counter model.
 
 const Desk := preload("res://scripts/ui/estate_desk.gd")
+const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
 const FONT := Desk.FONT
 const ROW := 22
 const HEADER := 20
 const LIMIT := 4
-const GOLD := InventorySkin.GOLD
-const PAPER := InventorySkin.PAPER
-const MUTED := InventorySkin.SILVER
 
 var entries: Array[Dictionary] = []
 var leader := -1
@@ -71,20 +69,22 @@ func _draw() -> void:
 		var is_shill := bool(entry.get("shill", false))
 		var best := not is_shill and leader == int(entry.buyer) and i == last_real
 		var newest := i == entries.size()-1
-		var color := InventorySkin.DANGER if (is_shill and settled and leader < 0 and newest) else Color("#d99a74") if is_shill else GOLD if best else MUTED
-		var row_bg := Color("#3a2229") if is_shill else Desk.RAISED if newest else Desk.INK
-		draw_rect(Rect2(0,y,size.x,ROW), row_bg)
-		if newest: draw_rect(Rect2(0,y,2,ROW), InventorySkin.DANGER if (is_shill and settled and leader < 0) else GOLD)
+		var color := CounterSkin.RUBRIC if is_shill or best else CounterSkin.INK
+		draw_style_box(CounterSkin.frame(CounterSkin.VELLUM),Rect2(0,y,size.x,ROW))
+		if newest: draw_rect(Rect2(3,y+3,2,ROW-6),CounterSkin.RUBRIC)
 		var status := ""
 		if is_shill:
 			status = "流拍" if (settled and leader < 0 and newest) else "抬价"
 		elif best:
 			status = "成交" if settled else "最高"
-		draw_string(FONT,Vector2(6,y+15),str(entry.name),HORIZONTAL_ALIGNMENT_LEFT,62,12,color)
-		draw_string(FONT,Vector2(63,y+15),GameState.format_money(entry.amount),HORIZONTAL_ALIGNMENT_RIGHT,70,12,color)
-		draw_string(FONT,Vector2(137,y+15),status,HORIZONTAL_ALIGNMENT_RIGHT,28,12,color)
+		draw_string(FONT,Vector2(8,y+15),str(entry.name),HORIZONTAL_ALIGNMENT_LEFT,66,12,color)
+		var price := GameState.format_money(entry.amount)
+		var price_size := 10 if FONT.get_string_size(price,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>61 else 12
+		draw_string(FONT,Vector2(73,y+15),price,HORIZONTAL_ALIGNMENT_RIGHT,61,price_size,color)
+		if not status.is_empty():
+			draw_style_box(CounterSkin.frame(CounterSkin.WINE if is_shill else CounterSkin.MOSS),Rect2(136,y+2,32,18))
+			draw_string(FONT,Vector2(137,y+15),status,HORIZONTAL_ALIGNMENT_CENTER,30,12,CounterSkin.CREAM)
 	# Cover the departing row while it passes behind the fixed header.
-	draw_rect(Rect2(0,top,size.x,HEADER), Desk.FELT)
-	draw_line(Vector2(0,top+HEADER-1),Vector2(size.x,top+HEADER-1),Desk.EDGE)
-	draw_rect(Rect2(5,top+4,2,12),GOLD)
-	draw_string(FONT,Vector2(12,top+14),"报价记录",HORIZONTAL_ALIGNMENT_LEFT,-1,12,GOLD)
+	draw_style_box(CounterSkin.frame(CounterSkin.WINE),Rect2(0,top,size.x,HEADER))
+	draw_texture_rect(InventorySkin.item_icon("find_auction_gavel"),Rect2(6,top+2,17,16),false)
+	draw_string(FONT,Vector2(28,top+14),"报价记录",HORIZONTAL_ALIGNMENT_LEFT,-1,12,CounterSkin.GOLD)

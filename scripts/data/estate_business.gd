@@ -2,16 +2,20 @@ class_name EstateBusiness
 extends RefCounted
 
 const Patrons := preload("res://scripts/data/counter_patrons.gd")
+const VISITS_PER_DAY := 10
+const LOTS_PER_SESSION := 5
+const AUCTION_VALUE_FLOOR := 100 # Copper per individual item, exclusive.
+const AUCTION_VALUE_NOTICE := "单件估值须高于 1 金币"
 const BUYERS := ["旧贵族", "矿藏家", "教会密探", "退役军需官", "钟表匠", "古董贩"]
 const VISITORS := ["落魄矿工", "流浪古董贩", "走私掮客", "受伤逃兵", "炼金学徒", "债主信使"]
-const GOODS := ["find_porter_badge","find_tuition_medal","ammo_silver_ap","arm_inquisitor_plate","med_antidote","ore_copper"]
+# Every counter sample has authored marks, a mounted illustration and lookalikes.
 const VISITOR_POOLS := {
-	0: ["find_porter_badge", "find_cap_badge", "find_cask_seal", "find_ore_streakplate", "find_spur_gear", "find_points_key", "find_tuition_medal"],
-	1: ["find_tuition_medal", "find_lens_loupe", "find_mourning_locket", "find_meridian_compass", "find_theater_opera_lens", "find_engine_plate", "find_pilgrim_lantern", "find_rook_seal", "relic_chalice"],
-	2: ["ammo_silver_ap", "ammo_abyss_tungsten"],
-	3: ["arm_inquisitor_plate", "arm_t3_brigandine", "arm_t4_bloodcoat"],
-	4: ["med_antidote", "med_splint"],
-	5: ["ore_copper", "ore_iron", "ore_mithril", "find_spur_gear", "find_lens_loupe"],
+	0: ["find_porter_badge","find_cap_badge","find_cask_seal","find_ore_streakplate","find_points_key","find_engine_plate"],
+	1: ["find_tuition_medal","find_mourning_locket","find_meridian_compass","find_theater_opera_lens","find_rook_seal","find_founder_watch"],
+	2: ["find_cask_seal","find_spur_gear","find_lens_loupe","find_rook_seal","find_meridian_compass","find_oldmoon_astrolabe"],
+	3: ["find_cap_badge","find_porter_badge","find_points_key","find_engine_plate","find_tuition_medal","find_pilgrim_lantern"],
+	4: ["find_ore_streakplate","find_lens_loupe","find_theater_opera_lens","find_pilgrim_lantern","relic_chalice","find_rift_goblet"],
+	5: ["find_porter_badge","find_spur_gear","find_points_key","find_lens_loupe","find_mourning_locket"],
 }
 const FACILITIES := {
 	"workshop":["铁匠工棚","ore_copper",180,"维修与投保折扣，仓库扩容"],
@@ -56,20 +60,32 @@ static func tax() -> int:
 	return base + (mini(profit,5000)*15 + clampi(profit-5000,0,10000)*22 + maxi(0,profit-15000)*28)/100
 
 
+static func auction_stores() -> Dictionary:
+	var stores := {"backpack":GameState.backpack,"stash":GameState.stash,"rig":GameState.rig_inv,"safe":GameState.safe_box}
+	for holder in GameState.stash.items:
+		if StashCases.TYPES.has(holder.def_id):
+			stores["case_%d" % holder.uid] = holder.case_inventory(false)
+	return stores
+
+
 static func lots() -> Array[ItemInstance]:
 	var all: Array[ItemInstance] = []
-	for grid in [GameState.backpack,GameState.stash]:
+	for grid: GridInventory in auction_stores().values():
 		for item: ItemInstance in grid.items:
-			if item.searched and ItemDB.get_item(item.def_id).cat in AUCTION_CATS:
-				all.append(item)
+			if _auctionable(item): all.append(item)
+	all.sort_custom(func(a,b): return valuation(a) > valuation(b))
 	return all
 
 
-static func valuation(item: ItemInstance) -> int:
+static func _auctionable(item: ItemInstance) -> bool:
+	return item.searched and ItemDB.get_item(item.def_id).cat in AUCTION_CATS and valuation(item,true) > AUCTION_VALUE_FLOOR
+
+
+static func valuation(item: ItemInstance, single := false) -> int:
 	var condition := 1.0
 	if item.get_max_durability() > 0:
 		condition = 0.35 + 0.65 * clampf(item.durability / item.get_max_durability(),0,1)
-	return maxi(1,roundi(item.unit_value()*item.count*condition))
+	return maxi(1,roundi(item.unit_value()*(1 if single else item.count)*condition))
 
 
 static func auction() -> Dictionary:
@@ -125,8 +141,16 @@ static func on_new_day() -> void:
 static func start_lot(item: ItemInstance, opening: int) -> String:
 	var last := auction()
 	if is_overdue(): return "税账逾期未清 · 教会暂禁入席拍卖，请先到庄园账本补缴"
-	if GameState.day % 3 != 0 or last.get("active",false) or int(last.get("number",0)) >= 3: return "今日无法开拍"
-	if item == null or item not in lots() or opening < 1 or opening > 99999999: return "请选择有效拍品与价格"
+	if GameState.day % 3 != 0 or last.get("active",false) or int(last.get("number",0)) >= LOTS_PER_SESSION: return "今日无法开拍"
+	if item == null or opening < 1 or opening > 99999999: return "请选择有效拍品与价格"
+	if not _auctionable(item): return "只收已鉴定拍品，" + AUCTION_VALUE_NOTICE
+	var stores := auction_stores()
+	var source := ""
+	for key: String in stores:
+		if item in stores[key].items:
+			source = key
+			break
+	if source.is_empty(): return "这件拍品已移出库存，请重新选择"
 	var base := valuation(item)
 	var floor_price := min_opening(base)
 	if opening < floor_price: return "起拍价不得低于基础估价六成（%s）" % GameState.format_money(floor_price)
@@ -134,7 +158,7 @@ static func start_lot(item: ItemInstance, opening: int) -> String:
 	var debt := int(GameState.business.get("fees",0)) if last.is_empty() else 0
 	if GameState.gold < charge + debt: return "钱币不足，尚需开场费或欠费"
 	var before := GameState.to_save_dict()
-	var grid := GameState.stash if item in GameState.stash.items else GameState.backpack
+	var grid: GridInventory = stores[source]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = GameState.day * 811 + item.uid
 	var data := ItemDB.get_item(item.def_id)
@@ -148,7 +172,7 @@ static func start_lot(item: ItemInstance, opening: int) -> String:
 	var history: Array = last.get("history",[]).duplicate(true)
 	if not last.is_empty(): history.append({"id":last.item.def_id,"bids":last.bids,"patrons":last.patrons,"result":last.result})
 	GameState.business.auction = {"day":GameState.day,"number":int(last.get("number",0))+1,"item":item.to_dict(),
-		"source":"stash" if grid == GameState.stash else "backpack","opening":opening,"base":base,
+		"source":source,"opening":opening,"base":base,
 		"patrons":Patrons.bidders(GameState.day,int(last.get("number",0))+1),
 		"fee":fee(base,item.display_grade()),"caps":caps,"bids":[],"shills":0,"shill_failed":false,"active":true,"result":"","history":history}
 	grid.reserved_return = Rect2i(Vector2i(item.gx,item.gy),item.get_size())
@@ -220,9 +244,9 @@ static func shill_bid(rate: float) -> Dictionary:
 	a.shill_failed = true
 	a.active = false
 	var item := ItemInstance.from_dict(a.item)
-	var grid := GameState.stash if a.source == "stash" else GameState.backpack
-	grid.reserved_return = Rect2i()
-	if not grid.place_instance(item, item.gx, item.gy, item.rotated): GameState.home_parcels.append(item)
+	var grid: GridInventory = auction_stores().get(a.source)
+	if grid != null: grid.reserved_return = Rect2i()
+	if grid == null or not grid.place_instance(item, item.gx, item.gy, item.rotated): GameState.home_parcels.append(item)
 	var paid := mini(GameState.gold, int(a.fee))
 	GameState.gold -= paid
 	GameState.business.fees = int(GameState.business.get("fees", 0)) + int(a.fee) - paid
@@ -254,11 +278,11 @@ static func settle_lot(finish_bidding := false) -> String:
 		next = next_bid(a)
 	a.active = false
 	var item := ItemInstance.from_dict(a.item)
-	var grid := GameState.stash if a.source=="stash" else GameState.backpack
-	grid.reserved_return = Rect2i()
+	var grid: GridInventory = auction_stores().get(a.source)
+	if grid != null: grid.reserved_return = Rect2i()
 	var winning := last_real_bid(a)
 	if winning.is_empty() or bool(a.get("shill_failed", false)):
-		if not grid.place_instance(item,item.gx,item.gy,item.rotated): GameState.home_parcels.append(item)
+		if grid == null or not grid.place_instance(item,item.gx,item.gy,item.rotated): GameState.home_parcels.append(item)
 		var paid := mini(GameState.gold,int(a.fee))
 		GameState.gold -= paid
 		GameState.business.fees = int(GameState.business.get("fees",0))+int(a.fee)-paid
@@ -291,46 +315,66 @@ static func _visitor_who_for_day(d: int) -> int:
 	return previous
 
 
-static func _pick_visitor_good(who: int, rng: RandomNumberGenerator) -> String:
-	if GameState.day <= 7:
-		var intro: String = GOODS[who]
-		if who == 1 and rng.randf() < 0.30 + 0.22 * level("gate"): intro = "find_rook_seal"
-		if who == 0 and GameState.day > 2 and rng.randf() < 0.16 + 0.15 * level("gate"): intro = "find_tuition_medal"
-		return intro
-	var pool: Array = VISITOR_POOLS[who]
-	var gate_rank := level("gate")
-	var roll := rng.randf()
-	if gate_rank > 0:
-		roll = clampf(pow(roll, 1.0 - 0.22 * gate_rank), 0.0, 0.9999)
-	return str(pool[clampi(int(roll * pool.size()), 0, pool.size() - 1)])
+static func _counter_collectible(id: String) -> bool:
+	return (id.begins_with("find_") or id=="relic_chalice") and ItemDB.get_item(id).get("cat")=="loot"
 
+static func _ask_price(worth: int, rng: RandomNumberGenerator) -> int:
+	var roll := rng.randf()
+	if roll < 0.12: return rng.randi_range(8,39)
+	if roll < 0.32: return maxi(2,roundi(worth*rng.randf_range(0.12,0.55)))
+	if roll < 0.70: return maxi(2,roundi(worth*rng.randf_range(0.58,1.55)))
+	if roll < 0.91: return maxi(2,roundi(worth*rng.randf_range(1.7,4.0)))
+	return rng.randi_range(140,950)
+
+static func resale_value(id: String) -> int:
+	var amount := 0
+	for merchant in ["smith","furniture","alchemy"]:
+		amount = maxi(amount,GameState.merchant_buyback_price(id,merchant))
+	return amount
 
 static func visitor() -> Dictionary:
 	if GameState.day < 2: return {}
 	var v: Dictionary = GameState.business.get("visitor",{})
 	if int(v.get("day",0)) == GameState.day:
-		if not v.has("patron"): v.patron = Patrons.seller(GameState.day,int(v.who))
+		if not v.get("done",false) and not v.has("opinion_seed"):
+			var replace := not _counter_collectible(v.id)
+			for entry: Dictionary in v.get("contents",[]):
+				if not _counter_collectible(entry.id): replace = true
+			if replace:
+				var fresh := _make_visitor(int(v.get("number",1)),int(v.who))
+				fresh.welcomed = v.get("welcomed",false)
+				if v.has("patron"): fresh.patron = v.patron
+				return fresh
+			v.opinion_seed = ("%d/%d/%d" % [GameState.patron_seed,GameState.day,int(v.get("number",1))]).hash()
+		if not v.has("patron"): v.patron = Patrons.seller(GameState.day,int(v.who),int(v.get("number",1)))
 		return v
-	var who := _visitor_who_for_day(GameState.day)
+	return _make_visitor(1, _visitor_who_for_day(GameState.day))
+
+
+static func next_visitor() -> String:
+	var current := visitor()
+	var number := int(current.get("number", 1))
+	if not current.get("done", false) or number >= VISITS_PER_DAY: return "今日暂无下一位"
+	var before := GameState.to_save_dict()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = GameState.day*1297
-	var id := _pick_visitor_good(who, rng)
-	var qty := 1
-	if who == 2:
-		qty = 10 if id == "ammo_abyss_tungsten" else 20
-	elif who == 4:
-		qty = 2 + (1 if GameState.day >= 8 and rng.randf() < 0.35 + 0.15 * level("gate") else 0)
-	var worth := maxi(1,int(ItemDB.get_item(id).sell_value)*qty)
-	var contents := [{"id":id,"count":qty,"worth":worth}]
-	if who==0:
-		var ore := "ore_iron" if rng.randf()<0.30+0.16*level("gate") else "ore_copper"
-		var ore_value := int(ItemDB.get_item(ore).sell_value)
-		contents.append({"id":ore,"count":1,"worth":ore_value})
-		worth += ore_value
-	if who==3: worth = roundi(worth*0.60)
-	var price := maxi(1,roundi(worth*rng.randf_range(0.65,1.35)))
-	v = {"day":GameState.day,"who":who,"patron":Patrons.seller(GameState.day,who),"id":id,"qty":qty,"contents":contents,"offer":price,"worth":worth,
-		"limit":rng.randf_range(0.69,0.94),"haggled":false,"done":false,"accepted":false,"found":[],"result":""}
+	rng.seed = ("%d/queue/%d/%d" % [GameState.patron_seed, GameState.day, number]).hash()
+	var pick := rng.randi_range(0, VISITORS.size() - 2)
+	var next := _make_visitor(number + 1, pick + int(pick >= int(current.who)))
+	next.welcomed = true
+	return receipt(before, "")
+
+
+static func _make_visitor(number: int, who: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d/goods/%d/%d" % [GameState.patron_seed, GameState.day, number]).hash()
+	var pool: Array = VISITOR_POOLS[who]
+	var pick := pow(rng.randf(),1.5-0.2*level("gate"))
+	var id := str(pool[mini(floori(pick*pool.size()),pool.size()-1)])
+	var worth := maxi(1,int(ItemDB.get_item(id).sell_value))
+	var price := _ask_price(worth,rng) if who!=5 else maxi(1,roundi(worth*rng.randf_range(0.85,1.8)))
+	var v := {"day":GameState.day,"number":number,"who":who,"patron":Patrons.seller(GameState.day,who,number),
+		"id":id,"qty":1,"contents":[{"id":id,"count":1,"worth":worth}],"offer":price,"worth":worth,
+		"opinion_seed":rng.randi(),"limit":rng.randf_range(0.69,0.94),"haggled":false,"done":false,"accepted":false,"found":[],"result":""}
 	GameState.business.visitor = v
 	return v
 
@@ -356,8 +400,12 @@ static func visit_action(action: String) -> String:
 			var price := int(v.offer)
 			if buying:
 				var goods: ItemInstance
-				for it in lots():
-					if it.def_id == v.id: goods = it; break
+				for stock in [GameState.backpack,GameState.stash]:
+					for it in stock.items:
+						if it.searched and it.def_id == v.id:
+							goods = it
+							break
+					if goods != null: break
 				if goods == null: return "缺少已鉴定的求购物品"
 				var cost := goods.cost_for(1)
 				var grid := GameState.stash if goods in GameState.stash.items else GameState.backpack
@@ -371,12 +419,13 @@ static func visit_action(action: String) -> String:
 			else:
 				if GameState.gold < price: return "钱币不足"
 				var contents: Array = v.get("contents",[{"id":v.id,"count":v.qty,"worth":v.worth}])
+				for entry: Dictionary in contents:
+					if not _counter_collectible(entry.id): return "来货不属于门房藏品"
 				var remaining_cost := price
 				var remaining_value := 0
 				for entry: Dictionary in contents: remaining_value += int(entry.worth)
 				for entry: Dictionary in contents:
 					var item := ItemInstance.create(entry.id,int(entry.count))
-					if int(v.who)==3: item.durability = roundf(item.get_max_durability()*0.38)
 					item.cost_basis = remaining_cost*int(entry.worth)/remaining_value
 					remaining_cost -= item.cost_basis
 					remaining_value -= int(entry.worth)

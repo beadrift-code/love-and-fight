@@ -127,14 +127,14 @@ static func _case_sales(host: Node, check: Callable) -> void:
 	check.call(GameState.to_save_dict() == before and ItemInstance._next_uid == cursor and empty._case_grid == null and GameState.exhibit_stock()[RED].count == 2,
 		"Browsing does not materialize an empty case, allocate new items or count a sealed duplicate for the gallery")
 	_source(shop, EstateBuyback.WAREHOUSE)
-	shop._tiles["sell%d" % gear.uid].pressed.emit()
+	shop._tiles["sell%d" % gear.uid].grab_focus()
 	var gear_quote: int = shop._offers[shop._selection].price
 	gear.sockets.grip = ItemInstance.create("mod_lead_pommel").to_dict()
 	shop._action.pressed.emit()
 	check.call(shop._status.text == EstateBuyback.CHANGED and shop._offers[shop._selection].price == gear_quote and GameState.stash.get_by_uid(gear.uid) == gear,
 		"Substituting an equally valuable attached physical part requires a new gear quote")
 	_source(shop, right.uid)
-	shop._tiles["sell%d" % right_copy.uid].pressed.emit()
+	shop._tiles["sell%d" % right_copy.uid].grab_focus()
 	check.call("持有 2 件" in shop._facts.text and "尚未陈列" in shop._facts.text, "The estate displays the identified copies still available before a red sale")
 	var balance := GameState.gold
 	GameState.equip_slots.acc1 = ItemInstance.create("acc_greedy_coin")
@@ -150,7 +150,7 @@ static func _case_sales(host: Node, check: Callable) -> void:
 	GameState.stash.try_place_instance_auto(right)
 	shop.refresh_shop()
 	_source(shop, right.uid)
-	shop._tiles["sell%d" % right_copy.uid].pressed.emit()
+	shop._tiles["sell%d" % right_copy.uid].grab_focus()
 	var old_quote: Dictionary = shop._offers[shop._selection].quote
 	shop._action.pressed.emit()
 	shop._action.pressed.emit()

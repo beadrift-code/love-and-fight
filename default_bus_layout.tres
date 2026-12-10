@@ -1,0 +1,30 @@
+[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectHardLimiter" id="MasterLimiter"]
+ceiling_db = -1.0
+
+[sub_resource type="AudioEffectEQ6" id="FoleyBody"]
+band_db/32_hz = -2.5
+band_db/100_hz = 2.4
+band_db/320_hz = 2.0
+
+[sub_resource type="AudioEffectCompressor" id="FoleyDynamics"]
+threshold = -11.0
+ratio = 2.0
+gain = 4.5
+attack_us = 1800.0
+release_ms = 95.0
+mix = 0.82
+
+[resource]
+bus/0/name = &"Master"
+bus/0/effect/0/effect = SubResource("MasterLimiter")
+bus/0/effect/0/enabled = true
+bus/1/name = &"SFX"
+bus/1/send = &"Master"
+bus/1/effect/0/effect = SubResource("FoleyBody")
+bus/1/effect/0/enabled = true
+bus/1/effect/1/effect = SubResource("FoleyDynamics")
+bus/1/effect/1/enabled = true
+bus/2/name = &"Music"
+bus/2/send = &"Master"

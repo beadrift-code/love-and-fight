@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=13 format=3]
+[gd_resource type="Theme" load_steps=23 format=3]
 
 [ext_resource type="Font" path="res://assets/fonts/game_pixel_font.tres" id="1_font"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/ui_panel_gothic.png" id="2_panel"]
@@ -6,6 +6,10 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/ui_btn_hover.png" id="4_b_hov"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/ui_btn_pressed.png" id="5_b_prs"]
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/ui_btn_disabled.png" id="6_b_dis"]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/ui_focus_corners.png" id="7_focus"]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/ui_input_marks.png" id="8_marks"]
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_panel"]
 content_margin_left = 7.0
@@ -62,7 +66,56 @@ texture_margin_top = 5.0
 texture_margin_right = 5.0
 texture_margin_bottom = 5.0
 
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_focus"]
+[sub_resource type="StyleBoxTexture" id="Focus"]
+texture = ExtResource("7_focus")
+texture_margin_left = 7.0
+texture_margin_top = 7.0
+texture_margin_right = 7.0
+texture_margin_bottom = 7.0
+draw_center = false
+
+[sub_resource type="StyleBoxFlat" id="Track"]
+bg_color = Color(0.14, 0.13, 0.17, 1)
+content_margin_left = 2.0
+content_margin_right = 2.0
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxFlat" id="Grip"]
+bg_color = Color(0.56, 0.45, 0.34, 1)
+content_margin_left = 2.0
+content_margin_right = 2.0
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxFlat" id="Grip_active"]
+bg_color = Color(0.82, 0.69, 0.46, 1)
+
+
+[sub_resource type="AtlasTexture" id="Unchecked"]
+atlas = ExtResource("8_marks")
+region = Rect2(0, 0, 12, 12)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="Checked"]
+atlas = ExtResource("8_marks")
+region = Rect2(12, 0, 12, 12)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="Unchecked_disabled"]
+atlas = ExtResource("8_marks")
+region = Rect2(24, 0, 12, 12)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="Checked_disabled"]
+atlas = ExtResource("8_marks")
+region = Rect2(36, 0, 12, 12)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="Arrow"]
+atlas = ExtResource("8_marks")
+region = Rect2(48, 0, 12, 12)
+filter_clip = true
 
 [resource]
 default_font = ExtResource("1_font")
@@ -73,7 +126,7 @@ Button/colors/font_focus_color = Color(0.98, 0.88, 0.47, 1)
 Button/colors/font_hover_color = Color(0.98, 0.88, 0.47, 1)
 Button/colors/font_pressed_color = Color(0.86, 0.66, 0.28, 1)
 Button/styles/disabled = SubResource("StyleBoxTexture_btn_d")
-Button/styles/focus = SubResource("StyleBoxEmpty_focus")
+Button/styles/focus = SubResource("Focus")
 Button/styles/hover = SubResource("StyleBoxTexture_btn_h")
 Button/styles/normal = SubResource("StyleBoxTexture_btn_n")
 Button/styles/pressed = SubResource("StyleBoxTexture_btn_p")
@@ -83,3 +136,30 @@ Label/constants/shadow_offset_x = 1
 Label/constants/shadow_offset_y = 1
 Panel/styles/panel = SubResource("StyleBoxTexture_panel")
 PanelContainer/styles/panel = SubResource("StyleBoxTexture_panel")
+CheckBox/styles/focus = SubResource("Focus")
+CheckButton/styles/focus = SubResource("Focus")
+OptionButton/styles/focus = SubResource("Focus")
+MenuButton/styles/focus = SubResource("Focus")
+HScrollBar/styles/scroll = SubResource("Track")
+HScrollBar/styles/grabber = SubResource("Grip")
+HScrollBar/styles/grabber_highlight = SubResource("Grip_active")
+HScrollBar/styles/grabber_pressed = SubResource("Grip_active")
+VScrollBar/styles/scroll = SubResource("Track")
+VScrollBar/styles/grabber = SubResource("Grip")
+VScrollBar/styles/grabber_highlight = SubResource("Grip_active")
+VScrollBar/styles/grabber_pressed = SubResource("Grip_active")
+ProgressBar/styles/background = SubResource("Track")
+ProgressBar/styles/fill = SubResource("Grip_active")
+TooltipPanel/styles/panel = SubResource("StyleBoxTexture_panel")
+CheckBox/icons/unchecked = SubResource("Unchecked")
+CheckBox/icons/checked = SubResource("Checked")
+CheckBox/icons/unchecked_disabled = SubResource("Unchecked_disabled")
+CheckBox/icons/checked_disabled = SubResource("Checked_disabled")
+OptionButton/icons/arrow = SubResource("Arrow")
+OptionButton/constants/arrow_margin = 3
+OptionButton/styles/normal = SubResource("StyleBoxTexture_btn_n")
+OptionButton/styles/pressed = SubResource("StyleBoxTexture_btn_p")
+OptionButton/styles/hover = SubResource("StyleBoxTexture_btn_h")
+OptionButton/styles/disabled = SubResource("StyleBoxTexture_btn_d")
+PopupMenu/styles/panel = SubResource("StyleBoxTexture_panel")
+PopupMenu/styles/hover = SubResource("StyleBoxTexture_btn_h")

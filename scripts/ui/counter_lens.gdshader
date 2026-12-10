@@ -9,8 +9,9 @@ uniform vec2 mark_2;
 void fragment() {
 	vec4 texel = texture(TEXTURE, UV);
 	if (obscured) {
-		vec2 cell = floor(UV * 14.0);
-		vec4 coarse = texture(TEXTURE, (cell + 0.5) / 14.0);
+		vec2 coarse_grid = max(vec2(2.0), floor(art_size/9.0));
+		vec2 cell = floor(UV * coarse_grid);
+		vec4 coarse = texture(TEXTURE, (cell + 0.5) / coarse_grid);
 		float grain = fract(sin(dot(cell, vec2(12.7, 43.1))) * 6358.5);
 		vec3 dust = mix(vec3(.19,.16,.16),vec3(.48,.40,.31),dot(coarse.rgb,vec3(.30,.55,.15))*.55 + grain*.28);
 		texel = vec4(dust,coarse.a);
@@ -18,8 +19,15 @@ void fragment() {
 		if (examining && glint < 1.8) { texel = vec4(.76,.68,.48,1.0); }
 		float distance_px = length((UV-lens_uv)*art_size);
 		if (examining && distance_px < 19.0) {
-			vec4 zoom = texture(TEXTURE,lens_uv+(UV-lens_uv)/1.75);
-			texel = vec4(mix(vec3(.22,.24,.23),zoom.rgb,zoom.a),1.0);
+			vec2 uv = clamp(lens_uv+(UV-lens_uv)/1.55,vec2(0.0),vec2(.999));
+			vec2 grid = max(vec2(5.0),floor(art_size/4.0));
+			vec2 centre = (floor(uv*grid)+.5)/grid;
+			vec2 spread = .48/grid;
+			vec4 zoom = .25 * (texture(TEXTURE,centre+spread) + texture(TEXTURE,centre-spread)
+				+ texture(TEXTURE,centre+vec2(spread.x,-spread.y)) + texture(TEXTURE,centre+vec2(-spread.x,spread.y)));
+			vec3 haze = mix(vec3(dot(zoom.rgb,vec3(.30,.55,.15))),zoom.rgb,.52);
+			texel = vec4(mix(vec3(.23,.23,.21),haze,zoom.a*.77),1.0);
+			if (glint < 1.8) { texel.rgb = mix(texel.rgb,vec3(.8,.70,.49),.64); }
 			if (distance_px > 17.0) { texel = vec4(.88,.73,.44,1.0); }
 		}
 	}

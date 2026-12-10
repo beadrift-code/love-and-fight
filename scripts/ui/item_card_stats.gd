@@ -64,10 +64,13 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 	if inst != null and inst.insured:
 		_add_pill(tags, "已投保", InventorySkin.SAFE, Color(0.10, 0.24, 0.22, 0.95))
 
+	if inst != null and not inst.affixes.is_empty():
+		for affix in inst.affixes:
+			preload("res://scripts/ui/gear_trait_row.gd").add_to(self,affix,rarity)
 	# 获取当前已装备同部位用于绿升红降对比
 	var eq_def: Dictionary = {}
 	if show_compare:
-		var eq: ItemInstance = GameState.equip_slots.get(GameState.slot_for_item_cat(cat))
+		var eq: ItemInstance = GameState.equip_slots.get(GameState.slot_for_item_def(str(d.get("id", ""))))
 		if eq != null and eq != inst: eq_def = eq.combat_definition() if cat == "weapon" else ItemDB.get_item(eq.def_id)
 
 	# 2. 按类别渲染图形化数值仪表区
@@ -153,11 +156,6 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		_add_tier_pips("硬度", int(d.get("mine_power", rarity)), 6, Color("#8ce6eb"), 0)
 		InventorySkin.label(self, "掘进冷却 %.2fs" % float(d.get("cooldown", 0.35)), InventorySkin.SILVER)
 
-	if inst != null and not inst.affixes.is_empty():
-		for affix in inst.affixes:
-			var line := InventorySkin.label(self, GearCraft.affix_text(affix,rarity), rcol)
-			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			line.custom_minimum_size.x = max_w
 	if cat == "weapon":
 		var slots := GearCraft.sockets_for(d)
 		var parts := PackedStringArray()

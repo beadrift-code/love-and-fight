@@ -395,7 +395,7 @@ func _update_dynamic_labels() -> void:
 			if is_instance_valid(_estate_marks):
 				var today := GameState.day
 				var visit: Dictionary = GameState.business.get("visitor",{})
-				_estate_marks.get_child(0).visible = today>=2 and not (int(visit.get("day",0))==today and visit.get("done",false))
+				_estate_marks.get_child(0).visible = today>=2 and not (int(visit.get("day",0))==today and visit.get("done",false) and int(visit.get("number",1)) >= EstateBusiness.VISITS_PER_DAY)
 				_estate_marks.get_child(1).visible = today%3==0
 				_estate_marks.get_child(1).modulate = Color("#c87070") if EstateBusiness.is_overdue() else Color.WHITE
 				_estate_marks.get_child(1).tooltip_text = "税账逾期 · 教会暂禁拍卖" if EstateBusiness.is_overdue() else "灰鸦拍卖日"

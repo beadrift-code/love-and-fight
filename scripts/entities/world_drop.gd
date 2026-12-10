@@ -77,7 +77,7 @@ func _physics_process(delta: float) -> void:
 		elif not _waiting_for_player_to_leave and not _unrevealed_red:
 			var idef_chk: Dictionary = ItemDB.get_item(item_id)
 			var grade := _original.display_grade() if _original != null else (1 if idef_chk.get("cat") in GearCraft.ROLLABLE else ItemDB.get_item_rarity(item_id))
-			var eq_slot: String = GameState.slot_for_item_cat(str(idef_chk.get("cat", "")))
+			var eq_slot: String = GameState.slot_for_item_def(item_id)
 			var identified := _original == null or _original.searched
 			var can_auto_equip := identified and eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null and GameState.carrier_contents_fit(eq_slot, item_id)
 			if can_auto_equip or GameState.backpack.capacity_for_stack(item_id,1,_original != null and _original.insured,_original) > 0:
@@ -87,7 +87,7 @@ func _physics_process(delta: float) -> void:
 						GameState.equip_item_instance(eq_slot, _original if _original != null else ItemInstance.create(item_id))
 						GameState.discover_item(item_id)
 						Fx.play_vfx(get_parent(), "hunter-pickup", global_position, 0.40)
-						AudioManager.play_sfx("sfx_reload", -5.0, 0.1)
+						AudioManager.play_sfx("sfx_fit", -5.0, 0.1)
 						Fx.float_text(get_parent(), global_position, "★ 直接装备 %s!" % str(idef_chk.get("name", item_id)), ItemDB.get_rarity_info(grade).color)
 						queue_free()
 						return
@@ -100,7 +100,7 @@ func _physics_process(delta: float) -> void:
 					if picked > 0:
 						if identified: GameState.discover_item(item_id)
 						Fx.play_vfx(get_parent(), "hunter-pickup", global_position, 0.40)
-						AudioManager.play_sfx("sfx_coin", -7.0, 0.12)
+						AudioManager.play_sfx("sfx_pack", -7.0, 0.12)
 						var label := str(idef_chk.get("name",item_id)) if identified else "未鉴定物品"
 						Fx.float_text(get_parent(), global_position, "+%d %s" % [picked,label], ItemDB.get_rarity_info(grade if identified else 1).color)
 					if rem <= 0:

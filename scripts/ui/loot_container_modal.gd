@@ -11,6 +11,11 @@ var _panel: PanelContainer
 var _title_lbl: Label
 var _weight_lbl: Label
 var _pack_heading: Label
+var _safe_heading: Label
+var _guide_bar: PanelContainer
+var _guide_lbl: Label
+var _guide_pulse := 0.0
+var _guide_highlight_safe := false
 var _status_lbl: Label
 var _notice: Label
 var _bp_view: TarkovGridView
@@ -61,13 +66,29 @@ func _ready() -> void:
 	_help.toggled.connect(func(_on: bool): _fit_panel.call_deferred())
 	InventorySkin.close_button(header,close_modal,"关闭搜箱 · Esc")
 	InventorySkin.rule(content)
+	# 首次搜箱内嵌轻引导条（学会放背包与大金入安全箱后永久自动隐藏）
+	_guide_bar = PanelContainer.new()
+	var gsb := StyleBoxFlat.new()
+	gsb.bg_color = Color(0.11, 0.08, 0.16, 0.92)
+	gsb.border_color = Color("#edc586")
+	gsb.set_border_width_all(1)
+	gsb.set_corner_radius_all(2)
+	gsb.content_margin_left = 6
+	gsb.content_margin_right = 6
+	gsb.content_margin_top = 3
+	gsb.content_margin_bottom = 3
+	_guide_bar.add_theme_stylebox_override("panel", gsb)
+	_guide_bar.visible = false
+	content.add_child(_guide_bar)
+	_guide_lbl = InventorySkin.label(_guide_bar, "", InventorySkin.GOLD)
+	_guide_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var columns := InventorySkin.row(content,9)
 	var pack := InventorySkin.column(columns,3)
 	_pack_heading = InventorySkin.heading(pack,"bag","背包",InventorySkin.SILVER)
 	_bp_view = _grid(pack)
-	var safe := InventorySkin.heading(pack,"safe","安全箱",InventorySkin.SAFE)
-	safe.mouse_filter = Control.MOUSE_FILTER_PASS
-	safe.tooltip_text = "阵亡时保留箱内物品"
+	_safe_heading = InventorySkin.heading(pack,"safe","安全箱",InventorySkin.SAFE)
+	_safe_heading.mouse_filter = Control.MOUSE_FILTER_PASS
+	_safe_heading.tooltip_text = "阵亡时保留箱内物品"
 	_sb_view = _grid(pack)
 	var box := InventorySkin.column(columns,3)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -161,6 +182,7 @@ func open_container(inv: GridInventory, title: String, kind_column := 0) -> void
 	_chest_icon.region = Rect2(maxi(0,kind_column)*32,0,32,32)
 	_badge.texture = _chest_icon if kind_column>=0 else InventorySkin.symbol("bag")
 	visible = true
+	_help.grab_focus()
 	AudioManager.play_sfx("sfx_chest_open", -4.5, 0.08)
 	_bind_grids()
 	container_inv.changed.connect(_contents_changed)
@@ -224,6 +246,56 @@ func _refresh_status() -> void:
 	_status_lbl.tooltip_text = "搜索完毕" if unknown == 0 else "已鉴定 " + _status_lbl.text
 	_status_lbl.accessibility_name = "箱内 · " + _status_lbl.tooltip_text
 	_status_lbl.add_theme_color_override("font_color",InventorySkin.SAFE if unknown == 0 else InventorySkin.GOLD)
+	_update_loot_guide()
+
+
+func _has_small_gold(inv: GridInventory, require_searched: bool) -> bool:
+	if inv == null:
+		return false
+	for it in inv.items:
+		if require_searched and not it.searched:
+			continue
+		var def: Dictionary = ItemDB.get_item(it.def_id)
+		var sz := it.get_size()
+		if int(def.get("rarity", 1)) >= 5 and sz.x <= 2 and sz.y <= 2:
+			return true
+	return false
+
+
+func _update_loot_guide() -> void:
+	if _guide_bar == null:
+		return
+	var was_vis := _guide_bar.visible
+	_guide_highlight_safe = false
+	if bool(GameState.guide_state.get("dismissed", false)):
+		_guide_bar.visible = false
+		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
+		return
+	var gold_in_safe := _has_small_gold(GameState.safe_box, false)
+	if gold_in_safe and not GameState.has_guide_hint("learned_safe_box"):
+		GameState.mark_guide_hint("learned_safe_box")
+		_guide_bar.visible = true
+		_guide_lbl.text = "✓ 已锁入安全箱！关闭后沿【绿色信号烟】前往撤离点按 [E] 撤离"
+		_guide_lbl.add_theme_color_override("font_color", Color("#6ee08a"))
+		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
+		if not was_vis: _fit_panel.call_deferred()
+		return
+	if GameState.has_guide_hint("learned_safe_box"):
+		_guide_bar.visible = false
+		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
+		return
+	var gold_waiting := _has_small_gold(container_inv, true) or _has_small_gold(GameState.backpack, false)
+	_guide_bar.visible = true
+	if gold_waiting:
+		_guide_highlight_safe = true
+		_guide_lbl.text = "✦ 摸出传世大金！左键拖入左下【安全箱】——撤离失败也绝不遗失！"
+		_guide_lbl.add_theme_color_override("font_color", Color("#fae078"))
+	else:
+		_guide_lbl.text = "✦ 左键点取物品放入左侧【背包】，或按 [E] / 点【全取】快速收取（R 旋转）"
+		_guide_lbl.add_theme_color_override("font_color", InventorySkin.GOLD)
+		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
+	if not was_vis:
+		_fit_panel.call_deferred()
 
 
 func _announce(words: String,color: Color,detail := "") -> void:
@@ -235,6 +307,13 @@ func _announce(words: String,color: Color,detail := "") -> void:
 
 func _process(delta: float) -> void:
 	if not visible: return
+	if _guide_highlight_safe:
+		_guide_pulse += delta * 5.0
+		var p := 0.5 + 0.5 * sin(_guide_pulse)
+		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE.lerp(Color("#fae078"), p))
+		_sb_view.modulate = Color(1.0 + p * 0.14, 1.0 + p * 0.12, 1.0, 1.0)
+	else:
+		_sb_view.modulate = Color.WHITE
 	if _notice_left>0:
 		_notice_left -= delta
 		if _notice_left<=0:
@@ -264,7 +343,6 @@ func _process(delta: float) -> void:
 		if not _searching_inst.treasure_revealed: _box_view.flash_revealed_item(_searching_inst)
 		treasure_card.reveal(_searching_inst, _panel, _box_view.item_screen_center(_searching_inst))
 	elif tier==0 or tier>=5:
-		if tier==0: AudioManager.play_sfx("sfx_bell",-1.0,0.04)
 		AudioManager.play_sfx("sfx_reveal_high",-2.0,0.05)
 		_box_view.flash_revealed_item(_searching_inst)
 		_announce(str(data.name),ItemDB.get_rarity_info(tier).color)
@@ -283,6 +361,7 @@ func _update_weight_label() -> void:
 	_weight_lbl.text = "%.1f/%.0f kg" % [wt,cap]
 	_weight_lbl.tooltip_text = "负重 %.1f / %.0f kg" % [wt,cap]
 	_weight_lbl.add_theme_color_override("font_color",InventorySkin.DANGER if tier==2 else (InventorySkin.GOLD if tier==1 else InventorySkin.SILVER))
+	_update_loot_guide()
 
 
 func _on_take_all_revealed() -> void:
@@ -299,7 +378,7 @@ func _on_take_all_revealed() -> void:
 			transferred += container_inv.transfer_to(it, GameState.backpack)
 		moved += transferred
 		if transferred<count: blocked = true
-	if moved>0: AudioManager.play_sfx("sfx_coin",-6.0,0.1)
+	if moved>0: AudioManager.play_sfx("sfx_pack",-6.0,0.1)
 	if blocked: _announce("背包空间不足",InventorySkin.GOLD)
 	_refresh_status()
 
@@ -336,7 +415,7 @@ func try_collect_selected_chest_item() -> bool:
 	if container_inv.get_by_uid(target.uid) != null:
 		moved += container_inv.transfer_to(target, GameState.rig_inv)
 	if moved > 0:
-		AudioManager.play_sfx("sfx_coin", -6.0, 0.1)
+		AudioManager.play_sfx("sfx_pack", -6.0, 0.1)
 	if moved < orig_cnt:
 		_announce("背包空间不足", InventorySkin.GOLD)
 	_refresh_status()
@@ -344,10 +423,15 @@ func try_collect_selected_chest_item() -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or _transfer.visible or not (event is InputEventKey and event.pressed and not event.echo): return
+	if not visible or _transfer.visible: return
+	if event.is_action_pressed("ui_cancel"):
+		close_modal()
+		get_viewport().set_input_as_handled()
+		return
+	if not (event is InputEventKey and event.pressed and not event.echo): return
 	match event.keycode:
 		KEY_F1: _help.button_pressed = not _help.button_pressed
-		KEY_ESCAPE,KEY_TAB: close_modal()
+		KEY_TAB: close_modal()
 		KEY_E:
 			if not try_collect_selected_chest_item():
 				close_modal()

@@ -83,6 +83,11 @@ var discovered_lore: Dictionary = {}
 var known_combat_marks: Dictionary = {}
 var prologue_seen: bool = false
 var seen_ending: bool = false
+var guide_state: Dictionary = {
+	"dismissed": false,
+	"completed_steps": [],
+	"seen_hints": [],
+}
 var divination_active_today: bool = false
 var blood_feast_hp_bonus: int = 0
 
@@ -105,6 +110,7 @@ var daily_black_market: Array[Dictionary] = []
 # 家具与 4 间窝点
 var furniture_bag: Dictionary = {}
 var lair_rooms: Array = []
+var manor_decor: Array = []
 var placed_furniture: Array = []
 var _next_furn_uid: int = 1
 
@@ -170,6 +176,11 @@ func reset_new_game() -> void:
 	known_combat_marks = {}
 	prologue_seen = false
 	seen_ending = false
+	guide_state = {
+		"dismissed": false,
+		"completed_steps": [],
+		"seen_hints": [],
+	}
 	divination_active_today = false
 	blood_feast_hp_bonus = 0
 
@@ -220,6 +231,7 @@ func reset_new_game() -> void:
 		{"idx": 4, "name": "三层西翼幽光花房", "unlocked": false, "unlock_cost": 560, "tx": 82, "ty": 7, "tw": 18, "th": 8, "wallpaper": "glow_alchemy", "resident_id": ""},
 		{"idx": 5, "name": "三层东翼织影阁楼", "unlocked": false, "unlock_cost": 680, "tx": 102, "ty": 7, "tw": 18, "th": 8, "wallpaper": "spider_silk", "resident_id": ""},
 	]
+	manor_decor = []
 	placed_furniture = []
 	_seed_furniture("furn_oak_bed", 0, 85, 31)
 	_seed_furniture("furn_candelabra", 0, 90, 31)
@@ -310,6 +322,31 @@ func slot_for_item_cat(cat: String) -> String:
 					return sk
 			return "acc1"
 	return ""
+
+
+## 按物品定义智能选择装备槽位：远程武器优先匹配远程槽（默认 secondary），近战武器优先匹配近战槽（默认 primary），防止远程覆盖近战！
+func slot_for_item_def(def_id: String) -> String:
+	var def: Dictionary = ItemDB.get_item(def_id)
+	var cat: String = str(def.get("cat", ""))
+	if cat != "weapon":
+		return slot_for_item_cat(cat)
+	var is_ranged: bool = str(def.get("wtype", "")) == "ranged"
+	var p_inst: ItemInstance = equip_slots.get("primary")
+	var s_inst: ItemInstance = equip_slots.get("secondary")
+	var p_ranged: bool = p_inst != null and str(ItemDB.get_item(p_inst.def_id).get("wtype", "")) == "ranged"
+	var s_ranged: bool = s_inst != null and str(ItemDB.get_item(s_inst.def_id).get("wtype", "")) == "ranged"
+	if is_ranged:
+		if s_inst == null or s_ranged:
+			return "secondary"
+		if p_ranged:
+			return "primary"
+		return "secondary"
+	else:
+		if p_inst == null or not p_ranged:
+			return "primary"
+		if not s_ranged:
+			return "secondary"
+		return "primary"
 
 
 ## 聚合 3 个饰品槽的全部 52 种泰拉瑞亚式独特奇物效果！
@@ -1191,10 +1228,10 @@ func get_encumbrance_tier() -> int:
 func get_reload_speed_mult() -> float:
 	var mult: float = 1.0 + float(get_accessory_modifiers()["reload_bonus"])
 	var gun: ItemInstance = equip_slots.primary
-	if gun != null: mult *= 1 + gun.bonus("quick") * 0.01
 	var rig_inst: ItemInstance = equip_slots.get("rig")
 	if rig_inst != null:
 		mult += float(ItemDB.get_item(rig_inst.def_id).get("reload_bonus", 0.0))
+	if gun != null: mult *= 1 + gun.bonus("quick") * 0.01
 	return mult
 
 
@@ -1639,6 +1676,7 @@ func can_place_furniture(furn_id: String, tx: int, ty: int) -> Dictionary:
 	if bool(fdef.get("ceiling", false)) and ty != ry + 1:
 		return {"ok": false, "msg": "吊灯需贴紧房间天花板摆放"}
 	for pf in placed_furniture:
+		if pf.has("mx"): continue
 		var odef: Dictionary = ItemDB.get_furniture(str(pf["furn_id"]))
 		var ow: int = int(odef.get("tw", 1))
 		var oh: int = int(odef.get("th", 1))
@@ -1663,9 +1701,20 @@ func place_furniture_from_bag(furn_id: String, tx: int, ty: int) -> Dictionary:
 	return {"ok": true, "uid": uid}
 
 
+func install_manor_furniture(piece: Dictionary) -> bool:
+	var id := str(piece.furn_id)
+	if int(furniture_bag.get(id,0)) <= 0 or ItemDB.get_furniture(id).is_empty(): return false
+	furniture_bag[id] = int(furniture_bag[id]) - 1
+	piece.uid = _next_furn_uid
+	_next_furn_uid += 1
+	placed_furniture.append(piece)
+	return true
+
+
 func pickup_furniture_at(tx: int, ty: int) -> Dictionary:
 	for i in range(placed_furniture.size() - 1, -1, -1):
 		var pf: Dictionary = placed_furniture[i]
+		if pf.has("mx"): continue
 		var fdef: Dictionary = ItemDB.get_furniture(str(pf["furn_id"]))
 		var fw: int = int(fdef.get("tw", 1))
 		var fh: int = int(fdef.get("th", 1))
@@ -2262,6 +2311,7 @@ func to_save_dict() -> Dictionary:
 		"merchant_spent": merchant_spent.duplicate(true),
 		"furniture_bag": furniture_bag.duplicate(true),
 		"lair_rooms": lair_rooms.duplicate(true),
+		"manor_decor": manor_decor.duplicate(true),
 		"placed_furniture": placed_furniture.duplicate(true),
 		"next_furn_uid": _next_furn_uid,
 		"girls_state": girls_state.duplicate(true),
@@ -2279,6 +2329,7 @@ func to_save_dict() -> Dictionary:
 		"known_combat_marks": known_combat_marks.duplicate(),
 		"prologue_seen": prologue_seen,
 		"seen_ending": seen_ending,
+		"guide_state": guide_state.duplicate(true),
 	}
 
 
@@ -2329,6 +2380,7 @@ func load_save_dict(d: Dictionary) -> void:
 		for id in saved_targets:
 			restock_targets[str(id)] = clampi(int(saved_targets[id]), 0, 999)
 	backpack.reserved_return = Rect2i()
+	rig_inv.reserved_return = Rect2i()
 	backpack.clear()
 	rig_inv.clear()
 	safe_box = GridInventory.new(2, 2)
@@ -2344,13 +2396,18 @@ func load_save_dict(d: Dictionary) -> void:
 		if raw is Dictionary: home_parcels.append(ItemInstance.from_dict(raw))
 	if lot.get("active",false):
 		var held := ItemInstance.from_dict(lot.item)
-		var storage := stash if lot.source=="stash" else backpack
-		storage.reserved_return = Rect2i(Vector2i(held.gx,held.gy),held.get_size())
+		var storage: GridInventory = EstateBusiness.auction_stores().get(lot.source)
+		if storage != null: storage.reserved_return = Rect2i(Vector2i(held.gx,held.gy),held.get_size())
 	var displaced := stash.load_array(d.get("stash", []))
 	displaced.append_array(safe_box.load_array(d.get("safe_box", [])))
 	displaced.append_array(keychain.load_array(d.get("keychain", [])))
 	displaced.append_array(rig_inv.load_array(d.get("rig_inv", [])))
 	displaced.append_array(backpack.load_array(d.get("backpack", [])))
+	if lot.get("active",false) and str(lot.source).begins_with("case_"):
+		var holder := stash.get_by_uid(str(lot.source).trim_prefix("case_").to_int())
+		if holder != null:
+			var held := ItemInstance.from_dict(lot.item)
+			holder.case_inventory().reserved_return = Rect2i(Vector2i(held.gx,held.gy),held.get_size())
 	for item in displaced:
 		store_at_home(item)
 	EstateBusiness.refresh_seal()
@@ -2358,6 +2415,7 @@ func load_save_dict(d: Dictionary) -> void:
 		furniture_bag = (d["furniture_bag"] as Dictionary).duplicate(true)
 	if d.has("lair_rooms") and d["lair_rooms"] is Array:
 		lair_rooms = (d["lair_rooms"] as Array).duplicate(true)
+	manor_decor = d.get("manor_decor", []).duplicate(true) if d.get("manor_decor", []) is Array else []
 	if d.has("placed_furniture") and d["placed_furniture"] is Array:
 		placed_furniture = (d["placed_furniture"] as Array).duplicate(true)
 	_next_furn_uid = maxi(10, int(d.get("next_furn_uid", 20)))
@@ -2388,6 +2446,19 @@ func load_save_dict(d: Dictionary) -> void:
 	known_combat_marks = d.known_combat_marks.duplicate() if d.get("known_combat_marks") is Dictionary else {}
 	prologue_seen = bool(d.get("prologue_seen", true))
 	seen_ending = bool(d.get("seen_ending", false))
+	if d.get("guide_state") is Dictionary:
+		var gs: Dictionary = d["guide_state"]
+		guide_state = {
+			"dismissed": bool(gs.get("dismissed", false)),
+			"completed_steps": (gs.get("completed_steps", []) as Array).duplicate(),
+			"seen_hints": (gs.get("seen_hints", []) as Array).duplicate(),
+		}
+	else:
+		guide_state = {
+			"dismissed": day >= 3,
+			"completed_steps": [],
+			"seen_hints": [],
+		}
 	if d.get("black_market") is Array:
 		daily_black_market.clear()
 		for offer in d.black_market:
@@ -2395,4 +2466,60 @@ func load_save_dict(d: Dictionary) -> void:
 				daily_black_market.append(offer.duplicate(true))
 	else: _roll_daily_black_market()
 	hp = get_max_hp()
+	state_changed.emit()
+
+
+const GUIDE_STEP_ORDER: Array[String] = [
+	"talk_vivian",
+	"enter_mine",
+	"extract_loot",
+	"sell_loot",
+	"home_bond",
+	"go_deeper",
+]
+
+
+func is_guide_step_done(step_id: String) -> bool:
+	var arr: Array = guide_state.get("completed_steps", [])
+	return arr.has(step_id)
+
+
+func complete_guide_step(step_id: String) -> bool:
+	var arr: Array = guide_state.get("completed_steps", [])
+	if arr.has(step_id):
+		return false
+	arr.append(step_id)
+	guide_state["completed_steps"] = arr
+	if current_guide_step_id() == "":
+		guide_state["dismissed"] = true
+	state_changed.emit()
+	return true
+
+
+func current_guide_step_id() -> String:
+	if bool(guide_state.get("dismissed", false)):
+		return ""
+	var arr: Array = guide_state.get("completed_steps", [])
+	for sid in GUIDE_STEP_ORDER:
+		if not arr.has(sid):
+			return sid
+	return ""
+
+
+func has_guide_hint(hint_id: String) -> bool:
+	var arr: Array = guide_state.get("seen_hints", [])
+	return arr.has(hint_id)
+
+
+func mark_guide_hint(hint_id: String) -> bool:
+	var arr: Array = guide_state.get("seen_hints", [])
+	if arr.has(hint_id):
+		return false
+	arr.append(hint_id)
+	guide_state["seen_hints"] = arr
+	return true
+
+
+func dismiss_guide() -> void:
+	guide_state["dismissed"] = true
 	state_changed.emit()

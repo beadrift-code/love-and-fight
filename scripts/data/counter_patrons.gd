@@ -49,14 +49,20 @@ static func _person(rng: RandomNumberGenerator, person_name: String, face: int, 
 	return {"name":person_name,"trade":trade,"face":face,"coat":coat,"dye":dye,"build":build,"fastener":maxi(-1,fastening)}
 
 
-static func seller(day: int, kind: int) -> Dictionary:
+static func seller(day: int, kind: int, number := 1) -> Dictionary:
 	var visit := maxi(0,day-2)
 	var rng := _rng("gate/%d" % day)
 	# Alternate two disjoint casts. Shuffle each block again when it returns.
 	var cast := _shuffle(range(24),_rng("gate cast"))
 	var half := (visit/12)%2 * 12
 	var block := _shuffle(cast.slice(half,half+12),_rng("gate block/%d" % (visit/12)))
-	return _person(rng,NAMES[rng.randi_range(0,NAMES.size()-1)],block[visit%12],SELLER_TRADES[kind],SELLER_COATS[kind])
+	var face: int = block[visit%12]
+	if number > 1:
+		var others := range(24)
+		others.erase(face)
+		face = _shuffle(others,_rng("queue faces/%d" % day))[number-2]
+		rng = _rng("gate/%d/%d" % [day,number])
+	return _person(rng,NAMES[rng.randi_range(0,NAMES.size()-1)],face,SELLER_TRADES[kind],SELLER_COATS[kind])
 
 
 static func bidders(day: int, number: int) -> Array:

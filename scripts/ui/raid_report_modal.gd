@@ -231,7 +231,7 @@ func _handle(sell: bool) -> void:
 		if result.left > 0: _notice.text += "　随身保留 %d 件" % result.left
 	_notice.show()
 	_refresh_actions()
-	if result.count > 0: AudioManager.play_sfx("sfx_coin" if sell else "sfx_rummage",-5.0)
+	if result.count > 0: AudioManager.play_sfx("sfx_coin" if sell else "sfx_pack",-5.0)
 
 
 func _quote_legacy() -> void:

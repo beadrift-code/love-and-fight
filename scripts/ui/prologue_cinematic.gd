@@ -1,11 +1,17 @@
 class_name PrologueCinematic
 extends CanvasLayer
-## 电影级五幕互动开场序幕（纯新制画面，零旧素材复用，两处宿命交互 + 严格单 BGM 互斥）：
+## 电影级双乐章九幕互动开场序幕（纯新制像素 Shader + 真实棚录音效 + 严格单 BGM 互斥）：
+## 【上半场 · 天灾与契约】
 ## 1. 黑屏水滴扩散 →「还要再来一次吗？」→【交互 1：逆转时间】→ 水波时光倒流坍缩成正中亮点
-## 2. Match Cut 匹配剪辑 → 夜空亮点急速膨胀成扑面烈焰陨石球 → 极致压迫震屏白屏撞击
+## 2. Match Cut → 夜空亮点急速膨胀成扑面烈焰陨石球 → 极致压迫震屏白屏撞击
 ## 3. 死寂黑屏 → 暗血红「10:00:00」真实跳动倒计时
-## 4. 黑暗中睁开猩红双眸 → 失焦拉焦清晰浮现薇薇安特写 →「我可以借宿一晚上吗？好心人。」→【交互 2：为她开门】
-## 5. 黑屏压轴片名「LOVE AND FIGHT」→ 淡入第 1 天灰鸦庄园并恢复庄园配乐
+## 4. 黑暗睁开猩红双眸 → 失焦拉焦现身薇薇安 →「我可以借宿一晚上吗？好心人。」→【交互 2：为她开门】
+## 【下半场 · 猎杀、真相与终局】
+## 5. 再次黑屏 → 水波圆环二次急速回缩成正中一点寒芒
+## 6. Match Cut → 尖锐破魔箭矢高速穿刺摄像机，压迫感拉满
+## 7. 即将射中瞬间镜头玻璃轰然碎裂 → 碎镜背后「熔岩暗金巨龙竖瞳」缓缓睁开锁定镜头
+## 8. 龙瞳化为「哥特圆环 + 精密齿轮」咬合狂转 → 血红倒计时「00:00:03」逐秒暴涨放大
+## 9. 轰然切黑 → 压轴浮现纯中文片名「鸦 巢」→ 淡入第 1 天并恢复庄园配乐
 
 signal finished
 
@@ -15,6 +21,9 @@ const VIEW_H := 360.0
 const SHADER_RIPPLE := preload("res://scripts/effects/prologue_ripple.gdshader")
 const SHADER_METEOR := preload("res://scripts/effects/prologue_meteor.gdshader")
 const SHADER_FOCUS := preload("res://scripts/effects/prologue_focus.gdshader")
+const SHADER_ARROW := preload("res://scripts/effects/prologue_arrow.gdshader")
+const SHADER_DRAGON := preload("res://scripts/effects/prologue_dragon_eye.gdshader")
+const SHADER_GEARS := preload("res://scripts/effects/prologue_gears.gdshader")
 const VIVIAN_CG_PATH := "res://assets/sprites/cutscenes/prologue_vivian_closeup.png"
 
 # 薇薇安特写原画实测双眼 UV 坐标（误差 < 0.001）
@@ -24,9 +33,8 @@ const VIVIAN_EYE_R := Vector2(0.5498, 0.3722)
 const GOLD := Color("#edc586")
 const BLOOD_RED := Color("#e02235")
 const TEXT_WHITE := Color("#f4edf2")
-const TEXT_MUTED := Color("#a899ad")
 
-const TOTAL_DUR := 38.0
+const TOTAL_DUR := 57.5
 const GATE1_TIME := 5.2
 const GATE2_TIME := 32.0
 const GATE1_AUTO_WAIT := 7.0
@@ -40,6 +48,12 @@ var _meteor_rect: ColorRect
 var _meteor_mat: ShaderMaterial
 var _vivian_rect: TextureRect
 var _vivian_mat: ShaderMaterial
+var _arrow_rect: ColorRect
+var _arrow_mat: ShaderMaterial
+var _dragon_rect: ColorRect
+var _dragon_mat: ShaderMaterial
+var _gears_rect: ColorRect
+var _gears_mat: ShaderMaterial
 var _glow_layer: Control
 var _glow_tex: Texture2D
 var _overlay_fx: Control
@@ -64,16 +78,19 @@ var _prev_bgm_track := ""
 var _prev_bgm_db := -9.0
 var _fired: Dictionary = {}
 var _last_cd_sec := -1
+var _last_final_sec := -1
 var _cd_pulse := 0.0
+var _gear_angle := 0.0
 var _shake := 0.0
 var _gate_active := 0      # 0=无, 1=等待逆转时间, 2=等待为她开门
 var _gate_done: Dictionary = {}
 var _gate_idle_t := 0.0
 var _on_done: Callable = Callable()
 
-# 扑面火星粒子 & 雨丝粒子
+# 火星 / 雨丝 / 碎玻璃渣粒子
 var _sparks: Array[Dictionary] = []
 var _rain: Array[Dictionary] = []
+var _shards: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -104,6 +121,16 @@ func _init_particles() -> void:
 			"spd": rng.randf_range(260.0, 380.0),
 			"alpha": rng.randf_range(0.14, 0.38),
 		})
+	for i in range(44):
+		var a := rng.randf_range(0.0, TAU)
+		var spd := rng.randf_range(95.0, 340.0)
+		_shards.append({
+			"vx": cos(a) * spd,
+			"vy": sin(a) * spd - rng.randf_range(15.0, 75.0),
+			"sz": rng.randf_range(2.2, 6.5),
+			"rot": rng.randf_range(0.0, TAU),
+			"spin": rng.randf_range(-8.0, 8.0),
+		})
 
 
 static func _make_soft_glow_tex(sz: int = 128) -> Texture2D:
@@ -115,6 +142,19 @@ static func _make_soft_glow_tex(sz: int = 128) -> Texture2D:
 			var a := pow(clampf(1.0 - d, 0.0, 1.0), 2.8)
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
 	return ImageTexture.create_from_image(img)
+
+
+func _make_shader_rect(sh: Shader, init_visible: bool = false) -> Array:
+	var rect := ColorRect.new()
+	rect.size = Vector2(VIEW_W, VIEW_H)
+	rect.color = Color.WHITE
+	rect.visible = init_visible
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	rect.material = mat
+	_stage.add_child(rect)
+	return [rect, mat]
 
 
 func _build_ui() -> void:
@@ -137,28 +177,14 @@ func _build_ui() -> void:
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_stage)
 
-	# Phase 1: 水滴波纹与倒流 Shader 层
-	_ripple_rect = ColorRect.new()
-	_ripple_rect.size = Vector2(VIEW_W, VIEW_H)
-	_ripple_rect.color = Color.WHITE
-	_ripple_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ripple_mat = ShaderMaterial.new()
-	_ripple_mat.shader = SHADER_RIPPLE
-	_ripple_rect.material = _ripple_mat
-	_stage.add_child(_ripple_rect)
+	# Shader 视觉层
+	var r1 := _make_shader_rect(SHADER_RIPPLE, true)
+	_ripple_rect = r1[0]; _ripple_mat = r1[1]
 
-	# Phase 2: 陨石直扑镜头 Shader 层
-	_meteor_rect = ColorRect.new()
-	_meteor_rect.size = Vector2(VIEW_W, VIEW_H)
-	_meteor_rect.color = Color.WHITE
-	_meteor_rect.visible = false
-	_meteor_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_meteor_mat = ShaderMaterial.new()
-	_meteor_mat.shader = SHADER_METEOR
-	_meteor_rect.material = _meteor_mat
-	_stage.add_child(_meteor_rect)
+	var r2 := _make_shader_rect(SHADER_METEOR, false)
+	_meteor_rect = r2[0]; _meteor_mat = r2[1]
 
-	# Phase 4: 薇薇安猩红双眸 + 失焦拉焦特写层
+	# 薇薇安猩红双眸 + 失焦拉焦特写层
 	_vivian_rect = TextureRect.new()
 	_vivian_rect.size = Vector2(VIEW_W, VIEW_H)
 	_vivian_rect.pivot_offset = Vector2(VIEW_W * 0.5, VIEW_H * 0.42)
@@ -174,6 +200,16 @@ func _build_ui() -> void:
 	_vivian_rect.material = _vivian_mat
 	_stage.add_child(_vivian_rect)
 
+	# 下半场三套 Shader：箭矢穿刺 / 碎玻璃熔岩龙瞳 / 圆环齿轮
+	var r3 := _make_shader_rect(SHADER_ARROW, false)
+	_arrow_rect = r3[0]; _arrow_mat = r3[1]
+
+	var r4 := _make_shader_rect(SHADER_DRAGON, false)
+	_dragon_rect = r4[0]; _dragon_mat = r4[1]
+
+	var r5 := _make_shader_rect(SHADER_GEARS, false)
+	_gears_rect = r5[0]; _gears_mat = r5[1]
+
 	# 柔和叠加辉光层（血红倒计时背光，零硬边光圈）
 	_glow_tex = _make_soft_glow_tex(128)
 	_glow_layer = Control.new()
@@ -186,23 +222,24 @@ func _build_ui() -> void:
 	_glow_layer.draw.connect(_draw_glows)
 	_stage.add_child(_glow_layer)
 
-	# 火星冲脸 / 雨丝前景粒子层
+	# 火星冲脸 / 雨丝 / 碎玻璃飞溅粒子层
 	_overlay_fx = Control.new()
 	_overlay_fx.size = Vector2(VIEW_W, VIEW_H)
 	_overlay_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay_fx.draw.connect(_draw_overlay_fx)
 	_stage.add_child(_overlay_fx)
 
-	# Phase 3: 居中暗血红倒计时
+	# 居中暗血红倒计时（支持下半场 00:00:03 -> 00:00:01 逐秒暴涨居中缩放！）
 	_countdown_lbl = Label.new()
 	_countdown_lbl.text = "10:00:00"
-	_countdown_lbl.position = Vector2(0.0, 146.0)
+	_countdown_lbl.position = Vector2(0.0, 145.0)
 	_countdown_lbl.size = Vector2(VIEW_W, 70.0)
+	_countdown_lbl.pivot_offset = Vector2(VIEW_W * 0.5, 35.0)
 	_countdown_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_countdown_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_countdown_lbl.add_theme_font_size_override("font_size", 44)
 	_countdown_lbl.add_theme_color_override("font_color", BLOOD_RED)
-	_countdown_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.02, 0.04, 0.95))
+	_countdown_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.02, 0.04, 0.96))
 	_countdown_lbl.add_theme_constant_override("outline_size", 5)
 	_countdown_lbl.modulate.a = 0.0
 	_countdown_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -222,7 +259,7 @@ func _build_ui() -> void:
 	_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_sub_lbl)
 
-	# 两处宿命交互按钮（极简暗金描边，平时隐藏）
+	# 两处宿命交互按钮
 	_prompt_btn = Button.new()
 	_prompt_btn.position = Vector2(VIEW_W * 0.5 - 110.0, 314.0)
 	_prompt_btn.size = Vector2(220.0, 26.0)
@@ -240,28 +277,27 @@ func _build_ui() -> void:
 	_prompt_btn.add_theme_stylebox_override("normal", sb_n)
 	_prompt_btn.add_theme_stylebox_override("hover", sb_h)
 	_prompt_btn.add_theme_stylebox_override("pressed", sb_h)
-	_prompt_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_prompt_btn.visible = false
 	_prompt_btn.pressed.connect(_trigger_gate)
 	_root.add_child(_prompt_btn)
 
-	# Phase 5: 结尾片名落款 LOVE AND FIGHT
+	# 终幕压轴纯中文片名落款：鸦 巢
 	_title_box = VBoxContainer.new()
-	_title_box.position = Vector2(0.0, 134.0)
-	_title_box.size = Vector2(VIEW_W, 96.0)
+	_title_box.position = Vector2(0.0, 128.0)
+	_title_box.size = Vector2(VIEW_W, 108.0)
 	_title_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_title_box.add_theme_constant_override("separation", 8)
+	_title_box.add_theme_constant_override("separation", 10)
 	_title_box.modulate.a = 0.0
 	_title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_title_box)
 
 	var t_main := Label.new()
-	t_main.text = "LOVE AND FIGHT"
+	t_main.text = "鸦  巢"
 	t_main.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_main.add_theme_font_size_override("font_size", 36)
+	t_main.add_theme_font_size_override("font_size", 46)
 	t_main.add_theme_color_override("font_color", GOLD)
 	t_main.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.04, 1.0))
-	t_main.add_theme_constant_override("outline_size", 5)
+	t_main.add_theme_constant_override("outline_size", 6)
 	t_main.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_box.add_child(t_main)
 
@@ -291,14 +327,17 @@ func _build_ui() -> void:
 
 func _build_audio() -> void:
 	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.bus = &"Music"
 	add_child(_bgm_player)
 	_amb_player = AudioStreamPlayer.new()
+	_amb_player.bus = &"SFX"
 	add_child(_amb_player)
 	_amb_player.finished.connect(func():
 		if visible and not _closing and _audio_on and _amb_player.stream != null:
 			_amb_player.play())
 	for i in range(6):
 		var p := AudioStreamPlayer.new()
+		p.bus = &"SFX"
 		add_child(p)
 		_fx_players.append(p)
 
@@ -311,11 +350,6 @@ static func _find_stream(base: String) -> AudioStream:
 	return null
 
 
-func _chan_db(kind: String) -> float:
-	var lin := AudioManager.master_vol * (AudioManager.bgm_vol if kind == "bgm" else AudioManager.sfx_vol)
-	return -80.0 if lin <= 0.001 else linear_to_db(lin)
-
-
 func _play_fx(sfx_name: String, db: float, pitch: float = 1.0) -> void:
 	if not _audio_on:
 		return
@@ -326,7 +360,7 @@ func _play_fx(sfx_name: String, db: float, pitch: float = 1.0) -> void:
 		if not p.playing:
 			p.stream = stream
 			p.pitch_scale = pitch
-			p.volume_db = db + _chan_db("sfx")
+			p.volume_db = db
 			p.play()
 			return
 
@@ -358,7 +392,9 @@ func play_prologue(on_done: Callable = Callable()) -> void:
 	_gate_active = 0
 	_gate_idle_t = 0.0
 	_last_cd_sec = -1
+	_last_final_sec = -1
 	_cd_pulse = 0.0
+	_gear_angle = 0.0
 	_shake = 0.0
 
 	if _vivian_rect.texture == null and ResourceLoader.exists(VIVIAN_CG_PATH):
@@ -370,15 +406,14 @@ func play_prologue(on_done: Callable = Callable()) -> void:
 	_prompt_btn.visible = false
 	_apply_timeline(0.0, 0.0)
 
-	# 仅播放序幕专属 Lyria 3.5 暗黑哥特原声配乐
 	if _audio_on:
 		var bgm := _find_stream("res://assets/audio/bgm_prologue")
 		if bgm != null:
 			_bgm_player.stream = bgm
-			_bgm_player.volume_db = -30.0 + _chan_db("bgm")
+			_bgm_player.volume_db = -30.0
 			_bgm_player.play()
 			var btw := create_tween()
-			btw.tween_property(_bgm_player, "volume_db", -12.0 + _chan_db("bgm"), 3.0)
+			btw.tween_property(_bgm_player, "volume_db", -12.0, 3.0)
 		var rain := _find_stream("res://assets/audio/amb_prologue_rain")
 		if rain != null:
 			_amb_player.stream = rain
@@ -405,14 +440,13 @@ func _trigger_gate() -> void:
 	_gate_idle_t = 0.0
 	_prompt_btn.visible = false
 	if g == 1:
-		# 玩家亲手逆转时间：瞬时微震 + 立即进入水波倒流
 		_shake = maxf(_shake, 3.0)
 		_time = 5.6
 		_once("rewind")
 		_play_fx("sfx_prologue_rewind", -1.5, 0.90)
 	elif g == 2:
-		# 玩家亲手为薇薇安开门：低沉回响切入压轴片名落款
-		_play_fx("sfx_prologue_warden", -10.5, 0.78)
+		# 同意薇薇安入驻 -> 切黑进入下半场宿命反转！
+		_play_fx("sfx_prologue_warden", -9.5, 0.78)
 		_time = 32.5
 
 
@@ -450,7 +484,11 @@ func _apply_timeline(t: float, dt: float) -> void:
 	_ripple_rect.visible = false
 	_meteor_rect.visible = false
 	_vivian_rect.visible = false
+	_arrow_rect.visible = false
+	_dragon_rect.visible = false
+	_gears_rect.visible = false
 	_countdown_lbl.modulate.a = 0.0
+	_countdown_lbl.scale = Vector2.ONE
 	_sub_lbl.modulate.a = 0.0
 	_title_box.modulate.a = 0.0
 	_prompt_btn.visible = false
@@ -458,7 +496,7 @@ func _apply_timeline(t: float, dt: float) -> void:
 	_shake = maxf(0.0, _shake - dt * 16.0)
 	_cd_pulse = maxf(0.0, _cd_pulse - dt * 2.4)
 
-	# ── PHASE 1 (0.0s ~ 9.6s): 黑屏水滴扩散 →「还要再来一次吗？」→【交互 1】→ 水波倒流成亮点 ──
+	# ── ACT 1 (0.0s ~ 9.6s): 黑屏双水滴扩散 →「还要再来一次吗？」→【交互 1】→ 水波倒流 ──
 	if t < 9.6:
 		_ripple_rect.visible = true
 		if t >= 0.4 and _once("drop1"):
@@ -497,14 +535,14 @@ func _apply_timeline(t: float, dt: float) -> void:
 			_sub_lbl.text = "还要再来一次吗？"
 			_sub_lbl.modulate.a = clampf(1.0 - rp * 2.8, 0.0, 1.0)
 
-	# ── PHASE 2 (9.6s ~ 16.0s): Match Cut 陨石直扑镜头 → 极致压迫震屏白屏撞击 ──
+	# ── ACT 2 (9.6s ~ 16.0s): Match Cut 陨石直扑镜头 → 白屏撞击 ──
 	elif t < 16.0:
 		_meteor_rect.visible = true
 		var mp := clampf((t - 9.6) / 6.0, 0.0, 1.0)
 		if _once("approach"):
 			_play_fx("sfx_prologue_approach", -1.0, 0.94)
 			if _audio_on and _bgm_player.playing:
-				create_tween().tween_property(_bgm_player, "volume_db", -5.5 + _chan_db("bgm"), 3.2)
+				create_tween().tween_property(_bgm_player, "volume_db", -5.5, 3.2)
 		if t >= 15.45 and _once("impact"):
 			_stop_all_fx()
 			_play_fx("sfx_prologue_meteor", 2.0, 0.92)
@@ -521,35 +559,32 @@ func _apply_timeline(t: float, dt: float) -> void:
 			_shake = maxf(_shake, pow(mp, 2.5) * 14.5)
 		_step_sparks(dt, mp)
 
-	# ── PHASE 3 (16.0s ~ 23.8s): 死寂黑屏 → 暗血红「10:00:00」真实跳动倒计时 ──
+	# ── ACT 3 (16.0s ~ 23.8s): 死寂黑屏 → 暗血红「10:00:00」倒计时 ──
 	elif t < 23.8:
 		if _once("dead_silence"):
 			if _audio_on and _bgm_player.playing:
-				create_tween().tween_property(_bgm_player, "volume_db", -17.5 + _chan_db("bgm"), 0.5)
+				create_tween().tween_property(_bgm_player, "volume_db", -17.5, 0.5)
 
 		if t >= 17.2 and t < 23.4:
 			var cd_t := t - 17.2
 			var sec_idx := clampi(int(floor(cd_t)), 0, 6)
 			var rem := 36000 - sec_idx
-			var hh := rem / 3600
-			var mm := (rem % 3600) / 60
-			var ss := rem % 60
-			_countdown_lbl.text = "%02d:%02d:%02d" % [hh, mm, ss]
+			_countdown_lbl.text = "%02d:%02d:%02d" % [rem / 3600, (rem % 3600) / 60, rem % 60]
 			if sec_idx != _last_cd_sec:
 				_last_cd_sec = sec_idx
 				_cd_pulse = 1.0
 				_play_fx("sfx_prologue_countdown", -2.0 + float(sec_idx) * 0.25, 0.92 + float(sec_idx) * 0.02)
 			_countdown_lbl.modulate.a = _fade_band(t, 17.2, 17.7, 22.7, 23.4)
 
-	# ── PHASE 4 (23.8s ~ 32.5s): 黑暗睁开猩红双眸 → 失焦拉焦现身薇薇安 →【交互 2】──
+	# ── ACT 4 (23.8s ~ 32.5s): 猩红双眸 → 拉焦现身薇薇安 →【交互 2：为她开门】──
 	elif t < 32.5:
 		_vivian_rect.visible = true
 		if _once("eyes_open"):
 			_play_fx("sfx_prologue_warden", -7.5, 0.85)
 			if _audio_on and _amb_player.playing:
-				create_tween().tween_property(_amb_player, "volume_db", -12.5 + _chan_db("sfx"), 1.6)
+				create_tween().tween_property(_amb_player, "volume_db", -12.5, 1.6)
 			if _audio_on and _bgm_player.playing:
-				create_tween().tween_property(_bgm_player, "volume_db", -8.0 + _chan_db("bgm"), 2.4)
+				create_tween().tween_property(_bgm_player, "volume_db", -8.0, 2.4)
 
 		var eyes_open := smoothstep(24.0, 26.0, t)
 		var reveal := smoothstep(26.3, 29.2, t)
@@ -574,14 +609,103 @@ func _apply_timeline(t: float, dt: float) -> void:
 
 		_step_rain(dt)
 
-	# ── PHASE 5 (32.5s ~ 38.0s): 黑屏留白 → 压轴片名落款 LOVE AND FIGHT ──
+	# ── ACT 5 (32.5s ~ 36.2s): 下半场 · 再次黑屏，圆环水波二次回缩成正中寒芒 ──
+	elif t < 36.2:
+		if _once("second_black"):
+			if _audio_on and _amb_player.playing:
+				create_tween().tween_property(_amb_player, "volume_db", -80.0, 0.6)
+		if t >= 33.1:
+			_ripple_rect.visible = true
+			if _once("rewind_2"):
+				_play_fx("sfx_prologue_drop", -4.0, 0.78)
+				_play_fx("sfx_prologue_rewind", -0.5, 1.15)
+			var rp2 := clampf((t - 33.1) / 3.1, 0.0, 1.0)
+			# 先猛然闪现外圈圆环，再高速倒抽回中心一点！
+			var rev2 := ease(rp2, 2.0)
+			_ripple_mat.set_shader_parameter("u_radius", lerpf(0.76, 0.0, rev2))
+			_ripple_mat.set_shader_parameter("u_radius2", lerpf(0.48, 0.0, minf(rev2 * 1.3, 1.0)))
+			_ripple_mat.set_shader_parameter("u_intensity", smoothstep(0.0, 0.14, rp2))
+			_ripple_mat.set_shader_parameter("u_pinpoint", smoothstep(0.62, 1.0, rp2))
+			_ripple_mat.set_shader_parameter("u_time", 20.0 - t * 3.2)
+
+	# ── ACT 6 (36.2s ~ 39.2s): Match Cut · 尖锐破魔箭矢高速穿刺摄像机 ──
+	elif t < 39.2:
+		_arrow_rect.visible = true
+		var ap := clampf((t - 36.2) / 3.0, 0.0, 1.0)
+		if _once("arrow_launch"):
+			_play_fx("sfx_prologue_arrow", 1.5, 0.92)
+			if _audio_on and _bgm_player.playing:
+				create_tween().tween_property(_bgm_player, "volume_db", -5.0, 1.6)
+		var aflash := smoothstep(0.90, 1.0, ap)
+		_arrow_mat.set_shader_parameter("u_progress", ap)
+		_arrow_mat.set_shader_parameter("u_time", t - 36.2)
+		_arrow_mat.set_shader_parameter("u_flash", aflash)
+		if ap > 0.25:
+			_shake = maxf(_shake, pow(ap, 2.2) * 14.0)
+		_step_sparks(dt, ap)
+
+	# ── ACT 7 (39.2s ~ 45.2s): 镜头玻璃轰然碎裂 → 碎镜背后熔岩暗金巨龙竖瞳睁开 ──
+	elif t < 45.2:
+		_dragon_rect.visible = true
+		if _once("glass_shatter"):
+			_play_fx("sfx_prologue_shatter", 2.5, 0.95)
+			_shake = 22.0
+		if t >= 40.2 and _once("dragon_roar"):
+			_play_fx("sfx_prologue_dragon", 0.5, 0.88)
+
+		var eye_open := smoothstep(39.7, 42.1, t)
+		var pupil_focus := smoothstep(42.0, 43.3, t)
+		var ring_morph := smoothstep(43.8, 45.15, t)
+		_dragon_mat.set_shader_parameter("u_shatter", 1.0)
+		_dragon_mat.set_shader_parameter("u_eye_open", eye_open)
+		_dragon_mat.set_shader_parameter("u_pupil_focus", pupil_focus)
+		_dragon_mat.set_shader_parameter("u_ring_morph", ring_morph)
+		_dragon_mat.set_shader_parameter("u_time", t - 39.2)
+
+	# ── ACT 8 (45.2s ~ 52.0s): 圆环 + 精密齿轮狂转 + 暴涨血红倒计时 00:00:03 -> 00:00:01 ──
+	elif t < 52.0:
+		_gears_rect.visible = true
+		if _once("gears_start"):
+			_play_fx("sfx_prologue_gears", -1.0, 0.96)
+			if _audio_on and _bgm_player.playing:
+				create_tween().tween_property(_bgm_player, "volume_db", -4.5, 2.0)
+
+		var gp := clampf((t - 45.2) / 6.8, 0.0, 1.0)
+		var gear_rev := smoothstep(45.2, 45.9, t) * (1.0 - smoothstep(51.75, 52.0, t))
+		var rot_speed := 1.1 + pow(gp, 1.8) * 3.8
+		_gear_angle += dt * rot_speed
+		_gears_mat.set_shader_parameter("u_reveal", gear_rev)
+		_gears_mat.set_shader_parameter("u_angle", _gear_angle)
+		_gears_mat.set_shader_parameter("u_tension", gp)
+		_gears_mat.set_shader_parameter("u_pulse", _cd_pulse)
+
+		# 最后 3.6 秒：00:00:03 -> 00:00:02 -> 00:00:01 逐秒暴涨放大！
+		if t >= 47.6 and t < 51.85:
+			var ft := t - 47.6
+			var step_i := clampi(int(floor(ft / 1.35)), 0, 2) # 0->03, 1->02, 2->01
+			var rem_s := 3 - step_i
+			_countdown_lbl.text = "00:00:0%d" % rem_s
+			if step_i != _last_final_sec:
+				_last_final_sec = step_i
+				_cd_pulse = 1.0
+				_shake = maxf(_shake, 7.0 + float(step_i) * 5.5)
+				_play_fx("sfx_prologue_countdown", 0.5 + float(step_i) * 1.2, 0.95 + float(step_i) * 0.09)
+				if step_i == 2:
+					_play_fx("sfx_prologue_warden", -2.5, 0.90)
+			# 每跳一秒体积暴涨 + 随秒内持续逼近摄像机！
+			var sub_p := fmod(ft, 1.35) / 1.35
+			var base_scales := [1.05, 1.48, 2.08]
+			var s_now := float(base_scales[step_i]) + sub_p * (0.14 + float(step_i) * 0.08)
+			_countdown_lbl.scale = Vector2.ONE * s_now
+			_countdown_lbl.modulate.a = _fade_band(t, 47.6, 47.78, 51.65, 51.85)
+
+	# ── ACT 9 (52.0s ~ 57.5s): 绝对黑屏留白 → 压轴纯中文片名「鸦 巢」──
 	else:
 		if _once("title_phase"):
-			if _audio_on and _amb_player.playing:
-				create_tween().tween_property(_amb_player, "volume_db", -80.0, 1.2)
+			_stop_all_fx()
 			if _audio_on and _bgm_player.playing:
-				create_tween().tween_property(_bgm_player, "volume_db", -7.0 + _chan_db("bgm"), 1.5)
-		_title_box.modulate.a = _fade_band(t, 33.2, 34.2, 36.7, 37.8)
+				create_tween().tween_property(_bgm_player, "volume_db", -7.5, 1.6)
+		_title_box.modulate.a = _fade_band(t, 52.8, 53.9, 56.2, 57.3)
 		_title_line.queue_redraw()
 
 	# 震屏位移
@@ -616,30 +740,36 @@ func _step_rain(dt: float) -> void:
 func _draw_glows() -> void:
 	if _glow_tex == null:
 		return
-	# Phase 3 血红倒计时柔和背光（完全无硬边光圈）
-	if _time >= 17.2 and _time < 23.4:
-		var a := _countdown_lbl.modulate.a * (0.20 + _cd_pulse * 0.22)
+	# Act 3 & Act 8 血红倒计时柔和叠加背光（零硬边光圈）
+	if (_time >= 17.2 and _time < 23.4) or (_time >= 47.6 and _time < 51.85):
+		var boost := 1.45 if _time >= 47.6 else 1.0
+		var a := _countdown_lbl.modulate.a * (0.20 + _cd_pulse * 0.24) * boost
 		if a > 0.005:
-			var rx := 220.0 + _cd_pulse * 32.0
-			var ry := 105.0 + _cd_pulse * 18.0
+			var rx := (220.0 + _cd_pulse * 38.0) * boost
+			var ry := (105.0 + _cd_pulse * 22.0) * boost
 			var rect := Rect2(VIEW_W * 0.5 - rx, VIEW_H * 0.5 - ry, rx * 2.0, ry * 2.0)
-			_glow_layer.draw_texture_rect(_glow_tex, rect, false, Color(0.88, 0.08, 0.14, a))
+			_glow_layer.draw_texture_rect(_glow_tex, rect, false, Color(0.88, 0.08, 0.14, minf(a, 0.58)))
 
 
 func _draw_overlay_fx() -> void:
-	# Phase 2 陨石冲脸火星粒子
-	if _time >= 9.6 and _time < 15.6:
-		var mp := clampf((_time - 9.6) / 6.0, 0.0, 1.0)
+	# Act 2 陨石冲脸火星 / Act 6 箭矢高速风压粒子
+	if (_time >= 9.6 and _time < 15.6) or (_time >= 36.2 and _time < 39.2):
+		var is_arrow := _time >= 36.2
+		var mp := clampf((_time - 36.2) / 3.0, 0.0, 1.0) if is_arrow else clampf((_time - 9.6) / 6.0, 0.0, 1.0)
 		var center := Vector2(VIEW_W * 0.5, VIEW_H * 0.5)
 		for s in _sparks:
 			var ang: float = s["ang"]
 			var r: float = s["r"]
 			var dir := Vector2(cos(ang), sin(ang))
 			var p1 := center + dir * r
-			var p2 := center + dir * (r + 5.0 + mp * 18.0)
-			var col := Color(1.0, 0.65, 0.25, 0.30 + mp * 0.62) if s["warm"] else Color(0.75, 0.90, 1.0, 0.22 + mp * 0.50)
+			var p2 := center + dir * (r + 5.0 + mp * 22.0)
+			var col: Color
+			if is_arrow:
+				col = Color(0.85, 0.92, 1.0, 0.25 + mp * 0.58) if s["warm"] else Color(0.95, 0.24, 0.28, 0.22 + mp * 0.55)
+			else:
+				col = Color(1.0, 0.65, 0.25, 0.30 + mp * 0.62) if s["warm"] else Color(0.75, 0.90, 1.0, 0.22 + mp * 0.50)
 			_overlay_fx.draw_line(p1, p2, col, float(s["sz"]))
-	# Phase 4 薇薇安雨夜斜雨丝
+	# Act 4 薇薇安雨夜斜雨丝
 	elif _time >= 26.3 and _time < 32.5:
 		var rain_a := smoothstep(26.3, 28.5, _time) * (1.0 - smoothstep(32.25, 32.5, _time))
 		if rain_a > 0.02:
@@ -648,14 +778,29 @@ func _draw_overlay_fx() -> void:
 				var y: float = d["y"]
 				var l: float = d["len"]
 				_overlay_fx.draw_line(Vector2(x, y), Vector2(x - l * 0.22, y + l), Color(0.72, 0.78, 0.92, float(d["alpha"]) * rain_a), 1.0)
+	# Act 7 玻璃碎裂瞬间四散飞溅的像素碎玻璃渣（前 1.8 秒）
+	elif _time >= 39.2 and _time < 41.2:
+		var st := _time - 39.2
+		var sa := 1.0 - smoothstep(1.1, 2.0, st)
+		var center := Vector2(VIEW_W * 0.5, VIEW_H * 0.5)
+		for sh in _shards:
+			var pos := center + Vector2(float(sh["vx"]) * st, float(sh["vy"]) * st + 160.0 * st * st)
+			var sz := float(sh["sz"])
+			var ang := float(sh["rot"]) + float(sh["spin"]) * st
+			var pts := PackedVector2Array([
+				pos + Vector2(cos(ang), sin(ang)) * sz,
+				pos + Vector2(cos(ang + 2.2), sin(ang + 2.2)) * sz * 0.75,
+				pos + Vector2(cos(ang + 4.3), sin(ang + 4.3)) * sz * 0.85,
+			])
+			_overlay_fx.draw_colored_polygon(pts, Color(0.86, 0.94, 1.0, 0.78 * sa))
 
 
 func _draw_title_filigree() -> void:
 	var w := _title_line.size.x
 	var cx := w * 0.5
 	var y := 6.0
-	_title_line.draw_line(Vector2(cx - 108.0, y), Vector2(cx - 10.0, y), Color(GOLD.r, GOLD.g, GOLD.b, 0.55), 1.0)
-	_title_line.draw_line(Vector2(cx + 10.0, y), Vector2(cx + 108.0, y), Color(GOLD.r, GOLD.g, GOLD.b, 0.55), 1.0)
+	_title_line.draw_line(Vector2(cx - 96.0, y), Vector2(cx - 10.0, y), Color(GOLD.r, GOLD.g, GOLD.b, 0.58), 1.0)
+	_title_line.draw_line(Vector2(cx + 10.0, y), Vector2(cx + 96.0, y), Color(GOLD.r, GOLD.g, GOLD.b, 0.58), 1.0)
 	var pts := PackedVector2Array([
 		Vector2(cx, y - 3.5), Vector2(cx + 3.5, y),
 		Vector2(cx, y + 3.5), Vector2(cx - 3.5, y),

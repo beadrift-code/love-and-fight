@@ -48,6 +48,39 @@ func _snap(id: String) -> void:
 	check(frame.save_png(output.path_join(id + ".png")) == OK, "写入实机帧失败")
 
 
+func _check_forge_window(bench: WorkbenchModal) -> void:
+	var snapshot := GameState.to_save_dict()
+	var gun := ItemInstance.create("wpn_mlock_t5_dragoon")
+	var part := ItemInstance.create("mod_rotary_mag")
+	gun.quality = 3
+	gun.affixes = [{"id":"quick","value":13},{"id":"breaker","value":30}]
+	GameState.equip_item_instance("primary",gun)
+	GameState.stash.try_place_instance_auto(part)
+	GameState.stash.add_item_auto("ore_iron",1)
+	GameState.gold = 1000
+	bench._gear_uid = gun.uid
+	bench.open_tab(0)
+	await get_tree().process_frame
+	var install := _control_button(bench,"装入")
+	check(install!=null,"有适配件时提供安装入口")
+	if install:
+		bench._scroll.ensure_control_visible(install)
+		await get_tree().process_frame
+		await _snap("fitting_preview")
+		_click(install)
+		check(gun.sockets.get("breech",{}).get("uid")==part.uid,"点击安装后同一配件进入膛室")
+	var reforge := _control_button(bench,"普通重铸")
+	check(reforge != null,"已装备武器显示重铸入口")
+	if reforge:
+		bench._scroll.ensure_control_visible(reforge)
+		await get_tree().process_frame
+		_click(reforge)
+		check(bench._last_forge_uid==gun.uid and bench._prior_traits.contains("快手") and gun.sockets.get("breech",{}).get("uid")==part.uid,"重铸结果对照原词条且保留实装配件")
+		bench._scroll.scroll_vertical=0
+		await _snap("reforge_result")
+	bench.close_modal()
+	GameState.load_save_dict(snapshot)
+
 func _wait_for(counter: AuctionModal, target: AuctionModal.Phase) -> void:
 	for frame in range(8000):
 		if counter.phase == target: return
@@ -94,6 +127,42 @@ func _enter(estate: HomesteadScene, kind: String) -> void:
 	check(false, "庄园缺少 " + kind)
 
 
+func _walk_to(player: PlayerSide, x: float) -> void:
+	var direction := signf(x-player.position.x)
+	var input := InputEventKey.new()
+	input.keycode = KEY_D if direction > 0 else KEY_A
+	input.pressed = true
+	Input.parse_input_event(input)
+	Input.flush_buffered_events()
+	for frame in range(320):
+		await get_tree().physics_frame
+		if (x-player.position.x)*direction <= 1.0: break
+	input.pressed = false
+	Input.parse_input_event(input)
+	Input.flush_buffered_events()
+	for frame in 4: await get_tree().physics_frame
+
+
+func _walk_upper_street(estate: HomesteadScene) -> void:
+	var p := estate.player
+	var ground := HomesteadScene.GROUND_Y * 16
+	p.position = Vector2(41.4*16,ground-1)
+	for frame in 6: await get_tree().physics_frame
+	await _walk_to(p,22*16)
+	check(absf(p.position.y-(ground-64))<5 and estate._nearest_hotspot.get("kind")=="accounts","街面沿楼梯步行到二楼账房")
+	_key(KEY_E)
+	check(estate.workbench_modal.visible and estate.workbench_modal.current_tab==5,"二楼门打开账本")
+	estate.workbench_modal.close_modal()
+	await _walk_to(p,19.2*16)
+	await _walk_to(p,29*16-8)
+	check(absf(p.position.y-(ground-128))<5,"折返楼梯步行到三层平台")
+	await _walk_to(p,24*16)
+	await _snap("west_arcade")
+	_key(KEY_E)
+	check(estate.auction_modal.visible,"从三层门进入拍卖厅")
+	estate.auction_modal.close_modal()
+
+
 func _ready() -> void:
 	AudioManager.muted = true
 	SaveSystem.save_path = "user://estate_counter_test_%d.json" % OS.get_process_id()
@@ -101,9 +170,10 @@ func _ready() -> void:
 	GameState.prologue_seen = true
 	var estate: HomesteadScene = preload("res://scenes/world/homestead.tscn").instantiate()
 	add_child(estate)
+	await _walk_upper_street(estate)
 	await _enter(estate,"auction")
 	var c := estate.auction_modal
-	check(c.visible and estate.player.controls_locked and not c._main.visible,"首日仅预告场次")
+	check(c.visible and estate.player.controls_locked and c._welcome.visible and c._shelf_note.text.contains("第 3 天") and not c._main.visible,"休拍日可进迎宾页查看下场日期")
 	_key(KEY_ESCAPE)
 	GameState.day = 2
 	await _enter(estate,"gatehouse")
@@ -113,12 +183,15 @@ func _ready() -> void:
 	var v := EstateBusiness.visitor()
 	var seller: Dictionary = v.patron.duplicate(true)
 	var cost := int(v.offer)
+	GameState.gold = maxi(GameState.gold, cost+100)
 	var balance := GameState.gold
 	await _snap("shop_unknown")
 	_click(shop._lens)
 	_click_at(shop._card.get_global_transform()*shop._card._site(0))
 	_click_at(shop._card.get_global_transform()*shop._card._site(0))
-	check(shop._card.found.size()==1 and shop._card.estimate.is_empty(),"重复线索不刷进度")
+	check(shop._card.spinning and shop._card.found.is_empty(),"发现物痕后转圈再记入鉴定")
+	shop._card._process(1.0)
+	check(shop._card.found.size()==1 and shop._card.opinion.is_empty(),"重复线索不刷进度")
 	shop.close_modal()
 	check(SaveSystem.load_game(),"读取柜台存档")
 	await _enter(estate,"gatehouse")
@@ -128,16 +201,18 @@ func _ready() -> void:
 	_key(KEY_RIGHT)
 	_key(KEY_RIGHT)
 	_key(KEY_ENTER)
-	check(shop._card.estimate.contains("%"),"第二处线索触发估价")
-	check(shop._card.estimate_value.contains("含矿"),"落魄矿工估价含附带矿石区间")
+	shop._card._process(1.0)
+	check(not shop._card.opinion.is_empty() and shop._candidate_panel.visible,"第二处线索听取鉴定师判断")
 	await _snap("shop_estimate")
-	# B-06: verify 3-mark reload restores _estimate_progress == 1.0 without clipping
+	# All observed marks and the ranked resale offers survive reopening.
 	_click_at(shop._card.get_global_transform()*shop._card._site(2))
+	shop._card._process(1.0)
 	check(shop._card.found.size()==3,"可检出第三处线索")
+	var appraisal: Dictionary = shop._card.opinion.duplicate(true)
 	shop.close_modal()
 	check(SaveSystem.load_game(),"三线索保存可读档")
 	await _enter(estate,"gatehouse")
-	check(shop._card.found.size()==3 and shop._card._estimate_progress==1.0,"三线索读档估价框不偏移")
+	check(shop._card.found.size()==3 and shop._card.opinion==appraisal and shop._candidate_panel.visible,"三线索读档估价框不偏移")
 	# B-05: verify haggle success updates visitor speech even for guest 0
 	var pre_speech := shop._speech.text
 	EstateBusiness.visitor().limit = 0.70
@@ -145,18 +220,60 @@ func _ready() -> void:
 	check(shop._negotiated and shop._speech.text != pre_speech and shop._speech.text == AuctionModal.NEGOTIATED_LINES[0],"议价成功后落魄矿工台词更新")
 	cost = int(EstateBusiness.visitor().offer)
 	_click(shop._main)
+	check(shop.phase==AuctionModal.Phase.VERIFY and not shop._card.revealed,"成交先核验再揭晓")
 	await _wait_for(shop,AuctionModal.Phase.DONE)
+	await _snap("shop_verified")
 	check(GameState.gold==balance-cost and GameState.stash.count_def(v.id)==1,"按价收货，实物入库")
 	check(not EstateBusiness.visit_action("deal").is_empty() and GameState.gold==balance-cost,"禁止重复收货")
+	var seen_faces := [int(seller.face)]
+	for number in range(2,EstateBusiness.VISITS_PER_DAY+1):
+		_click(shop._main)
+		var queued := EstateBusiness.visitor()
+		check(queued.number==number and shop.phase==AuctionModal.Phase.ARRIVING and int(queued.patron.face) not in seen_faces,"下一位单独入场且不重复")
+		seen_faces.append(int(queued.patron.face))
+		shop.close_modal()
+		check(SaveSystem.load_game(),"接待序号可读档")
+		shop.open_modal()
+		check(EstateBusiness.visitor().number==number and shop.phase==AuctionModal.Phase.OFFER,"重开柜台续接同一位")
+		_click(shop._pass)
+		await _wait_for(shop,AuctionModal.Phase.DONE)
+	check(shop._main.text=="离席" and not EstateBusiness.next_visitor().is_empty(),"第十位离开后当日收摊")
 	shop.close_modal()
 	GameState.day = 3
+	var player_stock := GameState.to_save_dict()
+	for grid in GameState.owned_grids(): grid.clear()
+	GameState.stash.add_item_auto("find_map_roller",1)
+	await _enter(estate,"auction")
+	check(c._welcome.visible and c._shelf.get_child_count()==0 and c._shelf_note.text.contains("暂无合格拍品") and not c._main.visible,"仅有一金整的货时解释空货架且无法上拍")
+	_key(KEY_ESCAPE)
+	GameState.load_save_dict(player_stock)
 	GameState.stash.add_item_auto("find_royal_orrery",1)
+	for sample in ["find_chainpipe_tongs","find_map_roller","find_pharmacy_tabletpress","find_rail_regulator","find_burnisher_wheel","find_vent_anemometer","find_hand_crank_drill","find_bore_corer"]: GameState.stash.add_item_auto(sample,1)
 	await _enter(estate,"auction")
 	var id := -1
 	for i in c._lots.size():
 		if c._lots[i].def_id=="find_royal_orrery": id=i
-	c._picker.select(id)
-	c._select_lot(id)
+	check(c.phase == AuctionModal.Phase.WELCOME and c._welcome.visible and not c._price.visible,"入场先选货，选中前不显示起拍价")
+	var eligible := c._lots.map(func(it): return it.def_id)
+	check("find_pharmacy_tabletpress" in eligible and "find_chainpipe_tongs" not in eligible and "find_map_roller" not in eligible,"99 铜与 100 铜不入册，101 铜入册")
+	for blocked in ["find_chainpipe_tongs","find_map_roller"]:
+		var rejected: ItemInstance = GameState.stash.items.filter(func(it): return it.def_id==blocked)[0]
+		var wallet := GameState.gold
+		check(EstateBusiness.start_lot(rejected,99999).contains("高于 1 金币") and GameState.gold==wallet and GameState.stash.get_by_uid(rejected.uid)==rejected and EstateBusiness.auction().is_empty(),"提高起价不能绕过门槛，拒收也不收费")
+	check(c._pages.visible and not c._next.disabled,"拍品超过一页可翻页")
+	_click(c._next)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(c._page==1 and c._shelf.get_child_count()>0,"翻页展示余下实物")
+	_click(c._previous)
+	await _snap("auction_welcome")
+	_click(c._shelf.get_child(id))
+	check(c.phase==AuctionModal.Phase.PREPARE and c._price.visible,"点击实物卡进入定价")
+	_click(c._change_lot)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(c.phase==AuctionModal.Phase.WELCOME and EstateBusiness.auction().is_empty(),"选错可以返回重选且没有托管")
+	_click(c._shelf.get_child(id))
 	check(c._price.value()==1792 and c._price.fields[0].text=="17","起价拆分金银铜")
 	for bad in ["","0","-1","1.25","xx","1000000"]:
 		c._price.fill(0)
@@ -215,7 +332,10 @@ func _ready() -> void:
 	EstateBusiness.settle_lot()
 	check(GameState.gold==balance and not EstateBusiness.auction().active,"再次结算无副作用")
 	_click(c._main)
-	check(c.phase==AuctionModal.Phase.PREPARE,"同场第二件")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(c.phase==AuctionModal.Phase.WELCOME,"同场第二件重新选货")
+	_click(c._shelf.get_child(0))
 	# B-01: shill overbid triggers 流拍 and returns exact item
 	var lot2 := c._lots[0]
 	var saved2 := lot2.to_dict()
@@ -229,13 +349,32 @@ func _ready() -> void:
 	check(c.phase == AuctionModal.Phase.DONE and bool(a2.shill_failed),"暗托抬爆立刻流拍")
 	check(GameState.stash.get_by_uid(lot2.uid).to_dict()==saved2,"暗托流拍原物同一 UID、成本与格位退回")
 	_click(c._main)
-	check(c.phase==AuctionModal.Phase.PREPARE,"同场第三件")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(c.phase==AuctionModal.Phase.WELCOME,"同场第三件重新选货")
+	_click(c._shelf.get_child(0))
 	var item := c._lots[0]
 	var saved:=item.to_dict()
 	c._price.fill(99999999)
 	_click(c._main)
 	await _wait_for(c,AuctionModal.Phase.DONE)
 	check(GameState.stash.get_by_uid(item.uid).to_dict()==saved,"流拍原物同一 UID、成本与格位")
+	for number in [4,5]:
+		_click(c._main)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_click(c._shelf.get_child(0))
+		var opening := c.recommended
+		_click(c._main)
+		var last := EstateBusiness.auction()
+		last.caps = [opening,0,0,0,0,0]
+		await _wait_for(c,AuctionModal.Phase.DECIDE)
+		_click(c._main)
+		await _wait_for(c,AuctionModal.Phase.DONE)
+		check(last.number==number and str(last.result).begins_with("成交"),"第四、五件拍品均可成交")
+	var spare := ItemInstance.create("find_cap_badge")
+	GameState.stash.try_place_instance_auto(spare)
+	check(c._main.text=="离席" and EstateBusiness.start_lot(spare,100)=="今日无法开拍","第五件后禁止第六件")
 	c.close_modal()
 	GameState.gold=1000
 	GameState.stash.add_item_auto("ore_copper",4)
@@ -245,6 +384,7 @@ func _ready() -> void:
 	GameState.day=30
 	GameState.business.profit=6000
 	check(EstateBusiness.tax()==2470,"首季 60 金收益税单")
+	await _check_forge_window(estate.workbench_modal)
 	estate.workbench_modal.open_facility("workshop")
 	check(estate.workbench_modal.current_tab==5,"Workshop entrance")
 	await _snap("workshop")
@@ -350,10 +490,9 @@ func _test_sellers() -> void:
 			check(visit.done and not visit.accepted,"议价失败当日收摊")
 		elif day==5:
 			EstateBusiness.visit_action("deal")
-			var armor: ItemInstance = GameState.stash.items.back()
-			check(armor.durability < armor.get_max_durability(),"逃兵出售有真实磨损的护具")
+			check(GameState.stash.count_def(visit.id)>0 and EstateBusiness._counter_collectible(visit.id),"逃兵仅出售旧藏品")
 		elif day==7:
-			GameState.backpack.add_item_auto("ore_copper",1)
+			GameState.backpack.add_item_auto(visit.id,1)
 			var previous:=GameState.gold
 			check(EstateBusiness.visit_action("deal").is_empty() and GameState.gold==previous+visit.offer,"信使求购按价给钱")
 		else: check(EstateBusiness.visit_action("pass").is_empty() and visit.done,"允许送客")
@@ -370,7 +509,7 @@ func _test_sellers() -> void:
 func _test_failed_return() -> void:
 	GameState.reset_new_game()
 	GameState.day=3
-	var gear:=ItemInstance.create("arm_hunter_coat")
+	var gear:=ItemInstance.create("arm_crimson_aegis")
 	gear.durability=8
 	gear.insured=true
 	gear.cost_basis=71
@@ -384,6 +523,24 @@ func _test_failed_return() -> void:
 	check(SaveSystem.load_game() and GameState.stash.reserved_return.has_area(),"读档恢复托管")
 	check(EstateBusiness.settle_lot(true).is_empty(),"未出价流拍")
 	check(GameState.stash.get_by_uid(gear.uid).to_dict()==original and int(GameState.business.fees)==EstateBusiness.fee(value,gear.display_grade()),"同一装备带成本耐久投保退回，费用记欠")
+
+	GameState.reset_new_game()
+	GameState.day = 3
+	var holder := ItemInstance.create("case_curios")
+	GameState.stash.try_place_instance_auto(holder)
+	var collectible := ItemInstance.create("find_royal_orrery")
+	holder.case_inventory().try_place_instance_auto(collectible)
+	var cheap_stack := ItemInstance.create("find_dovetail_gauge",2)
+	GameState.backpack.try_place_instance_auto(cheap_stack)
+	check(EstateBusiness.valuation(cheap_stack)>100 and cheap_stack not in EstateBusiness.lots() and not EstateBusiness.start_lot(cheap_stack,800).is_empty(),"低价品叠成高价整组仍不能上拍")
+	check(collectible in EstateBusiness.lots() and EstateBusiness.start_lot(collectible,99999).is_empty(),"仓内陈列盒的实物可委托")
+	check(SaveSystem.load_game(),"读档恢复陈列盒里的托管")
+	var origin := GameState.stash.get_by_uid(holder.uid).case_inventory()
+	check(origin.reserved_return.has_area() and origin.get_by_uid(collectible.uid)==null,"读档仍为陈列盒中原物留位")
+	check(EstateBusiness.settle_lot(true).is_empty() and origin.get_by_uid(collectible.uid)!=null and not origin.reserved_return.has_area(),"流拍退回同一个陈列盒且解除留位")
+	var minimum := ItemInstance.create("find_pharmacy_tabletpress")
+	GameState.backpack.try_place_instance_auto(minimum)
+	check(EstateBusiness.valuation(minimum)==101 and EstateBusiness.start_lot(minimum,81).is_empty() and EstateBusiness.auction().opening==81,"一金一铜实物可按八银一铜起拍，门槛只针对单件估值")
 
 
 func _test_facilities() -> void:
@@ -430,7 +587,7 @@ func _test_expanded_pool() -> void:
 	var known := {}
 	for who in range(5):
 		for id: String in EstateBusiness.VISITOR_POOLS[who]: known[id] = true
-	check(known.size() == 22 and card_script.IDS.size() == 22,"五类售客可生成全部 22 件鉴宝样本")
+	check(known.size() == card_script.IDS.size() and known.size()>=18,"五类售客覆盖全部藏品鉴宝样本")
 	for i in card_script.IDS.size():
 		var id: String = card_script.IDS[i]
 		var art := InventorySkin.item_preview(id)
@@ -442,6 +599,17 @@ func _test_expanded_pool() -> void:
 		for uv: Vector2 in card_script.SITES[i]:
 			var texel := Vector2i(uv * Vector2(pixels.get_size()))
 			check(pixels.get_pixelv(texel).a > 0.5,"鉴宝热点位于物件实体上 · "+id)
+	var outcomes := {}
+	var bargains := false
+	var overpriced := false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 842
+	for seed_value in 240:
+		var report := card_script.judge("find_porter_badge",[0,1,2],seed_value)
+		outcomes["unknown" if report.unsure else ("right" if report.id=="find_porter_badge" else "wrong")] = true
+		bargains = bargains or EstateBusiness._ask_price(1870,rng)<40
+		overpriced = overpriced or EstateBusiness._ask_price(8,rng)>140
+	check(outcomes.size()==3 and bargains and overpriced,"存在正确、误判、看不出和双向错价")
 	var prev_who := -1
 	for d in range(8, 28):
 		GameState.day = d
@@ -493,7 +661,7 @@ func _test_overdue_and_stash_seal(estate: HomesteadScene) -> void:
 func _test_sale_proceeds() -> void:
 	# Use actual settlement, with the opening charge and commission, across a full preference cycle.
 	GameState.reset_new_game()
-	for specimen: Array in [["find_porter_badge",1],["find_porter_badge",3],["find_tram_punch",1],["find_royal_orrery",1]]:
+	for specimen: Array in [["find_burnisher_wheel",1],["find_rail_regulator",1],["find_royal_orrery",1]]:
 		var id: String = specimen[0]
 		var units: int = specimen[1]
 		var premiums := 0
@@ -579,7 +747,7 @@ func _test_patrons(shop: AuctionModal) -> void:
 	check(upgraded.has("patron") and upgraded.id == original_goods,"旧门房来货补生身份并保留商品")
 	GameState.load_save_dict(legacy)
 	check(upgraded.patron == EstateBusiness.visitor().patron,"同一旧档迁移后外貌稳定")
-	var lot := ItemInstance.create("find_cap_badge")
+	var lot := ItemInstance.create("find_pharmacy_tabletpress")
 	GameState.stash.try_place_instance_auto(lot)
 	check(EstateBusiness.start_lot(lot,EstateBusiness.valuation(lot)).is_empty(),"旧档可以买入拍卖场次")
 	var auction := EstateBusiness.auction()

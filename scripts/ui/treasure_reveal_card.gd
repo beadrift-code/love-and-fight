@@ -54,7 +54,7 @@ func reveal(item: ItemInstance, panel: Control = null, source := Vector2.INF) ->
 	show()
 	set_process(true)
 	queue_redraw()
-	AudioManager.play_sfx("sfx_reveal_high", -5.0, 0.03)
+	AudioManager.play_sfx("sfx_treasure", -4.0, 0.03)
 
 
 func dismiss_from(panel: Control) -> void:

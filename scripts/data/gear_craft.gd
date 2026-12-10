@@ -40,6 +40,10 @@ const AFFIX := {
 	"cinder":["烬潮连锁","黑火药爆径 +%d%% · 灼烧 5 秒",75],
 	"oath":["殉誓壁垒","每局一次锁血震退，护身 1.5 秒",1]
 }
+const TRAIT_MARK := {"light":"feather","polish":"crit","quick":"reload","reinforce":"block","hush":"patrol",
+	"falcon":"airborne","tether":"hook","breaker":"shatter","switch":"swap","feast":"heal",
+	"stride":"feather","padding":"block","vigor":"heal","tempered":"ward","moon":"combo",
+	"powder":"powder","ward":"ward","eclipse":"combo","cinder":"blast","oath":"ward"}
 const FORBIDDEN := {"moon":"eclipse","powder":"cinder","ward":"oath"}
 const SEAL_EFFECT := {"eclipse":"moon","cinder":"powder","oath":"ward"}
 const QUALITY_SCALE := [1.0, 1.0, 1.22, 1.52, 1.90, 2.50, 3.25]

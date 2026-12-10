@@ -7,10 +7,12 @@ signal closed
 var is_raid_mode: bool = false
 
 var _info_lbl: Label = null
+var _resume_btn: Button
+var _previous_focus: Control
 var _menu_btn: Button = null
 var _quit_btn: Button = null
-var _bgm_val_lbl: Label = null
-var _sfx_val_lbl: Label = null
+var _volume_labels: Dictionary = {}
+var _meters: Dictionary = {}
 var _confirm_action: String = ""  # "" | "menu" | "quit"
 
 
@@ -52,34 +54,14 @@ func _ready() -> void:
 	_info_lbl = InventorySkin.label(body, "", InventorySkin.SILVER)
 	_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	# 音乐 / 音效独立音量条（原生像素步进按钮）
-	var bgm_row := InventorySkin.row(body, 4)
-	InventorySkin.label(bgm_row, "音乐", InventorySkin.SILVER)
-	var sp_bgm := Control.new()
-	sp_bgm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bgm_row.add_child(sp_bgm)
-	InventorySkin.action(bgm_row, "−", func(): _step_volume("bgm", -0.15))
-	_bgm_val_lbl = InventorySkin.label(bgm_row, "85%", InventorySkin.GOLD)
-	_bgm_val_lbl.custom_minimum_size = Vector2(36, 0)
-	_bgm_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	InventorySkin.action(bgm_row, "+", func(): _step_volume("bgm", 0.15))
-
-	var sfx_row := InventorySkin.row(body, 4)
-	InventorySkin.label(sfx_row, "音效", InventorySkin.SILVER)
-	var sp_sfx := Control.new()
-	sp_sfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sfx_row.add_child(sp_sfx)
-	InventorySkin.action(sfx_row, "−", func(): _step_volume("sfx", -0.15))
-	_sfx_val_lbl = InventorySkin.label(sfx_row, "90%", InventorySkin.GOLD)
-	_sfx_val_lbl.custom_minimum_size = Vector2(36, 0)
-	_sfx_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	InventorySkin.action(sfx_row, "+", func(): _step_volume("sfx", 0.15))
+	_volume_row(body, "音乐", "bgm")
+	_volume_row(body, "音效", "sfx")
 
 	InventorySkin.rule(body)
 
-	var resume_btn := InventorySkin.action(body, "继续游戏  [Esc]", close_modal)
-	resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	resume_btn.custom_minimum_size = Vector2(0, 22)
+	_resume_btn = InventorySkin.action(body, "继续游戏", close_modal)
+	_resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_resume_btn.custom_minimum_size = Vector2(0, 22)
 
 	_menu_btn = InventorySkin.action(body, "保存并返回主菜单", _on_return_main_menu)
 	_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -88,6 +70,47 @@ func _ready() -> void:
 	_quit_btn = InventorySkin.action(body, "退出游戏", _on_quit_game)
 	_quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_quit_btn.custom_minimum_size = Vector2(0, 22)
+
+
+	for caption in body.find_children("*", "Label", true, false) + body.find_children("*", "Button", true, false):
+		InventorySkin.menu_caption(caption)
+
+
+func _volume_row(body: Control, caption: String, channel: String) -> void:
+	var row := InventorySkin.row(body, 4)
+	var label := InventorySkin.label(row, caption, InventorySkin.SILVER)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var meter := Control.new()
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meter.custom_minimum_size = Vector2(79, 8)
+	meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(meter)
+	_meters[channel] = meter
+	meter.draw.connect(_draw_meter.bind(meter, channel))
+	_volume_key(row, "−", "降低" + caption, channel, -0.15)
+	var value := InventorySkin.label(row, "", InventorySkin.GOLD)
+	value.custom_minimum_size.x = 32
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_volume_labels[channel] = value
+	_volume_key(row, "+", "提高" + caption, channel, 0.15)
+
+
+func _volume_key(row: Control, glyph: String, caption: String, channel: String, step: float) -> void:
+	var button := InventorySkin.action(row, glyph, _step_volume.bind(channel, step))
+	button.custom_minimum_size = Vector2(24, 18)
+	button.accessibility_name = caption
+	button.tooltip_text = caption
+
+
+func _draw_meter(meter: Control, channel: String) -> void:
+	var level := AudioManager.bgm_vol if channel == "bgm" else AudioManager.sfx_vol
+	for i in 10:
+		var rect := Rect2(i * 8, 1, 7, 6)
+		meter.draw_rect(rect, InventorySkin.WELL)
+		var filled := roundi(7 * clampf(level * 10 - i, 0.0, 1.0))
+		if filled > 0:
+			meter.draw_rect(Rect2(rect.position, Vector2(filled, 6)), Color("#a0805d"))
+			meter.draw_rect(Rect2(rect.position, Vector2(filled, 1)), InventorySkin.GOLD)
 
 
 func _exit_tree() -> void:
@@ -99,7 +122,9 @@ func open_modal(raid_mode: bool = false) -> void:
 	is_raid_mode = raid_mode
 	_confirm_action = ""
 	_refresh_labels()
+	_previous_focus = get_viewport().gui_get_focus_owner()
 	show()
+	_resume_btn.grab_focus()
 	if not DisplayServer.get_name().contains("headless"):
 		Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
 	if get_tree() != null:
@@ -113,14 +138,17 @@ func close_modal() -> void:
 	hide()
 	if get_tree() != null:
 		get_tree().paused = false
+	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():
+		_previous_focus.grab_focus()
+	_previous_focus = null
 	closed.emit()
 
 
 func _refresh_labels() -> void:
-	if _bgm_val_lbl != null:
-		_bgm_val_lbl.text = "%d%%" % int(roundf(AudioManager.bgm_vol * 100.0))
-	if _sfx_val_lbl != null:
-		_sfx_val_lbl.text = "%d%%" % int(roundf(AudioManager.sfx_vol * 100.0))
+	for channel: String in _volume_labels:
+		var level := AudioManager.bgm_vol if channel == "bgm" else AudioManager.sfx_vol
+		_volume_labels[channel].text = "%d%%" % roundi(level * 100)
+		_meters[channel].queue_redraw()
 	if _info_lbl == null:
 		return
 	if is_raid_mode:
@@ -174,6 +202,6 @@ func _on_quit_game() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if visible and event.is_action_pressed("ui_cancel"):
 		close_modal()
 		get_viewport().set_input_as_handled()

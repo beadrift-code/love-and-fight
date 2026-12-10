@@ -4,11 +4,11 @@ extends CanvasLayer
 signal closed
 
 const STORES := {
-	"smith": ["巴林", "军械维修铺", 0, ["stock", "service", "barter", "sell"]],
-	"alchemy": ["鸦羽", "炼金黑市", 1, ["stock", "black", "barter", "sell"]],
-	"furniture": ["薇尔莉特", "木作行", 2, ["stock", "rooms", "barter", "sell"]],
+	"smith": ["巴林", "军械维修铺", 0, ["stock", "sell", "service", "barter"]],
+	"alchemy": ["鸦羽", "炼金黑市", 1, ["stock", "sell", "black", "barter"]],
+	"furniture": ["薇尔莉特", "木作行", 2, ["stock", "sell", "rooms", "barter"]],
 }
-const PAGES := {"stock":"货架", "sell":"收购", "service":"整备", "black":"今日特价", "rooms":"扩建", "barter":"换物"}
+const PAGES := {"stock":"货架", "sell":"出售", "service":"整备", "black":"今日特价", "rooms":"扩建", "barter":"换物"}
 const FILTERS := {"ranged":"远程", "melee":"近战", "armor":"护甲", "bag_rig":"携行", "ammo_pick":"弹药与镐"}
 const SUPPLIES := {"item_lockpick":3, "item_torch":15, "item_platform":15, "item_rope":15, "item_bomb":2,
 	"pot_heal":1, "pot_crimson_elixir":1, "pot_feather":1}
@@ -184,7 +184,8 @@ func _ready() -> void:
 func open_shop(kind: String) -> void:
 	if not STORES.has(kind): return
 	shop_kind = kind
-	_section = "stock"
+	_section = "sell" if GameState.backpack.items.any(func(it: ItemInstance):
+		return it.searched and ItemDB.get_item(it.def_id).cat == "loot") else "stock"
 	_source = EstateBuyback.BACKPACK
 	_selection = ""
 	_inspect_button.button_pressed = false
@@ -380,7 +381,11 @@ func refresh_shop(select_first := true) -> void:
 		tile.setup(_offers[key])
 		_grid.add_child(tile)
 		_tiles[key] = tile
-		tile.pressed.connect(_select.bind(key))
+		if sell:
+			tile.pressed.connect(_settle_sale.bind(_offers[key].quote))
+			tile.mouse_entered.connect(_select.bind(key))
+		else:
+			tile.pressed.connect(_select.bind(key))
 		tile.focus_entered.connect(_select.bind(key))
 	_scroll.visible = not _offers.is_empty()
 	_detail_panel.visible = not _offers.is_empty()
@@ -391,7 +396,7 @@ func refresh_shop(select_first := true) -> void:
 	_source_icon.visible = _section == "sell"
 	_source_picker.visible = _section == "sell"
 	_shelf_label.text = {"black":"每份限购一次",
-		"sell":{"furniture":"古董 +20%", "alchemy":"矿石 +20%", "smith":"装备 +10%"}.get(shop_kind,"")}.get(_section,"")
+		"sell":"点物品即售出 · " + str({"furniture":"古董 +20%", "alchemy":"矿石 +20%", "smith":"装备 +10%"}.get(shop_kind,""))}.get(_section,"")
 	_shelf_head.visible = _source_picker.visible or not _shelf_label.text.is_empty()
 	_batch_quote = EstateBuyback.quote(shop_kind, _source) if _section == "sell" and _source == EstateBuyback.BACKPACK else {}
 	_sell_all.visible = int(_batch_quote.get("count", 0)) > 0
@@ -558,7 +563,7 @@ func _draw_inspect() -> void:
 
 func _buy_item(id: String, qty: int, cost: int) -> Dictionary:
 	var d := ItemDB.get_item(id)
-	var slot := GameState.slot_for_item_cat(d.cat)
+	var slot := GameState.slot_for_item_def(str(d.get("id", "")))
 	var where := ""
 	var purchased := ItemInstance.create(id,qty)
 	purchased.cost_basis = cost
@@ -633,7 +638,7 @@ func _transact() -> void:
 			bark = "insure"
 	if res.get("ok",false):
 		_bark = NarrativeDB.get_merchant_line(shop_kind, "buy_red" if offer.get("item","") == "key_crimson_red" else bark)
-		AudioManager.play_sfx("sfx_parry" if offer.type == "repair" else ("sfx_bell" if offer.type == "room" else "sfx_coin"), -4.0, 0.08)
+		AudioManager.play_sfx("sfx_forge" if offer.type == "repair" else ("sfx_bell" if offer.type == "room" else "sfx_coin"), -4.0, 0.08)
 	_status.text = str(res.get("msg",""))
 	_status.tooltip_text = _status.text
 	refresh_shop()

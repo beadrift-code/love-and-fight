@@ -21,7 +21,7 @@ var _count := 0
 var _durability := -1.0
 var _insured := false
 var _rotated := false
-var _parts_count := 0
+var _build_hash := 0
 var _wait := 0.0
 var _drag_id := ""
 var _drag_box := Rect2()
@@ -190,7 +190,8 @@ func _process(delta: float) -> void:
 		_card.hide()
 		return
 	var changed := _tip_source != hover or _tip_item != item
-	var details_changed := item != null and (_revealed != item.searched or _count != item.count or _durability != item.durability or _insured != item.insured or _rotated != item.rotated or _parts_count != item.sockets.size())
+	var build_hash := hash([item.affixes,item.sockets,item.quality]) if item!=null and item.searched else 0
+	var details_changed := item != null and (_revealed != item.searched or _count != item.count or _durability != item.durability or _insured != item.insured or _rotated != item.rotated or _build_hash != build_hash)
 	if changed or details_changed:
 		if changed and not _card.visible: _wait = 0.16
 		_tip_source = hover
@@ -203,7 +204,7 @@ func _process(delta: float) -> void:
 		_durability = item.durability if item != null else -1.0
 		_insured = item != null and item.insured
 		_rotated = item != null and item.rotated
-		_parts_count = item.sockets.size() if item != null else 0
+		_build_hash = build_hash
 		_present(item,slot)
 		_card.reset_size()
 	_wait -= delta

@@ -214,7 +214,7 @@ func _commit() -> void:
 		_notice.text = result.msg
 		_notice.add_theme_color_override("font_color", InventorySkin.DANGER)
 		return
-	AudioManager.play_sfx("sfx_reload", -5.0)
+	AudioManager.play_sfx("sfx_fit", -5.0)
 	dismiss()
 	applied.emit(result.msg)
 

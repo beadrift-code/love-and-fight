@@ -292,6 +292,7 @@ func open_modal(include_stash: bool) -> void:
 	_restore_hint()
 	visible = true
 	refresh_ui()
+	_help.grab_focus()
 	for inv: GridInventory in [GameState.backpack,GameState.rig_inv,GameState.safe_box,GameState.keychain,GameState.stash]:
 		if not inv.changed.is_connected(_refresh_totals):
 			inv.changed.connect(_refresh_totals)
@@ -445,16 +446,22 @@ func _on_sell_loot() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or _transfer.visible or not (event is InputEventKey and event.pressed and not event.echo): return
+	if not visible or _transfer.visible: return
+	if event.is_action_pressed("ui_cancel"):
+		if _cases.visible: _cases.close_panel()
+		else: close_modal()
+		get_viewport().set_input_as_handled()
+		return
+	if not (event is InputEventKey and event.pressed and not event.echo): return
 	if _cases.visible:
-		if event.keycode in [KEY_TAB,KEY_I,KEY_ESCAPE]: _cases.close_panel()
+		if event.keycode in [KEY_TAB,KEY_I]: _cases.close_panel()
 		elif event.keycode == KEY_R: TarkovGridView.rotate_active_drag()
 		else: return
 		get_viewport().set_input_as_handled()
 		return
 	match event.keycode:
 		KEY_F1: _help.button_pressed = not _help.button_pressed
-		KEY_TAB,KEY_I,KEY_ESCAPE: close_modal()
+		KEY_TAB,KEY_I: close_modal()
 		KEY_R:
 			if not TarkovGridView.rotate_active_drag():
 				for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:

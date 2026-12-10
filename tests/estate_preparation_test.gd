@@ -225,7 +225,7 @@ static func _routes(host: Node, check: Callable) -> void:
 	var finds := RandomNumberGenerator.new()
 	rng.seed = 332
 	finds.seed = 123
-	for i in 100:
+	for i in 600:
 		var bin := GridInventory.new(7,4)
 		raid._stock_container(bin,rng,finds,"locked_vault","青砖宝库秘匣",3,3)
 		for item in bin.items:
@@ -237,17 +237,17 @@ static func _routes(host: Node, check: Callable) -> void:
 				if item.quality==5: gold_gear += 1
 				if item.quality==6: crimson_gear += 1
 	check.call(correct_source,"Deep bonus reds retain source, floor and appraisal")
-	check.call(reds>=35 and gold_gear>=40 and crimson_gear>=7,"Seeded real deep caches roll frequent local red finds plus gold and crimson affixed gear")
+	check.call(reds>=200 and gold_gear>=35 and crimson_gear>=5 and gold_gear+crimson_gear<155,"Seeded real deep caches roll frequent local red finds plus gold and crimson affixed gear")
 	raid.free()
 
-# A premium box always includes an equipment roll so samples share the same source.
+# Compare identical premium boxes, including those without equipment.
 static func _mid_purples(raid: AbyssRaidScene) -> int:
 	var rng := RandomNumberGenerator.new()
 	var finds := RandomNumberGenerator.new()
 	rng.seed = 7765
 	finds.seed = 622
 	var purple := 0
-	for i in 160:
+	for i in 1000:
 		var grid := GridInventory.new(7,4)
 		raid._stock_container(grid,rng,finds,"high","镀金密藏铁匣",2,2)
 		for item in grid.items:

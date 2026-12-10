@@ -19,6 +19,25 @@ const BOSS_KINDS: Array[String] = ["mini_spider_queen", "mini_fungal_colossus", 
 
 # Local weight shift in world pixels, torso angle, and height at full anticipation / release.
 # The boots register on the floor while the drawn body moves independently of its hitbox.
+# First cue belongs to the tell, second to the actual launch or takeoff.
+const ATTACK_SOUNDS := {
+	"bat": ["sfx_beast_coil", "sfx_bat_wing"],
+	"slime": ["sfx_beast_coil", "sfx_mob_slime"],
+	"spore_bomber": ["sfx_beast_coil", "sfx_beast_snap"],
+	"mimic": ["sfx_rivet_set", "sfx_beast_snap"],
+	"cave_spider": ["sfx_beast_coil", "sfx_beast_snap"],
+	"skeleton": ["sfx_bone_draw", "sfx_bone_cast"],
+	"goblin_bomber": ["sfx_rivet_set", "sfx_bomb_toss"],
+	"sniper_skeleton": ["sfx_bone_draw", "sfx_rivet_fire"],
+	"shadow_assassin": ["sfx_shade_draw", "sfx_shade_knife"],
+	"abyss_shieldbearer": ["sfx_rivet_set", "sfx_rivet_fire"],
+	"crimson_warlock": ["sfx_hex_inhale", "sfx_hex_cast"],
+	"lava_golem": ["sfx_colossus_draw", "sfx_mob_growl"],
+	"mini_spider_queen": ["sfx_brood_call", "sfx_brood_web"],
+	"mini_fungal_colossus": ["sfx_colossus_draw", "sfx_colossus_spores"],
+	"mini_crimson_duke": ["sfx_duke_draw", "sfx_duke_crescent"],
+	"boss_warden": ["sfx_warden_draw", "sfx_warden_rune"],
+}
 const ATTACK_POSES := {
 	"bat": [Vector3(-2,-0.24,0.86), Vector3(3,0.26,0.78)],
 	"slime": [Vector3(-1,-0.06,0.66), Vector3(2,0.12,1.22)],
@@ -501,6 +520,7 @@ func _physics_process(delta: float) -> void:
 						_act_cd = 0.75 if kind == "spore_bomber" else (0.85 if kind == "mimic" else 1.25)
 						_hop_attacking = true
 						_takeoff_at = global_position
+						_attack_sound(true)
 						_strike_pose = STRIKE_TIME
 				elif _act_cd <= EnemyAttackPattern.windup(kind) and dist_to_p < aggro_range and player != null:
 					_begin_windup(player, EnemyAttackPattern.windup(kind))
@@ -508,7 +528,7 @@ func _physics_process(delta: float) -> void:
 				if _telegraph_t > 0.0: _interrupt_attack()
 				_spr.frame = Pose.STRIKE if velocity.y < 0.0 else Pose.FOLLOW
 			if kind == "spore_bomber" and dist_to_p < 42.0 and _fuse_t <= 0.0:
-				_fuse_t = EnemyAttackPattern.FUSE_TIME
+				_start_fuse(EnemyAttackPattern.FUSE_TIME)
 		else:
 			_anim_t += delta * 6.5
 			_spr.frame = int(_anim_t) % 4
@@ -607,12 +627,21 @@ func _slide_with_wall_slam() -> void:
 				collision_layer = 0
 				collision_mask = 0
 				_interrupt_attack()
-				_fuse_t = EnemyAttackPattern.RUPTURE_TIME
+				_start_fuse(EnemyAttackPattern.RUPTURE_TIME)
 			else:
 				_die()
 
 
+func _attack_sound(release: bool) -> void:
+	var pair: Array = ATTACK_SOUNDS.get(kind, [])
+	if pair.is_empty(): return
+	var gain := -5.0 if release else -10.0
+	if is_boss(): gain += 2.5
+	AudioManager.play_sfx_at(pair[1 if release else 0], global_position, gain, 0.045)
+
+
 func _begin_windup(player: PlayerSide, duration: float) -> void:
+	_attack_sound(false)
 	_telegraph_t = duration
 	_windup_total = duration
 	_aim_locked = false
@@ -742,6 +771,7 @@ func _fly_bat(delta: float, to_player: Vector2, distance: float, aggro: float) -
 		velocity = velocity.move_toward(Vector2.ZERO, 410.0 * delta)
 		if _bat_windup == 0.0:
 			_bat_dive = 0.38
+			_attack_sound(true)
 	elif _bat_dive > 0.0:
 		_bat_dive = maxf(0.0, _bat_dive - delta)
 		velocity = _bat_heading * 155.0
@@ -753,6 +783,7 @@ func _fly_bat(delta: float, to_player: Vector2, distance: float, aggro: float) -
 			if distance < 85.0 and _act_cd <= 0.0:
 				_bat_heading = to_player.normalized()
 				_bat_windup = EnemyAttackPattern.BAT_WINDUP
+				_attack_sound(false)
 				_act_cd = 1.45
 		velocity = velocity.move_toward(desired, 240.0 * delta)
 
@@ -826,12 +857,13 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 				_lightning_t -= delta
 				if _lightning_t <= 0.0:
 					EnemyAttackCue.impact(get_parent(), _lightning_target, true)
-					AudioManager.play_sfx("sfx_explosion", -4.0, 0.12)
+					AudioManager.play_sfx_at("sfx_storm_strike", _lightning_target, -3.5, 0.05)
 					if player.global_position.distance_to(_lightning_target) < EnemyAttackPattern.LIGHTNING_RADIUS:
 						player.take_ballistic_damage(32, 16.0, 5, Vector2(0, -180), "深渊落雷", null, PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.STORM)
 			elif randf() < delta * 0.42:
 				_lightning_target = player.global_position
 				_lightning_t = EnemyAttackPattern.LIGHTNING_TIME
+				AudioManager.play_sfx_at("sfx_storm_warning", _lightning_target, -4, 0.02)
 				queue_redraw()
 
 
@@ -841,18 +873,8 @@ func _fire_ranged_pattern(pdir: Vector2, _player: PlayerSide, planned := PackedV
 	if velocities.is_empty():
 		var drift := EnemyAttackPattern.spore_offsets() if kind == "mini_fungal_colossus" else PackedFloat32Array()
 		velocities = EnemyAttackPattern.velocities(kind, boss_phase, pdir, drift)
-	match kind:
-		"slime": AudioManager.play_sfx_at("sfx_mob_slime", global_position, -4.5, 0.12)
-		"cave_spider", "mini_spider_queen": AudioManager.play_sfx_at("sfx_mob_bite", global_position, -4.5, 0.12)
-		"goblin_bomber", "skeleton": AudioManager.play_sfx_at("sfx_slash", global_position, -5.5, 0.10)
-		"shadow_assassin": AudioManager.play_sfx_at("sfx_spear_thrust", global_position, -6.0, 0.08)
-		"abyss_shieldbearer": AudioManager.play_sfx_at("sfx_crossbow", global_position, -4.0, 0.04)
-		"crimson_warlock": AudioManager.play_sfx_at("sfx_shock", global_position, -7.0, 0.06)
-		"sniper_skeleton": AudioManager.play_sfx_at("sfx_crossbow", global_position, -3.0, 0.06)
-		"lava_golem":
-			AudioManager.play_sfx_at("sfx_mob_growl", global_position, -3.5, 0.10)
-			Fx.camera_shake(get_tree(), 4.0, 0.15)
-		"mini_fungal_colossus", "mini_crimson_duke", "boss_warden": AudioManager.play_sfx_at("sfx_boss_attack", global_position, -2.5, 0.08)
+	_attack_sound(true)
+	if kind == "lava_golem": Fx.camera_shake(get_tree(), 4.0, 0.15)
 	for shot_velocity in velocities:
 		var at := global_position + muzzle_offset(shot_velocity)
 		match kind:
@@ -925,10 +947,15 @@ func _heal_nearby_ally() -> void:
 	CombatReadout.pop(ally, &"heal", amount, CombatMarks.MINT)
 
 
+func _start_fuse(duration: float) -> void:
+	_fuse_t = duration
+	AudioManager.play_sfx_at("sfx_spore_fuse", global_position, -6.0, 0.04)
+
+
 func _trigger_spore_self_destruct() -> void:
 	hp = 0
 	EnemyAttackCue.impact(get_parent(), global_position, false)
-	AudioManager.play_sfx("sfx_explosion", -4.0, 0.1)
+	AudioManager.play_sfx_at("sfx_spore_burst", global_position, -3.5, 0.05)
 	Fx.camera_shake(get_tree(), 4.2, 0.14)
 	for p in get_tree().get_nodes_in_group("player"):
 		if (p as Node2D).global_position.distance_to(global_position) <= EnemyAttackPattern.FUSE_RADIUS:
@@ -1224,13 +1251,15 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	else:
 		PhysicsFx.spawn_hit_gore(get_parent(), tile_world, global_position + Vector2(0, -16), hit_dir, kind, 8 if will_die else 5)
 	if armor_broken:
+		CombatReadout.trigger_trait(self,gear,"breaker")
 		PhysicsFx.spawn_armor_shards(get_parent(), tile_world, global_position + Vector2(0, -18), 9)
 	var contact := global_position + Vector2(0, -16)
 	if strike != WeaponVfx.Strike.PLAIN: contact -= hit_dir * minf(7.0, hit_radius * 0.35)
 	CombatFeedback.emit_hit_result(get_parent(), get_tree(), contact, hit_dir,
-		out_str, final_dmg, crit_in, is_execution, armor_broken, poise_broken, will_die, shake_base, self, strike)
+		out_str, final_dmg, crit_in, is_execution, armor_broken, poise_broken, will_die, shake_base, self, strike, from_melee and poise_dmg >= 38.0)
 
 	if detonate_powder and get_parent() != null:
+		CombatReadout.trigger_trait(self,gear,"powder")
 		AudioManager.play_sfx("sfx_explosion", -3.5, 0.08)
 		Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -16), 0.52)
 		PhysicsFx.apply_blast_impulse(get_parent(), global_position + Vector2(0, -14), 68.0 * blast_scale, 230.0)
@@ -1253,6 +1282,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 			player.on_dealt_damage_to_enemy(final_dmg)
 			if gear != null:
 				if is_execution and gear.bonus("feast") > 0:
+					CombatReadout.trigger_trait(player,gear,"feast")
 					player.heal(ceili(GameState.get_max_hp() * gear.bonus("feast") * 0.01),true)
 					GameState.stamina = minf(GameState.get_max_stamina(), GameState.stamina + 30.0)
 				if crit_in and gear.bonus("moon") > 0 and randf() < gear.bonus("moon") * 0.01:
@@ -1271,7 +1301,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 			collision_mask = 0
 			_observer = get_tree().get_first_node_in_group("player") as PlayerSide
 			_interrupt_attack()
-			_fuse_t = EnemyAttackPattern.RUPTURE_TIME
+			_start_fuse(EnemyAttackPattern.RUPTURE_TIME)
 			_combat_art(Pose.CHANNEL)
 		else:
 			_die()

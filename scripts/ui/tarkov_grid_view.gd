@@ -50,7 +50,7 @@ static func rotate_active_drag() -> bool:
 	else:
 		drag_state.grab_cell = Vector2i(last_row - grip.y, grip.x)
 	drag_state.cur_rot = not bool(drag_state.cur_rot)
-	AudioManager.play_sfx("sfx_step",-7.0,0.2)
+	AudioManager.play_sfx("sfx_pack",-7.0,0.2)
 	return true
 
 
@@ -175,7 +175,7 @@ func _gui_input(event: InputEvent) -> void:
 			cancel_drag_restore()
 			case_open_requested.emit(hit)
 		elif event.double_click and hit != null and hit.searched and allow_equip_right_click and not storage_mode:
-			var dbl_slot := GameState.slot_for_item_cat(str(ItemDB.get_item(hit.def_id).get("cat", "")))
+			var dbl_slot := GameState.slot_for_item_def(hit.def_id)
 			if not dbl_slot.is_empty():
 				cancel_drag_restore()
 				equip_instance(hit, dbl_slot)
@@ -193,11 +193,11 @@ func _gui_input(event: InputEvent) -> void:
 			if gear != null and gear.searched and not gear.sockets.is_empty():
 				var result := GameState.strip_parts(gear,inventory,"",stash_access)
 				item_hovered.emit(result.msg)
-				AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
+				AudioManager.play_sfx("sfx_fit" if result.ok else "sfx_reject",-6.0)
 		elif event.alt_pressed:
 			var item := inventory.get_at(cell.x,cell.y)
 			if item != null and item.searched and inventory.split_stack(item.uid):
-				AudioManager.play_sfx("sfx_rummage",-8.0,0.15)
+				AudioManager.play_sfx("sfx_pack",-8.0,0.15)
 		else: _handle_right_click(cell.x,cell.y)
 		queue_redraw()
 		accept_event()
@@ -261,7 +261,7 @@ func rotate_hovered_item_in_place() -> bool:
 	var it := pointed_item()
 	if it == null or not it.searched or not it.can_rotate(): return false
 	if not inventory.place_instance(it,it.gx,it.gy,not it.rotated): return false
-	AudioManager.play_sfx("sfx_step",-7.0,0.2)
+	AudioManager.play_sfx("sfx_pack",-7.0,0.2)
 	if item_hovered.has_connections(): _emit_item_tooltip(it)
 	return true
 
@@ -279,7 +279,7 @@ func discard_hovered_item() -> bool:
 				cancel_drag_restore()
 				inventory.remove_by_uid(held.uid)
 				item_discarded.emit(held)
-				AudioManager.play_sfx("sfx_step",-6.0,0.1)
+				AudioManager.play_sfx("sfx_pack",-6.0,0.1)
 				return true
 		return false
 	if get_viewport().gui_get_hovered_control() != self and not is_mouse_over(): return false
@@ -287,7 +287,7 @@ func discard_hovered_item() -> bool:
 	if it == null or not it.searched: return false
 	inventory.remove_by_uid(it.uid)
 	item_discarded.emit(it)
-	AudioManager.play_sfx("sfx_step",-6.0,0.1)
+	AudioManager.play_sfx("sfx_pack",-6.0,0.1)
 	return true
 
 
@@ -307,7 +307,7 @@ func _handle_left_click(cx: int, cy: int) -> void:
 			"press_view": self, "press_cell": Vector2i(cx, cy),
 		}
 		carry_changed.emit()
-		AudioManager.play_sfx("sfx_rummage",-8.0,0.15)
+		AudioManager.play_sfx("sfx_pack",-8.0,0.15)
 	else:
 		var item: ItemInstance = drag_state.inst
 		var source: GridInventory = drag_state.source_inv
@@ -327,17 +327,17 @@ func _handle_left_click(cx: int, cy: int) -> void:
 			else:
 				source.changed.emit()
 			inventory.changed.emit()
-			AudioManager.play_sfx("sfx_coin",-8.0,0.1)
+			AudioManager.play_sfx("sfx_pack",-8.0,0.1)
 		elif not inventory.accepts_def(item.def_id):
 			operation_denied.emit(_rejection(item.def_id))
-			AudioManager.play_sfx("sfx_parry",-9.0,0.1)
+			AudioManager.play_sfx("sfx_reject",-9.0,0.1)
 		elif inventory.can_place(item,origin.x,origin.y,rot):
 			if source != inventory: source.remove_by_uid(item.uid)
 			inventory.place_instance(item,origin.x,origin.y,rot)
 			cancel_drag_restore()
-			AudioManager.play_sfx("sfx_step",-6.0,0.12)
+			AudioManager.play_sfx("sfx_pack",-6.0,0.12)
 		else:
-			AudioManager.play_sfx("sfx_parry",-9.0,0.1)
+			AudioManager.play_sfx("sfx_reject",-9.0,0.1)
 	queue_redraw()
 
 
@@ -368,7 +368,7 @@ func equip_instance(hit: ItemInstance, slot: String) -> void:
 		inventory.changed.emit()
 		operation_denied.emit(result.msg)
 		return
-	AudioManager.play_sfx("sfx_reload",-5.0,0.1)
+	AudioManager.play_sfx("sfx_fit",-5.0,0.1)
 	equipment_changed.emit()
 
 
@@ -382,7 +382,7 @@ func _handle_right_click(cx: int, cy: int) -> void:
 		_quick_transfer_at(cx,cy)
 		return
 	var cat := str(ItemDB.get_item(hit.def_id).get("cat",""))
-	var slot := GameState.slot_for_item_cat(cat)
+	var slot := GameState.slot_for_item_def(hit.def_id)
 	var loose_fitting := cat == "mod" and part_transfer_requested.has_connections()
 	if (loose_fitting or not hit.sockets.is_empty()) and inventory in [GameState.backpack,GameState.stash,GameState.rig_inv,GameState.safe_box]:
 		var equip := allow_equip_right_click and not slot.is_empty()
@@ -391,7 +391,8 @@ func _handle_right_click(cx: int, cy: int) -> void:
 			if equip: equip_instance(hit,slot)
 			else: _quick_transfer_at(hit.gx,hit.gy)
 		var transfer := func(): part_transfer_requested.emit(hit)
-		InventorySkin.weapon_menu(self,hit,inventory,"装备至主手" if equip else "快速转移",primary,transfer if part_transfer_requested.has_connections() else Callable(),stash_access)
+		var eq_verb := "装备至副手" if slot == "secondary" else "装备至主手"
+		InventorySkin.weapon_menu(self,hit,inventory,eq_verb if equip else "快速转移",primary,transfer if part_transfer_requested.has_connections() else Callable(),stash_access)
 		return
 	if allow_equip_right_click and not slot.is_empty():
 		equip_instance(hit,slot)
@@ -416,10 +417,10 @@ func _quick_transfer_at(cx: int, cy: int) -> void:
 		return
 	if not storage_mode and inventory != GameState.keychain and ItemDB.is_keychain_item(hit.def_id):
 		if inventory.transfer_to(hit, GameState.keychain) > 0:
-			AudioManager.play_sfx("sfx_rummage",-7.0,0.15)
+			AudioManager.play_sfx("sfx_pack",-7.0,0.15)
 			return
 	if inventory.transfer_to(hit,quick_target_inv)>0:
-		AudioManager.play_sfx("sfx_rummage",-7.0,0.15)
+		AudioManager.play_sfx("sfx_pack",-7.0,0.15)
 	elif storage_mode:
 		if quick_target_inv == null: operation_denied.emit("请先打开收纳箱")
 		elif not quick_target_inv.accepts_def(hit.def_id): operation_denied.emit(_rejection(hit.def_id))
@@ -462,6 +463,11 @@ func _draw() -> void:
 				draw_string(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,9,InventorySkin.PAPER)
 			else:
 				InventorySkin.condition_bar(self,box,it)
+			if not it.affixes.is_empty() and box.size.x>=20:
+				var key: String = it.affixes.back().id
+				var at := Rect2(box.position+Vector2(2,3),CombatMarks.BADGE_SIZE)
+				draw_rect(at,InventorySkin.INK)
+				draw_texture_rect_region(CombatMarks.BADGES,at,CombatMarks.badge_region(GearCraft.TRAIT_MARK[key]))
 			if it.uid == opened_case_uid: InventorySkin.corners(self,box.grow(-1),InventorySkin.GOLD)
 			if it.insured: draw_rect(Rect2(box.end.x-4,box.position.y+2,2,2),InventorySkin.SAFE)
 			if it.uid == _reveal_uid and _reveal_time > 0.0:

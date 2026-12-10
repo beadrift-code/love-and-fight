@@ -45,23 +45,20 @@ static func _gallery(host: Node, check: Callable) -> void:
 	GameState.prologue_seen = true
 	var home := HomesteadScene.new()
 	host.add_child(home)
-	var gallery := home._furn_layer.get_node("TrophyGallery")
+	home.manor.open()
+	var stage := home.manor.stage
+	var gallery: Dictionary = stage.Layout.pieces(0).filter(func(p): return p.furn_id==stage.Layout.GALLERY)[0]
 	var textures := {}
-	var all_visible := true
-	var wall := Rect2(83 * 16, 26 * 16, 16 * 16, 7 * 16)
 	var bounds: Array[Rect2] = []
-	for id: String in EstateCollection.AURAS:
-		var specimen := gallery.get_node_or_null(NodePath(id)) as Sprite2D
-		if specimen == null:
-			all_visible = false
-			continue
-		var rect := Rect2(specimen.position, specimen.texture.get_size())
-		all_visible = all_visible and wall.encloses(rect) and bounds.all(func(other: Rect2): return not other.intersects(rect))
+	var visible_exhibits := true
+	for slot in stage.gallery_slots(gallery):
+		var rect: Rect2 = slot.rect
+		visible_exhibits = visible_exhibits and bounds.all(func(other: Rect2): return not other.intersects(rect))
 		bounds.append(rect)
-		textures[specimen.texture.resource_path] = true
-	check.call(all_visible and textures.size() == 9, "Nine distinct world sprites fit the lord's hall without overlapping after a reload")
-	var spot := home._hotspots.filter(func(s: Dictionary): return s.kind == "gallery")[0] as Dictionary
-	home._activate_hotspot(spot)
+		textures[slot.texture] = true
+	check.call(visible_exhibits and textures.size()==9,"Nine distinct mounted relics are visible on the indoor stepped display after reloading")
+	stage.actor = stage.Layout.point(gallery)+Vector2(0,-1)
+	home.manor._interact()
 	check.call(home.workbench_modal.visible and home.workbench_modal.current_tab == 2 and home.workbench_modal._show_pedestals, "The physical gallery opens its own exhibit page")
 	home.free()
 	book.free()

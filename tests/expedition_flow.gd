@@ -227,7 +227,7 @@ func _mine_copper(raid: AbyssRaidScene) -> void:
 func _sell_and_exhibit(home: HomesteadScene) -> void:
 	_visit(home, "shop", "furniture")
 	var shop := home.shop_modal
-	if not shop.visible or not _press(shop, "收购"):
+	if not shop.visible or (shop._section != "sell" and not _press(shop, "出售")):
 		_check(false, "The estate woodworker did not open the buyback shelf")
 		return
 	var holder: ItemInstance = GameState.stash.items.filter(func(it): return it.def_id == "case_curios")[0]
@@ -243,7 +243,7 @@ func _sell_and_exhibit(home: HomesteadScene) -> void:
 	if red == null or not shop._tiles.has("sell%d" % red.uid):
 		_check(false, "The real deposited astrolabe is missing from the selected curio case")
 		return
-	shop._tiles["sell%d" % red.uid].pressed.emit()
+	shop._tiles["sell%d" % red.uid].grab_focus()
 	_check(shop._offers[shop._selection].price == 2628 and shop._summary.is_visible_in_tree() and "尚未陈列" in shop._summary.text and shop._price.is_visible_in_tree() and not shop._facts.is_visible_in_tree() and not shop._sell_all.visible,
 		"The estate quotes the recovered red at the antique premium and shows its gallery status")
 	await _capture("p4-estate-buyback.png")
@@ -255,13 +255,15 @@ func _sell_and_exhibit(home: HomesteadScene) -> void:
 	var standing := int(GameState.merchant_spent.furniture)
 	var sextant: ItemInstance = box.items.filter(func(it): return it.def_id == "find_star_sextant")[0]
 	shop._tiles["sell%d" % sextant.uid].pressed.emit()
-	if not _press(shop, "售出此件"): return
-	shop._action.pressed.emit()
 	_check(GameState.gold == balance + 295 and GameState.merchant_spent.furniture == standing + 295 and box.get_by_uid(sextant.uid) == null and box.get_by_uid(red.uid) == red,
 		"Only the selected dispatched sextant is sold for 295 copper, leaving the recovered red in the case")
 	shop.close_modal()
 	var fog: float = GameState.get_accessory_modifiers().fog_radius_bonus
-	_visit(home, "gallery")
+	_visit(home, "manor")
+	var stage := home.manor.stage
+	var gallery: Dictionary = stage.Layout.pieces(0).filter(func(p): return p.furn_id==stage.Layout.GALLERY)[0]
+	stage.actor = stage.Layout.point(gallery)+Vector2(0,-1)
+	_tap_key()
 	var mounted := false
 	for button: Button in home.workbench_modal.find_children("*","Button",true,false):
 		if button.text != "上架" or button.disabled: continue
@@ -275,7 +277,7 @@ func _sell_and_exhibit(home: HomesteadScene) -> void:
 		_check(false,"The recovered astrolabe has no active gallery action")
 		return
 	home.workbench_modal.close_modal()
-	_check(home._furn_layer.find_child("find_oldmoon_astrolabe", true, false) != null and is_equal_approx(GameState.get_accessory_modifiers().fog_radius_bonus, fog + 0.1),
+	_check(stage.gallery_slots(gallery).any(func(slot): return slot.id == "find_oldmoon_astrolabe") and is_equal_approx(GameState.get_accessory_modifiers().fog_radius_bonus, fog + 0.1),
 		"Mounting the remaining astrolabe at the actual gallery displays it in the estate and enables its exploration aura")
 	_check(SaveSystem.load_game() and GameState.displayed_trophies.has(red.def_id) and GameState.museum_collection.get(red.def_id) == 1
 		and GameState.gold == balance + 295 and GameState.count_all_owned(red.def_id) == 0 and GameState.count_all_owned(sextant.def_id) == 0,

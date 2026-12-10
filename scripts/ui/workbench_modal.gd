@@ -8,6 +8,8 @@ var _loadout_id := "patrol"
 var _kit_quote := {}
 var _with_insurance := false
 var _gear_uid := -1
+var _last_forge_uid := -1
+var _prior_traits := ""
 var _tab_btns: Array[Button] = []
 var _panel: PanelContainer
 var _list_box: VBoxContainer
@@ -87,6 +89,7 @@ func _ready() -> void:
 
 func open_tab(idx := 0) -> void:
 	_transfer.dismiss()
+	_last_forge_uid = -1
 	current_tab = clampi(idx, 0, 5)
 	_scroll.scroll_vertical = 0
 	_status_lbl.text = ""
@@ -179,48 +182,62 @@ func _forge() -> void:
 		var title := InventorySkin.label(row, "%s ×%d" % [ItemDB.get_item(recipe.out).name,recipe.qty])
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for ore: String in recipe.ores: _ingredient(row, ore, recipe.ores[ore])
-		var craft := InventorySkin.action(row, "制作", func(): _result(GameState.craft_supply_from_ores(id),"sfx_coin"))
+		var craft := InventorySkin.action(row, "制作", func(): _result(GameState.craft_supply_from_ores(id),"sfx_forge"))
 		craft.disabled = not GameState.missing_material(recipe.ores).is_empty()
 
 
 func _forge_gear(item: ItemInstance) -> void:
 	var body := InventorySkin.column(_card(_list_box),3)
 	var top := InventorySkin.row(body,7)
-	var art := InventorySkin.picture(top,InventorySkin.item_preview(item.def_id),Vector2(68,52))
+	var art := InventorySkin.picture(top,InventorySkin.item_preview(item.def_id),Vector2(116,69))
 	var detail := InventorySkin.column(top,1)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var color: Color = ItemDB.get_rarity_info(item.quality).color
-	InventorySkin.label(detail,ItemDB.get_item(item.def_id).name,color)
+	var weapon_name := InventorySkin.label(detail,ItemDB.get_item(item.def_id).name,color)
+	weapon_name.add_theme_font_size_override("font_size",12)
 	if item.affixes.is_empty(): InventorySkin.label(detail,"素坯 · 尚无词条",InventorySkin.MUTED)
-	for a in item.affixes: InventorySkin.label(detail,GearCraft.affix_text(a,item.quality),color)
+	for a in item.affixes: preload("res://scripts/ui/gear_trait_row.gd").add_to(detail,a,item.quality)
+	if _last_forge_uid==item.uid:
+		var previous := InventorySkin.label(body,"重铸前　"+_prior_traits,InventorySkin.SILVER)
+		previous.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not item.sockets.is_empty():
 		art.mouse_filter = Control.MOUSE_FILTER_STOP
 		art.tooltip_text = "右键拆下全部配件，送入仓库"
 		art.gui_input.connect(func(ev: InputEvent):
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
-				_result(GameState.strip_parts(item,GameState.stash),"sfx_reload"))
+				_result(GameState.strip_parts(item,GameState.stash),"sfx_fit"))
 		var transfer := InventorySkin.action(top,"移装配件",_transfer.open_for.bind(item,true))
 		transfer.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var strip := InventorySkin.action(top,"拆下全部",func(): _result(GameState.strip_parts(item,GameState.stash),"sfx_reload"))
+		var strip := InventorySkin.action(top,"拆下全部",func(): _result(GameState.strip_parts(item,GameState.stash),"sfx_fit"))
 		strip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var slots := GearCraft.sockets_for(ItemDB.get_item(item.def_id))
 	if not slots.is_empty():
+		InventorySkin.rule(body)
 		var mounts := InventorySkin.row(body,4)
 		for slot: String in slots: _forge_socket(mounts,item,slot)
 	for master: bool in [false,true]:
 		var row := InventorySkin.row(body,7)
 		var ore := "ore_bloodstone" if master else "ore_iron"
 		var cost := GameState.reforge_cost(item,master)
-		var btn := InventorySkin.action(row,"精炼重铸" if master else "普通重铸",func(): _result(GameState.reforge_gear(item,master),"sfx_parry"))
+		var btn := InventorySkin.action(row,"精炼重铸" if master else "普通重铸",_reforge.bind(item,master))
 		btn.tooltip_text = "替换本件全部词条，保留配件与耐久比例"
 		_ingredient(row,ore,1)
 		InventorySkin.money_box(row,cost)
 		for grade: int in ([3,4,5] if master else [2,3,4]):
-			var mark := InventorySkin.label(row,"◆",ItemDB.get_rarity_info(grade).color)
+			var mark := InventorySkin.label(row,("%d%%" % ([26,60,14][grade-3] if master else [55,37,8][grade-2])),ItemDB.get_rarity_info(grade).color)
 			mark.mouse_filter = Control.MOUSE_FILTER_PASS
 			mark.tooltip_text = "蓝 26% · 紫 60% · 金 14%" if master else "绿 55% · 蓝 37% · 紫 8%"
 		btn.disabled = GameState.gold < cost or GameState.count_all_owned(ore) < 1
 
+
+func _reforge(item: ItemInstance, master: bool) -> void:
+	var before := PackedStringArray()
+	for a in item.affixes: before.append(GearCraft.affix_text(a,item.quality))
+	var result := GameState.reforge_gear(item,master)
+	if result.ok:
+		_last_forge_uid = item.uid
+		_prior_traits = "素坯" if before.is_empty() else "　·　".join(before)
+	_result(result,"sfx_forge")
 
 func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
 	var mount := _card(body)
@@ -237,7 +254,8 @@ func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
 		var name_label := InventorySkin.label(contents,def.name,ItemDB.get_item_color(id))
 		name_label.tooltip_text = def.desc
 		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
-		InventorySkin.action(head,"拆下",func(): _result(GameState.strip_parts(gear,GameState.stash,slot),"sfx_reload"))
+		InventorySkin.label(col,def.desc,InventorySkin.SAFE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		InventorySkin.action(head,"拆下",func(): _result(GameState.strip_parts(gear,GameState.stash,slot),"sfx_fit"))
 		return
 	var choices := []
 	for grid: GridInventory in GameState.owned_grids():
@@ -245,7 +263,11 @@ func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
 			if part.searched and ItemDB.get_item(part.def_id).get("slot","") == slot:
 				choices.append([grid,part])
 	if choices.is_empty():
-		InventorySkin.picture(contents,InventorySkin.symbol("sealed"),Vector2(26,26))
+		for part_id: String in GearCraft.PARTS:
+			if GearCraft.PARTS[part_id][1] == slot:
+				var silhouette := InventorySkin.picture(contents,InventorySkin.item_icon(part_id),Vector2(22,22))
+				silhouette.self_modulate = Color(0.46,0.43,0.52,0.65)
+				break
 		var hint := InventorySkin.label(contents,"空槽",InventorySkin.MUTED)
 		hint.mouse_filter = Control.MOUSE_FILTER_PASS
 		hint.tooltip_text = "对应配件可在矿井军械箱中找到"
@@ -260,11 +282,35 @@ func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
 		var def := ItemDB.get_item(part.def_id)
 		picker.add_icon_item(InventorySkin.item_icon(part.def_id),def.name)
 		picker.get_popup().set_item_tooltip(picker.item_count-1,def.desc)
+	var effect := InventorySkin.label(col,"",InventorySkin.SAFE)
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var preview := func(index: int):
+		var candidate: ItemInstance = choices[index][1]
+		effect.text = _fitting_preview(gear,slot,candidate)
+	picker.item_selected.connect(preview)
+	preview.call(0)
 	InventorySkin.action(head,"装入",func():
 		var choice: Array = choices[picker.selected]
-		_result(GameState.fit_part(gear,choice[1],choice[0]),"sfx_reload"))
+		_result(GameState.fit_part(gear,choice[1],choice[0]),"sfx_fit"))
 
 
+
+func _fitting_preview(gear: ItemInstance, slot: String, part: ItemInstance) -> String:
+	var fitted := ItemInstance.new()
+	fitted.def_id = gear.def_id
+	fitted.affixes = gear.affixes
+	fitted.sockets = gear.sockets.duplicate()
+	fitted.sockets[slot] = part.to_dict()
+	var prior := gear.combat_definition()
+	var after := fitted.combat_definition()
+	var stats: Dictionary = GearCraft.PARTS[part.def_id][6]
+	var detail: String = ItemDB.get_item(part.def_id).desc
+	if stats.has("mag"): return detail+"\n%d → %d 发" % [gear.magazine_capacity(),fitted.magazine_capacity()]
+	if stats.has("pen"): return detail+"\n穿甲 %d → %d" % [prior.pen_level,after.pen_level]
+	if stats.has("speed"): return detail+"\n%.2f → %.2f 秒" % [prior.get("cooldown",0.35),after.cooldown]
+	if stats.has("crit"): return detail+"\n暴击 %d%% → %d%%" % [roundi(prior.get("crit_chance",0.12)*100),roundi(after.crit_chance*100)]
+	if stats.has("quiet"): return detail+"\n声程 %d → %d" % [roundi(prior.get("noise",52)),roundi(after.noise)]
+	return detail
 
 func _bounties() -> void:
 	for i in GameState.active_quests.size():
@@ -562,7 +608,7 @@ func _select_loadout(id: String) -> void:
 func _apply_loadout() -> void:
 	var result := RaidLoadout.prepare(_loadout_id,_with_insurance,true,_kit_quote)
 	if result.ok and not SaveSystem.save_game(): result.msg += " · 本次存档写入失败"
-	_result(result,"sfx_reload")
+	_result(result,"sfx_fit")
 
 
 func _restock() -> void:

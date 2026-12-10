@@ -76,7 +76,7 @@ func _gui_input(event: InputEvent) -> void:
 		if event.shift_pressed and not item.sockets.is_empty():
 			var result := GameState.strip_parts(item,GameState.backpack,"",stash_access)
 			tooltip_text = result.msg
-			AudioManager.play_sfx("sfx_reload" if result.ok else "sfx_parry",-6.0)
+			AudioManager.play_sfx("sfx_fit" if result.ok else "sfx_reject",-6.0)
 		elif not item.sockets.is_empty():
 			var selected := item
 			var unequip := func():

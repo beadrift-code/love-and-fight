@@ -111,6 +111,11 @@ def build():
     from . import expedition, workshop_parts
     workshop_parts.build()
     expedition.build()
+    build_held_weapons()
+    build_wardrobe()
+
+
+def build_held_weapons():
     illustrated_icons = {filename for filename, _ in inventory_art.illustrations().values()}
     for kind in KINDS:
         frames=[weapon(kind,t) for t in range(1,7)]
@@ -140,4 +145,3 @@ def build():
                 flail_sheet.paste(handle, (index * pic.width, sheet.height))
             sheet = flail_sheet
         save(sheet,f"characters/held_{kind}.png")
-    build_wardrobe()

@@ -324,7 +324,7 @@ func _refresh_view(dialogue_text: String) -> void:
 		date_btn.disabled = dated_ok
 		date_btn.pressed.connect(func():
 			var dr: Dictionary = GameState.trigger_furniture_date(girl_id, true)
-			if bool(dr["ok"]): AudioManager.play_sfx("sfx_bell", -4.0, 0.08)
+			if bool(dr["ok"]): AudioManager.play_sfx("sfx_affection", -10.0, 0.08)
 			current_expr = 2 if bool(dr["ok"]) else 1
 			var date_line: String = ("「%s」\n%s" % [NarrativeDB.get_girl_line(girl_id, "date"), str(dr["msg"])]) if bool(dr["ok"]) else str(dr["msg"])
 			_refresh_view(date_line))
@@ -351,7 +351,7 @@ func _refresh_view(dialogue_text: String) -> void:
 
 func _advance_visit_stage(next_stage: int) -> void:
 	_visit_stage[girl_id] = next_stage
-	AudioManager.play_sfx("sfx_bell", -8.0, 0.10)
+	AudioManager.play_sfx("sfx_ui_click", -15.0, 0.10)
 	current_expr = 1
 	var key: String = "visit_chat" if next_stage == 1 else "visit_offer"
 	var line: String = NarrativeDB.get_girl_line(girl_id, key)
@@ -368,7 +368,7 @@ func _on_branch_talk(romantic: bool) -> void:
 	var res: Dictionary = GameState.talk_to_girl(girl_id, 2 if romantic else 0)
 	var gain: int = int(res.get("gain", 0))
 	var rew: String = str(res.get("reward_msg", ""))
-	AudioManager.play_sfx("sfx_bell", -7.0, 0.12)
+	AudioManager.play_sfx("sfx_affection" if gain > 0 else "sfx_ui_click", -12, 0.04)
 	if gain > 0:
 		current_expr = 2 if romantic else 1
 		var line: String = NarrativeDB.get_girl_line(girl_id, "talk_romantic" if romantic else "talk_tactics")
@@ -397,7 +397,7 @@ func _on_gift(item_def_id: String) -> void:
 func _on_invite_settle() -> void:
 	var res: Dictionary = GameState.invite_girl_to_settle(girl_id)
 	if bool(res.get("ok", false)):
-		AudioManager.play_sfx("sfx_bell", -3.0, 0.05)
+		AudioManager.play_sfx("sfx_affection", -8.0, 0.05)
 		current_expr = 1
 		_refresh_view("「%s」（%s）" % [NarrativeDB.get_girl_line(girl_id, "settle"), str(res.get("msg", ""))])
 	else:

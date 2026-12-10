@@ -39,6 +39,10 @@ func _ready() -> void:
 	GameState.day = 3
 	GameState.stash.add_item_auto("find_exile_crown")
 	estate.auction_modal.open_modal()
+	for i in estate.auction_modal._lots.size():
+		if estate.auction_modal._lots[i].def_id == "find_exile_crown":
+			estate.auction_modal._select_lot(i)
+			break
 	await snap("auction_inspection")
 	estate.auction_modal.close_modal()
 	print("INSPECTION ART: 450 catalogue textures loaded, hashes match, cache bounded")

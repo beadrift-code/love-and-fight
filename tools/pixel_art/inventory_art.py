@@ -30,6 +30,18 @@ def illustrations():
                     raise ValueError(f"Empty or duplicate inventory illustration: {item}")
                 result[item] = (filename, cell.crop(bounds))
                 targets.add(filename)
+    # Hand poses and both catalogue scales use the same registered weapon master.
+    weapon_dir = SOURCE / "weapons"
+    pages = json.loads((weapon_dir / "pages.json").read_text())
+    for number, ids in enumerate(pages, 1):
+        with Image.open(weapon_dir / f"page_{number}.png") as atlas:
+            for index, item in enumerate(ids):
+                x, y = index % 3 * 192, index // 3 * 192
+                cell = atlas.crop((x, y, x + 192, y + 192)).convert("RGBA")
+                bounds = cell.getchannel("A").getbbox()
+                if not bounds:
+                    raise ValueError(f"Empty weapon illustration: {item}")
+                result[item] = (result[item][0], cell.crop(bounds))
     return result
 
 
@@ -56,7 +68,13 @@ def build(only=None):
             continue
         span = max(master.size)
         small_edge = 15 if span <= 36 else (19 if span <= 48 else 23)
-        save(fit_pixels(master, small_edge, small_edge), f"items/{filename}.png")
+        icon_master = master
+        if item.startswith("wpn_"):
+            small_edge = 24
+            if master.height > 1.65 * master.width and not any(key in item for key in ("bow", "shd_", "staff", "scepter")):
+                icon_master = master.rotate(-23, Image.Resampling.BICUBIC, expand=True)
+                icon_master = icon_master.crop(icon_master.getbbox())
+        save(fit_pixels(icon_master, small_edge, small_edge), f"items/{filename}.png")
         save(master, f"items/inspection/{item}.png")
     if only is not None:
         return

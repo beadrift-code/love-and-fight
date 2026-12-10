@@ -36,7 +36,11 @@ static func button_style(b: Button, primary := false) -> void:
 	b.add_theme_font_size_override("font_size",12)
 	b.add_theme_stylebox_override("normal",surface(BRASS if primary else FELT, BRASS if primary else EDGE,6,2))
 	b.add_theme_stylebox_override("hover",surface(Color("#ecd09a") if primary else RAISED,BRASS,6,2))
-	b.add_theme_stylebox_override("pressed",surface(Color("#b69764") if primary else INK,BRASS,6,2))
+	var down := surface(Color("#b69764") if primary else INK,BRASS,6,2)
+	down.content_margin_top = 3
+	down.content_margin_bottom = 1
+	b.add_theme_stylebox_override("pressed",down)
+	b.add_theme_stylebox_override("hover_pressed",down)
 	b.add_theme_stylebox_override("disabled",surface(Color("#282c2b"),Color("#52544a"),6,2))
 	b.add_theme_color_override("font_color",INK if primary else CREAM)
 	b.add_theme_color_override("font_hover_color",INK if primary else Color.WHITE)
@@ -44,9 +48,6 @@ static func button_style(b: Button, primary := false) -> void:
 	b.add_theme_color_override("font_focus_color",INK if primary else CREAM)
 	b.add_theme_color_override("font_hover_pressed_color",INK if primary else CREAM)
 	b.add_theme_color_override("font_disabled_color",Color("#9b9e91"))
-	var focus := surface(Color.TRANSPARENT,Color.WHITE,0,0)
-	focus.draw_center = false
-	b.add_theme_stylebox_override("focus",focus)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 

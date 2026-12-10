@@ -44,6 +44,10 @@ def run(engine, title, arguments, expected):
 if __name__ == "__main__":
     engine = godot_binary()
     run(engine, "项目导入通过", ["--editor", "--import"], [])
+    run(engine, "音效资源与混音回归通过", ["--quit-after", "600", "res://tests/audio_rehearsal.tscn"],
+        [r"AUDIO REHEARSAL: 0 failures"])
+    run(engine, "界面焦点、按压与取消回归通过", ["--quit-after", "600", "res://tests/ui_controls_rehearsal.tscn"],
+        [r"UI CONTROLS: 0 failures"])
     run(engine, "完整玩法回归通过", ["--quit-after", "2400", "res://tests/smoke_test.tscn"],
         [r"450 distinct finds .* 0 missing routes", r"\d+ passed, 0 failed"])
     run(engine, "跨场景实战、撤离与读档通过", ["--fixed-fps", "60", "--quit-after", "2400", "res://tests/expedition_flow.tscn"],
@@ -52,5 +56,7 @@ if __name__ == "__main__":
         [r'"locked_vault".*每格估值＋安全箱和胸挂'])
     run(engine, "Estate business regression passed", ["--fixed-fps", "60", "--quit-after", "5000", "res://tests/auction_rehearsal.tscn"],
         [r"ESTATE BUSINESS: 0 failures"])
+    run(engine, "领主宅室内回归通过", ["--fixed-fps", "60", "--quit-after", "500", "res://tests/manor_interior_test.tscn"],
+        [r"MANOR INTERIOR: 0 failures"])
     run(engine, "Inspection art catalogue passed", ["--quit-after", "1200", "res://tests/inspection_gallery_rehearsal.tscn"],
         [r"INSPECTION ART: 450 catalogue textures loaded, hashes match, cache bounded"])
