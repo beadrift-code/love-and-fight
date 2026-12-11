@@ -119,7 +119,7 @@ func _draw() -> void:
 	_spark(Vector2(77,24), GILT)
 	draw_rect(Rect2(65,24,5,1), GILT.darkened(0.25))
 	draw_rect(Rect2(84,24,5,1), GILT.darkened(0.25))
-	var title: String = _data.name
+	var title: String = Loc.t(_data.name)
 	var title_size := 12 if InventorySkin.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 132 else 9
 	draw_string(InventorySkin.FONT, Vector2(0, 153), title, HORIZONTAL_ALIGNMENT_CENTER, CARD_SIZE.x, title_size, InventorySkin.PAPER)
 	InventorySkin.draw_money(self, Vector2(21, 163), _data.sell_value, 12)

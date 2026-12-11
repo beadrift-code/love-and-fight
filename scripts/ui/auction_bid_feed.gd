@@ -77,14 +77,14 @@ func _draw() -> void:
 			status = "流拍" if (settled and leader < 0 and newest) else "抬价"
 		elif best:
 			status = "成交" if settled else "最高"
-		draw_string(FONT,Vector2(8,y+15),str(entry.name),HORIZONTAL_ALIGNMENT_LEFT,66,12,color)
+		draw_string(FONT,Vector2(8,y+15),Loc.t(str(entry.name)),HORIZONTAL_ALIGNMENT_LEFT,66,12,color)
 		var price := GameState.format_money(entry.amount)
 		var price_size := 10 if FONT.get_string_size(price,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>61 else 12
 		draw_string(FONT,Vector2(73,y+15),price,HORIZONTAL_ALIGNMENT_RIGHT,61,price_size,color)
 		if not status.is_empty():
 			draw_style_box(CounterSkin.frame(CounterSkin.WINE if is_shill else CounterSkin.MOSS),Rect2(136,y+2,32,18))
-			draw_string(FONT,Vector2(137,y+15),status,HORIZONTAL_ALIGNMENT_CENTER,30,12,CounterSkin.CREAM)
+			draw_string(FONT,Vector2(137,y+15),Loc.t(status),HORIZONTAL_ALIGNMENT_CENTER,30,12,CounterSkin.CREAM)
 	# Cover the departing row while it passes behind the fixed header.
 	draw_style_box(CounterSkin.frame(CounterSkin.WINE),Rect2(0,top,size.x,HEADER))
 	draw_texture_rect(InventorySkin.item_icon("find_auction_gavel"),Rect2(6,top+2,17,16),false)
-	draw_string(FONT,Vector2(28,top+14),"报价记录",HORIZONTAL_ALIGNMENT_LEFT,-1,12,CounterSkin.GOLD)
+	draw_string(FONT,Vector2(28,top+14),Loc.t("报价记录"),HORIZONTAL_ALIGNMENT_LEFT,-1,12,CounterSkin.GOLD)

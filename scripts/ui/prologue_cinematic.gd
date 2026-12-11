@@ -292,9 +292,9 @@ func _build_ui() -> void:
 	_root.add_child(_title_box)
 
 	var t_main := Label.new()
-	t_main.text = "鸦  巢"
+	t_main.text = Loc.t("鸦  巢")
 	t_main.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_main.add_theme_font_size_override("font_size", 46)
+	t_main.add_theme_font_size_override("font_size", 36 if Loc.is_english() else 46)
 	t_main.add_theme_color_override("font_color", GOLD)
 	t_main.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.04, 1.0))
 	t_main.add_theme_constant_override("outline_size", 6)
@@ -309,7 +309,7 @@ func _build_ui() -> void:
 
 	# 右上极淡跳过提示
 	_skip_btn = Button.new()
-	_skip_btn.text = "跳过 [Esc]"
+	_skip_btn.text = Loc.t("跳过 [Esc]")
 	_skip_btn.position = Vector2(VIEW_W - 80.0, 8.0)
 	_skip_btn.custom_minimum_size = Vector2(70.0, 18.0)
 	_skip_btn.add_theme_font_size_override("font_size", 10)
@@ -514,11 +514,11 @@ func _apply_timeline(t: float, dt: float) -> void:
 			_ripple_mat.set_shader_parameter("u_pinpoint", 0.0)
 			_ripple_mat.set_shader_parameter("u_time", _real_t)
 
-			_sub_lbl.text = "还要再来一次吗？"
+			_sub_lbl.text = Loc.t("还要再来一次吗？")
 			_sub_lbl.modulate.a = _fade_band(t, 1.4, 2.5, 5.4, 5.6)
 
 			if _gate_active == 1:
-				_prompt_btn.text = "[ 点击 / 按任意键 · 逆转时间 ]"
+				_prompt_btn.text = Loc.t("[ 点击 / 按任意键 · 逆转时间 ]")
 				_prompt_btn.visible = true
 				_prompt_btn.modulate.a = 0.55 + 0.45 * (0.5 + 0.5 * sin(_real_t * 3.8))
 		else:
@@ -532,7 +532,7 @@ func _apply_timeline(t: float, dt: float) -> void:
 			_ripple_mat.set_shader_parameter("u_pinpoint", smoothstep(0.68, 1.0, rp))
 			_ripple_mat.set_shader_parameter("u_time", 12.0 - t * 2.4)
 
-			_sub_lbl.text = "还要再来一次吗？"
+			_sub_lbl.text = Loc.t("还要再来一次吗？")
 			_sub_lbl.modulate.a = clampf(1.0 - rp * 2.8, 0.0, 1.0)
 
 	# ── ACT 2 (9.6s ~ 16.0s): Match Cut 陨石直扑镜头 → 白屏撞击 ──
@@ -599,11 +599,11 @@ func _apply_timeline(t: float, dt: float) -> void:
 		_vivian_mat.set_shader_parameter("u_blur", blur)
 		_vivian_mat.set_shader_parameter("u_time", _real_t)
 
-		_sub_lbl.text = "「我可以借宿一晚上吗？好心人。」"
+		_sub_lbl.text = Loc.t("「我可以借宿一晚上吗？好心人。」")
 		_sub_lbl.modulate.a = _fade_band(t, 29.8, 30.5, 32.25, 32.5)
 
 		if _gate_active == 2:
-			_prompt_btn.text = "[ 为她开门 ]"
+			_prompt_btn.text = Loc.t("[ 为她开门 ]")
 			_prompt_btn.visible = true
 			_prompt_btn.modulate.a = 0.65 + 0.35 * (0.5 + 0.5 * sin(_real_t * 3.4))
 
@@ -828,6 +828,12 @@ func _on_root_gui_input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or _closing:
+		return
+	if event is InputEventJoypadButton and event.pressed:
+		if event.is_action_pressed("ui_cancel"): _request_finish()
+		elif _gate_active != 0 and event.is_action_pressed("ui_accept"): _trigger_gate()
+		else: return
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:

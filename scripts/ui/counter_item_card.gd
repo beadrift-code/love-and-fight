@@ -37,6 +37,7 @@ const SHAPES := [
 	["find_engine_plate","find_ore_streakplate","find_points_key"],
 	["find_theater_opera_lens","find_pilgrim_lantern","relic_chalice","find_rift_goblet"],
 ]
+const FAMILY_HINTS := ["像是别在衣襟上的。","像是压过印的，也可能只是个零件。","像件随身的小器物。","像是矿上用过的旧件。","瞧着是个器皿，也可能是筒壳。"]
 # Observations are indexed by physical feature. Similar features are deliberately shared across lookalikes.
 const MARKS := [
 	["深刻编号", "磨亮的铜边", "皮革挂耳"],
@@ -108,6 +109,9 @@ var lens_pos := ART.get_center()
 var _art := TextureRect.new()
 var _material := ShaderMaterial.new()
 var _key_site := -1
+var _armed := false
+var _pointer_press := false
+var _press_at := Vector2.ZERO
 signal candidates_changed
 
 
@@ -125,7 +129,8 @@ func _ready() -> void:
 	_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ring.draw.connect(_draw_ring)
 	focus_entered.connect(queue_redraw)
-	focus_exited.connect(queue_redraw)
+	focus_exited.connect(_cancel_press)
+	visibility_changed.connect(_cancel_press)
 
 
 func display(id: String, sample := -1, units := 1, seed_value := 0) -> void:
@@ -154,10 +159,12 @@ func display(id: String, sample := -1, units := 1, seed_value := 0) -> void:
 
 func toggle_lens() -> void:
 	if not unknown or revealed or spinning: return
+	_cancel_press()
 	lens = not lens
 	lens_changed.emit(lens)
 	_key_site = -1
 	if lens:
+		AudioManager.play_sfx("sfx_lens", -11, 0.03, 140)
 		grab_focus()
 		_appraise()
 	else: candidates_changed.emit()
@@ -199,39 +206,42 @@ func restore_marks(saved: Array) -> void:
 
 
 func _appraise() -> void:
-	opinion = judge(item_id,found,opinion_seed,quantity)
+	opinion = judge(item_id,found,opinion_seed)
 	candidates_changed.emit()
 
-static func judge(id: String, marks: Array, seed_value: int, units := 1) -> Dictionary:
+static func judge(id: String, marks: Array, seed_value: int) -> Dictionary:
 	if marks.size()<2 or id not in IDS: return {}
-	var mask := 0
-	for mark in marks: mask |= 1 << int(mark)
+	var family := -1
+	for i in SHAPES.size():
+		if id in SHAPES[i]:
+			family = i
+			break
+	if family < 0: return {}
+	if marks.size()==2: return {"hint":FAMILY_HINTS[family],"unsure":false}
 	var rng := RandomNumberGenerator.new()
-	rng.seed = ("%d/%d" % [seed_value,mask]).hash()
-	var thorough := marks.size()==3
-	if rng.randf() < (0.13 if thorough else 0.24): return {"unsure":true}
-	var confidence := rng.randi_range(6,8) if thorough else rng.randi_range(4,6)
+	rng.seed = ("%d/final" % seed_value).hash()
+	if rng.randf() < 0.38: return {"unsure":true}
+	var confidence := rng.randi_range(4,6)
 	var guess := id
 	if rng.randf()>=confidence/10.0:
 		var options: Array[String] = []
-		for group: Array in SHAPES:
-			if id not in group: continue
-			for other: String in group:
-				if other==id: continue
-				options.append(other)
-				for mark in marks:
-					if MARKS[IDS.find(other)][mark]==MARKS[IDS.find(id)][mark]: options.append(other)
+		for other: String in SHAPES[family]:
+			if other==id: continue
+			options.append(other)
+			for mark in marks:
+				if MARKS[IDS.find(other)][mark]==MARKS[IDS.find(id)][mark]: options.append(other)
 		if not options.is_empty(): guess = options[rng.randi_range(0,options.size()-1)]
-	return {"id":guess,"confidence":confidence,"value":EstateBusiness.resale_value(guess)*units,"unsure":false}
+	return {"id":guess,"confidence":confidence,"unsure":false}
 
 func _begin_scan(final_check: bool) -> void:
 	verifying = final_check
 	spinning = true
 	elapsed = 0
-	AudioManager.play_sfx("sfx_lens", -12, 0.03)
+	if not final_check: AudioManager.play_sfx("sfx_lens", -11, 0.03, 140)
 	_ring.queue_redraw()
 
 func stop_scan() -> void:
+	_cancel_press()
 	spinning = false
 	verifying = false
 	pending_mark = -1
@@ -258,7 +268,22 @@ func _process(delta: float) -> void:
 		AudioManager.play_sfx("sfx_clue", -13, 0.04)
 
 func _draw_ring() -> void:
-	if not spinning: return
+	if not spinning:
+		if lens or _armed:
+			var at := lens_pos.round()
+			var r := 15 if _armed else 18
+			var ink := CounterSkin.GOLD if _armed else CounterSkin.FADED
+			for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				var point := at + direction * r
+				_ring.draw_rect(Rect2(point - Vector2.ONE, Vector2(3,3)), CounterSkin.INK)
+				_ring.draw_rect(Rect2(point, Vector2.ONE), ink)
+			var sign_x := -1 if at.x > art_bounds().end.x - 22 else 1
+			var sign_y := -1 if at.y > art_bounds().end.y - 22 else 1
+			for i in range(12, 21):
+				var point := at + Vector2(sign_x, sign_y) * i
+				_ring.draw_rect(Rect2(point - Vector2.ONE, Vector2(4,4)), CounterSkin.INK)
+				_ring.draw_rect(Rect2(point, Vector2(2,2)), ink)
+		return
 	var at := art_bounds().get_center() if verifying else _site(pending_mark)
 	var angle := elapsed*TAU*1.6
 	_ring.draw_circle(at,12,Color("#202226de"))
@@ -270,6 +295,8 @@ func _draw_ring() -> void:
 func _sync_lens() -> void:
 	_material.set_shader_parameter("obscured", unknown and not revealed)
 	_material.set_shader_parameter("examining", lens)
+	_material.set_shader_parameter("depressed", _armed)
+	_ring.queue_redraw()
 	_material.set_shader_parameter("lens_uv", (lens_pos-_art.position)/_art.size.max(Vector2.ONE))
 	_material.set_shader_parameter("art_size", _art.size)
 	if unknown:
@@ -279,30 +306,66 @@ func _sync_lens() -> void:
 	queue_redraw()
 
 
+func _cancel_press() -> void:
+	_armed = false
+	_pointer_press = false
+	_material.set_shader_parameter("depressed", false)
+	_ring.queue_redraw()
+	queue_redraw()
+
+
+func _arm(at: Vector2, pointer: bool) -> void:
+	_armed = true
+	_pointer_press = pointer
+	_press_at = at
+	lens_pos = at
+	UiFeedback.press_tick()
+	_sync_lens()
+
+
+func _release(at: Vector2, pointer: bool) -> void:
+	if not _armed or pointer != _pointer_press: return
+	var valid := not pointer or (art_bounds().has_point(at) and at.distance_to(_press_at) <= 8)
+	_cancel_press()
+	if not valid: return
+	var was_open := lens
+	if not lens: toggle_lens()
+	if pointer or was_open: examine(at)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not unknown or revealed or spinning: return
-	if event is InputEventMouseMotion and lens and not spinning:
+	if event is InputEventMouseMotion and (lens or _armed):
+		if _pointer_press and event.position.distance_to(_press_at) > 8:
+			_cancel_press()
 		lens_pos = event.position.clamp(art_bounds().position,art_bounds().end)
 		_sync_lens()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		if art_bounds().has_point(event.position):
-			if not lens: toggle_lens()
-			examine(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and art_bounds().has_point(event.position):
+			grab_focus()
+			_arm(event.position, true)
 			accept_event()
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and lens:
-			_key_site = posmod(_key_site + (-1 if event.keycode in [KEY_LEFT,KEY_UP] else 1),3)
+		elif not event.pressed and _pointer_press:
+			_release(event.position, true)
+			accept_event()
+	elif event.is_action("ui_accept"):
+		if event.is_action_pressed("ui_accept"): _arm(lens_pos, false)
+		elif event.is_action_released("ui_accept"): _release(lens_pos, false)
+		accept_event()
+	elif lens:
+		var prev := event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up")
+		var next := event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
+		if prev or next:
+			_cancel_press()
+			_key_site = posmod(_key_site + (-1 if prev else 1), 3)
 			lens_pos = _site(_key_site)
+			UiFeedback.focus_tick()
 			_sync_lens()
-			accept_event()
-		elif event.is_action_pressed("ui_accept"):
-			if not lens: toggle_lens()
-			else: examine(lens_pos)
 			accept_event()
 
 
 func _line(words: String, y: int, color := PAPER, font_size := 12) -> void:
-	draw_string(FONT, Vector2(7,y), words,HORIZONTAL_ALIGNMENT_CENTER,size.x-14,font_size,color)
+	draw_string(FONT, Vector2(7,y), Loc.t(words),HORIZONTAL_ALIGNMENT_CENTER,size.x-14,font_size,color)
 
 
 func _draw() -> void:
@@ -326,11 +389,11 @@ func _draw() -> void:
 		if known:
 			_line("预估价值" if revealed else caption,142,MUTED)
 			_line(GameState.format_money(EstateBusiness.resale_value(item_id)*quantity),159,CounterSkin.RUBRIC,14)
-		elif not opinion.is_empty() and not opinion.unsure:
-			_line("预估价值 · 待核",142,MUTED)
-			_line(GameState.format_money(opinion.value),159,CounterSkin.RUBRIC,14)
+		elif not found.is_empty():
+			var mark := _key_site if lens and _key_site in found else int(found.back())
+			_line("物痕 · " + str(MARKS[stock][mark]),148,PAPER)
 		else:
-			_line("价值待定" if not found.is_empty() else "查验物痕",145,MUTED)
+			_line("查验物痕",145,MUTED)
 		return
 	if not unknown:
 		_line(caption,188)
