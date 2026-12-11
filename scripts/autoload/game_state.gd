@@ -1596,12 +1596,17 @@ static func format_money(copper: int) -> String:
 	var c: int = v % 10
 	var ml := Engine.get_main_loop() as SceneTree
 	var loc_node := ml.root.get_node_or_null("Loc") if ml != null and ml.root != null else null
-	var en: bool = loc_node != null and bool(loc_node.call("is_english"))
+	var lang_code: String = str(loc_node.get("lang")) if loc_node != null else "zh"
 	var parts: PackedStringArray = []
-	if en:
+	if lang_code == "en":
 		if g > 0: parts.append("%dg" % g)
 		if s > 0: parts.append("%ds" % s)
 		if c > 0 or parts.is_empty(): parts.append("%dc" % c)
+		return ("-" if neg else "") + " ".join(parts)
+	if lang_code == "zh_tw" or lang_code == "ja":
+		if g > 0: parts.append("%d金" % g)
+		if s > 0: parts.append("%d銀" % s)
+		if c > 0 or parts.is_empty(): parts.append("%d銅" % c)
 		return ("-" if neg else "") + " ".join(parts)
 	if g > 0: parts.append("%d金" % g)
 	if s > 0: parts.append("%d银" % s)
@@ -2553,8 +2558,7 @@ func load_save_dict(d: Dictionary) -> void:
 	discovered_items = d.discovered_items.duplicate(true) if d.get("discovered_items") is Dictionary else {}
 	for id: String in museum_collection:
 		if int(museum_collection[id]) > 0: discover_item(id)
-	if d.has("discovered_mobs") and d["discovered_mobs"] is Dictionary:
-		discovered_mobs = (d["discovered_mobs"] as Dictionary).duplicate(true)
+	discovered_mobs = d.discovered_mobs.duplicate(true) if d.get("discovered_mobs") is Dictionary else {}
 	if d.has("discovered_lore") and d["discovered_lore"] is Dictionary:
 		discovered_lore = (d["discovered_lore"] as Dictionary).duplicate(true)
 	known_combat_marks = d.known_combat_marks.duplicate() if d.get("known_combat_marks") is Dictionary else {}

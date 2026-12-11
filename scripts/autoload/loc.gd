@@ -1,16 +1,30 @@
 extends Node
-## 全局中英双语本地化管理器（中文原文即 Key，支持全动态模板、BBCode、全控件类型与零闪烁实时切换）
+## 全局多语言本地化管理器（支持 简体中文 / 繁體中文 / English / 日本語，动态模板、BBCode、全控件零闪烁实时切换）
 
 signal language_changed(lang: String)
 
 const SETTINGS_PATH := "user://language.cfg"
-const EN_DICT_PATH := "res://assets/loc/en.json"
+const SUPPORTED_LANGS := ["zh", "zh_tw", "en", "ja"]
+const DICT_PATHS := {
+	"zh_tw": "res://assets/loc/zh_tw.json",
+	"en": "res://assets/loc/en.json",
+	"ja": "res://assets/loc/ja.json",
+}
+const WINDOW_TITLES := {
+	"zh": "鸦巢",
+	"zh_tw": "鴉巢",
+	"en": "Crow's Nest",
+	"ja": "鴉の巣",
+}
 
 var lang: String = "zh"
-var _en: Dictionary = {}
-var _cache: Dictionary = {}
+var _dicts: Dictionary = {} # lang -> Dictionary
+var _dyn_by_lang: Dictionary = {} # lang -> Array[Dictionary]
+var _static_by_lang: Dictionary = {} # lang -> Array[Dictionary]
+var _dict: Dictionary = {}
 var _dyn_patterns: Array[Dictionary] = []
 var _static_patterns: Array[Dictionary] = []
+var _cache: Dictionary = {}
 var _bbcode_rx: RegEx
 var _cjk_span_rx: RegEx
 var _tracked_ids: Array[int] = []
@@ -24,26 +38,44 @@ func _ready() -> void:
 	_bbcode_rx.compile("(\\[/?[a-zA-Z0-9_=# ,.-]+\\])")
 	_cjk_span_rx = RegEx.new()
 	_cjk_span_rx.compile("[\\x{4E00}-\\x{9FFF}]+")
-	_load_dict()
-	_build_patterns()
 	_load_saved_lang()
+	_activate_lang_data(lang)
 	var tree := get_tree()
 	if tree != null:
 		tree.node_added.connect(_on_node_added)
 		if tree.root != null:
 			_register_subtree(tree.root)
-		if lang == "en":
+		if lang != "zh":
 			call_deferred("apply_tree")
 	_apply_window_title()
 
 
-func _load_dict() -> void:
-	if not FileAccess.file_exists(EN_DICT_PATH):
+func _ensure_lang_loaded(target: String) -> void:
+	if target == "zh" or _dicts.has(target):
 		return
-	var txt := FileAccess.get_file_as_string(EN_DICT_PATH)
-	var parsed: Variant = JSON.parse_string(txt)
-	if parsed is Dictionary:
-		_en = parsed
+	var path: String = str(DICT_PATHS.get(target, ""))
+	var d: Dictionary = {}
+	if not path.is_empty() and FileAccess.file_exists(path):
+		var txt := FileAccess.get_file_as_string(path)
+		var parsed: Variant = JSON.parse_string(txt)
+		if parsed is Dictionary:
+			d = parsed
+	_dicts[target] = d
+	_dyn_by_lang[target] = _compile_dyn_patterns(d)
+	_static_by_lang[target] = _compile_static_patterns(target)
+
+
+func _activate_lang_data(target: String) -> void:
+	_cache.clear()
+	if target == "zh":
+		_dict = {}
+		_dyn_patterns = []
+		_static_patterns = []
+		return
+	_ensure_lang_loaded(target)
+	_dict = _dicts.get(target, {})
+	_dyn_patterns = _dyn_by_lang.get(target, [])
+	_static_patterns = _static_by_lang.get(target, [])
 
 
 func _count_cjk(s: String) -> int:
@@ -75,17 +107,16 @@ func _regex_escape(s: String) -> String:
 	return out
 
 
-func _build_patterns() -> void:
-	# 1. Auto-compile every % format template in en.json into a dynamic regex matcher
+func _compile_dyn_patterns(d: Dictionary) -> Array[Dictionary]:
 	var spec_rx := RegEx.new()
 	spec_rx.compile("%(?:%|[-+0-9.]*[sdfx])")
 	var compiled: Array[Dictionary] = []
 
-	for k_var in _en.keys():
+	for k_var in d.keys():
 		var k := str(k_var)
 		if not ("%" in k):
 			continue
-		var v := str(_en[k])
+		var v := str(d[k])
 		var k_matches := spec_rx.search_all(k)
 		if k_matches.is_empty():
 			continue
@@ -93,7 +124,6 @@ func _build_patterns() -> void:
 		if cjk_cnt <= 0:
 			continue
 
-		# Build regex from source template k
 		var rx_str := "^"
 		var pos := 0
 		var arg_types: Array[String] = []
@@ -112,7 +142,6 @@ func _build_patterns() -> void:
 				rx_str += "([-+]?\\d+(?:\\.\\d+)?)"
 				arg_types.append("num")
 			else:
-				# %s
 				var is_last_and_end := (m.get_end() == k.length())
 				rx_str += "(.+)" if is_last_and_end else "(.+?)"
 				arg_types.append("str")
@@ -124,7 +153,6 @@ func _build_patterns() -> void:
 		if arg_types.is_empty():
 			continue
 
-		# Parse target template v into literal chunks + argument indices
 		var v_matches := spec_rx.search_all(v)
 		var out_parts: Array[String] = []
 		var out_args: Array[int] = []
@@ -134,7 +162,7 @@ func _build_patterns() -> void:
 			out_parts.append(v.substr(vpos, vm.get_start() - vpos))
 			var vtok := vm.get_string()
 			if vtok == "%%":
-				out_args.append(-1) # literal %
+				out_args.append(-1)
 			else:
 				out_args.append(arg_idx)
 				arg_idx += 1
@@ -157,38 +185,78 @@ func _build_patterns() -> void:
 	compiled.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["score"]) > int(b["score"])
 	)
-	_dyn_patterns = compiled
+	return compiled
 
-	# 2. Extra handy fallback patterns for dynamic UI strings
-	var specs := [
-		["^第\\s*(\\d+)\\s*天$", "Day $1"],
-		["^第\\s*(\\d+)\\s*夜$", "Night $1"],
-		["^第\\s*(\\d+)\\s*日$", "Day $1"],
-		["^阶段\\s*(\\d+)$", "Phase $1"],
-		["^(\\d+)\\s*阶$", "Tier $1"],
-		["^余\\s*(\\d+)\\s*格$", "$1 Free"],
-		["^(\\d+)金(\\d+)银(\\d+)铜$", "$1g $2s $3c"],
-		["^(\\d+)金(\\d+)银$", "$1g $2s"],
-		["^(\\d+)银(\\d+)铜$", "$1s $2c"],
-		["^(\\d+)金$", "$1g"],
-		["^(\\d+)银$", "$1s"],
-		["^(\\d+)铜$", "$1c"],
-		["^([0-9.]+)\\s*秒$", "$1s"],
-		["^(\\d+)\\s*件$", "$1"],
-		["^(\\d+)\\s*格$", "$1 slots"],
-		["^(\\d+)\\s*层$", "Depth $1"],
-		["^舒适\\s*(\\d+)$", "Comfort $1"],
-		["^负重\\s*([0-9.]+)\\s*/\\s*([0-9.]+)\\s*kg$", "Weight $1 / $2 kg"],
-	]
+
+func _compile_static_patterns(target: String) -> Array[Dictionary]:
+	var specs := []
+	if target == "en":
+		specs = [
+			["^第\\s*(\\d+)\\s*天$", "Day $1"],
+			["^第\\s*(\\d+)\\s*夜$", "Night $1"],
+			["^第\\s*(\\d+)\\s*日$", "Day $1"],
+			["^阶段\\s*(\\d+)$", "Phase $1"],
+			["^(\\d+)\\s*阶$", "Tier $1"],
+			["^余\\s*(\\d+)\\s*格$", "$1 Free"],
+			["^(\\d+)金(\\d+)银(\\d+)铜$", "$1g $2s $3c"],
+			["^(\\d+)金(\\d+)银$", "$1g $2s"],
+			["^(\\d+)银(\\d+)铜$", "$1s $2c"],
+			["^(\\d+)金$", "$1g"],
+			["^(\\d+)银$", "$1s"],
+			["^(\\d+)铜$", "$1c"],
+			["^([0-9.]+)\\s*秒$", "$1s"],
+			["^(\\d+)\\s*件$", "$1"],
+			["^(\\d+)\\s*格$", "$1 slots"],
+			["^(\\d+)\\s*层$", "Depth $1"],
+			["^舒适\\s*(\\d+)$", "Comfort $1"],
+			["^负重\\s*([0-9.]+)\\s*/\\s*([0-9.]+)\\s*kg$", "Weight $1 / $2 kg"],
+		]
+	elif target == "ja":
+		specs = [
+			["^第\\s*(\\d+)\\s*天$", "$1日目"],
+			["^第\\s*(\\d+)\\s*夜$", "第$1夜"],
+			["^第\\s*(\\d+)\\s*日$", "$1日目"],
+			["^阶段\\s*(\\d+)$", "フェーズ $1"],
+			["^(\\d+)\\s*阶$", "Tier $1"],
+			["^余\\s*(\\d+)\\s*格$", "空き $1"],
+			["^(\\d+)金(\\d+)银(\\d+)铜$", "$1金 $2銀 $3銅"],
+			["^(\\d+)金(\\d+)银$", "$1金 $2銀"],
+			["^(\\d+)银(\\d+)铜$", "$1銀 $2銅"],
+			["^(\\d+)金$", "$1金"],
+			["^(\\d+)银$", "$1銀"],
+			["^(\\d+)铜$", "$1銅"],
+			["^([0-9.]+)\\s*秒$", "$1秒"],
+			["^(\\d+)\\s*件$", "$1点"],
+			["^(\\d+)\\s*格$", "$1マス"],
+			["^(\\d+)\\s*层$", "第$1層"],
+			["^舒适\\s*(\\d+)$", "快適 $1"],
+			["^负重\\s*([0-9.]+)\\s*/\\s*([0-9.]+)\\s*kg$", "重量 $1 / $2 kg"],
+		]
+	elif target == "zh_tw":
+		specs = [
+			["^阶段\\s*(\\d+)$", "階段 $1"],
+			["^(\\d+)\\s*阶$", "$1 階"],
+			["^余\\s*(\\d+)\\s*格$", "餘 $1 格"],
+			["^(\\d+)金(\\d+)银(\\d+)铜$", "$1金$2銀$3銅"],
+			["^(\\d+)金(\\d+)银$", "$1金$2銀"],
+			["^(\\d+)银(\\d+)铜$", "$1銀$2銅"],
+			["^(\\d+)银$", "$1銀"],
+			["^(\\d+)铜$", "$1銅"],
+			["^(\\d+)\\s*层$", "$1 層"],
+			["^舒适\\s*(\\d+)$", "舒適 $1"],
+			["^负重\\s*([0-9.]+)\\s*/\\s*([0-9.]+)\\s*kg$", "負重 $1 / $2 kg"],
+		]
+	var out: Array[Dictionary] = []
 	for sp in specs:
 		var rx := RegEx.new()
 		if rx.compile(sp[0]) == OK:
-			_static_patterns.append({"rx": rx, "rep": sp[1]})
+			out.append({"rx": rx, "rep": sp[1]})
+	return out
 
 
 func _load_saved_lang() -> void:
 	var env_lang := OS.get_environment("GAME_LANG").strip_edges().to_lower()
-	if env_lang in ["zh", "en"]:
+	if env_lang in SUPPORTED_LANGS:
 		lang = env_lang
 		return
 	if DisplayServer.get_name().contains("headless"):
@@ -197,15 +265,15 @@ func _load_saved_lang() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		var saved := str(cfg.get_value("loc", "lang", "zh"))
-		if saved in ["zh", "en"]:
+		if saved in SUPPORTED_LANGS:
 			lang = saved
 
 
 func set_language(new_lang: String, persist := true) -> void:
-	if new_lang not in ["zh", "en"] or new_lang == lang:
+	if new_lang not in SUPPORTED_LANGS or new_lang == lang:
 		return
 	lang = new_lang
-	_cache.clear()
+	_activate_lang_data(lang)
 	if persist and not DisplayServer.get_name().contains("headless"):
 		var cfg := ConfigFile.new()
 		cfg.set_value("loc", "lang", lang)
@@ -219,17 +287,25 @@ func is_english() -> bool:
 	return lang == "en"
 
 
+func is_cjk_trad() -> bool:
+	return lang == "zh_tw"
+
+
+func is_japanese() -> bool:
+	return lang == "ja"
+
+
 func _apply_window_title() -> void:
 	if DisplayServer.get_name().contains("headless"):
 		return
-	DisplayServer.window_set_title("Crow's Nest" if lang == "en" else "鸦巢")
+	DisplayServer.window_set_title(str(WINDOW_TITLES.get(lang, "鸦巢")))
 
 
 func t(src: String) -> String:
-	if lang != "en" or src.is_empty() or not _has_cjk(src):
+	if lang == "zh" or src.is_empty() or not _has_cjk(src):
 		return src
-	if _en.has(src):
-		return str(_en[src])
+	if _dict.has(src):
+		return str(_dict[src])
 	if _cache.has(src):
 		return str(_cache[src])
 	var res := _translate_uncached(src, 0)
@@ -241,12 +317,11 @@ func t(src: String) -> String:
 func _translate_uncached(src: String, depth: int) -> String:
 	if src.is_empty() or not _has_cjk(src):
 		return src
-	if _en.has(src):
-		return str(_en[src])
+	if _dict.has(src):
+		return str(_dict[src])
 	if depth > 6:
 		return src
 
-	# Preserve leading/trailing spaces
 	var trimmed := src.strip_edges()
 	if trimmed != src:
 		var lead_len := src.find(trimmed)
@@ -256,7 +331,6 @@ func _translate_uncached(src: String, depth: int) -> String:
 		if tr_mid != trimmed:
 			return lead + tr_mid + trail
 
-	# 1. Multi-line strings: translate line by line
 	if "\n" in src:
 		var lines := src.split("\n")
 		var out_lines := PackedStringArray()
@@ -264,7 +338,6 @@ func _translate_uncached(src: String, depth: int) -> String:
 			out_lines.append(_translate_uncached(ln, depth + 1))
 		return "\n".join(out_lines)
 
-	# 2. BBCode tags: translate segments outside [...] tags
 	if "[" in src and "]" in src:
 		var bb_matches := _bbcode_rx.search_all(src)
 		if not bb_matches.is_empty():
@@ -286,10 +359,9 @@ func _translate_uncached(src: String, depth: int) -> String:
 				if tr_rem != rem:
 					any_bb = true
 				out += tr_rem
-			if any_bb and not _has_cjk(out):
+			if any_bb:
 				return out
 
-	# 3. Dynamic % template patterns compiled from en.json
 	for p in _dyn_patterns:
 		var rx: RegEx = p["rx"]
 		var m := rx.search(src)
@@ -310,13 +382,11 @@ func _translate_uncached(src: String, depth: int) -> String:
 				built += str(out_parts[i + 1])
 			return built
 
-	# 4. Static regex patterns
 	for sp in _static_patterns:
 		var srx: RegEx = sp["rx"]
 		if srx.search(src) != null:
 			return srx.sub(src, str(sp["rep"]), true)
 
-	# 5. Strip decorative prefixes/suffixes (icons, arrows, brackets)
 	var prefixes := ["✓ ", "○ ", "✗ ", "✦ ", "● ", "◆ ", "▪ ", "• ", "▸ ", "◂ ", "→ ", "← ", "▲ ", "▼ ", "★ ", "☆ "]
 	for pre in prefixes:
 		if src.begins_with(pre):
@@ -334,9 +404,9 @@ func _translate_uncached(src: String, depth: int) -> String:
 				return tr_b + suf
 
 	var wrappers := [
-		["「", "」", "\"", "\""],
-		["【", "】", "[", "]"],
-		["（", "）", "(", ")"],
+		["「", "」", "\"" if lang == "en" else "「", "\"" if lang == "en" else "」"],
+		["【", "】", "[" if lang == "en" else "【", "]" if lang == "en" else "】"],
+		["（", "）", "(" if lang == "en" else "（", ")" if lang == "en" else "）"],
 		["[ ", " ]", "[ ", " ]"],
 		["[", "]", "[", "]"],
 		["(", ")", "(", ")"],
@@ -350,7 +420,6 @@ func _translate_uncached(src: String, depth: int) -> String:
 			if tr_i != inner:
 				return str(w[2]) + tr_i + str(w[3])
 
-	# 6. Compound delimiters
 	for sep in ["   ·   ", "  ·  ", " · ", " | ", " / ", " — ", " - ", "　", "；", "，"]:
 		if sep in src:
 			var parts := src.split(sep)
@@ -362,16 +431,16 @@ func _translate_uncached(src: String, depth: int) -> String:
 					any_changed = true
 				out_p.append(tr_p)
 			if any_changed:
-				var en_sep: String = sep
-				if sep == "　":
-					en_sep = "  "
-				elif sep == "，":
-					en_sep = ", "
-				elif sep == "；":
-					en_sep = "; "
-				return en_sep.join(out_p)
+				var out_sep: String = sep
+				if lang == "en":
+					if sep == "　": out_sep = "  "
+					elif sep == "，": out_sep = ", "
+					elif sep == "；": out_sep = "; "
+				elif lang == "ja":
+					if sep == "，": out_sep = "、"
+					elif sep == "；": out_sep = "、"
+				return out_sep.join(out_p)
 
-	# 7. Colon key: value split
 	if "：" in src:
 		var idx := src.find("：")
 		var left := src.substr(0, idx)
@@ -379,9 +448,9 @@ func _translate_uncached(src: String, depth: int) -> String:
 		var tl := _translate_uncached(left, depth + 1)
 		var tr_r := _translate_uncached(right, depth + 1)
 		if tl != left or tr_r != right:
-			return "%s: %s" % [tl, tr_r] if not tr_r.is_empty() else tl + ":"
+			var colon := ": " if lang == "en" else "："
+			return "%s%s%s" % [tl, colon, tr_r] if not tr_r.is_empty() else tl + colon.strip_edges()
 
-	# 8. Trailing quantity/stat suffix (e.g. "铁矿 ×3", "生命 +10")
 	var x_idx := src.rfind(" ×")
 	if x_idx > 0:
 		var left := src.substr(0, x_idx)
@@ -389,7 +458,6 @@ func _translate_uncached(src: String, depth: int) -> String:
 		if tl != left:
 			return tl + src.substr(x_idx)
 
-	# 9. Trailing parenthetical "(...)" or "（...）"
 	var p_open := src.rfind("（")
 	if p_open > 0 and src.ends_with("）"):
 		var left := src.substr(0, p_open)
@@ -397,9 +465,8 @@ func _translate_uncached(src: String, depth: int) -> String:
 		var tl := _translate_uncached(left, depth + 1)
 		var ti := _translate_uncached(inner, depth + 1)
 		if tl != left or ti != inner:
-			return "%s (%s)" % [tl, ti]
+			return ("%s (%s)" if lang == "en" else "%s（%s）") % [tl, ti]
 
-	# 10. Space-separated mixed tokens (e.g. "[E] 交谈", "HP 100/100 护甲 20")
 	if " " in src:
 		var toks := src.split(" ")
 		if toks.size() >= 2:
@@ -413,7 +480,6 @@ func _translate_uncached(src: String, depth: int) -> String:
 			if any_t:
 				return " ".join(out_t)
 
-	# 11. Last-resort CJK span lookup inside mixed ASCII/symbol strings
 	var spans := _cjk_span_rx.search_all(src)
 	if not spans.is_empty():
 		var out_s := ""
@@ -422,8 +488,8 @@ func _translate_uncached(src: String, depth: int) -> String:
 		for sm in spans:
 			out_s += src.substr(pos, sm.get_start() - pos)
 			var chunk := sm.get_string()
-			if _en.has(chunk):
-				out_s += str(_en[chunk])
+			if _dict.has(chunk):
+				out_s += str(_dict[chunk])
 				any_s = true
 			else:
 				out_s += chunk
@@ -461,18 +527,18 @@ func _register_subtree(node: Node) -> void:
 func _on_node_added(node: Node) -> void:
 	if _is_translatable_node(node):
 		_track_node(node)
-		if lang == "en":
+		if lang != "zh":
 			call_deferred("_translate_node_by_id", node.get_instance_id())
 
 
 func _translate_node_by_id(instance_id: int) -> void:
 	var obj := instance_from_id(instance_id)
 	if is_instance_valid(obj) and obj is Node:
-		_translate_node(obj as Node)
+		_translate_node(obj as Node, false)
 
 
 func _process(_delta: float) -> void:
-	if lang != "en":
+	if lang == "zh":
 		return
 	var i := 0
 	while i < _tracked_ids.size():
@@ -483,176 +549,201 @@ func _process(_delta: float) -> void:
 			_tracked_ids[i] = _tracked_ids[_tracked_ids.size() - 1]
 			_tracked_ids.pop_back()
 			continue
-		_translate_node(obj as Node)
+		_translate_node(obj as Node, false)
 		i += 1
 
 
 func apply_tree() -> void:
 	var root := get_tree().root if get_tree() != null else null
 	if root != null:
-		_walk_translate(root)
+		_walk_translate(root, true)
 
 
-func _walk_translate(node: Node) -> void:
+func _walk_translate(node: Node, force_refresh: bool) -> void:
 	if _is_translatable_node(node):
 		_track_node(node)
-	_translate_node(node)
+	_translate_node(node, force_refresh)
 	for child in node.get_children():
-		_walk_translate(child)
+		_walk_translate(child, force_refresh)
 
 
-func _translate_node(node: Node) -> void:
+func _translate_prop(node: Node, prop: StringName, zh_meta: StringName, out_meta: StringName, lang_meta: StringName, force_refresh: bool) -> void:
+	var cur := str(node.get(prop))
+	if lang == "zh":
+		if node.has_meta(zh_meta):
+			node.set(prop, str(node.get_meta(zh_meta)))
+			node.remove_meta(zh_meta)
+			node.remove_meta(out_meta)
+			node.remove_meta(lang_meta)
+		return
+	if cur.is_empty():
+		return
+	var last_out := str(node.get_meta(out_meta, ""))
+	var last_lang := str(node.get_meta(lang_meta, ""))
+	if not force_refresh and cur == last_out and last_lang == lang:
+		return
+	var zh_src: String
+	if cur == last_out and node.has_meta(zh_meta):
+		zh_src = str(node.get_meta(zh_meta))
+	else:
+		if not _has_cjk(cur):
+			return
+		zh_src = cur
+		node.set_meta(zh_meta, zh_src)
+	var tr_val := t(zh_src)
+	node.set(prop, tr_val)
+	node.set_meta(out_meta, tr_val)
+	node.set_meta(lang_meta, lang)
+
+
+func _translate_node(node: Node, force_refresh := false) -> void:
 	if not is_instance_valid(node):
 		return
 
 	if node is Label or node is Button or node is RichTextLabel:
-		var cur: String = node.text
-		if lang == "en":
-			if not cur.is_empty() and cur != str(node.get_meta(&"_loc_last_en", "")) and _has_cjk(cur):
-				node.set_meta(&"_loc_zh_text", cur)
-				var tr_txt := t(cur)
-				if tr_txt != cur:
-					node.text = tr_txt
-					node.set_meta(&"_loc_last_en", tr_txt)
-		else:
-			if node.has_meta(&"_loc_zh_text"):
-				node.text = str(node.get_meta(&"_loc_zh_text"))
-				node.remove_meta(&"_loc_zh_text")
-				node.remove_meta(&"_loc_last_en")
+		_translate_prop(node, &"text", &"_loc_zh_text", &"_loc_out_text", &"_loc_lang_text", force_refresh)
 
 	if node is LineEdit or node is TextEdit:
-		var ph: String = node.placeholder_text
-		if lang == "en":
-			if not ph.is_empty() and _has_cjk(ph):
-				node.set_meta(&"_loc_zh_ph", ph)
-				var tr_ph := t(ph)
-				if tr_ph != ph:
-					node.placeholder_text = tr_ph
-		elif node.has_meta(&"_loc_zh_ph"):
-			node.placeholder_text = str(node.get_meta(&"_loc_zh_ph"))
-			node.remove_meta(&"_loc_zh_ph")
+		_translate_prop(node, &"placeholder_text", &"_loc_zh_ph", &"_loc_out_ph", &"_loc_lang_ph", force_refresh)
 
 	if node is OptionButton:
 		var ob := node as OptionButton
 		var cnt := ob.item_count
-		if lang == "en":
+		if lang == "zh":
+			if ob.has_meta(&"_loc_zh_items"):
+				var zh_map: Dictionary = ob.get_meta(&"_loc_zh_items")
+				for idx_var in zh_map.keys():
+					var idx := int(idx_var)
+					if idx < cnt: ob.set_item_text(idx, str(zh_map[idx_var]))
+				ob.remove_meta(&"_loc_zh_items")
+				ob.remove_meta(&"_loc_out_items")
+				ob.remove_meta(&"_loc_lang_items")
+		else:
 			var zh_map: Dictionary = ob.get_meta(&"_loc_zh_items", {})
+			var out_map: Dictionary = ob.get_meta(&"_loc_out_items", {})
+			var last_l := str(ob.get_meta(&"_loc_lang_items", ""))
 			for idx in cnt:
 				var it := ob.get_item_text(idx)
-				if _has_cjk(it):
-					zh_map[idx] = it
-					var tr_it := t(it)
-					if tr_it != it:
-						ob.set_item_text(idx, tr_it)
+				if not force_refresh and last_l == lang and str(out_map.get(idx, "")) == it:
+					continue
+				var src_it := str(zh_map[idx]) if (zh_map.has(idx) and str(out_map.get(idx, "")) == it) else it
+				if not _has_cjk(src_it):
+					continue
+				zh_map[idx] = src_it
+				var tr_it := t(src_it)
+				ob.set_item_text(idx, tr_it)
+				out_map[idx] = tr_it
 			if not zh_map.is_empty():
 				ob.set_meta(&"_loc_zh_items", zh_map)
-		elif ob.has_meta(&"_loc_zh_items"):
-			var zh_map: Dictionary = ob.get_meta(&"_loc_zh_items")
-			for idx_var in zh_map.keys():
-				var idx := int(idx_var)
-				if idx < cnt:
-					ob.set_item_text(idx, str(zh_map[idx_var]))
-			ob.remove_meta(&"_loc_zh_items")
+				ob.set_meta(&"_loc_out_items", out_map)
+				ob.set_meta(&"_loc_lang_items", lang)
 
 	if node is PopupMenu:
 		var pm := node as PopupMenu
 		var cnt := pm.item_count
-		if lang == "en":
+		if lang == "zh":
+			if pm.has_meta(&"_loc_zh_items"):
+				var zh_map: Dictionary = pm.get_meta(&"_loc_zh_items")
+				for idx_var in zh_map.keys():
+					var idx := int(idx_var)
+					if idx < cnt: pm.set_item_text(idx, str(zh_map[idx_var]))
+				pm.remove_meta(&"_loc_zh_items")
+				pm.remove_meta(&"_loc_out_items")
+				pm.remove_meta(&"_loc_lang_items")
+		else:
 			var zh_map: Dictionary = pm.get_meta(&"_loc_zh_items", {})
+			var out_map: Dictionary = pm.get_meta(&"_loc_out_items", {})
+			var last_l := str(pm.get_meta(&"_loc_lang_items", ""))
 			for idx in cnt:
 				var it := pm.get_item_text(idx)
-				if _has_cjk(it):
-					zh_map[idx] = it
-					var tr_it := t(it)
-					if tr_it != it:
-						pm.set_item_text(idx, tr_it)
+				if not force_refresh and last_l == lang and str(out_map.get(idx, "")) == it:
+					continue
+				var src_it := str(zh_map[idx]) if (zh_map.has(idx) and str(out_map.get(idx, "")) == it) else it
+				if not _has_cjk(src_it):
+					continue
+				zh_map[idx] = src_it
+				var tr_it := t(src_it)
+				pm.set_item_text(idx, tr_it)
+				out_map[idx] = tr_it
 			if not zh_map.is_empty():
 				pm.set_meta(&"_loc_zh_items", zh_map)
-		elif pm.has_meta(&"_loc_zh_items"):
-			var zh_map: Dictionary = pm.get_meta(&"_loc_zh_items")
-			for idx_var in zh_map.keys():
-				var idx := int(idx_var)
-				if idx < cnt:
-					pm.set_item_text(idx, str(zh_map[idx_var]))
-			pm.remove_meta(&"_loc_zh_items")
+				pm.set_meta(&"_loc_out_items", out_map)
+				pm.set_meta(&"_loc_lang_items", lang)
 
 	if node is MenuButton:
 		var popup := (node as MenuButton).get_popup()
 		if popup != null:
-			_translate_node(popup)
+			_translate_node(popup, force_refresh)
 
 	if node is TabBar:
 		var tb := node as TabBar
 		var cnt := tb.tab_count
-		if lang == "en":
+		if lang == "zh":
+			if tb.has_meta(&"_loc_zh_tabs"):
+				var zh_map: Dictionary = tb.get_meta(&"_loc_zh_tabs")
+				for idx_var in zh_map.keys():
+					var idx := int(idx_var)
+					if idx < cnt: tb.set_tab_title(idx, str(zh_map[idx_var]))
+				tb.remove_meta(&"_loc_zh_tabs")
+				tb.remove_meta(&"_loc_out_tabs")
+				tb.remove_meta(&"_loc_lang_tabs")
+		else:
 			var zh_map: Dictionary = tb.get_meta(&"_loc_zh_tabs", {})
+			var out_map: Dictionary = tb.get_meta(&"_loc_out_tabs", {})
+			var last_l := str(tb.get_meta(&"_loc_lang_tabs", ""))
 			for idx in cnt:
 				var tt := tb.get_tab_title(idx)
-				if _has_cjk(tt):
-					zh_map[idx] = tt
-					var tr_tt := t(tt)
-					if tr_tt != tt:
-						tb.set_tab_title(idx, tr_tt)
+				if not force_refresh and last_l == lang and str(out_map.get(idx, "")) == tt:
+					continue
+				var src_tt := str(zh_map[idx]) if (zh_map.has(idx) and str(out_map.get(idx, "")) == tt) else tt
+				if not _has_cjk(src_tt):
+					continue
+				zh_map[idx] = src_tt
+				var tr_tt := t(src_tt)
+				tb.set_tab_title(idx, tr_tt)
+				out_map[idx] = tr_tt
 			if not zh_map.is_empty():
 				tb.set_meta(&"_loc_zh_tabs", zh_map)
-		elif tb.has_meta(&"_loc_zh_tabs"):
-			var zh_map: Dictionary = tb.get_meta(&"_loc_zh_tabs")
-			for idx_var in zh_map.keys():
-				var idx := int(idx_var)
-				if idx < cnt:
-					tb.set_tab_title(idx, str(zh_map[idx_var]))
-			tb.remove_meta(&"_loc_zh_tabs")
+				tb.set_meta(&"_loc_out_tabs", out_map)
+				tb.set_meta(&"_loc_lang_tabs", lang)
 
 	if node is TabContainer:
 		var tc := node as TabContainer
 		var cnt := tc.get_tab_count()
-		if lang == "en":
+		if lang == "zh":
+			if tc.has_meta(&"_loc_zh_tabs"):
+				var zh_map: Dictionary = tc.get_meta(&"_loc_zh_tabs")
+				for idx_var in zh_map.keys():
+					var idx := int(idx_var)
+					if idx < cnt: tc.set_tab_title(idx, str(zh_map[idx_var]))
+				tc.remove_meta(&"_loc_zh_tabs")
+				tc.remove_meta(&"_loc_out_tabs")
+				tc.remove_meta(&"_loc_lang_tabs")
+		else:
 			var zh_map: Dictionary = tc.get_meta(&"_loc_zh_tabs", {})
+			var out_map: Dictionary = tc.get_meta(&"_loc_out_tabs", {})
+			var last_l := str(tc.get_meta(&"_loc_lang_tabs", ""))
 			for idx in cnt:
 				var tt := tc.get_tab_title(idx)
-				if _has_cjk(tt):
-					zh_map[idx] = tt
-					var tr_tt := t(tt)
-					if tr_tt != tt:
-						tc.set_tab_title(idx, tr_tt)
+				if not force_refresh and last_l == lang and str(out_map.get(idx, "")) == tt:
+					continue
+				var src_tt := str(zh_map[idx]) if (zh_map.has(idx) and str(out_map.get(idx, "")) == tt) else tt
+				if not _has_cjk(src_tt):
+					continue
+				zh_map[idx] = src_tt
+				var tr_tt := t(src_tt)
+				tc.set_tab_title(idx, tr_tt)
+				out_map[idx] = tr_tt
 			if not zh_map.is_empty():
 				tc.set_meta(&"_loc_zh_tabs", zh_map)
-		elif tc.has_meta(&"_loc_zh_tabs"):
-			var zh_map: Dictionary = tc.get_meta(&"_loc_zh_tabs")
-			for idx_var in zh_map.keys():
-				var idx := int(idx_var)
-				if idx < cnt:
-					tc.set_tab_title(idx, str(zh_map[idx_var]))
-			tc.remove_meta(&"_loc_zh_tabs")
+				tc.set_meta(&"_loc_out_tabs", out_map)
+				tc.set_meta(&"_loc_lang_tabs", lang)
 
 	if node is Control:
-		var tip: String = node.tooltip_text
-		if lang == "en":
-			if not tip.is_empty() and _has_cjk(tip):
-				node.set_meta(&"_loc_zh_tip", tip)
-				var tr_tip := t(tip)
-				if tr_tip != tip:
-					node.tooltip_text = tr_tip
-		elif node.has_meta(&"_loc_zh_tip"):
-			node.tooltip_text = str(node.get_meta(&"_loc_zh_tip"))
-			node.remove_meta(&"_loc_zh_tip")
+		_translate_prop(node, &"tooltip_text", &"_loc_zh_tip", &"_loc_out_tip", &"_loc_lang_tip", force_refresh)
 
 	if node is AcceptDialog:
-		var dt: String = node.dialog_text
-		if lang == "en":
-			if not dt.is_empty() and _has_cjk(dt):
-				node.set_meta(&"_loc_zh_dlg", dt)
-				node.dialog_text = t(dt)
-		elif node.has_meta(&"_loc_zh_dlg"):
-			node.dialog_text = str(node.get_meta(&"_loc_zh_dlg"))
-			node.remove_meta(&"_loc_zh_dlg")
+		_translate_prop(node, &"dialog_text", &"_loc_zh_dlg", &"_loc_out_dlg", &"_loc_lang_dlg", force_refresh)
 
 	if node is Window and node != get_tree().root:
-		var wt: String = node.title
-		if lang == "en":
-			if not wt.is_empty() and _has_cjk(wt):
-				node.set_meta(&"_loc_zh_title", wt)
-				node.title = t(wt)
-		elif node.has_meta(&"_loc_zh_title"):
-			node.title = str(node.get_meta(&"_loc_zh_title"))
-			node.remove_meta(&"_loc_zh_title")
+		_translate_prop(node, &"title", &"_loc_zh_title", &"_loc_out_title", &"_loc_lang_title", force_refresh)

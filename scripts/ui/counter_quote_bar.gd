@@ -79,7 +79,7 @@ func _draw() -> void:
 		var group := groups[i]
 		var is_gold: bool = group.col == InventorySkin.COIN_GOLD
 		var is_silver: bool = group.col == InventorySkin.COIN_SILVER
-		var unit := ("g" if is_gold else "s" if is_silver else "c") if Loc.is_english() else ("金" if is_gold else "银" if is_silver else "铜")
+		var unit := ("g" if is_gold else "s" if is_silver else "c") if Loc.is_english() else (("金" if is_gold else "銀" if is_silver else "銅") if (Loc.is_cjk_trad() or Loc.is_japanese()) else ("金" if is_gold else "银" if is_silver else "铜"))
 		var ink := Color("#674811") if is_gold else (Color("#49515c") if is_silver else Color("#763e29"))
 		right -= 12
 		draw_string(FONT,Vector2(right,baseline),unit,HORIZONTAL_ALIGNMENT_LEFT,-1,12,ink)

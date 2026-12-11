@@ -109,21 +109,30 @@ func _add_fader(channel: String, caption: String) -> void:
 
 
 func _add_language_row() -> void:
-	var line := InventorySkin.row(settings, 6)
-	var label := InventorySkin.label(line, "语言")
+	var block := InventorySkin.column(settings, 4)
+	var label := InventorySkin.label(block, "语言")
 	InventorySkin.menu_caption(label)
-	label.custom_minimum_size.x = 38
-	var btn_zh := InventorySkin.action(line, "简体中文", func(): _pick_lang("zh"))
-	var btn_en := InventorySkin.action(line, "English", func(): _pick_lang("en"))
-	for b in [btn_zh, btn_en]:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	block.add_child(grid)
+	var btns: Dictionary = {}
+	for pair in [["zh", "简体中文"], ["zh_tw", "繁體中文"], ["en", "English"], ["ja", "日本語"]]:
+		var code: String = pair[0]
+		var title: String = pair[1]
+		var b := InventorySkin.action(grid, title, func(): _pick_lang(code))
 		b.toggle_mode = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 20
-	btn_zh.set_pressed_no_signal(Loc.lang == "zh")
-	btn_en.set_pressed_no_signal(Loc.lang == "en")
+		b.set_pressed_no_signal(Loc.lang == code)
+		btns[code] = b
 	Loc.language_changed.connect(func(l: String):
-		if is_instance_valid(btn_zh): btn_zh.set_pressed_no_signal(l == "zh")
-		if is_instance_valid(btn_en): btn_en.set_pressed_no_signal(l == "en"))
+		for code in btns.keys():
+			var btn: Button = btns[code]
+			if is_instance_valid(btn):
+				btn.set_pressed_no_signal(l == code))
 
 
 func _pick_lang(target: String) -> void:

@@ -1,7 +1,8 @@
-[gd_resource type="FontVariation" load_steps=4 format=3]
+[gd_resource type="FontVariation" load_steps=5 format=3]
 
 [ext_resource type="FontFile" path="res://assets/fonts/LLPixelFun-Regular.ttf" id="1_en"]
 [ext_resource type="FontFile" path="res://assets/fonts/zpix.ttf" id="2_zh"]
+[ext_resource type="FontFile" path="res://assets/fonts/fusion_pixel_12.ttf" id="3_cjk"]
 
 [sub_resource type="FontVariation" id="FontVariation_zh"]
 base_font = ExtResource("2_zh")
@@ -10,7 +11,7 @@ spacing_bottom = -1
 
 [resource]
 base_font = ExtResource("1_en")
-fallbacks = Array[Font]([SubResource("FontVariation_zh")])
+fallbacks = Array[Font]([SubResource("FontVariation_zh"), ExtResource("3_cjk")])
 variation_transform = Transform2D(0.76, 0, 0, 0.76, 0, 0)
 baseline_offset = -0.04
 spacing_top = -1
