@@ -21,6 +21,12 @@ const GATE_SHEET := preload("res://assets/sprites/furniture/vault_gates.png")
 const HATCH_DEPTHS := [35, 70, 105, 140]
 const NIGHT_SECONDS := 720.0
 const SAFE_ZONE_TILES: int = 16
+const BOSS_BGM := {
+	"mini_spider_queen": "bgm_boss_spider",
+	"mini_fungal_colossus": "bgm_boss_fungal",
+	"mini_crimson_duke": "bgm_boss_duke",
+	"boss_warden": "bgm_boss_warden",
+}
 const BOSS_GATES := {
 	"mini_spider_queen": [Vector2i(36, 45), preload("res://scenes/world/boss_arenas/spider_queen.tscn"), "蛛丝巢穴", Color("#e5afe6")],
 	"mini_fungal_colossus": [Vector2i(118, 81), preload("res://scenes/world/boss_arenas/fungal_colossus.tscn"), "菌核温床", Color("#96f4c2")],
@@ -573,16 +579,19 @@ func _place_boss_gates() -> void:
 				tile_world.set_tile(x, y, TileWorld.T_EMPTY)
 		var gate := Node2D.new()
 		gate.position = Vector2(cell * TileWorld.TILE_SIZE) + Vector2(8, 0)
+		var opens: int = RaidRoutes.BOSS_OPEN_DAY[kind]
+		var open := GameState.day >= opens
 		gate.draw.connect(func():
 			BossArena.draw_gate(gate, Vector2.ZERO, Color("#4a4050"), Color("#a38b82"),
-				data[3], true, Time.get_ticks_msec() * 0.001))
+				data[3], open, Time.get_ticks_msec() * 0.001))
 		prop_layer.add_child(gate)
-		tile_world.set_fixture_light(cell - Vector2i(0, 2), data[3] * 0.73)
-		_boss_gates[kind] = {"id":kind, "pos":gate.position, "title":data[2], "art":gate}
+		tile_world.set_fixture_light(cell - Vector2i(0, 2), data[3] * (0.73 if open else 0.30))
+		_boss_gates[kind] = {"id":kind, "pos":gate.position, "title":data[2], "art":gate, "opens":opens}
 
 
 func _switch_boss_space(gate: Dictionary = {}) -> void:
 	if raid_finished or _arena_switching: return
+	if not gate.is_empty() and GameState.day < int(gate.opens): return
 	_arena_switching = true
 	_sync_locks()
 	# The whole transition is out of combat, including the physics tick that installs the new floor.
@@ -608,7 +617,7 @@ func _switch_boss_space(gate: Dictionary = {}) -> void:
 	active.process_mode = Node.PROCESS_MODE_INHERIT
 	if _arena != null and is_instance_valid(_arena.boss):
 		var info := NarrativeDB.get_boss_data(_arena.boss_kind)
-		story_banner.show_line("", _arena.title + "  ·  " + str(info.name), "#" + _arena.light.to_html(false), 2.0, "", true)
+		story_banner.show_line("", _arena.title + "  ·  " + str(info.name), "#" + _arena.light.to_html(false), 0.95, "", true)
 	_sync_locks()
 
 
@@ -643,6 +652,8 @@ func _enter_boss_space(gate: Dictionary) -> void:
 		_arena.start()
 	_place_hunter_in_zone(_arena.feet(7), true)
 	AudioManager.play_sfx("sfx_gate", -4.5, 0.03)
+	if not _arena.cleared:
+		AudioManager.play_bgm(str(BOSS_BGM.get(_arena.boss_kind, "bgm_boss")), -7.5, 0.65)
 
 
 func _leave_boss_space() -> void:
@@ -1495,7 +1506,8 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 			_drop_boss_treasure(pos, "relic_heart_of_moon")
 			if randf() < 0.18 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 		_stock_enemy_equipment(cinv,crng,kind,pos)
-		_spawn_loot_bag(pos, cinv, "遇难猎人遗囊")
+		var loot_at := _arena.loot_landing(pos) if _arena != null else pos
+		_spawn_loot_bag(loot_at, cinv, "遇难猎人遗囊")
 	else:
 		var rng := RandomNumberGenerator.new()
 		var bag := GridInventory.new(6,4)
@@ -1554,7 +1566,7 @@ func _on_item_dropped(inst: ItemInstance) -> void:
 func _on_player_died(cause: String) -> void:
 	if raid_finished: return
 	raid_finished = true
-	_finish_settlement(GameState.fail_raid_death(cause, kills_count, tile_world.blocks_mined_count, max_depth_m))
+	_finish_settlement(GameState.fail_raid_death(cause, kills_count, _raid_mined_blocks(), max_depth_m))
 
 
 func trigger_extraction_success(ext_name: String) -> void:
@@ -1563,7 +1575,11 @@ func trigger_extraction_success(ext_name: String) -> void:
 	if raid_finished: return
 	raid_finished = true
 	GameState.complete_guide_step("extract_loot")
-	_finish_settlement(GameState.complete_raid_extraction(ext_name, kills_count, tile_world.blocks_mined_count, max_depth_m, _exit_fare_paid))
+	_finish_settlement(GameState.complete_raid_extraction(ext_name, kills_count, _raid_mined_blocks(), max_depth_m, _exit_fare_paid))
+
+
+func _raid_mined_blocks() -> int:
+	return (_mine_world if _arena != null else tile_world).blocks_mined_count
 
 
 func _finish_settlement(report: Dictionary) -> void:
@@ -1708,15 +1724,19 @@ func _update_terraria_cave_lighting() -> void:
 	if atmosphere != null:
 		atmosphere.active_biome = _arena.biome if _arena != null else get_biome_at(p_tile.x, p_tile.y)
 		var near_boss: float = float(_arena != null and not _arena.cleared)
-		for en in get_tree().get_nodes_in_group("enemy"):
-			if is_instance_valid(en) and en.has_method("is_boss") and bool(en.call("is_boss")):
-				if (en as Node2D).global_position.distance_to(player.global_position) <= 290.0:
-					near_boss = 1.0
-					break
+		var active_boss_kind: String = _arena.boss_kind if (_arena != null and not _arena.cleared) else ""
+		if near_boss < 0.5:
+			for en in get_tree().get_nodes_in_group("enemy"):
+				if is_instance_valid(en) and en.has_method("is_boss") and bool(en.call("is_boss")):
+					if (en as Node2D).global_position.distance_to(player.global_position) <= 290.0:
+						near_boss = 1.0
+						active_boss_kind = str(en.get("kind"))
+						break
 		atmosphere.boss_tension = near_boss
 		var is_deep_layer := _depth_tier_for_ty(p_tile.y) >= 3 or GameState.has_raid_modifier("blood_moon")
-		var target_bgm := "bgm_boss" if near_boss > 0.5 else ("bgm_raid_deep" if is_deep_layer else "bgm_raid")
-		AudioManager.play_bgm(target_bgm, -8.0 if near_boss > 0.5 else (-8.5 if is_deep_layer else -9.0))
+		var boss_track: String = str(BOSS_BGM.get(active_boss_kind, "bgm_boss"))
+		var target_bgm := boss_track if near_boss > 0.5 else ("bgm_raid_deep" if is_deep_layer else "bgm_raid")
+		AudioManager.play_bgm(target_bgm, -7.5 if near_boss > 0.5 else (-8.5 if is_deep_layer else -9.0))
 	AudioManager.set_low_hp_tension(GameState.hp > 0 and float(GameState.hp) / maxf(1.0, float(GameState.get_max_hp())) < 0.25)
 
 
@@ -1861,7 +1881,7 @@ func _refresh_survey(radius := -1) -> void:
 		radius = roundi(12.0 * (1.0 + float(GameState.get_accessory_modifiers().fog_radius_bonus)))
 	for gate: Dictionary in _boss_gates.values():
 		sites.append({"id":gate.id, "kind":"boss_gate", "name":gate.title, "pos":gate.pos,
-			"cleared": _arenas.has(gate.id) and _arenas[gate.id].cleared})
+			"cleared": _arenas.has(gate.id) and _arenas[gate.id].cleared, "opens":gate.opens})
 	map_overlay.reveal_around(tile_world.world_to_tile(player.global_position), sites, chests, radius)
 
 
@@ -1876,12 +1896,16 @@ func _consider_interaction(best: Dictionary, from: Vector2, at: Vector2, reach: 
 func _nearby_interaction(at: Vector2) -> Dictionary:
 	var best := {"kind":"","distance":INF}
 	if _arena != null:
+		for chest in chests:
+			if not chest.container.items.is_empty():
+				_consider_interaction(best,at,chest.pos-Vector2(0,14),38,"chest",chest)
+		if float(best.distance) <= 18.0 * 18.0: return best
 		if _arena.cleared:
 			_consider_interaction(best,at,_arena.feet(4) - Vector2(0,14),44,"boss_return")
+			if _arena.boss_kind != "boss_warden":
+				_consider_interaction(best,at,_arena.feet(_arena.room_tiles.x - 4) - Vector2(0,14),44,"boss_return")
 			for exit in extractions:
 				_consider_interaction(best,at,exit.pos-Vector2(0,14),48,"exit",exit)
-		for chest in chests:
-			_consider_interaction(best,at,chest.pos-Vector2(0,14),38,"chest",chest)
 		return best
 	for gate: Dictionary in _boss_gates.values():
 		_consider_interaction(best,at,gate.pos - Vector2(0,14),42,"boss_gate",gate)
@@ -1908,6 +1932,8 @@ func _interaction_hint(target: Dictionary, speed_mult: float) -> String:
 	var data: Dictionary = target.get("data",{})
 	match target.kind:
 		"boss_gate":
+			if GameState.day < int(data.opens):
+				return "%s · 第 %d 天苏醒" % [data.title, int(data.opens)]
 			var prefix := "返回" if _arenas.has(data.id) else "挑战"
 			return "E  %s%s" % [prefix, data.title]
 		"boss_return": return "E  返回矿道"
@@ -2219,7 +2245,10 @@ func _try_interact_in_raid() -> void:
 	var data: Dictionary = target.get("data",{})
 	match target.kind:
 		"boss_gate":
-			_switch_boss_space.call_deferred(data)
+			if GameState.day >= int(data.opens):
+				_switch_boss_space.call_deferred(data)
+			else:
+				AudioManager.play_sfx("sfx_reject", -8.0, 0.04)
 		"boss_return":
 			_switch_boss_space.call_deferred()
 		"power":
@@ -2350,12 +2379,12 @@ func _on_boss_event(boss_kind: String, stage: String) -> void:
 		var alert := str(bdata.name)
 		match stage:
 			"phase2":
-				var tactics := {"mini_fungal_colossus":"击碎菌核","boss_warden":"摧毁图腾"}
+				var tactics := {"mini_fungal_colossus":"破壳扎根","boss_warden":"摧毁图腾"}
 				alert += " · " + str(tactics.get(boss_kind,"攻势增强"))
 			"phase2_break": alert += " · 护盾已破"
 			"phase3": alert += " · 避开落雷"
 			"death": alert += " · 已击败"
-		story_banner.show_line("",alert,ink,2.5,"",true)
+		story_banner.show_line("",alert,ink,1.0,"",true)
 	if stage == "encounter":
 		var pid: String = str(bdata.get("partner_id", ""))
 		var whisper: String = str(bdata.get("partner_whisper", ""))
