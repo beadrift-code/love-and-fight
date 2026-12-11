@@ -137,36 +137,33 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 
 
 static func _play_impact(outcome: String, crit: bool, execution: bool, broken: bool, stagger: bool, heavy: bool, target: Node2D = null) -> void:
+	var wdef: Dictionary = GameState.active_weapon_data()
+	var sub: String = "magic" if str(wdef.get("wtype", "")) == "magic" else str(wdef.get("subtype", "sword"))
+	var hit_cue: String = str(get_feel(sub).get("hit_sfx", "sfx_hit"))
 	if execution:
 		AudioManager.play_sfx("sfx_heavy_execute" if heavy else "sfx_execute", -1.5, 0.05)
 	elif broken:
-		AudioManager.play_sfx("sfx_heavy_shatter" if heavy else "sfx_armor_break", -3, 0.06)
+		AudioManager.play_sfx("sfx_heavy_shatter" if heavy else "sfx_armor_break", -2.5, 0.06)
 	elif stagger:
-		AudioManager.play_sfx("sfx_heavy_stagger" if heavy else "sfx_stagger_break", -3, 0.06)
+		AudioManager.play_sfx("sfx_heavy_stagger" if heavy else "sfx_stagger_break", -3.0, 0.06)
 	elif outcome == "block":
-		AudioManager.play_sfx("sfx_armor_block", -5, 0.09)
+		AudioManager.play_sfx("sfx_armor_block", -5.5, 0.10, 75)
 	elif outcome == "partial":
-		AudioManager.play_sfx("sfx_armor_graze", -6, 0.08)
+		# 保留利刃/武器本身的命中爽感，仅叠一层克制的擦甲火花（告别全程叮叮叮）
+		AudioManager.play_sfx(hit_cue, -5.0, 0.10, 45)
+		AudioManager.play_sfx("sfx_armor_graze", -11.5, 0.12, 90)
 	elif heavy:
-		var wdef_h: Dictionary = GameState.active_weapon_data()
-		var sub_h: String = "magic" if str(wdef_h.get("wtype", "")) == "magic" else str(wdef_h.get("subtype", "axe"))
-		var hsfx: String = str(get_feel(sub_h).get("hit_sfx", "sfx_heavy_hit"))
-		AudioManager.play_sfx(hsfx if hsfx in ["sfx_hit_blunt", "sfx_heavy_hit"] else "sfx_heavy_hit", -2.5 if crit else -3.5, 0.06)
+		AudioManager.play_sfx(hit_cue if hit_cue in ["sfx_hit_blunt", "sfx_heavy_hit"] else "sfx_heavy_hit", -2.5 if crit else -3.5, 0.07)
 	elif crit:
 		AudioManager.play_sfx("sfx_hit_crit", -2.5, 0.07)
 	else:
-		var wdef: Dictionary = GameState.active_weapon_data()
-		var sub: String = "magic" if str(wdef.get("wtype", "")) == "magic" else str(wdef.get("subtype", "sword"))
-		var hit_cue: String = str(get_feel(sub).get("hit_sfx", "sfx_hit"))
 		AudioManager.play_sfx(hit_cue, -4.5, 0.10)
-	# 敌人材质受击叠加层（史莱姆湿黏 / 骸骨脆裂 / 岩石厚重 / 重甲金铁）
+	# 敌人材质受击叠加层（仅非金属敌人生效，重甲 Boss 不再二次叠加叮叮声）
 	if target != null and is_instance_valid(target) and outcome != "block" and not broken:
 		var k := str(target.get("kind"))
 		if k in ["slime", "spore_bomber", "mini_fungal_colossus"]:
 			AudioManager.play_sfx("sfx_mob_slime", -11.5, 0.10, 65, 1.18)
 		elif k in ["skeleton", "sniper_skeleton", "cave_spider", "mini_spider_queen"]:
-			AudioManager.play_sfx("sfx_bone_cast", -10.5, 0.10, 65, 1.12)
+			AudioManager.play_sfx("sfx_bone_cast", -11.0, 0.10, 75, 1.12)
 		elif k == "lava_golem":
-			AudioManager.play_sfx("sfx_mine_rock", -9.5, 0.08, 65, 0.90)
-		elif k in ["abyss_shieldbearer", "boss_warden", "mimic", "mini_crimson_duke"]:
-			AudioManager.play_sfx("sfx_armor_graze", -11.5, 0.08, 65, 1.08)
+			AudioManager.play_sfx("sfx_mine_rock", -9.5, 0.08, 75, 0.90)

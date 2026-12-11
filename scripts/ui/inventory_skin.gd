@@ -127,6 +127,13 @@ static func action(parent: Control, words: String, pressed := Callable(), primar
 	var b := Button.new()
 	b.text = words
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	style_key(b, primary)
+	if pressed.is_valid(): b.pressed.connect(pressed)
+	parent.add_child(b)
+	return b
+
+
+static func style_key(b: Button, primary: bool) -> void:
 	var first := 4 if primary else 0
 	b.add_theme_stylebox_override("normal", _key_style(first))
 	b.add_theme_stylebox_override("hover", _key_style(first + 1))
@@ -136,9 +143,23 @@ static func action(parent: Control, words: String, pressed := Callable(), primar
 	b.add_theme_color_override("font_color",GOLD if primary else SILVER)
 	b.add_theme_color_override("font_hover_color",PAPER)
 	b.add_theme_color_override("font_disabled_color",MUTED)
-	if pressed.is_valid(): b.pressed.connect(pressed)
-	parent.add_child(b)
-	return b
+
+
+static var _tab_styles: Dictionary = {}
+
+
+static func style_tab(button: Button, selected: bool, compact := false) -> void:
+	if not _tab_styles.has(selected):
+		var style := flat(TILE if selected else WELL, GOLD if selected else LINE, 6, 2)
+		style.border_width_left = 0
+		style.border_width_right = 0
+		style.border_width_top = 0
+		style.border_width_bottom = 2
+		_tab_styles[selected] = style
+	style_key(button, false)
+	button.add_theme_stylebox_override("normal", _tab_styles[selected])
+	button.add_theme_color_override("font_color", GOLD if selected else SILVER)
+	menu_caption(button, 9 if compact else 12)
 
 
 static func disclosure(parent: Control, caption: String, target: Control, hint: String) -> Button:
@@ -198,6 +219,7 @@ static func draw_icon(canvas: Control, tex: Texture2D, box: Rect2, rotated := fa
 
 static var _icons: Dictionary = {}
 static var _previews: Dictionary = {}
+static var _equipment_previews: Dictionary = {}
 static var _furniture: Dictionary = {}
 const FURNITURE_ART := preload("res://scripts/data/furniture_art.json")
 const FURNITURE_SHEET := preload("res://assets/sprites/furniture/market_catalogue.png")
@@ -233,11 +255,15 @@ static func draw_item(canvas: Control, id: String, box: Rect2, rotated := false,
 
 
 static func item_preview(id: String) -> Texture2D:
-	if not _previews.has(id):
-		if _previews.size() >= 32: _previews.erase(_previews.keys()[0])
+	# The large catalogue plates have a separate memory budget from equipment previews.
+	var collectible: bool = ItemDB.get_item(id).get("cat") == "loot"
+	var cache := _previews if collectible else _equipment_previews
+	var limit := 32 if collectible else 256
+	if not cache.has(id):
+		if cache.size() >= limit: cache.erase(cache.keys()[0])
 		var path := "res://assets/sprites/items/inspection/%s.png" % id
-		_previews[id] = load(path) if ResourceLoader.exists(path) else item_icon(id)
-	return _previews[id]
+		cache[id] = load(path) if ResourceLoader.exists(path) else item_icon(id)
+	return cache[id]
 
 
 static func item_icon(id: String) -> Texture2D:
@@ -247,13 +273,13 @@ static func item_icon(id: String) -> Texture2D:
 	return _icons[id]
 
 
-static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable, transfer := Callable(), at_home := false) -> void:
+static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable, transfer := Callable(), at_home := false, anchor_to_slot := false, local_anchor := Vector2.INF) -> void:
 	var menu := PopupMenu.new()
 	owner.add_child(menu)
 	var loose := GearCraft.PARTS.has(item.def_id)
 	if loose and transfer.is_valid(): menu.add_item("安装到武器…",2)
 	menu.add_item(primary_label,0)
-	if not loose:
+	if not loose and not item.sockets.is_empty():
 		if transfer.is_valid(): menu.add_item("移装到另一把武器…",2)
 		menu.add_item("拆下全部配件",1)
 	menu.id_pressed.connect(func(id: int):
@@ -264,9 +290,22 @@ static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory,
 			owner.tooltip_text = result.msg
 			AudioManager.play_sfx("sfx_fit" if result.ok else "sfx_reject",-6.0)
 		owner.queue_redraw())
-	menu.popup_hide.connect(menu.queue_free)
-	menu.position = owner.get_screen_transform() * owner.get_local_mouse_position()
+	menu.popup_hide.connect(func():
+		menu.queue_free()
+		if anchor_to_slot and owner.is_visible_in_tree():
+			_restore_menu_focus.call_deferred(owner))
+	var anchor := local_anchor
+	if not anchor.is_finite():
+		anchor = Vector2(0, owner.size.y) if anchor_to_slot else owner.get_local_mouse_position()
+	menu.position = owner.get_screen_transform() * anchor
 	menu.popup()
+	if anchor_to_slot: menu.set_focused_item(0)
+
+
+static func _restore_menu_focus(owner: Control) -> void:
+	if not is_instance_valid(owner) or not owner.is_visible_in_tree(): return
+	var focus := owner.get_viewport().gui_get_focus_owner()
+	if focus == null or focus == owner: owner.grab_focus()
 
 
 static func item_slot(canvas: Control, rect: Rect2, item: ItemInstance) -> void:

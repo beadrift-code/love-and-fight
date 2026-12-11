@@ -3,6 +3,7 @@ extends Button
 ## A selectable shelf slot. Its value, quantity and lock remain readable without opening the detail panel.
 
 var offer: Dictionary
+var _art_ref: Texture2D
 var selected := false:
 	set(value):
 		selected = value
@@ -31,11 +32,18 @@ func setup(data: Dictionary) -> void:
 	mouse_exited.connect(queue_redraw)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+	if offer.has("item"):
+		var cat: String = str(ItemDB.get_item(offer.item).get("cat", ""))
+		if cat in ["weapon", "pickaxe", "helmet", "armor", "legs", "rig", "bag", "accessory"]:
+			_art_ref = InventorySkin.item_preview(offer.item)
+		else:
+			_art_ref = InventorySkin.item_icon(offer.item)
 
 
 static func draw_goods(canvas: Control, data: Dictionary, area: Rect2) -> void:
 	if data.has("item"):
-		if ItemDB.get_item(data.item).get("cat") == "weapon":
+		var cat: String = str(ItemDB.get_item(data.item).get("cat", ""))
+		if cat in ["weapon", "pickaxe", "helmet", "armor", "legs", "rig", "bag", "accessory"]:
 			var art := InventorySkin.item_preview(data.item)
 			if art != null:
 				canvas.draw_texture_rect(art, weapon_display_rect(art.get_size(), area), false)
@@ -57,16 +65,18 @@ func _draw() -> void:
 	if offer.is_empty(): return
 	var rect := Rect2(Vector2.ZERO, size)
 	var accent: Color = offer.color
+	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
+	var travel := 1 if down else 0
 	var edge := InventorySkin.GOLD if selected or is_hovered() or has_focus() else InventorySkin.LINE
-	InventorySkin.slot(self, rect, InventorySkin.WELL.lerp(accent, 0.12 if selected else 0.045), edge)
+	InventorySkin.slot(self, rect, InventorySkin.INK if down else InventorySkin.WELL.lerp(accent, 0.12 if selected else 0.045), edge)
 	draw_rect(Rect2(2, 1, size.x - 4, 2), accent)
-	var art_area := Rect2(4, 4, size.x - 8, size.y - 19)
+	var art_area := Rect2(4, 4 + travel, size.x - 8, size.y - 19)
 	if offer.type == "sell" and ItemDB.get_item(offer.item).has("museum_source"):
 		InventorySkin.draw_icon(self, InventorySkin.item_icon(offer.item), art_area, false, Color.WHITE, 2.0, true)
 	else:
 		draw_goods(self, offer, art_area)
-	var y := size.y - 15
-	draw_rect(Rect2(1, y, size.x - 2, 14), Color("#201e2a"))
+	var y := size.y - 15 + travel
+	draw_rect(Rect2(1, y, size.x - 2, 14 - travel), Color("#201e2a"))
 	var unavailable: bool = offer.get("sold", false) or offer.get("locked", false)
 	var cant_afford: bool = (not unavailable and offer.type not in ["sell","cargo"] and offer.price > GameState.gold)
 	if offer.type == "barter":
@@ -91,4 +101,5 @@ func _draw() -> void:
 			draw_rect(Rect2(6, 6, 6, 6), InventorySkin.SILVER, false, 1)
 			draw_rect(Rect2(4, 10, 10, 6), InventorySkin.GOLD)
 			draw_rect(Rect2(8, 12, 2, 2), InventorySkin.WELL)
-	if selected or has_focus(): InventorySkin.corners(self, rect.grow(-1), InventorySkin.GOLD)
+	if selected: draw_rect(Rect2(3, size.y - 2, size.x - 6, 1), InventorySkin.GOLD)
+	if is_hovered() or has_focus(): InventorySkin.corners(self, rect.grow(-2 if down else -1), InventorySkin.GOLD)
