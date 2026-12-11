@@ -87,8 +87,8 @@ func show_line(speaker: String, text: String, color_hex: String = "#edc586", dur
 	if text == "":
 		return
 	var entry: Dictionary = {
-		"speaker": speaker,
-		"text": text,
+		"speaker": Loc.t(speaker),
+		"text": Loc.t(text),
 		"color": color_hex,
 		"dur": duration,
 		"portrait": portrait_path,

@@ -1594,7 +1594,15 @@ static func format_money(copper: int) -> String:
 	var g: int = v / 100
 	var s: int = (v % 100) / 10
 	var c: int = v % 10
+	var ml := Engine.get_main_loop() as SceneTree
+	var loc_node := ml.root.get_node_or_null("Loc") if ml != null and ml.root != null else null
+	var en: bool = loc_node != null and bool(loc_node.call("is_english"))
 	var parts: PackedStringArray = []
+	if en:
+		if g > 0: parts.append("%dg" % g)
+		if s > 0: parts.append("%ds" % s)
+		if c > 0 or parts.is_empty(): parts.append("%dc" % c)
+		return ("-" if neg else "") + " ".join(parts)
 	if g > 0: parts.append("%d金" % g)
 	if s > 0: parts.append("%d银" % s)
 	if c > 0 or parts.is_empty(): parts.append("%d铜" % c)

@@ -173,7 +173,7 @@ func _draw() -> void:
 		draw_rect(Rect2(at,Vector2(width,19)),Color("#211e2bef"))
 		draw_rect(Rect2(at,Vector2(2,19)),_trait_color)
 		draw_texture_rect_region(CombatMarks.ATLAS,Rect2(at+Vector2(4,1),Vector2(16,16)),CombatMarks.region(GearCraft.TRAIT_MARK[_trait_id]))
-		draw_string(TEXT,at+Vector2(22,14),title,HORIZONTAL_ALIGNMENT_LEFT,-1,12,_trait_color)
+		draw_string(TEXT,at+Vector2(22,14),Loc.t(title),HORIZONTAL_ALIGNMENT_LEFT,-1,12,_trait_color)
 	if _arc_left > 0.0 and not _arc_direction.is_zero_approx():
 		var center := camera * (viewer.global_position + Vector2(0, -18))
 		var r := 17.0 + (1.0 - _arc_left / ARC_TIME) * 4.0
@@ -188,7 +188,7 @@ func _draw() -> void:
 		var width := ceili(TEXT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
 		draw_rect(Rect2(8, 41, width + 19, 15), Color("#201c29ee"))
 		_symbol(_hint, Vector2(10, 43))
-		draw_string(TEXT, Vector2(23, 52), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
+		draw_string(TEXT, Vector2(23, 52), Loc.t(words), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
 
 
 func _draw_hit(hit: Impact, camera: Transform2D) -> void:

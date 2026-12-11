@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
+Loc="*res://scripts/autoload/loc.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
 UiFeedback="*res://scripts/autoload/ui_feedback.gd"
 ItemDB="*res://scripts/autoload/item_db.gd"

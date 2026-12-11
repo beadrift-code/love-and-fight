@@ -1,0 +1,147 @@
+extends VBoxContainer
+## Main menu and pause share the same tabs, mixer controls and input rules.
+
+var actions: VBoxContainer
+var settings: VBoxContainer
+var tabs: Array[Button] = []
+var sliders := {}
+var readings := {}
+var settings_open := false
+var _drag_channel := ""
+
+
+func build(front_caption: String) -> void:
+	add_theme_constant_override("separation",8)
+	var strip := InventorySkin.row(self,4)
+	for caption in [front_caption,"设置"]:
+		var button := InventorySkin.action(strip,caption)
+		button.tooltip_text = "设置 · RB" if not tabs.is_empty() else front_caption + " · LB"
+		button.toggle_mode = true
+		button.button_pressed = tabs.is_empty()
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 22
+		InventorySkin.menu_caption(button)
+		button.pressed.connect(set_page.bind(not tabs.is_empty()))
+		tabs.append(button)
+	InventorySkin.rule(self)
+	actions = InventorySkin.column(self,4)
+	settings = InventorySkin.column(self,6)
+	for channel: String in ["master","bgm","sfx"]:
+		_add_fader(channel,{"master":"主音量","bgm":"音乐","sfx":"音效"}[channel])
+	_add_language_row()
+	settings.hide()
+	refresh_volumes()
+
+
+func set_page(to_settings: bool, audible := true) -> void:
+	var changed := settings_open != to_settings
+	if changed and not _drag_channel.is_empty():
+		AudioManager.save_volumes()
+		_drag_channel = ""
+	settings_open = to_settings
+	tabs[0].set_pressed_no_signal(not to_settings)
+	tabs[1].set_pressed_no_signal(to_settings)
+	actions.visible = not to_settings
+	settings.visible = to_settings
+	if to_settings: refresh_volumes()
+	if changed and audible:
+		AudioManager.play_sfx("sfx_page",-6.0,0.045)
+		tabs[int(to_settings)].grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not event is InputEventJoypadButton or not event.pressed: return
+	if event.button_index in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+		set_page(event.button_index == JOY_BUTTON_RIGHT_SHOULDER)
+		get_viewport().set_input_as_handled()
+
+
+func _add_fader(channel: String, caption: String) -> void:
+	var line := InventorySkin.row(settings,6)
+	var label := InventorySkin.label(line,caption)
+	InventorySkin.menu_caption(label)
+	label.custom_minimum_size.x = 38
+	var slider := HSlider.new()
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.custom_minimum_size = Vector2(98,21)
+	slider.focus_mode = Control.FOCUS_ALL
+	slider.step = 1
+	slider.tick_count = 11
+	slider.accessibility_name = caption
+	slider.tooltip_text = caption + " · 拖动或左右调节"
+	line.add_child(slider)
+	var track := InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE,2,3)
+	slider.add_theme_stylebox_override("slider",track)
+	slider.add_theme_stylebox_override("grabber_area",InventorySkin.flat(Color("#9e7852"),InventorySkin.GOLD,2,3))
+	slider.add_theme_stylebox_override("grabber_area_highlight",InventorySkin.flat(Color("#b89566"),InventorySkin.GOLD,2,3))
+	for key in ["grabber","grabber_highlight"]:
+		var cap := Image.create_empty(9,14,false,Image.FORMAT_RGBA8)
+		cap.fill_rect(Rect2i(1,0,7,14),InventorySkin.INK)
+		cap.fill_rect(Rect2i(0,1,9,12),InventorySkin.INK)
+		cap.fill_rect(Rect2i(2,1,5,11),InventorySkin.GOLD if key=="grabber_highlight" else Color("#b5946c"))
+		cap.fill_rect(Rect2i(3,3,1,6),InventorySkin.PAPER)
+		cap.fill_rect(Rect2i(2,11,5,2),Color("#73553f"))
+		slider.add_theme_icon_override(key,ImageTexture.create_from_image(cap))
+	var value := InventorySkin.label(line,"",InventorySkin.GOLD)
+	InventorySkin.menu_caption(value)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.custom_minimum_size.x = 32
+	sliders[channel] = slider
+	readings[channel] = value
+	slider.gui_input.connect(func(event: InputEvent):
+		if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+			slider.value += 5 if event.button_index == JOY_BUTTON_DPAD_RIGHT else -5
+			slider.accept_event()
+		elif event is InputEventKey and event.pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]:
+			slider.value += 5 if event.keycode == KEY_RIGHT else -5
+			slider.accept_event())
+	slider.draw.connect(func():
+		if slider.has_focus():
+			InventorySkin.corners(slider,Rect2(Vector2.ZERO,slider.size),InventorySkin.GOLD))
+	slider.focus_entered.connect(slider.queue_redraw)
+	slider.focus_exited.connect(slider.queue_redraw)
+	slider.value_changed.connect(_adjust.bind(channel))
+	slider.drag_started.connect(func(): _drag_channel = channel)
+	slider.drag_ended.connect(func(changed: bool):
+		_drag_channel = ""
+		if changed: AudioManager.save_volumes())
+
+
+func _add_language_row() -> void:
+	var line := InventorySkin.row(settings, 6)
+	var label := InventorySkin.label(line, "语言")
+	InventorySkin.menu_caption(label)
+	label.custom_minimum_size.x = 38
+	var btn_zh := InventorySkin.action(line, "简体中文", func(): _pick_lang("zh"))
+	var btn_en := InventorySkin.action(line, "English", func(): _pick_lang("en"))
+	for b in [btn_zh, btn_en]:
+		b.toggle_mode = true
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 20
+	btn_zh.set_pressed_no_signal(Loc.lang == "zh")
+	btn_en.set_pressed_no_signal(Loc.lang == "en")
+	Loc.language_changed.connect(func(l: String):
+		if is_instance_valid(btn_zh): btn_zh.set_pressed_no_signal(l == "zh")
+		if is_instance_valid(btn_en): btn_en.set_pressed_no_signal(l == "en"))
+
+
+func _pick_lang(target: String) -> void:
+	Loc.set_language(target)
+	AudioManager.play_sfx("sfx_ui_click", -7.0, 0.04)
+
+
+func refresh_volumes() -> void:
+	for channel: String in sliders:
+		var amount := roundi(float(AudioManager.get(channel+"_vol"))*100)
+		sliders[channel].set_value_no_signal(amount)
+		readings[channel].text = "%d%%" % amount
+
+
+func _adjust(amount: float, channel: String) -> void:
+	var level := amount / 100.0
+	AudioManager.set_volumes(level if channel=="master" else AudioManager.master_vol,
+		level if channel=="bgm" else AudioManager.bgm_vol,
+		level if channel=="sfx" else AudioManager.sfx_vol, _drag_channel != channel)
+	readings[channel].text = "%d%%" % roundi(amount)
+	AudioManager.play_sfx("sfx_menu_tune",-7.0,0.0,65,0.76+level*0.52)
