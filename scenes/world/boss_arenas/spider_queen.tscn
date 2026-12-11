@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/boss_arena.gd" id="1"]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/backgrounds/boss_arenas/spider_queen.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/monsters/arenas/spider_queen.png" id="3"]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/monsters/arenas/spider_queen_phase_two.png" id="4"]
+
+[node name="SilkNest" type="Node2D"]
+script = ExtResource("1")
+boss_kind = "mini_spider_queen"
+title = "蛛丝巢穴"
+depth = 1
+biome = "spider_den"
+room_tiles = Vector2i(54, 24)
+wall_tile = 3
+background_tile = 5
+stone = Color(0.30588, 0.23137, 0.33333, 1)
+trim = Color(0.58824, 0.4549, 0.63922, 1)
+light = Color(0.89804, 0.68627, 0.90196, 1)
+recovery = 0.76
+shelves = Array[Vector3i]([Vector3i(5, 2, 6), Vector3i(17, 2, 5), Vector3i(29, 2, 5), Vector3i(41, 2, 6), Vector3i(10, 5, 5), Vector3i(20, 6, 6), Vector3i(32, 5, 5), Vector3i(43, 6, 5), Vector3i(8, 10, 5), Vector3i(17, 12, 4), Vector3i(28, 10, 5), Vector3i(39, 12, 4), Vector3i(46, 10, 4)])
+boss_size = 1.41
+base_hp = 855
+contact_damage = 25
+damage_scale = 1.27
+illustration = ExtResource("2")
+boss_frames = ExtResource("3")
+phase_two_art = ExtResource("4")

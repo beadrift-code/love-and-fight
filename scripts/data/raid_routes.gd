@@ -9,6 +9,12 @@ const ROUTES := {
 	"abyss": {"name":"深渊直降", "label":"死地", "color":Color("#ee9398"), "tile":Vector2i(105,148),
 		"icon":"relic_abyss_core", "landmark":"第三层 · 守坛骑士外围", "reward":"金红装备 · 赤红秘宝", "exit":"普通闸门封锁\n击败守卫可用圣坛", "requirement":1200},
 }
+const BOSS_OPEN_DAY := {
+	"mini_spider_queen": 4,
+	"mini_fungal_colossus": 8,
+	"mini_crimson_duke": 13,
+	"boss_warden": 19,
+}
 const CRYPT_FARE := 80
 const PREMIUM := ["high","locked_safe","locked_vault","puzzle_vault","boss_room","elite","mini","boss"]
 
@@ -22,6 +28,8 @@ static func readiness(slots: Dictionary) -> int:
 
 static func quote(id: String, value: int, coins: int) -> Dictionary:
 	if not ROUTES.has(id): return {"ok":false,"fee":0,"msg":"请选择井口"}
+	if id == "abyss" and GameState.day < int(BOSS_OPEN_DAY.boss_warden):
+		return {"ok":false,"fee":0,"msg":"第 %d 天开放" % int(BOSS_OPEN_DAY.boss_warden)}
 	if value >= int(ROUTES[id].requirement):
 		return {"ok":true,"fee":0,"msg":"免费入井"}
 	if id == "crypt":

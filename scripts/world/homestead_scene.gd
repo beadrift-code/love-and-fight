@@ -37,6 +37,7 @@ var _furn_layer: Node2D = null
 var _street_facility_levels := {}
 var _npc_layer: Node2D = null
 var report_modal: RaidReportModal
+var tax_foreclosure: TaxForeclosureModal
 
 var _hotspots: Array[Dictionary] = []
 var _nearest_hotspot: Dictionary = {}
@@ -153,6 +154,7 @@ func _ready() -> void:
 
 	story_banner = StoryBanner.new()
 	add_child(story_banner)
+	hud.narration = story_banner
 
 	guide_tracker = GuideTracker.new()
 	add_child(guide_tracker)
@@ -172,11 +174,15 @@ func _ready() -> void:
 	pause_modal.closed.connect(_sync_player_lock)
 	add_child(pause_modal)
 
+	tax_foreclosure = TaxForeclosureModal.new()
+	add_child(tax_foreclosure)
+
 	report_modal = RaidReportModal.new()
 	report_modal.closed.connect(_after_raid_report)
-	report_modal.go_auction_requested.connect(func():
+	report_modal.go_auction_requested.connect(func(item_uids: Array[int]):
+		if EstateBusiness.is_foreclosed(): return
 		_sync_player_lock()
-		auction_modal.open_modal()
+		auction_modal.open_modal(item_uids)
 		_sync_player_lock())
 	report_modal.redeploy_requested.connect(func():
 		_sync_player_lock()
@@ -184,6 +190,7 @@ func _ready() -> void:
 	add_child(report_modal)
 	if GameState.last_raid_report.is_empty():
 		_check_story_cutscenes()
+		_show_day_pacing_banner()
 	else:
 		report_modal.open_modal()
 		_sync_player_lock()
@@ -448,9 +455,24 @@ func _show_day_pacing_banner() -> void:
 		return
 	var title := ""
 	var text := ""
-	if GameState.day == 1 and GameState.prologue_seen:
+	var debt := int(GameState.business.get("arrears", 0))
+	var deadline := int(GameState.business.get("deadline", 0))
+	var days := EstateBusiness.tax_days_left()
+	var gap := EstateBusiness.funding_gap()
+	var urgent := false
+	if not GameState.seen_ending and debt > 0 and GameState.day <= deadline:
+		title = "教会催缴令"
+		text = "还欠 %s，第 %d 天前往二楼账房补缴。" % [GameState.format_money(debt), deadline]
+		if GameState.day == deadline:
+			text = "今日是最后宽限日。入夜前仍未结清，翌日庄园将被查封。" if bool(GameState.business.get("foreclosure_armed", false)) else "今日宽限期结束。入夜前请到二楼账房补缴。"
+		urgent = true
+	elif not GameState.seen_ending and (days in [10, 20] or days <= 3):
+		title = "教会税期 · 第 %d 天" % EstateBusiness.next_tax_day()
+		text = "预计缴纳 %s，手头还差 %s。" % [GameState.format_money(EstateBusiness.current_tax_target()), GameState.format_money(gap)] if gap > 0 else "现有现金已够缴税，留足 %s。" % GameState.format_money(EstateBusiness.current_tax_target())
+		urgent = gap > 0 and days <= 3
+	elif GameState.day == 1 and GameState.prologue_seen:
 		title = "第 1 日 · 初入鸦巢"
-		text = "先找薇薇安打个招呼，再去右侧竖井下矿——首箱必出金，塞进安全箱沿绿烟撤离！"
+		text = "第 30 天首次缴税，至少 15 金。先去右侧矿井，带回的散货可以换成现金。"
 	elif GameState.day == 2:
 		title = "第 2 日 · 拍卖会开张"
 		text = "白紫散货可一键清仓，金红秘宝留给拍卖柜台搏高价！"
@@ -460,7 +482,7 @@ func _show_day_pacing_banner() -> void:
 	if text != "":
 		seen.append(key)
 		GameState.guide_state["seen_hints"] = seen
-		story_banner.show_line(title, text, "#fae078", 5.5)
+		story_banner.show_line(title, text, "#e6a08e" if urgent else "#fae078", 5.5, "", urgent)
 
 
 func _on_hud_menu_requested() -> void:
@@ -471,7 +493,7 @@ func _on_hud_menu_requested() -> void:
 
 
 func _any_modal_open() -> bool:
-	return (manor != null and manor.visible) or _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or auction_modal.visible or gatehouse_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
+	return (tax_foreclosure != null and tax_foreclosure.visible) or (manor != null and manor.visible) or _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or auction_modal.visible or gatehouse_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -649,7 +671,7 @@ func _update_guide_target() -> void:
 			return
 	var want_kind := ""
 	var lbl := ""
-	if cur == "enter_mine" or cur == "go_deeper":
+	if cur in ["enter_mine", "extract_loot", "go_deeper"]:
 		want_kind = "raid_elevator"
 		lbl = "深渊竖井"
 	elif cur == "sell_loot":
@@ -670,6 +692,10 @@ func _update_guide_target() -> void:
 
 
 func _check_story_cutscenes() -> void:
+	if EstateBusiness.is_foreclosed() and not GameState.discovered_mobs.has("boss_warden"):
+		tax_foreclosure.open_modal()
+		_sync_player_lock()
+		return
 	if DisplayServer.get_name() == "headless":
 		return
 	if not GameState.prologue_seen and GameState.day == 1:
@@ -678,13 +704,6 @@ func _check_story_cutscenes() -> void:
 		_sync_player_lock()
 		return
 	if GameState.discovered_mobs.has("boss_warden") and not GameState.seen_ending:
-		GameState.seen_ending = true
-		GameState.business.erase("sealed")
-		GameState.business.erase("arrears")
-		GameState.business.erase("deadline")
-		GameState.business.erase("penalty_total")
-		GameState.business.erase("penalty_day")
-		EstateBusiness.refresh_seal()
 		var settled_5: int = 0
 		var has_vow: bool = false
 		for gid in GameState.girls_state.keys():
@@ -697,8 +716,23 @@ func _check_story_cutscenes() -> void:
 					settled_5 += 1
 		var end_key: String = "true" if settled_5 >= 5 else ("vow" if has_vow else "normal")
 		var edata: Dictionary = NarrativeDB.ENDINGS[end_key]
-		story_modal.play_sequence(str(edata["title"]), edata["steps"])
+		var steps: Array[Dictionary] = []
+		steps.assign(edata["steps"])
+		story_modal.play_sequence(str(edata["title"]), steps, _record_ending)
 		_sync_player_lock()
+
+
+func _record_ending() -> void:
+	var before := GameState.business.duplicate(true)
+	GameState.seen_ending = true
+	for key in ["sealed", "arrears", "deadline", "foreclosure_armed", "penalty_total", "penalty_day"]:
+		GameState.business.erase(key)
+	EstateBusiness.refresh_seal()
+	if not SaveSystem.save_game():
+		GameState.seen_ending = false
+		GameState.business = before
+		EstateBusiness.refresh_seal()
+		story_banner.show_line("", "终章保存失败，下次回到领地可重试", "#e5a48b")
 
 
 func _close_workbench() -> void:
@@ -709,6 +743,9 @@ func _close_workbench() -> void:
 
 
 func _confirm_and_launch_raid() -> void:
+	if EstateBusiness.is_foreclosed():
+		_check_story_cutscenes()
+		return
 	departure_modal.open_modal()
 	_sync_player_lock()
 
@@ -734,7 +771,7 @@ func _depart_on_route(route: String, custom_seed := -1) -> void:
 
 
 func launch_night_raid(custom_seed: int = -1, route := "shallow") -> void:
-	var fare := GameState.begin_deployment(route,custom_seed,departure_modal.tax_confirmed,departure_modal.pledges)
+	var fare := GameState.begin_deployment(route,custom_seed,true)
 	if not fare.ok:
 		_departing = false
 		departure_modal.open_modal(str(fare.msg))

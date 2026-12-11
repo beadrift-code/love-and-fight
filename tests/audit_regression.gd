@@ -1,0 +1,228 @@
+extends "res://tests/expedition_flow.gd"
+
+const HOME := "res://scenes/world/homestead.tscn"
+const MENU := "res://scenes/ui/main_menu.tscn"
+const MINE := "res://scenes/world/abyss_raid.tscn"
+const Layout := preload("res://scripts/world/manor_layout.gd")
+
+
+func _pad_tap(button: JoyButton) -> void:
+	for down in [true,false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = down
+		get_viewport().push_input(event,true)
+
+
+func _run() -> void:
+	reparent(get_tree().root)
+	SaveSystem.save_path = "user://audit_regression_%d.json" % OS.get_process_id()
+	GameState.reset_new_game()
+	GameState.prologue_seen = true
+	GameState.day = 12
+	GameState.gold = 3100
+	_check(SaveSystem.save_game(),"Seed a readable day-12 save")
+	GameState.gold += 100
+	_check(SaveSystem.save_game() and SaveSystem.has_backup(),"Retain the previous checkpoint")
+	var original := GameState.to_save_dict()
+	for mutation in [{"version":999}, {"guide_state":{"completed_steps":"damaged"}}]:
+		var invalid := original.duplicate(true)
+		invalid.merge(mutation,true)
+		var file := FileAccess.open(SaveSystem.save_path,FileAccess.WRITE)
+		file.store_string(JSON.stringify(invalid))
+		file.close()
+		_check(not SaveSystem.load_game() and not SaveSystem.save_game(),"Unsupported or malformed progress cannot be loaded or overwritten")
+	var corrupt := FileAccess.open(SaveSystem.save_path,FileAccess.WRITE)
+	corrupt.store_string('{"day":12,')
+	corrupt.close()
+	get_tree().change_scene_to_file(MENU)
+	var menu := await _wait_scene(MENU)
+	_pad_tap(JOY_BUTTON_A)
+	var notice := menu.get_child(-1) as AcceptDialog
+	_check(notice != null and notice.visible and get_tree().current_scene == menu,"Continue explains failure and stays on the menu")
+	_check(not SaveSystem.save_game() and FileAccess.get_file_as_string(SaveSystem.save_path)=='{"day":12,',"Automatic writes leave the damaged file byte-for-byte intact")
+	if notice == null: return _finish()
+	notice.custom_action.emit(&"restore")
+	var home := await _wait_scene(HOME) as HomesteadScene
+	if home == null: return _finish()
+	_check(GameState.day == 12 and GameState.gold == 3100 and SaveSystem.load_game(),"Restore the real backup from the menu")
+	var path := SaveSystem.save_path
+	var archived := DirAccess.open(path.get_base_dir()).get_files()
+	var has_original := false
+	for name in archived:
+		if name.begins_with(path.get_file()+".archived-"):
+			has_original = FileAccess.get_file_as_string(path.get_base_dir().path_join(name)) == '{"day":12,'
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path.get_base_dir().path_join(name)))
+	_check(has_original,"Recovery archives the exact damaged bytes")
+	_daytime(home)
+	var disk := FileAccess.get_file_as_string(path)
+	for hs in home._hotspots:
+		if hs.kind == "raid_elevator": home.player.position = hs.pos + Vector2(0,16)
+	home._process(0)
+	_pad_tap(JOY_BUTTON_A)
+	_check(home.departure_modal.visible,"Gamepad opens the elevator in the world")
+	GameState.equip_slots.primary = null
+	var fare := GameState.departure_quote("crypt")
+	var wallet := GameState.gold
+	SaveSystem.save_path = path.path_join("blocked.json")
+	home.launch_night_raid(7301,"crypt")
+	await get_tree().process_frame
+	_check(get_tree().current_scene == home and home.departure_modal.visible and "存档失败" in home.departure_modal._readiness.text,"Failed departure stays at the lift with a visible error")
+	_check(GameState.gold == wallet and FileAccess.get_file_as_string(path) == disk,"Failed departure preserves fare and disk")
+	SaveSystem.save_path = path
+	home.launch_night_raid(7301,"crypt")
+	var raid := await _wait_scene(MINE) as AbyssRaidScene
+	if raid == null: return _finish()
+	_check(GameState.gold == wallet-int(fare.fee) and is_equal_approx(GameState.raid_run_buffs.speed_bonus,0.10),"Deployment charges once and activates the date bonus")
+	_test_trap(raid)
+	_test_pad_chest(raid)
+	_set_up_rounds()
+	GameState.backpack.add_item_auto("ore_iron",3,false,true,true)
+	var checkpoint := FileAccess.get_file_as_string(path)
+	SaveSystem.save_path = path.path_join("blocked.json")
+	var cart: Dictionary = raid.extractions.filter(func(site): return site.id == "ext_rail")[0]
+	raid.player.position = cart.pos
+	var boarding_coins := GameState.gold
+	_pad_tap(JOY_BUTTON_A)
+	_check(cart.active,"Gamepad starts the real cart countdown")
+	raid._update_extractions_and_prompts(float(cart.duration)+0.1)
+	await _retry_return(raid,true,path,checkpoint)
+	home = await _wait_scene(HOME) as HomesteadScene
+	if home == null: return _finish()
+	var report := GameState.last_raid_report
+	_check(report.exit_fee == cart.fare and GameState.gold == boarding_coins-int(cart.fare),"Repeated saving does not charge the cart twice")
+	_check(home.report_modal.visible and GameState.day == 13 and report.extracted,"The saved success receipt advances one day")
+	var bullets := 0
+	for entry in report.finds:
+		if entry.id == "ammo_lead": bullets += int(entry.qty)
+	_check(bullets == 2,"Only the two recovered mine rounds appear in the appraisal")
+	_check(GameState.blood_feast_hp_bonus == 0 and GameState.date_bonuses.is_empty(),"Daily assistance and date bonus expire after the raid")
+	var before := GameState.gold
+	home.report_modal._sell.grab_focus()
+	_pad_tap(JOY_BUTTON_A)
+	_check(GameState.gold > before and SaveSystem.load_game() and GameState.is_guide_step_done("sell_loot"),"Selling on the receipt saves money and tutorial progress together")
+	_pad_tap(JOY_BUTTON_B)
+	_check(not home.report_modal.visible,"Gamepad acknowledges the saved return")
+	home.launch_night_raid(7301,"shallow")
+	raid = await _wait_scene(MINE) as AbyssRaidScene
+	if raid == null: return _finish()
+	GameState.backpack.add_item_auto("ore_iron",4,false,true,true)
+	GameState.safe_box.clear()
+	GameState.safe_box.add_item_auto("find_spur_gear",1,false,true,true)
+	checkpoint = FileAccess.get_file_as_string(path)
+	SaveSystem.save_path = path.path_join("blocked.json")
+	GameState.hp = 1
+	raid.player._invuln_timer = 0
+	raid.player.take_ballistic_damage(1000,0,6,Vector2.ZERO,"致命毒镖",null,PlayerSide.Impact.NORMAL,Vector2.LEFT,WeaponVfx.Strike.PLAIN,12.0)
+	await _retry_return(raid,false,path,checkpoint)
+	home = await _wait_scene(HOME) as HomesteadScene
+	if home == null: return _finish()
+	_check(home.report_modal.visible and SaveSystem.load_game() and GameState.day == 14 and not GameState.last_raid_report.extracted
+		and GameState.poison_time == 0 and GameState.last_raid_report.lost_value > 0 and GameState.safe_box.count_def("find_spur_gear") == 1 and GameState.backpack.count_def("ore_iron") == 0,
+		"Reload preserves one defeat, its losses and protected valuables")
+	print("AUDIT REGRESSION | %d checks | %d failures" % [_checks,_failures])
+	_finish()
+
+
+func _retry_return(raid: AbyssRaidScene, success: bool, path: String, checkpoint: String) -> void:
+	var day := 12 if success else 13
+	var retry := raid.get_child(-1) as AcceptDialog
+	_check(get_tree().paused and get_tree().current_scene == raid and retry != null and retry.visible and GameState.day == day and GameState.last_raid_report.is_empty(),"Saving failure blocks display of the result and advancement")
+	if retry == null: return
+	retry.confirmed.emit()
+	_check(GameState.day == day and retry.visible and FileAccess.get_file_as_string(path) == checkpoint,"A second failed write leaves the checkpoint intact")
+	SaveSystem.save_path = path
+	retry.confirmed.emit()
+	_check(not get_tree().paused and GameState.pending_raid_settlement.is_empty(),"Successful retry consumes the deferred result")
+	await get_tree().process_frame
+
+
+func _daytime(home: HomesteadScene) -> void:
+	var bed: Dictionary = Layout.pieces(1).filter(func(piece): return piece.furn_id == Layout.BED)[0]
+	_check(GameState.evaluate_room(1).has_bed and GameState.can_girl_move_into_room("vivian",1).ok,"The visible guest bed counts at invitation time")
+	bed.room_idx = 0
+	_check(not GameState.evaluate_room(1).has_bed,"Moving the fixture changes the original room's eligibility")
+	bed.room_idx = 1
+	GameState.invite_girl_to_settle("vivian")
+	var date := GameState.trigger_furniture_date("vivian",true)
+	var aid := GameState.claim_girl_daily_assist("vivian")
+	var hp := GameState.get_max_hp()
+	SaveSystem.save_game()
+	GameState.reset_new_game()
+	_check(SaveSystem.load_game() and date.ok and aid.ok and GameState.get_max_hp() == hp and not GameState.claim_girl_daily_assist("vivian").ok and GameState.evaluate_room(1).has_bed,"Room, assistance and the claimed flag survive reloading")
+	GameState.girls_state.vivian.affection = 900
+	GameState.girls_state.ignis.pact_unlocked = true
+	GameState.set_secondary_partner("ignis")
+	home.romance_modal.open_for_girl("ignis")
+	home.romance_modal._set_mode(2)
+	_press(home.romance_modal,"设为主契约")
+	home.romance_modal.close_modal()
+	_check(GameState.active_partner_id=="ignis" and GameState.secondary_partner_id=="vivian","Promoting the secondary pact exchanges both partners")
+	var state := GameState.to_save_dict()
+	GameState.day = 7
+	var visitor := EstateBusiness.visitor()
+	GameState.safe_box.add_item_auto(visitor.id,1)
+	var initial := GameState.gold
+	EstateBusiness.visit_action("deal")
+	_check(GameState.gold == initial+int(visitor.offer) and GameState.safe_box.count_def(visitor.id)==0,"A buyer takes the identified item from the safe and pays once")
+	GameState.load_save_dict(state)
+	SaveSystem.save_game()
+
+
+func _set_up_rounds() -> void:
+	GameState.equip_slots.primary = ItemInstance.create("wpn_mlock_t5_dragoon",1,true)
+	GameState.rig_inv.clear()
+	GameState.backpack.clear()
+	GameState.primary_mag = {"count":0,"ammo_id":"ammo_lead"}
+	GameState.rig_inv.add_item_auto("ammo_lead",2)
+	GameState.rig_inv.add_item_auto("ammo_lead",3,false,true,true)
+	var loaded := GameState.reload_primary_weapon()
+	_check(loaded.ok and GameState.primary_mag.raid_count == 3,"Mixed home and mine rounds keep their origin when loaded")
+	GameState.take_magazine_rounds(GameState.primary_mag,1)
+	var swap := GameState.change_equipped("primary",null)
+	_check(swap.ok and GameState.rig_inv.count_def("ammo_lead")==4 and GameState.rig_inv.items[0].raid_count==2,"Firing and unloading conserve the remaining mine rounds")
+	var loose := GameState.rig_inv.items[0]
+	var one := loose.split_off(1)
+	GameState.rig_inv.remove_by_uid(loose.uid)
+	GameState.rig_inv.try_place_instance_auto(one)
+	GameState.change_equipped("primary", swap.previous)
+	GameState.reload_primary_weapon()
+	GameState.rig_inv.try_place_instance_auto(loose)
+	_check(GameState.primary_mag.raid_count == 1 and loose.raid_count == 1,"The final receipt includes a found round in the magazine and another still loose")
+
+
+func _test_pad_chest(raid: AbyssRaidScene) -> void:
+	GameState.backpack.clear()
+	for chest in raid.chests:
+		if chest.locked or chest.container.items.is_empty(): continue
+		raid.player.position = chest.pos + Vector2(0,14)
+		if raid._nearby_interaction(chest.pos).kind != "chest": continue
+		_pad_tap(JOY_BUTTON_A)
+		_check(raid.loot_modal.visible,"Gamepad opens a physical mine chest")
+		var target := raid.loot_modal._box_view.selected_item()
+		if target == null: return
+		_pad_tap(JOY_BUTTON_A)
+		raid.loot_modal._process(raid.loot_modal._search_dur+0.1)
+		if chest.container.get_by_uid(target.uid) != null: _pad_tap(JOY_BUTTON_A)
+		_check(chest.container.get_by_uid(target.uid)==null and GameState.count_carried_item(target.def_id)>0,"Gamepad confirms and collects an identified item")
+		_pad_tap(JOY_BUTTON_B)
+		_check(not raid.loot_modal.visible,"Gamepad returns from the chest to exploration")
+		return
+	_check(false,"Missing accessible chest fixture")
+
+
+func _test_trap(raid: AbyssRaidScene) -> void:
+	var trap: Dictionary = raid.dart_traps[0]
+	raid.player.position = trap.pos
+	GameState.poison_time = 0.0
+	raid._process(0.01)
+	_check(GameState.poison_time==0,"Triggering the dart plate does not apply poison")
+	for child in raid.entity_layer.get_children():
+		if child is Projectile and child.poison_seconds > 0:
+			child.tile_world = null
+			child.position = raid.player.position+Vector2(0,-16)
+			raid.player._invuln_timer = 0.0
+			child._physics_process(0)
+			_check(GameState.poison_time==12.0,"A damaging dart hit applies twelve seconds of poison")
+			return
+	_check(false,"The pressure plate did not spawn a dart")

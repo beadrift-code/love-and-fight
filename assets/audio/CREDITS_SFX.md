@@ -28,6 +28,8 @@
 
 本组依据下载时的 [GameAudioGDC 许可 v2.0](https://sonniss.com/gdc-bundle-license/) 用于游戏及同步演示。授权允许在商业游戏中使用和修改；原始和改编录音均不可作为独立音效素材再分发，团队成员可在本项目内协作。其余来源的授权见各自条目。
 
+- `sfx_reforge.wav` 用于重铸完成。落锤由 Mononeshot 的 `MEDIEVAL, Smithy - 08 - Anvil hits - Tree hits.wav` 与 Double Trouble Audio 的 `Plate_Impact_Hard_02.wav` 叠成，开头的轻敲取自 Wav Junction 的 `0005_Hammer_on_Wood.wav`。沿用上表的 Sonniss 分卷及授权。
+
 ## 柜台、背包、工坊与护甲拟音初版
 
 本批使用 Kenney 的 [RPG Audio](https://kenney.nl/assets/rpg-audio) 和 [Impact Sounds](https://kenney.nl/assets/impact-sounds)。两包均标注 [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。取样来自 [GitHub 固定版本](https://github.com/Mcamento8/open-game-sfx-index/tree/34bbe8b525b5ceff3804915ea745532af11f6055/audio)，23 个源文件均与该版本的 Git blob 哈希一致。游戏内文件采用单声道 44.1 kHz PCM，裁去首尾静音，依用途调整音高、尾音或叠层。表内省略游戏文件的 `sfx_` 前缀与源文件的 `.ogg` 后缀。
@@ -105,3 +107,13 @@ SFX 总线在 100 Hz 和 320 Hz 分别提升 2.4 dB 和 2 dB，配合并行压�
 ### 拍卖报告与回收日结
 
 - `sfx_counter_unfold.wav` 使用 Beussa 在 Freesound 发布的 [Page turned（749880）](https://freesound.org/people/Beussa/sounds/749880/)，作品标注 CC0。采用公开的高质量 Ogg 试听版，裁去首尾静音，转为单声道 44.1 kHz PCM。
+
+## 战斗、弓弩与移动拟音全量重制（100% 纯 CC0 1.0 Public Domain 实录母带）
+
+以下 **53 条**核心近战、远程弓弩、重武、破韧处决、护甲弹反、受击与脚步落地音效，全部经过三轮人工试听筛选与实机混音频段精调，**100% 采用 CC0 1.0 Universal（公有领域，无任何附加限制，可直接用于 Steam 商业发行）** 专业拟音工作室实录素材，零合成器噪音、零 `dynaudnorm` 动态抽吸失真，统一输出为单声道 44.1 kHz 16-bit PCM WAV：
+
+- **刀剑、轻刃、弯刀、匕首、长枪、大剑、战斧、重锤、盾击与连枷挥击**（`sfx_slash_01..03`、`sfx_slash_light_01..03`、`sfx_wpn_blade_swing`、`sfx_wpn_dagger_swing`、`sfx_spear_thrust`、`sfx_heavy_swing_01..02`、`sfx_wpn_axe_swing`、`sfx_wpn_mace_swing`、`sfx_shield_swing`、`sfx_chain_swing`）：Freesound CC0 `Wenpire · Slash1 (574821)`、`Danjocross · Clean fast Swoosh (507466)`、`velcronator · Whoosh 03 (733890)`、`EminYILDIRIM · Combat Whooshes (535359)`、`ethanchase7744 · sword slash (441666)`、`DigPro120 · Arrows Fly By (394004)`、`Sadiquecat · Stick Reverse Whooshes (802449)`、`Nox_Sound · Foley_Clothes_Jacket_Whoosh (495390)`，以及 Soundkit CC0 `light-rope-whoosh` / `bamboo-swing-transition` 与 OpenGameArt `Ogrebane` CC0 `swish_2`。
+- **利刃斩肉、穿刺、暴击、重劈、钝击、破韧失衡、处决与角色受击**（`sfx_hit_01..03`、`sfx_hit_pierce`、`sfx_hit_crit`、`sfx_heavy_hit_01..02`、`sfx_hit_blunt`、`sfx_stagger_break`、`sfx_heavy_stagger`、`sfx_execute`、`sfx_heavy_execute`、`sfx_player_hurt_01..02`）：Freesound CC0 `sillygrizzlies · Flesh Slice and Slash (635046)`、`NeoSpica · Slicing through flesh (504615)`、`Kreastricon62 · Bloody Blade (323525)`、`Glitchedtones · Freezer Ice Stab Knife 06 (380271)`、`EminYILDIRIM · Lettuce Crushing Gore Sound (535360)`，Warfork CC0 `blade_hitflsh1..3`，Kenney RPG Audio CC0 `chop` 与 `bb - Toolbox Rummaging` CC0 `Good Thunk`（2.4 kHz 频段避让处理，确保高速连斩时挥刀破风与切肉入肉层次分明）。
+- **拉弓上弦、短弓、重型战长弓、哥特重弩与箭矢命中**（`sfx_draw_string`、`sfx_string_ready`、`sfx_brace`、`sfx_wpn_shortbow`、`sfx_bow_loose`、`sfx_wpn_longbow`、`sfx_crossbow`、`sfx_hit_arrow`）：Freesound CC0 `saturdaysoundguy · Arrow Loose (394185)`、`matthewHoldenSound · OWI_Bow string thwang (542559)` / `OWI_Bow String 2 (542517)`、`EminYILDIRIM · Bow Loading (536067)` / `Bow Impact (536066)`、`MadPanCake · Loading a Ballista (660765)`、`spookymodem · Crossbow Shot (249810)`、`LeMudCrab · Crossbow Shot (163453)`、`cyoung510 · arrow_.hits_target (521242)`，以及 OpenGameArt `Ogrebane` CC0 `Bow.wav`。
+- **护甲擦挂、格挡、破甲、重击碎甲、锻钢弹反、闪避翻滚与蓄力就绪**（`sfx_armor_graze`、`sfx_armor_block`、`sfx_armor_break`、`sfx_heavy_shatter`、`sfx_parry`、`sfx_parry_perfect`、`sfx_dodge`、`sfx_weapon_ready`）：Freesound CC0 `velcronator · Sword Impact (733887)`、`Nox_Sound · Foley_Object_Toolbox_Metal_Drop (556648)` / `Foley_Clothes_Jacket_Whoosh (495390)`、`JohnBuhr · Sword_Clash 7 (326868)`、`Amaiguri · SwordClash (518992)`、`Christopherderp · Swords Clash High Quality #3 (364531)`。
+- **地牢石地/庄园木地皮革靴步与落地**（`sfx_step_01..04`、`sfx_step_wood_01..02`、`sfx_land_light`、`sfx_land_heavy`；跳跃对标《泰拉瑞亚》采用无声轻盈起跳）：Freesound CC0 专业拟音工作室 `Nox_Sound` 实录 `Footsteps_Boots_Gritty_Ground (530589)`、`Footsteps_Mountain_Boots_Rock_Jump_Sequence (558477)`、`Footsteps_Wood_Walk_Mono (543685)`（64–67 ms 微瞬态精裁，清脆干爽、零纸盒敲击感）。

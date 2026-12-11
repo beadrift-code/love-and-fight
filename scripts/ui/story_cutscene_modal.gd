@@ -167,6 +167,10 @@ func _finish_now() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if event is InputEventJoypadButton and event.is_action_pressed("ui_accept"):
+		_advance()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_E]:
 			_advance()

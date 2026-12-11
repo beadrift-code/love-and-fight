@@ -1,59 +1,97 @@
 extends Control
-## 《Love and Fight》暗黑奇幻主菜单（640×360 严格整数缩放）
+
+const Pages := preload("res://scripts/ui/system_menu_pages.gd")
+var _pages: Pages
+var _first: Button
+
 
 func _ready() -> void:
-	AudioManager.play_bgm("bgm_hub", -9.0)
-	_build_menu()
-
-
-func _build_menu() -> void:
+	AudioManager.play_bgm("bgm_hub",-9.0)
 	var bg := TextureRect.new()
 	bg.texture = preload("res://assets/sprites/backgrounds/manor_valley.png")
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var card := PanelContainer.new()
-	card.position = Vector2(32, 88)
-	card.custom_minimum_size.x = 200
+	var card := InventorySkin.panel()
 	add_child(card)
-	var margin := MarginContainer.new()
-	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 8)
-	card.add_child(margin)
-	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 4)
-	margin.add_child(actions)
-	var title := Label.new()
-	title.text = "鸦 巢"
-	InventorySkin.menu_caption(title, 24)
-	title.add_theme_color_override("font_color", Color("#edc586"))
-	actions.add_child(title)
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	card.offset_left = 32
+	card.offset_right = 272
+	card.offset_top = -94
+	card.offset_bottom = 94
+	var body := InventorySkin.column(card,8)
+	var title := InventorySkin.heading(body,"lantern","鸦 巢")
+	InventorySkin.menu_caption(title,24)
+
+	_pages = Pages.new()
+	body.add_child(_pages)
+	_pages.build("主菜单")
 	if SaveSystem.has_save():
-		_menu_button(actions, "继续游戏", _on_continue).grab_focus()
-	var new_game := _menu_button(actions, "新的领地", _on_new_game)
-	_menu_button(actions, "退出", AudioManager.quit_game)
-	if get_viewport().gui_get_focus_owner() == null:
-		new_game.grab_focus()
+		_first = _menu_button("继续游戏",_on_continue,true)
+	var new_game := _menu_button("新的领地",_on_new_game,_first == null)
+	_menu_button("退出游戏",AudioManager.quit_game)
+	if _first == null: _first = new_game
+	_first.grab_focus()
 
 
-func _menu_button(parent: Control, caption: String, action: Callable) -> Button:
-	var button := Button.new()
+func _menu_button(caption: String, action: Callable, primary := false) -> Button:
+	var button := InventorySkin.action(_pages.actions,caption,action,primary)
 	InventorySkin.menu_caption(button)
-	button.text = caption
 	button.custom_minimum_size.y = 24
-	button.pressed.connect(action)
-	parent.add_child(button)
 	return button
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if _pages.settings_open and event.is_action_pressed("ui_cancel"):
+		_pages.set_page(false)
+		_first.grab_focus()
+		get_viewport().set_input_as_handled()
+
+
 func _on_new_game() -> void:
+	if SaveSystem.has_save():
+		var confirm := ConfirmationDialog.new()
+		confirm.dialog_text = "另建领地？当前存档会单独归档。"
+		confirm.ok_button_text = "另建领地"
+		confirm.cancel_button_text = "取消"
+		confirm.confirmed.connect(func():
+			if SaveSystem.archive_for_new_game(): _start_new_game()
+			else: _save_notice("无法归档当前进度，请检查存储空间后重试。"))
+		add_child(confirm)
+		confirm.popup_centered()
+		confirm.get_cancel_button().grab_focus()
+		confirm.canceled.connect(confirm.queue_free)
+		confirm.confirmed.connect(confirm.queue_free)
+		return
+	_start_new_game()
+
+
+func _start_new_game() -> void:
 	GameState.reset_new_game()
 	get_tree().change_scene_to_file("res://scenes/world/homestead.tscn")
 
 
 func _on_continue() -> void:
 	if not SaveSystem.load_game():
-		GameState.reset_new_game()
+		_save_notice("当前存档无法读取，原文件已保留。")
+		return
 	get_tree().change_scene_to_file("res://scenes/world/homestead.tscn")
+
+func _save_notice(message: String) -> void:
+	var notice := AcceptDialog.new()
+	notice.title = "存档"
+	notice.dialog_text = message
+	notice.ok_button_text = "返回"
+	if SaveSystem.has_backup():
+		notice.add_button("恢复上次备份", true, "restore")
+		notice.custom_action.connect(func(action):
+			if action != "restore": return
+			if SaveSystem.restore_backup(): get_tree().change_scene_to_file("res://scenes/world/homestead.tscn")
+			else: notice.dialog_text = "恢复失败，备份仍保留。请检查存储空间后重试。")
+	add_child(notice)
+	notice.confirmed.connect(notice.queue_free)
+	notice.canceled.connect(notice.queue_free)
+	notice.popup_centered()

@@ -11,13 +11,14 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _hold(frames: int) -> void:
-	for i in (frames if not preview.is_empty() else 2):
+	for i in (frames if DisplayServer.get_name() != "headless" else 2):
 		await get_tree().process_frame
 
 
 func _snap(name_: String) -> void:
 	if preview.is_empty(): return
 	await RenderingServer.frame_post_draw
+	if name_ == "menu": print("UI CAPTURE | window ", DisplayServer.window_get_size(), " | viewport ", get_viewport().get_visible_rect().size)
 	_check(get_viewport().get_texture().get_image().save_png(preview.path_join(name_ + ".png")) == OK, name_)
 
 
@@ -74,6 +75,8 @@ func _ready() -> void:
 	await _hold(20)
 	estate.inv_modal.open_modal(true)
 	await _hold(22)
+	var pack_grid := estate.inv_modal._bp_view
+	_check(pack_grid.has_focus() and pack_grid.selected_item() != null, "Opening the pack selects the first carried item")
 	var help := estate.inv_modal._help
 	var center := help.get_global_rect().get_center()
 	help.disabled = true
@@ -95,6 +98,21 @@ func _ready() -> void:
 	_motion(outside, true)
 	_mouse(outside, false)
 	_check(help.button_pressed, "Dragging off the button should cancel")
+	help.button_pressed = false
+	pack_grid.grab_focus()
+	var selected := pack_grid.selected_item()
+	_pad(JOY_BUTTON_A, true)
+	_pad(JOY_BUTTON_A, false)
+	await _hold(3)
+	var items_menu: PopupMenu
+	for child in pack_grid.get_children():
+		if child is PopupMenu: items_menu = child
+	_check(items_menu != null and items_menu.visible, "Confirm opens the focused item's actions")
+	if items_menu != null:
+		items_menu.hide()
+		await _hold(3)
+		_check(pack_grid.has_focus() and pack_grid.selected_item() == selected, "Closing item actions restores the same grid slot")
+	await _snap("pack-slot-focus")
 	_pad(JOY_BUTTON_B, true)
 	_pad(JOY_BUTTON_B, false)
 	_check(not estate.inv_modal.visible, "Pad back should close inventory")

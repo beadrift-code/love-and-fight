@@ -23,6 +23,8 @@ var _attacker: PlayerSide
 var _attack: Dictionary
 var _glint: Sprite2D
 var _viewer: PlayerSide
+var _muzzle_owner: CharacterRig
+var _muzzle_item := ""
 
 
 static func play_motion(parent: Node, origin: Vector2, direction: Vector2, art: int,
@@ -164,16 +166,24 @@ static func spawn_iaido_line(parent: Node, start: Vector2, end: Vector2, _kind :
 
 
 static func spawn_muzzle_cone(parent: Node, pos: Vector2, dir: Vector2, reach: float,
-		spread: float, kind: String) -> WeaponVfx:
+		spread: float, kind: String, rig: CharacterRig = null) -> WeaponVfx:
 	var gun := kind in ["matchlock", "handcannon"]
 	var art := Art.AIR
 	match kind:
 		"matchlock": art = Art.FLASH
-		"handcannon": art = Art.SCATTER
+		"handcannon": art = Art.SCATTER if spread >= 0.30 else Art.FLASH
 		"shortbow", "longbow": art = Art.BOW_SNAP
-	var motion := play_motion(parent, pos, dir, art, reach, 0.15 if gun else 0.11)
-	if motion != null and gun:
-		motion.scale.y = motion.scale.x * clampf(0.55 + spread, 0.6, 1.15)
+		"staff": art = Art.STAR_CAST
+	var motion := play_motion(parent, pos, dir, art, reach, 0.16 if kind == "staff" else (0.15 if gun else 0.11))
+	if motion != null:
+		motion.global_position = pos
+		motion.flip_v = dir.x < 0.0
+		if gun:
+			motion.scale.y = motion.scale.x * clampf(0.55 + spread, 0.6, 1.15)
+			if rig != null and pos.is_equal_approx(rig.get_muzzle_global_pos()):
+				motion._muzzle_owner = rig
+				motion._muzzle_item = rig._held_id
+		motion._sync_lit_edge()
 	return motion
 
 
@@ -236,5 +246,9 @@ func _physics_process(delta: float) -> void:
 	if progress >= 1.0:
 		queue_free()
 		return
+	# Keep the bright flame attached through recoil. Its smoke finishes in world space.
+	if progress < 0.5 and is_instance_valid(_muzzle_owner) and _muzzle_owner._held_id == _muzzle_item:
+		global_position = _muzzle_owner.get_muzzle_global_pos()
+		global_rotation = _muzzle_owner.held_spr.global_transform.x.angle()
 	frame_coords = Vector2i(clampi(int(progress * FRAME_COUNT), 0, FRAME_COUNT - 1), frame_coords.y)
 	_sync_lit_edge()

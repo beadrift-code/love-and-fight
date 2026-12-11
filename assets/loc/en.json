@@ -3385,5 +3385,17 @@
   "替换全部词条": "Replace all affixes",
   "付款后余 %s": "After payment %s",
   "交货后余 %s": "After delivery %s",
-  "求购出价": "Buyer's offer"
+  "求购出价": "Buyer's offer",
+  "下矿": "Descend",
+  "税款在下矿时结算，可先去庄园账本处理": "Tax is settled on departure. You can pay at the estate ledger first.",
+  "缴纳税款": "Pay Tax",
+  "当前容器": "Open Container",
+  "可将已鉴定的配件拖到武器上": "Drag an identified fitting onto a weapon",
+  "将已鉴定的配件拖到武器上": "Drag an identified fitting onto this weapon",
+  "把箱内已鉴定的配件直接装到随身武器": "Fit an identified part from this container",
+  "拖动对应配件到武器上": "Drag a compatible fitting onto the weapon",
+  "请选择已鉴定的武器": "Select an identified weapon",
+  "请先鉴定配件": "Identify the fitting first",
+  "%s已占用，请先拆下原配件": "%s is occupied. Remove the fitted part first.",
+  "配件已不在原位置": "The fitting has moved"
 }

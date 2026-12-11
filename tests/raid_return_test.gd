@@ -16,6 +16,8 @@ static func run(host: Node, check: Callable) -> void:
 	_partial_return_and_reload(host,check)
 	_death_and_next_run(host,check)
 	_insured_overflow(check)
+	_loss_appraisal(host,check)
+	_equipment_appraisal(check)
 	_overlapping_interactions(host,check)
 	_museum_milestones(check)
 	_reveal_every_red(host,check)
@@ -268,6 +270,7 @@ static func _death_and_next_run(host: Node, check: Callable) -> void:
 	var parts_box := ItemInstance.create("case_parts")
 	GameState.stash.try_place_instance_auto(parts_box)
 	var gear := RaidLoadout.prepare("siege",false,true)
+	GameState.day = RaidRoutes.BOSS_OPEN_DAY.boss_warden
 	var entrance := GameState.begin_deployment("abyss",127)
 	var raid := TestRaid.new()
 	host.add_child(raid)
@@ -324,6 +327,70 @@ static func _museum_milestones(check: Callable) -> void:
 			var seen := ItemDB.calc_search_duration(item,GameState.museum_collection.size()>=GameState.MUSEUM_SEARCH,false)
 			correct = correct and is_equal_approx(seen,base / (1.15 if n>=20 else 1.0))
 		check.call(correct,"At %d distinct returns, actual appraisal speed across common/gold/red goods, warehouse, safe and shop rewards match the unlocked milestones" % n)
+
+
+static func _loss_appraisal(host: Node, check: Callable) -> void:
+	GameState.reset_new_game()
+	GameState.prepare_night_raid(31)
+	for grid in [GameState.backpack,GameState.rig_inv,GameState.keychain,GameState.safe_box]: grid.clear()
+	for slot in GameState.equip_slots: GameState.equip_slots[slot] = null
+	var gun := ItemInstance.create("wpn_mlock_t5_dragoon")
+	var insured := ItemInstance.create("mod_brass_shroud",1,true)
+	var lost_mod := ItemInstance.create("mod_rotary_mag")
+	gun.sockets.muzzle = insured.to_dict()
+	gun.sockets.breech = lost_mod.to_dict()
+	GameState.equip_slots.primary = gun
+	GameState.primary_mag = {"count":3,"ammo_id":"ammo_lead"}
+	GameState.safe_box.add_item_auto("ore_iron",2)
+	GameState.rig_inv.add_item_auto("ore_iron",1,true)
+	GameState.keychain.add_item_auto("key_dungeon_gold",1)
+	GameState.backpack.add_item_auto("ore_iron",3)
+	var expected := gun.unit_value()-insured.unit_value()+3*int(ItemDB.get_item("ore_iron").sell_value)+3
+	var report := GameState.fail_raid_death("试验",0,0,12)
+	var kept: Dictionary = report.protected_items
+	check.call(report.lost_value==expected and report.lost_items==8 and kept.safe.ore_iron==2 and kept.insured.ore_iron==1
+		and kept.fittings[insured.def_id]==1 and kept.keys.key_dungeon_gold==1 and not kept.insured.has("wpn_shortsword"),
+		"Death snapshot prices actual lost gun, attached uninsured fitting, ammo and ore, with protected stock and replacements separated")
+	var slip := RaidReportModal.new()
+	host.add_child(slip)
+	slip.open_modal()
+	check.call(slip._total.text=="0铜" and slip._stamp.modulate.a==0,"Live loss receipt begins with the number alone")
+	slip._reveal.custom_step(0.92)
+	check.call(slip._stamp.modulate.a==0 and slip._total.text==GameState.format_money(expected),"Loss amount settles before verdict is visible")
+	slip._reveal.custom_step(0.55)
+	check.call(slip._stamp.modulate.a==1 and not GameState.pending_return_chime,"Loss verdict lands once")
+	check.call(SaveSystem.load_game() and GameState.last_raid_report.lost_value==expected and GameState.last_raid_report.protected_items==JSON.parse_string(JSON.stringify(kept)),
+		"Death valuations and kept manifest survive save/load")
+	slip.open_modal()
+	check.call(slip._reveal==null and slip._total.text==GameState.format_money(expected) and slip._stamp.modulate.a==1,"Reviewing the saved loss receipt shows final values immediately")
+	slip.free()
+	var next := GameState.fail_raid_death("试验",0,0,0)
+	check.call(next.lost_items==0 and next.lost_value==0,"Returning with protected equipment alone records zero actual loss")
+
+
+static func _equipment_appraisal(check: Callable) -> void:
+	GameState.reset_new_game()
+	GameState.prepare_night_raid(146)
+	var chest := GridInventory.new(10,6)
+	var sword := ItemInstance.create("wpn_shortsword")
+	chest.stock_equipment(sword)
+	chest.stock_loot("med_bandage",3)
+	var bandages: ItemInstance = chest.items[1]
+	bandages.searched = true
+	sword.searched = true
+	chest.remove_by_uid(sword.uid)
+	GameState.equip_item_instance("primary",sword)
+	var old_part := ItemInstance.create("mod_lead_pommel")
+	sword.sockets.grip = old_part.to_dict()
+	chest.transfer_to(bandages,GameState.backpack)
+	GameState.backpack.consume_def("med_bandage",1,true)
+	var value := sword.unit_value()-old_part.unit_value()+2*bandages.unit_value()
+	var report := GameState.complete_raid_extraction("竖井",0,0,10)
+	check.call(report.finds_value==value and report.finds.size()==2 and GameState.museum_collection.is_empty()
+		and GameState.handle_return_finds(false).count==0,"Equipped loot and remaining field supplies count once, excluding a packed fitting and consumed units")
+	GameState.prepare_night_raid(147)
+	report = GameState.complete_raid_extraction("竖井",0,0,10)
+	check.call(report.finds_value==0,"Returning with yesterday's weapon and bandages cannot repeat their appraisal")
 
 
 static func _insured_overflow(check: Callable) -> void:

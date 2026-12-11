@@ -5,9 +5,10 @@
     "legs": ["legs_t1_cloth","legs_t2_iron","legs_t3_chain","legs_t4_plate","legs_t5_dragon","legs_t6_crimson","legs_t1_leather","legs_t2_scout","legs_t3_spider","legs_t4_wind","legs_t5_astral","legs_t6_phantom"]
   },
   "held": {
+    "crossbow": [{"id":"wpn_crossbow","tier":2,"tip":[21,9.5]}],
     "shortbow": [{"id":"wpn_sbow_t1_bone","tier":1,"tip":[22,11]}],
     "longbow": [{"id":"wpn_lbow_t5_void","tier":5,"tip":[22,11]}],
-    "matchlock": [{"id":"wpn_mlock_t3_carbine","tier":3,"tip":[23,8]}],
-    "handcannon": [{"id":"wpn_hcan_t4_mortar","tier":4,"tip":[18,6]}]
+    "matchlock": [{"id":"wpn_mlock_t3_carbine","tier":3,"tip":[23,9]}],
+    "handcannon": [{"id":"wpn_hcan_t4_mortar","tier":4,"tip":[18,7.5]}]
   }
 }

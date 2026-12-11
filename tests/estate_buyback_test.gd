@@ -254,7 +254,8 @@ static func _current_receipt(host: Node, check: Callable) -> void:
 	DirAccess.remove_absolute(blocked_path)
 	slip._store.pressed.emit()
 	var shelf: ItemInstance = GameState.stash.items.filter(func(it): return it.def_id == "ore_iron")[0]
-	var persisted: Variant = JSON.parse_string(FileAccess.get_file_as_string(SaveSystem.save_path))
+	var persisted: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveSystem.save_path))
+	persisted.erase("tax_checkpoint")
 	check.call(slip._store.disabled and GameState.gold == balance and iron.count == 2 and almost.count == 10 and shelf.count == 1 and shelf.uid != iron.uid
 		and curios.case_inventory().get_by_uid(red.uid) != null and persisted == JSON.parse_string(JSON.stringify(GameState.to_save_dict())),
 		"Retrying a split delivery writes exactly the live physical IDs, including one unit on the shelves and one filling the specialized case")

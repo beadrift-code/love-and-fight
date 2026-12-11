@@ -12,12 +12,19 @@ var _root: Control
 var _shade: ColorRect
 var _pack: PanelContainer
 var _equipment: PanelContainer
+var _equipment_overview: VBoxContainer
+var _weapon_page: VBoxContainer
+var _page_weapon: ItemInstance
+var _page_anchor: Control
+var _weapon_mag: Label
+var _weapon_notice: Label
+var _socket_widgets: Array[WeaponSocketSlot] = []
 var _stash_box: PanelContainer
-var _bp_view: TarkovGridView
-var _rig_view: TarkovGridView
-var _sb_view: TarkovGridView
-var _kc_view: TarkovGridView
-var _stash_view: TarkovGridView
+var _bp_view: LootContentsView
+var _rig_view: LootContentsView
+var _sb_view: LootContentsView
+var _kc_view: LootContentsView
+var _stash_view: LootContentsView
 var _slot_widgets: Dictionary = {}
 var _doll: CharacterRig
 var _cases: StashCasesPanel
@@ -41,6 +48,8 @@ var _sell_btn: Button
 var _sale_quote := {}
 var _watched: Array[GridInventory] = []
 var _notice_left := 0.0
+var _last_grid: LootContentsView
+var _transfer_origin: Control
 const CONTROLS := "左键取放　R 旋转　双击/右键穿戴或使用\nShift 快移　Alt＋右键拆分　X/Del 丢弃（仓库除外）"
 
 
@@ -72,16 +81,26 @@ func _ready() -> void:
 	_transfer = WeaponTransferPanel.new()
 	_root.add_child(_transfer)
 	_transfer.applied.connect(func(message: String): refresh_ui(); _show_notice(message))
+	_transfer.visibility_changed.connect(func():
+		_pointer.visible = not _transfer.visible
+		if not _transfer.visible and is_instance_valid(_transfer_origin):
+			_restore_focus.call_deferred(_transfer_origin)
+			_transfer_origin = null)
 	get_viewport().size_changed.connect(_position_panels)
 
 
-func _grid(parent: Control) -> TarkovGridView:
-	var grid := TarkovGridView.new()
+func _grid(parent: Control, name_: String) -> LootContentsView:
+	var grid := LootContentsView.new()
 	grid.equipment_changed.connect(refresh_ui)
-	grid.part_transfer_requested.connect(_open_transfer)
+	grid.part_transfer_requested.connect(_open_transfer.bind(grid))
+	grid.weapon_page_requested.connect(_open_weapon_page.bind(grid))
+	grid.fitting_finished.connect(_on_direct_fit)
 	grid.operation_denied.connect(_show_notice)
 	grid.item_discarded.connect(func(it: ItemInstance): item_dropped_to_world.emit(it))
 	parent.add_child(grid)
+	grid.accessibility_name = name_
+	grid.focus_entered.connect(func(): _last_grid = grid)
+	grid.item_confirmed.connect(_open_item_actions.bind(grid))
 	return grid
 
 
@@ -95,21 +114,21 @@ func _build_pack() -> void:
 	_help = InventorySkin.disclosure(head,"?",hint,"背包操作 · F1")
 	_help.toggled.connect(func(_on: bool): _position_panels.call_deferred())
 	InventorySkin.rule(content)
-	_bp_view = _grid(content)
+	_bp_view = _grid(content, "随身背包")
 	var lower := InventorySkin.row(content,9)
 	var kit := InventorySkin.column(lower,2)
 	InventorySkin.heading(kit,"rig","装备袋",InventorySkin.SILVER)
-	_rig_view = _grid(kit)
+	_rig_view = _grid(kit, "装备袋")
 	var vault := InventorySkin.column(lower,2)
 	var safe := InventorySkin.heading(vault,"safe","安全箱",InventorySkin.SAFE)
 	safe.mouse_filter = Control.MOUSE_FILTER_PASS
 	safe.tooltip_text = "阵亡时保留箱内物品"
-	_sb_view = _grid(vault)
+	_sb_view = _grid(vault, "安全箱")
 	var keys_col := InventorySkin.column(lower,2)
 	var kc_lbl := InventorySkin.heading(keys_col,"safe","钥匙串",InventorySkin.GOLD)
 	kc_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	kc_lbl.tooltip_text = "阵亡永久保留 · 仅限收纳钥匙、门禁卡与开锁器具\n鸦羽声望 2/3 阶自动扩容至 6/9 格"
-	_kc_view = _grid(keys_col)
+	_kc_view = _grid(keys_col, "钥匙串")
 	InventorySkin.rule(content)
 	var weight := InventorySkin.row(content)
 	InventorySkin.picture(weight,InventorySkin.symbol("scale"),Vector2(12,12),"随身负重")
@@ -153,7 +172,7 @@ func _build_stash() -> void:
 	_stash_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_stash_scroll.custom_minimum_size = Vector2(198, 146)
 	content.add_child(_stash_scroll)
-	_stash_view = _grid(_stash_scroll)
+	_stash_view = _grid(_stash_scroll, "宅邸仓库")
 	_stash_view.case_open_requested.connect(_open_cases)
 	var management := InventorySkin.row(content, 3)
 	_expand_button = InventorySkin.action(management, "", _expand_stash)
@@ -181,6 +200,7 @@ func _return_from_cases() -> void:
 	_pack.show()
 	_equipment.show()
 	refresh_ui()
+	_restore_focus.call_deferred(_stash_view)
 
 
 func _select_stash_category(index: int) -> void:
@@ -212,13 +232,20 @@ func _slot(parent: Control, key: String, title: String) -> void:
 	var slot := EquipmentSlot.new()
 	slot.configure(key,title)
 	slot.unequip_requested.connect(_unequip_slot)
-	slot.part_transfer_requested.connect(_open_transfer)
+	slot.part_transfer_requested.connect(_open_transfer.bind(slot))
+	slot.fitting_finished.connect(_on_direct_fit)
+	if key in ["primary","secondary"]:
+		slot.open_weapon_page = func(weapon: ItemInstance): _open_weapon_page(weapon,slot)
+		slot.tooltip_text = "查看武器插槽"
 	parent.add_child(slot)
 	_slot_widgets[key] = slot
 
 
 func _build_equipment() -> void:
 	var content := InventorySkin.column(_equipment,4)
+	_equipment_overview = content
+	_weapon_page = InventorySkin.column(_equipment,5)
+	_weapon_page.hide()
 	var top := InventorySkin.row(content)
 	InventorySkin.heading(top,"armor","装备").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	InventorySkin.close_button(top,close_modal,"关闭装备 · Tab / I / Esc")
@@ -263,6 +290,74 @@ func _build_equipment() -> void:
 	_partner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
+func _open_weapon_page(weapon: ItemInstance, anchor: Control) -> void:
+	var sockets := GearCraft.sockets_for(ItemDB.get_item(weapon.def_id))
+	if sockets.is_empty(): return
+	TarkovGridView.cancel_drag_restore()
+	_pointer.dismiss()
+	_page_weapon = weapon
+	_page_anchor = anchor
+	_equipment_overview.hide()
+	_socket_widgets.clear()
+	for child in _weapon_page.get_children():
+		_weapon_page.remove_child(child)
+		child.queue_free()
+	var header := InventorySkin.row(_weapon_page,4)
+	InventorySkin.action(header,"‹ 装备",_close_weapon_page)
+	var title := InventorySkin.label(header,ItemDB.get_item(weapon.def_id).name,ItemDB.get_rarity_info(weapon.display_grade()).color)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	InventorySkin.picture(_weapon_page,InventorySkin.item_preview(weapon.def_id),Vector2(150,59))
+	_weapon_mag = InventorySkin.label(_weapon_page,"",InventorySkin.GOLD)
+	InventorySkin.rule(_weapon_page)
+	for key: String in sockets:
+		var row := InventorySkin.row(_weapon_page,5)
+		var socket := WeaponSocketSlot.new()
+		socket.bind_socket(weapon,key,show_stash)
+		socket.fitting_finished.connect(_on_direct_fit)
+		row.add_child(socket)
+		InventorySkin.label(row,GearCraft.SLOT_NAMES[key],InventorySkin.SILVER).custom_minimum_size.x = 24
+		var name_label := InventorySkin.label(row,"",InventorySkin.MUTED)
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		socket.set_meta("caption_label",name_label)
+		_socket_widgets.append(socket)
+	_weapon_notice = InventorySkin.label(_weapon_page,"",InventorySkin.SILVER)
+	_weapon_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_weapon_notice.custom_minimum_size.x = 150
+	_weapon_notice.text = "拖入安装 · 拖回背包卸下"
+	_refresh_weapon_page()
+	_weapon_page.show()
+	_position_panels.call_deferred()
+	if UiFeedback.navigating: _socket_widgets[0].grab_focus()
+
+
+func _refresh_weapon_page() -> void:
+	if _page_weapon == null: return
+	var capacity := _page_weapon.magazine_capacity()
+	_weapon_mag.visible = capacity > 0
+	if capacity > 0:
+		var mag := GameState.loaded_magazine(_page_weapon)
+		_weapon_mag.text = "弹仓容量 %d" % capacity if mag.is_empty() else "装弹 %d / %d" % [mag.count,capacity]
+	for socket in _socket_widgets:
+		socket.refresh()
+		var name_label: Label = socket.get_meta("caption_label")
+		name_label.text = "空槽" if socket.item == null else ItemDB.get_item(socket.item.def_id).name
+		name_label.tooltip_text = name_label.text
+		name_label.add_theme_color_override("font_color",InventorySkin.MUTED if socket.item == null else ItemDB.get_item_color(socket.item.def_id))
+
+
+func _close_weapon_page() -> void:
+	_page_weapon = null
+	_weapon_page.hide()
+	_equipment_overview.show()
+	TarkovGridView.cancel_drag_restore()
+	_pointer.dismiss()
+	_position_panels.call_deferred()
+	if is_instance_valid(_page_anchor) and _page_anchor.is_visible_in_tree(): _page_anchor.grab_focus()
+	_page_anchor = null
+
+
 func _position_panels() -> void:
 	if not visible: return
 	for panel: PanelContainer in [_pack,_stash_box,_equipment]: panel.reset_size()
@@ -275,15 +370,50 @@ func _position_panels() -> void:
 	_stash_box.position = Vector2(gap_left + maxf(4.0, (gap_right - gap_left - _stash_box.size.x) * 0.5), y).round()
 
 
-func _open_transfer(item: ItemInstance) -> void:
+func _open_transfer(item: ItemInstance, origin: Control) -> void:
+	_transfer_origin = origin
 	_pointer.dismiss()
-	_transfer.open_for(item,show_stash)
+	_transfer.open_for(item, show_stash)
+
+
+func _open_item_actions(item: ItemInstance, view: LootContentsView) -> void:
+	if not item.searched: return
+	if ItemDB.get_item(item.def_id).cat == "weapon":
+		_open_weapon_page(item,view)
+		return
+	var origin := view.inventory
+	if origin == GameState.stash and StashCases.TYPES.has(item.def_id):
+		_open_cases(item)
+		return
+	var slot := GameState.slot_for_item_def(item.def_id)
+	var drink := not show_stash and str(ItemDB.get_item(item.def_id).get("cat", "")) == "consumable"
+	var label := "穿戴" if not slot.is_empty() else ("使用" if drink else "快速转移")
+	var primary := func():
+		if origin.get_by_uid(item.uid) != item: return
+		if not slot.is_empty(): view.equip_instance(item, slot)
+		elif drink: view._handle_right_click(item.gx, item.gy)
+		else: view._quick_transfer_at(item.gx, item.gy)
+	InventorySkin.weapon_menu(view, item, origin, label, primary,
+		_open_transfer.bind(item, view), show_stash, true, view.selection_rect().end)
+
+
+func _restore_focus(preferred: Control = null) -> void:
+	if not visible or _cases.visible or _transfer.visible: return
+	if is_instance_valid(preferred) and preferred.is_visible_in_tree():
+		preferred.grab_focus()
+		return
+	for view: LootContentsView in [_bp_view, _rig_view, _sb_view, _kc_view, _stash_view]:
+		if view.is_visible_in_tree() and view.selected_item() != null:
+			view.grab_focus()
+			return
+	_slot_widgets.primary.grab_focus()
 
 
 func open_modal(include_stash: bool) -> void:
 	_transfer.dismiss()
 	_help.button_pressed = false
 	show_stash = include_stash
+	if _page_weapon != null: _close_weapon_page()
 	for slot: EquipmentSlot in _slot_widgets.values(): slot.stash_access = show_stash
 	for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:
 		view.stash_access = show_stash
@@ -292,7 +422,10 @@ func open_modal(include_stash: bool) -> void:
 	_restore_hint()
 	visible = true
 	refresh_ui()
-	_help.grab_focus()
+	_bp_view.focus_neighbor_right = _bp_view.get_path_to(_stash_view if show_stash else _slot_widgets.primary)
+	_stash_view.focus_neighbor_left = _stash_view.get_path_to(_bp_view)
+	if is_instance_valid(_last_grid) and _last_grid.selected_item() != null: _restore_focus(_last_grid)
+	else: _restore_focus()
 	for inv: GridInventory in [GameState.backpack,GameState.rig_inv,GameState.safe_box,GameState.keychain,GameState.stash]:
 		if not inv.changed.is_connected(_refresh_totals):
 			inv.changed.connect(_refresh_totals)
@@ -316,6 +449,9 @@ func refresh_ui() -> void:
 	_doll.set_held_item(primary.def_id if primary != null else "")
 	_doll.update_equipment_preview(0)
 	for slot: EquipmentSlot in _slot_widgets.values(): slot.refresh()
+	if _page_weapon != null:
+		if GameState.owned_gear(show_stash).has(_page_weapon): _refresh_weapon_page()
+		else: _close_weapon_page()
 	var pack_cell := 18 if GameState.backpack.rows>=7 else 20
 	_bp_view.bind_inventory(GameState.backpack,GameState.stash if show_stash else GameState.safe_box,pack_cell)
 	_rig_view.bind_inventory(GameState.rig_inv,GameState.backpack,15 if GameState.rig_inv.rows>3 else 17)
@@ -391,6 +527,15 @@ func _show_notice(message: String) -> void:
 	_info_lbl.add_theme_color_override("font_color",InventorySkin.GOLD)
 
 
+func _on_direct_fit(message: String, ok: bool) -> void:
+	if ok: refresh_ui()
+	_show_notice(message)
+	if ok: _info_lbl.add_theme_color_override("font_color",InventorySkin.SAFE)
+	if _page_weapon != null:
+		_weapon_notice.text = message
+		_weapon_notice.add_theme_color_override("font_color",InventorySkin.SAFE if ok else InventorySkin.GOLD)
+
+
 func _process(delta: float) -> void:
 	if not visible: return
 	_doll.update_equipment_preview(delta)
@@ -450,6 +595,8 @@ func _input(event: InputEvent) -> void:
 	if not visible or _transfer.visible: return
 	if event.is_action_pressed("ui_cancel"):
 		if _cases.visible: _cases.close_panel()
+		elif _page_weapon != null and not TarkovGridView.drag_state.is_empty(): TarkovGridView.cancel_drag_restore()
+		elif _page_weapon != null: _close_weapon_page()
 		else: close_modal()
 		get_viewport().set_input_as_handled()
 		return

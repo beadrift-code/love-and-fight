@@ -112,6 +112,7 @@ static func _kits(check: Callable) -> void:
 	check.call(equipped.ok and GameState.gold == 0 and GameState.equip_slots.primary == gun and gun.insured and gun.sockets.breech.uid == fitting.uid,"A single confirmation equips and insures the original affixed, socketed gun for the displayed total")
 	check.call(GameState.stash.get_by_uid(old_bow.uid)==old_bow and GameState.stash.count_def("ammo_lead")==7,"Displaced weapons and their actual remaining rounds return to the warehouse")
 	check.call(GameState.equip_slots.primary.magazine_capacity() == GameState.primary_mag.count and GameState.primary_mag.ammo_id=="ammo_silver_ap" and GameState.primary_mag.count + GameState.count_carried_item("ammo_silver_ap") == 36 and box.case_inventory().count_def("ammo_silver_ap")==0,"The kit loads the physical magazine and conserves rounds taken from the ammo case")
+	GameState.day = RaidRoutes.BOSS_OPEN_DAY.boss_warden
 	check.call(RaidLoadout.prepare("siege",true).cost==0 and GameState.departure_quote("abyss").ok,"Reapplying an equipped, insured siege kit costs zero and qualifies it for the deep lift")
 	GameState.reset_new_game()
 	GameState.stash = GridInventory.new(1,1,true)
@@ -175,7 +176,12 @@ static func _routes(host: Node, check: Callable) -> void:
 	estate.departure_modal.close_modal()
 	check.call(GameState.gold==cash and not estate.player.controls_locked,"Cancelling at the lift releases the player without a fare")
 	estate.free()
-	check.call(RaidRoutes.quote("crypt",449,80).fee==80 and not RaidRoutes.quote("crypt",449,79).ok and RaidRoutes.quote("crypt",450,0).fee==0 and not RaidRoutes.quote("abyss",1199,99999).ok and RaidRoutes.quote("abyss",1200,0).ok,"Route gates use the exact readiness and maintenance boundaries")
+	check.call(RaidRoutes.quote("crypt",449,80).fee==80 and not RaidRoutes.quote("crypt",449,79).ok and RaidRoutes.quote("crypt",450,0).fee==0
+		and not RaidRoutes.quote("abyss",1200,99999).ok,"Crypt fare boundaries and the early deep-lift seal still apply")
+	GameState.day = RaidRoutes.BOSS_OPEN_DAY.boss_warden
+	check.call(not RaidRoutes.quote("abyss",1199,99999).ok and RaidRoutes.quote("abyss",1200,0).ok,
+		"After the Warden wakes, the deep lift uses its exact readiness boundary")
+	GameState.day = 1
 	for key in GameState.equip_slots: GameState.equip_slots[key] = null
 	GameState.gold = 80
 	GameState.backpack.clear()
@@ -201,6 +207,7 @@ static func _routes(host: Node, check: Callable) -> void:
 	GameState.merchant_spent.alchemy = 3000
 	RaidLoadout.prepare("siege",false,true)
 	var balance := GameState.gold
+	GameState.day = RaidRoutes.BOSS_OPEN_DAY.boss_warden
 	receipt = GameState.begin_deployment("abyss",7451)
 	raid = AbyssRaidScene.new()
 	host.add_child(raid)

@@ -15,11 +15,12 @@ var _full_warn_cd: float = 0.0
 var _spr: Sprite2D = null
 var _original: ItemInstance
 var _waiting_for_player_to_leave := false
+var _found_in_raid := true
 var _grounded := false
 var _spin_vel := 0.0
 
 
-static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: String, p_count: int = 1, original: ItemInstance = null) -> WorldDrop:
+static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: String, p_count: int = 1, original: ItemInstance = null, found_in_raid := true) -> WorldDrop:
 	if parent == null or p_item_id == "":
 		return null
 	var d := WorldDrop.new()
@@ -27,9 +28,10 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: Strin
 	d.item_id = p_item_id
 	d.count = maxi(1, p_count)
 	d._original = original
+	d._found_in_raid = found_in_raid
 	if original == null and ItemDB.get_item(p_item_id).get("cat") == "loot":
 		d._original = ItemInstance.create(p_item_id, d.count)
-		d._original.raid_count = d.count
+		d._original.raid_count = d.count if found_in_raid else 0
 		d._unrevealed_red = ItemDB.get_item_rarity(p_item_id) == 6
 	d._waiting_for_player_to_leave = original != null
 	d.position = pos
@@ -84,7 +86,10 @@ func _physics_process(delta: float) -> void:
 				position += to_p.normalized() * 230.0 * delta
 				if dist < 14.0:
 					if can_auto_equip:
-						GameState.equip_item_instance(eq_slot, _original if _original != null else ItemInstance.create(item_id))
+						if _original == null:
+							_original = ItemInstance.create(item_id)
+							_original.raid_count = 1 if _found_in_raid else 0
+						GameState.equip_item_instance(eq_slot, _original)
 						GameState.discover_item(item_id)
 						Fx.play_vfx(get_parent(), "hunter-pickup", global_position, 0.40)
 						AudioManager.play_sfx("sfx_fit", -5.0, 0.1)
@@ -93,7 +98,7 @@ func _physics_process(delta: float) -> void:
 						return
 					var rem: int
 					if _original == null:
-						rem = GameState.backpack.add_item_auto(item_id, count)
+						rem = GameState.backpack.add_item_auto(item_id, count, false, true, _found_in_raid)
 					elif not GameState.backpack.try_place_instance_auto(_original):
 						rem = _original.count
 					var picked: int = count - rem

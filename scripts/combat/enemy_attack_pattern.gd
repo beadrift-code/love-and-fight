@@ -11,8 +11,16 @@ const LIGHTNING_RADIUS := 34.0
 const BLINK_TRAVEL := 0.22
 const BLINK_STRIKE := 0.26
 const BAT_WINDUP := 0.30
+const BAT_DIVE_SPEED := 155.0
+const BAT_DIVE_TIME := 0.38
+const GROUND_GRAVITY := 700.0
 const HEAL_REACH := 120.0
 const HOPPERS := ["slime", "mimic", "spore_bomber"]
+
+static func hop_velocity(kind: String, side: float) -> Vector2:
+	var speed := 145.0 if kind == "spore_bomber" else (132.0 if kind == "mimic" else 94.0)
+	return Vector2(side * speed, -240.0 if kind == "mimic" else -195.0)
+
 
 static func origin(kind: String, velocity := Vector2.ZERO) -> Vector2:
 	match kind:

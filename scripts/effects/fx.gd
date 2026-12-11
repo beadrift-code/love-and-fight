@@ -153,14 +153,6 @@ static func camera_punch_zoom(tree: SceneTree, zoom_mult: float = 1.045, duratio
 		cam.remove_meta(ZOOM_BASE))
 
 
-static func finish_camera_punch(cam: Camera2D) -> void:
-	if cam.has_meta(ZOOM_TWEEN):
-		(cam.get_meta(ZOOM_TWEEN) as Tween).kill()
-		cam.zoom = cam.get_meta(ZOOM_BASE)
-		cam.remove_meta(ZOOM_TWEEN)
-		cam.remove_meta(ZOOM_BASE)
-
-
 static func float_text(parent: Node, pos: Vector2, txt: String, col: Color = Color("#fae078"), pop_scale: float = 1.0) -> void:
 	if parent == null or DisplayServer.get_name().contains("headless"):
 		return

@@ -3,8 +3,15 @@ extends Node2D
 ## 通用横版弹道 v2：支持暗区穿甲等级(pen_level)、甲伤(armor_dmg)、暴击率、绯月剑气穿透与洞穴岩壁反弹
 
 enum Flight { ROUND, ARROW, BOLT, PELLET, SPELL, CRESCENT, WEB, SPORE, BOMB, CINDER, DART, BONE, KNIFE, RIVET, RUNE }
+enum FungalSpore { NONE, RAIN, ORBIT }
+const FINAL_FORM_ART := preload("res://assets/vfx/boss_spells/final_form_projectiles.png")
+const FUNGAL_ART := preload("res://assets/vfx/boss_spells/fungal_orbital.png")
+const FUNGAL_CELL := Vector2(24, 24)
+
 const FLIGHT_ART := preload("res://assets/vfx/projectile_flight.png")
 const FLIGHT_SIZE := Vector2(48, 26)
+const HOSTILE_TARGET_OFFSET := Vector2(0, -16)
+const HOSTILE_HIT_RADIUS := 13.0
 var flight: Flight = Flight.ROUND:
 	set(value):
 		flight = value
@@ -22,11 +29,19 @@ var vel: Vector2 = Vector2.RIGHT * 320.0
 var damage: int = 18
 var armor_dmg: float = 10.0
 var pen_level: int = 1
+var hit_cause := "怪物投射物"
+var _arena_shot := false
+var blocked_by_arena_platform := false
+var fungal_spore := FungalSpore.NONE
+var curve_speed := 0.0
+var final_form_trail := false
+var _heal_shooter_on_hit := 0
 var crit_chance: float = 0.10
 var knockback: float = 120.0
 var bounces_left: int = 0
 var pierce_left: int = 0
 var strike := WeaponVfx.Strike.PLAIN
+var poison_seconds := 0.0
 var from_player: bool = true
 var is_crescent_beam: bool = false
 var gravity_scale: float = 0.0
@@ -93,9 +108,17 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 	return pr
 
 
+func mark_arena_shot(source: CaveEnemy, heal_on_hit := 0) -> void:
+	shooter = source
+	_arena_shot = true
+	_heal_shooter_on_hit = heal_on_hit
+	add_to_group("arena_projectile")
+	queue_redraw()
+
+
 ## Skill projectiles have their own muzzle speed and critical chance. Apply the
 ## equipped bowstring and sight to those values before adding grappling momentum.
-func apply_ranged_skill_gear(player: PlayerSide, momentum := Vector2.ZERO, cartridge := "", tether_crit := false) -> void:
+func apply_ranged_skill_gear(player: PlayerSide, momentum := Vector2.ZERO, cartridge := "", tether_crit := false, found := false) -> void:
 	shooter = player
 	var mods := GameState.get_accessory_modifiers()
 	var string_speed := gear.bonus("velocity") * 0.01 if gear != null else 0.0
@@ -112,7 +135,7 @@ func apply_ranged_skill_gear(player: PlayerSide, momentum := Vector2.ZERO, cartr
 		damage = maxi(1, roundi(damage * float(ammo.get("dmg_mult",1))))
 		armor_dmg *= float(ammo.get("armor_dmg_mult",1))
 		pen_level += gear.ammo_penetration_bonus(ammo)
-		spent_round = {"ammo":cartridge, "spent":true}
+		spent_round = {"ammo":cartridge, "spent":true, "found":found}
 
 
 func _ready() -> void:
@@ -211,8 +234,19 @@ func _matter_scale() -> Vector2:
 
 
 func _draw() -> void:
+	if final_form_trail and not from_player:
+		_draw_final_form_shot()
+		return
+	if fungal_spore != FungalSpore.NONE and not from_player:
+		_draw_fungal_spore()
+		return
 	var matter := _enemy_matter()
 	if matter >= 0:
+		if _arena_shot and not from_player:
+			var length := 26.0 if flight in [Flight.CRESCENT, Flight.RUNE] else 18.0
+			draw_colored_polygon(PackedVector2Array([Vector2(-length,0), Vector2(-12,-4), Vector2(4,0), Vector2(-12,4)]),
+				Color(proj_color, 0.54))
+			draw_line(Vector2(-length - 6,0), Vector2(-length + 1,0), Color(proj_color, 0.52), 2)
 		for i in _orb_wake.size():
 			var center := to_local(_orb_wake[i])
 			var fade := float(i + 1) / _orb_wake.size()
@@ -225,11 +259,46 @@ func _draw() -> void:
 		var tint := Color("#ffe3a1") if from_player else Color.WHITE
 		draw_texture_rect_region(EnemyAttackCue.MATTER, Rect2(-cell * 0.5, cell),
 			Rect2(Vector2(_flight_frame, matter) * cell, cell), tint)
+		if _arena_shot and not from_player:
+			draw_set_transform(Vector2.ZERO)
+			draw_rect(Rect2(-3,-1,6,2), Color("#fff1cd", 0.85))
 		return
 	var source := Rect2(Vector2(_flight_frame, flight) * FLIGHT_SIZE, FLIGHT_SIZE)
 	# The point of an arrow is registered at the simulated collision point.
 	var chroma := 0.65 if flight in [Flight.SPELL, Flight.CRESCENT, Flight.RUNE] else 0.30
 	draw_texture_rect_region(FLIGHT_ART, Rect2(Vector2(-34, -12), FLIGHT_SIZE), source, Color.WHITE.lerp(proj_color, chroma))
+
+
+func _draw_final_form_shot() -> void:
+	var row := 0 if flight == Flight.WEB else (1 if flight == Flight.CRESCENT else 2)
+	var start := Vector2.ZERO
+	for i in range(_orb_wake.size() - 1, -1, -1):
+		var end := to_local(_orb_wake[i]).round()
+		var weight := float(i + 1) / _orb_wake.size()
+		var width := (2.0 if row == 0 else (7.0 if row == 1 else 4.0)) * weight
+		draw_line(start, end, Color(proj_color.darkened(0.45), 0.72 * weight), width + 2.0)
+		draw_line(start, end, Color(proj_color, 0.82 * weight), maxf(1.0, width * 0.45))
+		start = end
+	var size := Vector2(20, 17) if row == 0 else (Vector2(22, 30) if row == 1 else Vector2(29, 17))
+	draw_texture_rect_region(FINAL_FORM_ART, Rect2(-size * 0.5, size),
+		Rect2(Vector2(_flight_frame, row) * FUNGAL_CELL, FUNGAL_CELL))
+
+
+func _draw_fungal_spore() -> void:
+	var orbital := fungal_spore == FungalSpore.ORBIT
+	var previous := Vector2.ZERO
+	for i in range(_orb_wake.size() - 1, -1, -1):
+		var point := to_local(_orb_wake[i]).round()
+		var weight := float(i + 1) / _orb_wake.size()
+		draw_line(previous, point, Color("#3d2540", weight * 0.54), lerpf(2.0, 9.0, weight))
+		draw_line(previous, point, Color(proj_color, weight * 0.82), lerpf(1.0, 3.0, weight))
+		if orbital and i % 2 == 0:
+			draw_rect(Rect2(point - Vector2(1, 1), Vector2(2, 2)), Color("#f5aeca", weight * 0.75))
+		previous = point
+	var size := Vector2(26, 26) if orbital else Vector2(29, 21)
+	var row := 1 if orbital else 0
+	draw_texture_rect_region(FUNGAL_ART, Rect2(-size * 0.5, size),
+		Rect2(Vector2(_flight_frame, row) * FUNGAL_CELL, FUNGAL_CELL))
 
 
 func _physics_process(delta: float) -> void:
@@ -242,6 +311,9 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
+	if not is_zero_approx(curve_speed):
+		vel = vel.rotated(curve_speed * delta)
+		rotation = vel.angle()
 	if not is_homing:
 		if air_drag > 0.0:
 			vel *= maxf(0.25, 1.0 - air_drag * delta)
@@ -251,7 +323,7 @@ func _physics_process(delta: float) -> void:
 	if is_homing and not from_player:
 		var pns: Array[Node] = get_tree().get_nodes_in_group("player")
 		if not pns.is_empty():
-			var tgt: Vector2 = (pns[0] as Node2D).global_position + Vector2(0, -16)
+			var tgt: Vector2 = (pns[0] as Node2D).global_position + HOSTILE_TARGET_OFFSET
 			var want: Vector2 = (tgt - global_position).normalized() * vel.length()
 			vel = vel.lerp(want, clampf(delta * 3.2, 0.0, 1.0))
 			rotation = vel.angle()
@@ -271,14 +343,24 @@ func _physics_process(delta: float) -> void:
 			rotation = vel.angle()
 
 	var next_pos: Vector2 = position + vel * delta
-	if flight == Flight.SPELL and is_homing and not from_player and _flight_light != null:
+	if not from_player and (final_form_trail or fungal_spore != FungalSpore.NONE or (flight == Flight.SPELL and is_homing and _flight_light != null)):
+		var interval := 0.025 if fungal_spore == FungalSpore.ORBIT else 0.04
 		_wake_elapsed += delta
-		if _wake_elapsed >= 0.04:
-			_wake_elapsed = fmod(_wake_elapsed, 0.04)
-			if _orb_wake.size() == 6: _orb_wake.remove_at(0)
+		if _wake_elapsed >= interval:
+			_wake_elapsed = fmod(_wake_elapsed, interval)
+			if _orb_wake.size() == (8 if fungal_spore == FungalSpore.ORBIT else 6): _orb_wake.remove_at(0)
 			_orb_wake.append(global_position)
 		queue_redraw()
 	if tile_world != null:
+		if blocked_by_arena_platform:
+			var stop := tile_world.arena_platform_contact(global_position, global_position + vel * delta)
+			if stop.is_finite():
+				if fungal_spore == FungalSpore.RAIN:
+					PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, stop, Vector2.UP, 4, proj_color)
+				else:
+					Fx.play_vfx(get_parent(), "bullet-impact", stop, 0.24, rotation)
+				queue_free()
+				return
 		var tc_next: Vector2i = tile_world.world_to_tile(next_pos)
 		if tile_world.is_solid(tc_next.x, tc_next.y):
 			if bounces_left > 0:
@@ -340,7 +422,10 @@ func _physics_process(delta: float) -> void:
 				continue
 			var e2d := e as Node2D
 			var hit_r: float = float(e.get("hit_radius")) if e.get("hit_radius") != null else 16.0
-			if global_position.distance_to(e2d.global_position + Vector2(0, -hit_r * 0.7)) <= hit_r + (8.0 if is_crescent_beam else 4.5):
+			var padding := 8.0 if is_crescent_beam else 4.5
+			var contact := (e as CaveEnemy).projectile_reaches(global_position, padding) if e is CaveEnemy else (
+				global_position.distance_to(e2d.global_position + Vector2(0, -hit_r * 0.7)) <= hit_r + padding)
+			if contact:
 				_hit_uids[eid] = true
 				var is_crit: bool = randf() < crit_chance
 				var raw_d: float = float(damage)
@@ -357,7 +442,7 @@ func _physics_process(delta: float) -> void:
 					e.call("apply_powder_coat", 5.5, gear.bonus("powder") if gear != null else 0)
 				if e.has_method("take_combat_hit"):
 					var hres: Dictionary = e.call("take_combat_hit", final_d, armor_dmg, pen_level,
-						vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base, gear, spent_round, strike)
+						vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base, gear, spent_round, strike, global_position)
 					if hres.get("outcome") == "dead": continue
 					if applies_wall_pin and not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
 						e.call("try_apply_wall_pin", vel.x, 1.60)
@@ -379,13 +464,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		for p in get_tree().get_nodes_in_group("player"):
 			var p2d := p as Node2D
-			if global_position.distance_to(p2d.global_position + Vector2(0, -16)) <= 13.0:
+			if global_position.distance_to(p2d.global_position + HOSTILE_TARGET_OFFSET) <= HOSTILE_HIT_RADIUS:
 				# Perfect Parry reflects enemy projectiles back at 2x damage!
 				if p.has_method("is_parry_active") and bool(p.call("is_parry_active")):
 					p.call("on_parry_success", null)
 					from_player = true
 					strike = WeaponVfx.Strike.PLAIN
 					_orb_wake.clear()
+					curve_speed = 0.0
 					if _flight_light != null:
 						_flight_light.queue_free()
 						_flight_light = null
@@ -399,10 +485,12 @@ func _physics_process(delta: float) -> void:
 					return
 				var landed := true
 				if p.has_method("take_ballistic_damage"):
-					landed = p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, "怪物投射物", null, PlayerSide.Impact.NORMAL, -vel.normalized(), strike)
+					landed = p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, hit_cause, null, PlayerSide.Impact.NORMAL, -vel.normalized(), strike, poison_seconds)
 				elif p.has_method("take_damage"):
-					p.call("take_damage", damage, vel.normalized() * knockback, "怪物投射物")
+					p.call("take_damage", damage, vel.normalized() * knockback, hit_cause)
 				if landed:
+					if _heal_shooter_on_hit > 0 and is_instance_valid(shooter) and shooter is CaveEnemy and shooter.hp > 0:
+						shooter.restore_arena_health(_heal_shooter_on_hit)
 					if is_web_slow and p.get("slow_timer") != null: p.set("slow_timer", 3.5)
 					if strike == WeaponVfx.Strike.PLAIN: Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.34)
 				queue_free()

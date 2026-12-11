@@ -315,10 +315,16 @@ func _test_town_art_and_weapon_scale() -> void:
 		var texture: Texture2D = load(ItemDB.get_girl(id).sprite)
 		var sheet := texture.get_image()
 		var poses := {}
-		for i in 5:
-			var pose := sheet.get_region(Rect2i(i*48,0,48,48))
-			poses[hash(pose.get_data())] = true
-		_assert(sheet.get_size() == Vector2i(240,48) and poses.size() == 5, "%s has idle, stepping and gift poses at world resolution" % id)
+		for i in 6:
+			var pose := sheet.get_region(Rect2i(i*50,0,50,54))
+			var visible_pixels := PackedInt32Array()
+			for y in pose.get_height():
+				for x in pose.get_width():
+					var pixel := pose.get_pixel(x,y)
+					visible_pixels.append(pixel.to_rgba32() if pixel.a > 0.0 else 0)
+			poses[hash(visible_pixels)] = true
+		_assert(sheet.get_size() == Vector2i(300,54) and poses.size() == 5,
+			"%s has idle, stepping and gift poses at world resolution" % id)
 
 
 func _test_5_homestead_4_rooms_and_5_girls_romance() -> void:
@@ -437,7 +443,7 @@ func _test_compact_raid(raid: AbyssRaidScene) -> void:
 		rig.set_held_item("wpn_crossbow")
 		var muzzle_right := rig.aim_muzzle_at(rig.global_position + Vector2(120, -24))
 		var muzzle_left := rig.aim_muzzle_at(rig.global_position + Vector2(-120, -24))
-		_assert(rig.held_spr.texture == CharacterRig.GEAR and muzzle_right.x > rig.global_position.x and muzzle_left.x < rig.global_position.x, "Held repeater mirrors its actual muzzle on the firing frame")
+		_assert(rig.held_spr.texture == preload("res://assets/sprites/characters/held_crossbow.png") and muzzle_right.x > rig.global_position.x and muzzle_left.x < rig.global_position.x, "Held repeater mirrors its actual muzzle on the firing frame")
 		_assert(ItemDB.get_item("wpn_crossbow").icon.ends_with("/wpn_crossbow.png"), "Starter repeater also has its own inventory silhouette")
 		rig.set_held_item("")
 		_assert(rig.held_spr.texture == null, "Empty hands clear the previous weapon artwork")
@@ -953,13 +959,14 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	GameState.equip_item_by_id("primary", "wpn_shortsword", true)
 	GameState.equip_item_by_id("secondary", "wpn_crossbow", true)
 	raid.player.notify_landed_hit("melee")
+	var combat_layer := raid.player.get_parent()
 	var projs_before: int = 0
-	for ch in raid.get_children():
+	for ch in combat_layer.get_children():
 		if ch is Projectile: projs_before += 1
 	raid.player.trigger_weapon_swap()
 	var projs_after: int = 0
 	var swap_bolt := false
-	for ch2 in raid.get_children():
+	for ch2 in combat_layer.get_children():
 		if ch2 is Projectile:
 			projs_after += 1
 			swap_bolt = swap_bolt or (ch2.flight == Projectile.Flight.BOLT and ch2.shooter == raid.player)
@@ -1464,6 +1471,17 @@ func _test_equipped_art_and_gifts() -> void:
 			rig.set_held_item(def_id)
 			wearable = wearable and rig.held_spr.texture != null and rig.held_spr.texture.resource_path.contains("/characters/")
 	_assert(wearable, "Every catalogue weapon and pick uses a real held sprite")
+	var native_frames := true
+	for kind: String in CharacterRig.HELD_ANCHORS.data:
+		var texture := load("res://assets/sprites/characters/held_%s.png" % kind) as Texture2D
+		var pixels := texture.get_image()
+		for i in CharacterRig.HELD_ANCHORS.data[kind].size():
+			var frame := pixels.get_region(Rect2i(i*60,0,60,46))
+			var doubled := frame.duplicate() as Image
+			doubled.resize(30,23,Image.INTERPOLATE_NEAREST)
+			doubled.resize(60,46,Image.INTERPOLATE_NEAREST)
+			native_frames = native_frames and frame.get_data() != doubled.get_data()
+	_assert(native_frames, "All held combat frames use actual 60 × 46 source pixels")
 	var icons := {}
 	for id: String in ItemDB.ITEMS:
 		var path: String = ItemDB.get_item(id).icon
@@ -1501,6 +1519,12 @@ func _test_equipped_art_and_gifts() -> void:
 	rig.set_combat_stance(0.0)
 	rig.trigger_recoil()
 	_assert(rig.held_spr.frame_coords == Vector2i(6,1), "Releasing the bone bow drops the nocked arrow on the shot frame")
+	var bow_image := rig.held_spr.texture.get_image()
+	var arrow := Vector2i(6*60 + 26*2, 11*2)
+	_assert(bow_image.get_pixelv(arrow).a > 0.9 and bow_image.get_pixelv(arrow + Vector2i(0,46)).a < 0.1
+		and bow_image.get_pixelv(Vector2i(6*60 + 10, 11*2)).a > 0.9
+		and rig.held_spr.offset == Vector2(-22,-22),
+		"Bow nocks the arrow behind its forward grip and removes the painted tip on release")
 	rig.update_rig(0.2,CharacterRig.AnimState.IDLE,1,0.0,false,false)
 	_assert(rig.held_spr.frame_coords == Vector2i(6,0), "Bow returns to its own nocked variant after release")
 	rig.set_held_item("wpn_spear_t1_pike")
@@ -1510,7 +1534,19 @@ func _test_equipped_art_and_gifts() -> void:
 	rig.update_rig(0.0,CharacterRig.AnimState.IDLE,1,0.0,false,false)
 	_assert(rig.hand_socket.global_position.x > resting_hand.x + 8 and absf(rig.front_arm.rotation) < 0.2, "Spear art extends along the aim direction on contact")
 	rig.set_held_item("wpn_mlock_t3_carbine")
-	_assert(rig.muzzle_socket.position == Vector2(36,-6), "Short carbine uses the tip of its own artwork")
+	var carbine := rig.held_spr
+	var carbine_image := carbine.texture.get_image()
+	var muzzle_texel := Vector2i(rig.muzzle_socket.position - carbine.offset)
+	muzzle_texel.x += 60 * carbine.frame_coords.x
+	_assert(rig.muzzle_socket.position.x > 0.0 and carbine_image.get_pixelv(muzzle_texel).a > 0.9
+		and carbine_image.get_pixelv(muzzle_texel + Vector2i(2,0)).a < 0.1,
+		"Short carbine uses the last painted pixel of its own muzzle")
+	rig.set_held_item("wpn_shd_t2_kite")
+	for side: int in [-1,1]:
+		var look := Vector2(side * 0.4, -1.0)
+		rig.update_rig(0.0,CharacterRig.AnimState.IDLE,side,look.angle(),false,false)
+		_assert(Vector2.DOWN.dot(rig.held_spr.global_transform.y.normalized()) > 0.99,
+			"Shield remains upright when aimed above the shoulder from %d" % side)
 	var rose := WorldDrop.spawn(estate,estate.tile_world,Vector2.ZERO,"acc_rose_brooch",1)
 	_assert(rose._spr.texture.resource_path == ItemDB.get_item("acc_rose_brooch").icon, "Floor loot and the one-cell inventory use the same brooch")
 	estate.free()
@@ -1844,6 +1880,13 @@ func _test_aerial_and_grapple_synergies() -> void:
 	tw.set_tile(wall.x, wall.y, TileWorld.T_STONE)
 	_assert(p.weapon_origin(target).is_equal_approx(shoulder), "A weapon pressed into rock cannot start a shot beyond the wall")
 	tw.set_tile(wall.x, wall.y, TileWorld.T_EMPTY)
+	for side in [-1, 1]:
+		var diagonal := shoulder + Vector2(side * 115, -52)
+		var launch := p.begin_ranged_shot(diagonal)
+		p.rig.update_rig(1.0 / 60.0, CharacterRig.AnimState.IDLE, side, launch.x.angle(), false, false)
+		_assert(launch.origin.is_equal_approx(p.rig.get_muzzle_global_pos())
+			and launch.origin.direction_to(diagonal).dot(launch.x) > 0.999
+			and launch.x.x * side > 0.0, "The angled launch frame keeps the projectile and flash at the painted muzzle on side %d" % side)
 	sniper.free()
 	var grapple_styles := {
 		"wpn_dag_t2_dirk": "hook_thrust", "wpn_spear_t2_halberd": "hook_thrust",
@@ -2058,7 +2101,7 @@ func _test_treasure_reveal_and_exits() -> void:
 	raid._update_extractions_and_prompts(0.8)
 	raid.player.position += Vector2(240, 0)
 	raid._update_extractions_and_prompts(0.3)
-	_assert(not rail.active and GameState.gold == int(rail.fare), "Stepping away cancels boarding without charging a fare")
+	_assert(not rail.active and GameState.gold == int(rail.fare) and "离开撤离范围" in raid.hud.context_prompt, "Stepping away cancels boarding, explains why, and does not charge a fare")
 	var gate: Dictionary = exits.power_gate
 	raid.player.position = gate.pos
 	raid._try_interact_in_raid()
@@ -2070,10 +2113,15 @@ func _test_treasure_reveal_and_exits() -> void:
 	_assert(gate.active and raid._power_left == 90.0, "The real switch opens the opposite passage for ninety seconds")
 	raid._power_left = 0.5
 	raid._update_extractions_and_prompts(0.6)
-	_assert(not gate.active and not raid.raid_finished, "A power cut cancels a passage crossing")
+	_assert(not gate.active and not raid.raid_finished and "秘道断电" in raid.hud.context_prompt, "A power cut cancels a passage crossing and explains why")
 	var vent: Dictionary = exits.no_bag_hatch
 	raid.player.position = vent.pos
 	raid._try_interact_in_raid()
+	raid._update_vent_hold(0.20,vent.pos,true)
+	raid._update_vent_hold(0.01,vent.pos,false)
+	_assert(not vent.active and raid._has_pack() and raid._vent_hold_id.is_empty(), "Tapping and releasing at the vent cannot drop the pack")
+	raid._try_interact_in_raid()
+	raid._update_vent_hold(raid.LEAVE_PACK_HOLD + 0.01,vent.pos,true)
 	var abandoned: GridInventory = raid.chests.back().container
 	_assert(not vent.active and not raid._has_pack() and abandoned.get_by_uid(painting.uid) != null and abandoned.get_by_uid(painting.uid).treasure_revealed and abandoned.get_by_uid(painting.uid).raid_count == 1 and abandoned.count_def("bag_delver") == 1, "The vent leaves the actual bag and its painting behind as recoverable loot")
 	raid._try_interact_in_raid()

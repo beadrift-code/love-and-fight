@@ -73,11 +73,11 @@ static func attach(parent: Node, p_mode: String, world: TileWorld, p_player: Pla
 
 ## 任意战斗/爆炸/法术脚本一键触发真实世界光闪（同步驱动加色柔光 + TileWorld 岩壁遮挡照明！）
 static func flash(parent: Node, world_pos: Vector2, col: Color, radius: float = 64.0, duration: float = 0.14) -> void:
-	if parent == null:
-		return
-	var eng := parent.get_node_or_null("__AtmosphereEngine") as AtmosphereEngine
-	if eng == null and parent.get_parent() != null:
-		eng = parent.get_parent().get_node_or_null("__AtmosphereEngine") as AtmosphereEngine
+	var eng: AtmosphereEngine
+	var ancestor := parent
+	while ancestor != null and eng == null:
+		eng = ancestor.get_node_or_null("__AtmosphereEngine") as AtmosphereEngine
+		ancestor = ancestor.get_parent()
 	if eng == null:
 		return
 	if eng.tile_world != null and eng.tile_world.use_terraria_lighting:
@@ -599,21 +599,27 @@ func _draw_additive_glows() -> void:
 
 
 func _draw_active_lights() -> void:
-	if mode == "mine" and player != null and is_instance_valid(player):
-		var held := player.rig.held_spr
-		var holding_torch := player.active_slot == 2 and held.is_visible_in_tree() and GameState.count_carried_item("item_torch") > 0
-		var hand_p := player.rig.get_lamp_origin(holding_torch)
-		var h_bonus: float = GameState.get_helmet_light_bonus()
-		var flk_p: float = 1.0 + sin(_time * 7.8) * 0.055 + sin(_time * 16.3) * 0.035
+	if mode == "mine" and is_instance_valid(player) and player.rig != null:
+		var rig := player.rig
+		var holding_torch := player.active_slot == 2 and rig.held_spr.is_visible_in_tree() and GameState.count_carried_item("item_torch") > 0
+		var flk_p := 1.0 + sin(_time * 7.8) * 0.055 + sin(_time * 16.3) * 0.035
 		if holding_torch:
-			_draw_bloom(_active_light_layer, hand_p, Vector2(58.0 * flk_p, 58.0 * flk_p), Color(1.0, 0.66, 0.26, 0.30 * flk_p))
-			_draw_bloom(_active_light_layer, hand_p, Vector2(18.0, 18.0), Color(1.0, 0.92, 0.66, 0.34 * flk_p))
-		elif h_bonus > 0.05:
-			var r_p: float = 36.0 + h_bonus * 28.0
-			_draw_bloom(_active_light_layer, hand_p, Vector2(r_p, r_p), Color(0.92, 0.80, 0.62, (0.15 + h_bonus * 0.14) * flk_p))
-		# 仅矿灯头盔投影方向性锥形光柱（手持火把保持纯粹 360° 圆形温暖火光，不做手电筒射灯！）
-		if h_bonus > 0.05:
-			_draw_miner_beam_cone(hand_p, 138.0 + h_bonus * 85.0, 0.32, Color(0.98, 0.86, 0.64, 0.16 + h_bonus * 0.14))
+			var flame := rig.get_lamp_origin(true)
+			_draw_bloom(_active_light_layer, flame, Vector2.ONE * 58.0 * flk_p, Color(1.0, 0.66, 0.26, 0.30 * flk_p))
+			_draw_bloom(_active_light_layer, flame, Vector2.ONE * 18.0, Color(1.0, 0.92, 0.66, 0.34 * flk_p))
+		var strength := rig.headlamp_strength()
+		if strength > 0.0:
+			var lens := rig.get_lamp_origin(false)
+			var halo := Vector2.ONE * (36.0 + strength * 28.0)
+			_draw_bloom(_active_light_layer, lens, halo, Color(0.92, 0.80, 0.62, (0.15 + strength * 0.14) * flk_p))
+			_draw_miner_beam_cone(lens, rig.headlamp_direction(), 138.0 + strength * 85.0, 0.32,
+				Color(0.98, 0.86, 0.64, 0.16 + strength * 0.14))
+		elif not holding_torch:
+			var vision_bonus := GameState.get_helmet_light_bonus()
+			if vision_bonus > 0.05:
+				var halo := Vector2.ONE * (36.0 + vision_bonus * 28.0)
+				_draw_bloom(_active_light_layer, rig.get_lamp_origin(false), halo,
+					Color(0.92, 0.80, 0.62, (0.15 + vision_bonus * 0.14) * flk_p))
 
 	# 4. 瞬态战斗发光（开火、爆炸、剑气、法术、弹反金闪）
 	for fl in _flashes:
@@ -624,33 +630,33 @@ func _draw_active_lights() -> void:
 		_draw_bloom(_active_light_layer, fl["pos"] as Vector2, Vector2(rad_f, rad_f), Color(fc.r, fc.g, fc.b, fc.a * fade))
 
 
-func _draw_miner_beam_cone(origin: Vector2, max_dist: float, half_angle: float, col: Color) -> void:
-	var mpos: Vector2 = get_global_mouse_position()
-	var aim: Vector2 = (mpos - origin).normalized()
-	if aim.length_squared() < 0.01:
-		aim = Vector2(player.facing, 0.0)
-	var base_a: float = aim.angle()
-	var rays: int = 10
+func _draw_miner_beam_cone(origin: Vector2, direction: Vector2, max_dist: float, half_angle: float, col: Color) -> void:
+	var rays := 10
 	var poly := PackedVector2Array([origin])
 	var cols := PackedColorArray([Color(col.r, col.g, col.b, col.a * 1.15)])
 	for i in range(rays + 1):
-		var ang: float = base_a + lerpf(-half_angle, half_angle, float(i) / float(rays))
-		var dir_v := Vector2(cos(ang), sin(ang))
-		var hit_d: float = max_dist
-		if tile_world != null:
-			var step_px: float = 10.0
-			var d_cur: float = 12.0
-			while d_cur < max_dist:
-				var probe: Vector2 = origin + dir_v * d_cur
-				var tc: Vector2i = tile_world.world_to_tile(probe)
-				if tile_world.is_solid(tc.x, tc.y):
-					hit_d = d_cur + 4.0
-					break
-				d_cur += step_px
-		poly.append(origin + dir_v * hit_d)
+		var angle := lerpf(-half_angle, half_angle, float(i) / rays)
+		var ray := direction.rotated(angle)
+		var reach := _headlamp_reach(origin, ray, max_dist)
+		if reach == 0.0: continue
+		poly.append(origin + ray * reach)
 		cols.append(Color(col.r, col.g, col.b, 0.0))
+	# A lamp pressed into rock can have no forward-facing drawable area.
 	if poly.size() >= 3:
 		_active_light_layer.draw_polygon(poly, cols)
+
+
+func _headlamp_reach(origin: Vector2, direction: Vector2, max_dist: float) -> float:
+	if tile_world == null: return max_dist
+	var start := tile_world.world_to_tile(origin)
+	if tile_world.is_solid(start.x, start.y): return 0.0
+	var distance := 0.0
+	while distance < max_dist:
+		var next := minf(distance + 4.0, max_dist)
+		var cell := tile_world.world_to_tile(origin + direction * next)
+		if tile_world.is_solid(cell.x, cell.y): return distance
+		distance = next
+	return distance
 
 
 func _draw_ambient_particles() -> void:

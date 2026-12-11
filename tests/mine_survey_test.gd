@@ -16,6 +16,20 @@ static func run(host: Node, check: Callable) -> void:
 	host.add_child(raid)
 	raid.set_process(false)
 	raid.player.set_physics_process(false)
+	raid._update_extractions_and_prompts(0.0)
+	check.call(raid.guide_tracker._last_step == "extract_loot" and not raid.guide_tracker._mine_has_cargo,
+		"Mine guidance starts at searching while the estate's first conversation is still pending")
+	GameState.backpack.add_item_auto("ore_copper", 1, false, true, true)
+	raid._update_extractions_and_prompts(0.0)
+	check.call(raid.guide_tracker._mine_has_cargo and raid.guide_tracker._title_lbl.text == "携带物资，前往撤离点",
+		"Newly recovered goods change the tutorial to the extraction objective")
+	raid.story_banner.show_line("深渊手记", "测试矿内说明")
+	raid.hud.context_prompt = "E  竖井闸门"
+	await host.get_tree().process_frame
+	raid.hud._update_dynamic_labels()
+	check.call(raid.hud._prompt_lbl.get_global_rect().end.y < raid.story_banner.visible_top(),
+		"Extraction interaction remains above the active narration ribbon")
+	raid.story_banner._process(12.0)
 	var map := raid.map_overlay
 	var exits := {}
 	for ext in raid.extractions: exits[ext.id] = ext
@@ -59,6 +73,8 @@ static func run(host: Node, check: Callable) -> void:
 	map._route_widgets[cart.id].button.pressed.emit()
 	check.call(map.tracked_exit == cart.id and map._guide_id == cart.id and "缺" in map._guide_label.text and not cart.active,
 		"An explicit cart bearing keeps the fare warning without starting or paying for a ride")
+	check.call(map._route_list.get_child(0) == route_row and route_row.button_pressed,
+		"The pinned exit moves above alternatives while keeping its unavailable fare state")
 	map._auto.pressed.emit()
 	GameState.gold = int(cart.fare)
 	raid._refresh_survey()
@@ -166,6 +182,7 @@ static func run(host: Node, check: Callable) -> void:
 	raid.player.position = raid.extractions.filter(func(e): return e.id == "ext_nobag")[0].pos
 	map.toggle_full_map()
 	raid._try_interact_in_raid()
+	raid._update_vent_hold(raid.LEAVE_PACK_HOLD + 0.01,raid.player.position - Vector2(0,14),true)
 	raid._refresh_survey()
 	check.call(map._routes.ext_nobag.ready and not raid._has_pack() and map._guide_id == "ext_nobag",
 		"Once the physical bag is left behind, the same vent becomes immediately usable")

@@ -273,11 +273,11 @@ static func item_icon(id: String) -> Texture2D:
 	return _icons[id]
 
 
-static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable, transfer := Callable(), at_home := false, anchor_to_slot := false, local_anchor := Vector2.INF) -> void:
+static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable, transfer := Callable(), at_home := false, anchor_to_slot := false, local_anchor := Vector2.INF, inspect := Callable()) -> void:
 	var menu := PopupMenu.new()
 	owner.add_child(menu)
 	var loose := GearCraft.PARTS.has(item.def_id)
-	if loose and transfer.is_valid(): menu.add_item("安装到武器…",2)
+	if inspect.is_valid(): menu.add_item("查看武器插槽",3)
 	menu.add_item(primary_label,0)
 	if not loose and not item.sockets.is_empty():
 		if transfer.is_valid(): menu.add_item("移装到另一把武器…",2)
@@ -285,6 +285,7 @@ static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory,
 	menu.id_pressed.connect(func(id: int):
 		if id == 0: primary.call()
 		elif id == 2: transfer.call()
+		elif id == 3: inspect.call()
 		elif id == 1:
 			var result := GameState.strip_parts(item,dest,"",at_home)
 			owner.tooltip_text = result.msg

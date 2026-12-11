@@ -136,8 +136,8 @@ func ammo_penetration_bonus(ammunition: Dictionary) -> int:
 	return maxi(0, int(ammunition.get("pen_level",1)) - int(_lookup_def(def_id).get("pen_level",1)))
 
 
-func magazine_capacity(excluding_slots: Array = []) -> int:
-	var extra := bonus("mag")
+func magazine_capacity(excluding_slots: Array = [], fitting_bonus := 0) -> int:
+	var extra := bonus("mag") + fitting_bonus
 	for slot in excluding_slots:
 		var part: Dictionary = sockets[slot]
 		extra -= int(GearCraft.PARTS[part.def_id][6].get("mag", 0))

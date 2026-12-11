@@ -5,6 +5,8 @@ extends Control
 signal case_open_requested(item: ItemInstance)
 signal equipment_changed
 signal part_transfer_requested(item: ItemInstance)
+signal weapon_page_requested(item: ItemInstance)
+signal fitting_finished(message: String, ok: bool)
 signal carry_changed
 signal operation_denied(message: String)
 signal item_discarded(inst: ItemInstance)
@@ -15,6 +17,8 @@ static var drag_state: Dictionary = {}
 var inventory: GridInventory
 var stash_category := 0
 var quick_target_inv: GridInventory
+var quick_transfer_override: Callable
+var loot_fitting_source := false
 var storage_mode := false
 var opened_case_uid := -1
 var allow_equip_right_click := true
@@ -31,11 +35,11 @@ var _unknown := InventorySkin.symbol("sealed")
 
 static func cancel_drag_restore() -> void:
 	if drag_state.is_empty(): return
-	var source: TarkovGridView = drag_state.source_view
+	var source: Control = drag_state.source_view
 	drag_state.clear()
 	if is_instance_valid(source):
 		source.queue_redraw()
-		source.carry_changed.emit()
+		if source is TarkovGridView: source.carry_changed.emit()
 
 
 static func rotate_active_drag() -> bool:
@@ -162,7 +166,7 @@ func _gui_input(event: InputEvent) -> void:
 	if inventory == null or not (event is InputEventMouseButton): return
 	if not event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT and not drag_state.is_empty():
-			_try_commit_drag_release_globally()
+			_try_commit_drag_release_globally(get_global_transform() * event.position)
 			accept_event()
 		return
 	var cell := _cell_at(event.position)
@@ -203,27 +207,26 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
-func _try_commit_drag_release_globally() -> void:
+func _try_commit_drag_release_globally(mpos := Vector2.INF) -> void:
+	release_drag_at(self,mpos if mpos.is_finite() else get_global_mouse_position())
+
+
+static func release_drag_at(source: Control, mpos: Vector2) -> void:
 	if drag_state.is_empty(): return
-	var root_win: Node = get_parent()
-	while root_win != null and not (root_win is CanvasLayer) and root_win.get_parent() != get_tree().root:
+	var root_win: Node = source.get_parent()
+	while root_win != null and not (root_win is CanvasLayer) and root_win.get_parent() != source.get_tree().root:
 		root_win = root_win.get_parent()
 	if root_win == null:
-		root_win = get_tree().current_scene
-	var mpos := get_global_mouse_position()
-	var carried: ItemInstance = drag_state.get("inst")
+		root_win = source.get_tree().current_scene
 	# 1. Check EquipmentSlot drop target on press-drag-release
 	var target_slot := _find_equip_slot_at(root_win, mpos)
-	if target_slot != null and carried != null and target_slot.accepts(carried):
-		var src_view: TarkovGridView = drag_state.get("source_view")
-		cancel_drag_restore()
-		if is_instance_valid(src_view):
-			src_view.equip_instance(carried, target_slot.key)
+	if target_slot != null:
+		if not drag_state.has("socket_weapon") or target_slot != source: target_slot.drop_held_item()
 		return
 	# 2. Check TarkovGridView drop target on press-drag-release (if moved to another grid or cell)
 	var target_grid := _find_grid_view_at(root_win, mpos)
 	if target_grid != null:
-		var tcell := target_grid._cell_at(target_grid.get_local_mouse_position())
+		var tcell := target_grid._cell_at(target_grid.get_global_transform().affine_inverse() * mpos)
 		if tcell.x >= 0:
 			var press_v: Variant = drag_state.get("press_view")
 			var press_c: Vector2i = drag_state.get("press_cell", Vector2i(-99, -99))
@@ -296,6 +299,22 @@ func _merge_space(item: ItemInstance, target: ItemInstance) -> int:
 	return maxi(0,int(ItemDB.get_item(item.def_id).get("max_stack",1))-target.count)
 
 
+static func is_fitting_drop(part: ItemInstance, weapon: ItemInstance) -> bool:
+	return weapon != null and GearCraft.PARTS.has(part.def_id) and ItemDB.get_item(weapon.def_id).cat == "weapon"
+
+
+static func install_held_part(weapon: ItemInstance, include_stash: bool) -> Dictionary:
+	if drag_state.has("socket_weapon"): return {"ok":false,"msg":"请先把配件拖回背包"}
+	var source_view := drag_state.get("source_view") as TarkovGridView
+	var origin: GridInventory = drag_state.get("source_inv")
+	var open_loot: GridInventory
+	if is_instance_valid(source_view) and source_view.loot_fitting_source and source_view.is_visible_in_tree():
+		if source_view.inventory == origin: open_loot = origin
+	var result := GameState.fit_part(weapon,drag_state.get("inst"),origin,include_stash,open_loot,true)
+	if result.ok: cancel_drag_restore()
+	return result
+
+
 func _handle_left_click(cx: int, cy: int) -> void:
 	var target := inventory.get_at(cx,cy)
 	if not matches_category(target): return
@@ -309,10 +328,24 @@ func _handle_left_click(cx: int, cy: int) -> void:
 		carry_changed.emit()
 		AudioManager.play_sfx("sfx_pack",-8.0,0.15)
 	else:
+		if drag_state.has("socket_weapon"):
+			var fitting: ItemInstance = drag_state.inst
+			var result := GameState.remove_fitting_at(drag_state.socket_weapon,drag_state.socket_key,
+				fitting.uid,inventory,Vector2i(cx,cy),stash_access)
+			if result.ok: cancel_drag_restore()
+			UiFeedback.result(self,result.ok,"sfx_fit")
+			fitting_finished.emit(result.msg,result.ok)
+			return
 		var item: ItemInstance = drag_state.inst
 		var source: GridInventory = drag_state.source_inv
 		if source.get_by_uid(item.uid) != item:
 			cancel_drag_restore()
+			return
+		if is_fitting_drop(item,target):
+			var result := install_held_part(target,stash_access)
+			UiFeedback.result(self,result.ok,"sfx_fit")
+			fitting_finished.emit(result.msg,result.ok)
+			queue_redraw()
 			return
 		var rot: bool = drag_state.cur_rot
 		var origin: Vector2i = Vector2i(cx, cy) - drag_state.grab_cell
@@ -383,16 +416,21 @@ func _handle_right_click(cx: int, cy: int) -> void:
 		return
 	var cat := str(ItemDB.get_item(hit.def_id).get("cat",""))
 	var slot := GameState.slot_for_item_def(hit.def_id)
-	var loose_fitting := cat == "mod" and part_transfer_requested.has_connections()
-	if (loose_fitting or not hit.sockets.is_empty()) and inventory in [GameState.backpack,GameState.stash,GameState.rig_inv,GameState.safe_box]:
+	if cat == "mod": return
+	var carried_inventory := inventory in [GameState.backpack,GameState.stash,GameState.rig_inv,GameState.safe_box]
+	var can_inspect := cat == "weapon" and weapon_page_requested.has_connections()
+	if carried_inventory and (can_inspect or not hit.sockets.is_empty()):
 		var equip := allow_equip_right_click and not slot.is_empty()
 		var primary := func():
 			if inventory.get_by_uid(hit.uid) != hit: return
 			if equip: equip_instance(hit,slot)
 			else: _quick_transfer_at(hit.gx,hit.gy)
 		var transfer := func(): part_transfer_requested.emit(hit)
+		var inspect := func(): weapon_page_requested.emit(hit)
 		var eq_verb := "装备至副手" if slot == "secondary" else "装备至主手"
-		InventorySkin.weapon_menu(self,hit,inventory,eq_verb if equip else "快速转移",primary,transfer if part_transfer_requested.has_connections() else Callable(),stash_access)
+		InventorySkin.weapon_menu(self,hit,inventory,eq_verb if equip else "快速转移",primary,
+			transfer if part_transfer_requested.has_connections() else Callable(),stash_access,false,Vector2.INF,
+			inspect if can_inspect else Callable())
 		return
 	if allow_equip_right_click and not slot.is_empty():
 		equip_instance(hit,slot)
@@ -414,6 +452,9 @@ func _rejection(id: String) -> String:
 func _quick_transfer_at(cx: int, cy: int) -> void:
 	var hit := inventory.get_at(cx,cy)
 	if hit == null or not hit.searched:
+		return
+	if quick_transfer_override.is_valid():
+		quick_transfer_override.call(hit)
 		return
 	if not storage_mode and inventory != GameState.keychain and ItemDB.is_keychain_item(hit.def_id):
 		if inventory.transfer_to(hit, GameState.keychain) > 0:
@@ -506,7 +547,7 @@ func _draw() -> void:
 			else:
 				var at := Rect2((center - Vector2.ONE * side * 0.5).round(), Vector2.ONE * side)
 				draw_texture_rect(_unknown, at, false, InventorySkin.MUTED)
-	if _hover_cell.x<0: return
+	if _hover_cell.x<0 or (picked == null and has_focus() and UiFeedback.navigating): return
 	if picked == null:
 		var it := inventory.get_at(_hover_cell.x,_hover_cell.y)
 		if not matches_category(it): return
@@ -518,7 +559,10 @@ func _draw() -> void:
 		var footprint := _rect_at(origin,picked.get_size_for_rot(rot))
 		var fits := inventory.can_place(picked,origin.x,origin.y,rot)
 		var target := inventory.get_at(_hover_cell.x,_hover_cell.y)
-		if _merge_space(picked,target) > 0:
+		if is_fitting_drop(picked,target):
+			footprint = _rect_at(Vector2i(target.gx,target.gy),target.get_size())
+			fits = not drag_state.has("socket_weapon") and not loot_fitting_source and GameState.fitting_problem(target,picked,true).is_empty()
+		elif _merge_space(picked,target) > 0:
 			footprint = _rect_at(Vector2i(target.gx,target.gy),target.get_size())
 			rot = target.rotated
 			fits = true

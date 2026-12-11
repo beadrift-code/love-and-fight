@@ -5,6 +5,7 @@ extends RefCounted
 var source: ItemInstance
 var target: ItemInstance
 var origin: GridInventory
+var open_loot: GridInventory
 var at_home := false
 var moving := {}
 var staying := {}
@@ -29,13 +30,17 @@ static func fittings(item: ItemInstance) -> Dictionary:
 	return item.sockets
 
 
-static func preview(donor: ItemInstance, receiver: ItemInstance, include_stash: bool) -> WeaponPartTransfer:
+static func preview(donor: ItemInstance, receiver: ItemInstance, include_stash: bool,
+		open_container: GridInventory = null) -> WeaponPartTransfer:
 	var plan := WeaponPartTransfer.new()
 	plan.source = donor
 	plan.target = receiver
 	plan.at_home = include_stash
+	plan.open_loot = open_container
 	var owned := GameState.owned_gear(include_stash)
 	if donor != null and GearCraft.PARTS.has(donor.def_id):
+		if not include_stash and open_container != null and open_container.get_by_uid(donor.uid) == donor:
+			plan.origin = open_container
 		for grid in GameState.owned_grids(include_stash, false):
 			if grid.get_by_uid(donor.uid) == donor:
 				plan.origin = grid
@@ -80,20 +85,19 @@ static func preview(donor: ItemInstance, receiver: ItemInstance, include_stash: 
 
 func commit() -> Dictionary:
 	if not problem.is_empty(): return {"ok":false, "msg":problem}
-	var current := preview(source, target, at_home)
+	var current := preview(source, target, at_home, open_loot)
 	if not current.problem.is_empty(): return {"ok":false, "msg":current.problem}
 	var fit_changed := origin != current.origin or moving != current.moving or staying != current.staying
 	var receiver_changed := target_after.affixes != current.target_after.affixes or target_after.sockets != current.target_after.sockets
 	var refund_changed := surplus != current.surplus or ammo_id != current.ammo_id or returns != current.returns
 	if fit_changed or receiver_changed or refund_changed:
 		return {"ok":false, "msg":"配件或退弹位置已变动，请核对新预览"}
-	if origin != null: return GameState.fit_part(target, source, origin, at_home)
+	if origin != null: return GameState.fit_part(target, source, origin, at_home, open_loot)
 	for slot: String in moving:
 		target.sockets[slot] = source.sockets[slot]
 		source.sockets.erase(slot)
 	if surplus > 0:
 		var mag := GameState.loaded_magazine(source)
-		mag.count -= surplus
-		GameState.store_returned_rounds(ammo_id, returns)
+		GameState.store_returned_rounds(ammo_id, returns, GameState.take_magazine_rounds(mag,surplus))
 	GameState.state_changed.emit()
 	return {"ok":true, "msg":"已移装 %d 件配件%s" % [moving.size(), "，退回 %d 发弹药" % surplus if surplus > 0 else ""]}

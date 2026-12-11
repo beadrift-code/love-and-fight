@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/boss_arena.gd" id="1"]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/backgrounds/boss_arenas/fungal_colossus.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/monsters/arenas/fungal_colossus.png" id="3"]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/monsters/arenas/fungal_colossus_rooted.png" id="4"]
+
+[node name="SporeCradle" type="Node2D"]
+script = ExtResource("1")
+boss_kind = "mini_fungal_colossus"
+title = "菌核温床"
+depth = 2
+biome = "fungal"
+room_tiles = Vector2i(60, 24)
+wall_tile = 7
+background_tile = 7
+stone = Color(0.17255, 0.28627, 0.2902, 1)
+trim = Color(0.45882, 0.64314, 0.54118, 1)
+light = Color(0.58824, 0.95686, 0.76078, 1)
+recovery = 0.92
+shelves = Array[Vector3i]([Vector3i(6, 2, 7), Vector3i(16, 2, 5), Vector3i(22, 2, 5), Vector3i(33, 2, 5), Vector3i(39, 2, 5), Vector3i(48, 2, 7), Vector3i(10, 5, 5), Vector3i(19, 6, 5), Vector3i(25, 5, 3), Vector3i(32, 5, 4), Vector3i(38, 6, 5), Vector3i(46, 5, 5), Vector3i(53, 5, 4), Vector3i(8, 10, 5), Vector3i(16, 12, 4), Vector3i(23, 10, 4), Vector3i(33, 10, 4), Vector3i(40, 12, 5), Vector3i(50, 10, 5)])
+boss_size = 1.55
+base_hp = 1170
+contact_damage = 32
+damage_scale = 1.28
+illustration = ExtResource("2")
+boss_frames = ExtResource("3")
+phase_two_art = ExtResource("4")

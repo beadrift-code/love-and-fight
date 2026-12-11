@@ -1,6 +1,10 @@
 extends Node
 ## Standalone scene-handoff regression. LAF_REVIEW_DIR optionally receives native viewport captures.
 
+# This map stocks both finds through its live container catalogue.
+const EXPEDITION_SEED := 461406
+const DISPATCH_FIND := "find_abbess_pearl_veil"
+
 var _checks := 0
 var _failures := 0
 
@@ -76,6 +80,7 @@ func _search_native_find(raid: AbyssRaidScene, id: String) -> bool:
 	var world := raid.tile_world
 	var data := ItemDB.get_item(id)
 	for chest in raid.chests:
+		if chest.locked: continue
 		var grid: GridInventory = chest.container
 		if grid.count_def(id)==0: continue
 		var cell := world.world_to_tile(chest.pos-Vector2(0,1))
@@ -253,10 +258,14 @@ func _sell_and_exhibit(home: HomesteadScene) -> void:
 	_tap_key(KEY_ENTER)
 	var balance := GameState.gold
 	var standing := int(GameState.merchant_spent.furniture)
-	var sextant: ItemInstance = box.items.filter(func(it): return it.def_id == "find_star_sextant")[0]
-	shop._tiles["sell%d" % sextant.uid].pressed.emit()
-	_check(GameState.gold == balance + 295 and GameState.merchant_spent.furniture == standing + 295 and box.get_by_uid(sextant.uid) == null and box.get_by_uid(red.uid) == red,
-		"Only the selected dispatched sextant is sold for 295 copper, leaving the recovered red in the case")
+	var deliveries := box.items.filter(func(it): return it.def_id == DISPATCH_FIND)
+	_check(deliveries.size() == 1, "The dispatched antique arrives in the curio case")
+	if deliveries.size() != 1: return
+	var dispatched: ItemInstance = deliveries[0]
+	var expected_sale := roundi(float(ItemDB.get_item(DISPATCH_FIND).sell_value) * 1.2)
+	shop._tiles["sell%d" % dispatched.uid].pressed.emit()
+	_check(GameState.gold == balance + expected_sale and GameState.merchant_spent.furniture == standing + expected_sale and box.get_by_uid(dispatched.uid) == null and box.get_by_uid(red.uid) == red,
+		"Only the dispatched antique is sold with its furniture-shop premium, leaving the recovered red in the case")
 	shop.close_modal()
 	var fog: float = GameState.get_accessory_modifiers().fog_radius_bonus
 	_visit(home, "manor")
@@ -280,7 +289,7 @@ func _sell_and_exhibit(home: HomesteadScene) -> void:
 	_check(stage.gallery_slots(gallery).any(func(slot): return slot.id == "find_oldmoon_astrolabe") and is_equal_approx(GameState.get_accessory_modifiers().fog_radius_bonus, fog + 0.1),
 		"Mounting the remaining astrolabe at the actual gallery displays it in the estate and enables its exploration aura")
 	_check(SaveSystem.load_game() and GameState.displayed_trophies.has(red.def_id) and GameState.museum_collection.get(red.def_id) == 1
-		and GameState.gold == balance + 295 and GameState.count_all_owned(red.def_id) == 0 and GameState.count_all_owned(sextant.def_id) == 0,
+		and GameState.gold == balance + expected_sale and GameState.count_all_owned(red.def_id) == 0 and GameState.count_all_owned(dispatched.def_id) == 0,
 		"Reloading preserves the finished sale, the gallery mount and the original extraction stamp")
 
 
@@ -312,6 +321,7 @@ func _board_cart(raid: AbyssRaidScene, cart: Dictionary) -> void:
 	player.position = boarding
 	player.velocity = Vector2.ZERO
 	raid.cam.reset_smoothing()
+	if best < 30.0: player.perform_secondary_action(cart.pos)
 	_tap_key()
 	_check(cart.active,"The interaction key did not start the actual cart")
 	for frame in 180:
@@ -320,8 +330,11 @@ func _board_cart(raid: AbyssRaidScene, cart: Dictionary) -> void:
 		for enemy: CaveEnemy in get_tree().get_nodes_in_group("enemy"):
 			if enemy.hp<=0 or enemy.position.distance_to(player.position)>43: continue
 			var aim := enemy.position + Vector2(0,-14)
-			if enemy._telegraph_t>0 and enemy._telegraph_t<0.2: player.perform_secondary_action(aim)
-			elif player._melee_phase == PlayerSide.MeleePhase.NONE: player.perform_primary_action(aim)
+			var close_contact := enemy.position.distance_to(player.position) <= enemy.hit_radius + 12.0
+			if (close_contact and player._invuln_timer <= 0.08) or (enemy._telegraph_t>0 and enemy._telegraph_t<0.2):
+				player.perform_secondary_action(aim)
+			elif not close_contact and player._melee_phase == PlayerSide.MeleePhase.NONE:
+				player.perform_primary_action(aim)
 			break
 
 
@@ -356,12 +369,15 @@ func _run() -> void:
 	var entry := GameState.departure_quote("crypt")
 	var balance := GameState.gold
 	var seed_text := OS.get_environment("LAF_EXPEDITION_SEED")
-	var map_seed := seed_text.to_int() if seed_text.is_valid_int() else 460541
+	var map_seed := seed_text.to_int() if seed_text.is_valid_int() else EXPEDITION_SEED
 	# Exercise the regular lift and story transition with a reproducible map.
 	_check(home.departure_modal.chosen.is_connected(home._depart_on_route),"The lift must be wired to the production departure handler")
 	home.departure_modal.chosen.disconnect(home._depart_on_route)
 	home.departure_modal.chosen.connect(home._depart_on_route.bind(map_seed))
+	_check(home.departure_modal._launch.disabled,"Departure requires an explicit destination")
 	home.departure_modal._buttons.crypt.pressed.emit()
+	_check(home.departure_modal.visible and home.departure_modal._buttons.crypt.button_pressed and not home.departure_modal._launch.disabled and GameState.gold == balance,"Selecting a mine is reversible and does not charge the fare")
+	home.departure_modal._launch.pressed.emit()
 	if home.story_modal.visible: home.story_modal._advance()
 	var raid := await _wait_scene(MINE) as AbyssRaidScene
 	if raid == null: return _finish()
@@ -376,7 +392,7 @@ func _run() -> void:
 	await _capture("p4-field-pack.png")
 	_tap_key(KEY_TAB)
 	if not await _search_native_find(raid,"find_oldmoon_astrolabe"): return _finish()
-	if not await _search_native_find(raid,"find_star_sextant"): return _finish()
+	if not await _search_native_find(raid,DISPATCH_FIND): return _finish()
 	raid.player.position = raid.underground_camp.pos + Vector2(0,14)
 	raid.cam.reset_smoothing()
 	_tap_key()
@@ -384,8 +400,8 @@ func _run() -> void:
 		_check(false,"The camp counter failed to open via the interaction key")
 		return _finish()
 	for tile: ShopOfferTile in raid.camp_modal._slots.get_children():
-		if tile.offer.item=="find_star_sextant": tile.pressed.emit()
-	_check(raid.camp_modal._quote.get("id")=="find_star_sextant","Selecting the sextant did not update the cargo quote")
+		if tile.offer.item==DISPATCH_FIND: tile.pressed.emit()
+	_check(raid.camp_modal._quote.get("id")==DISPATCH_FIND,"Selecting the antique did not update the cargo quote")
 	await _capture("p4-mine-camp.png")
 	raid.camp_modal._send.pressed.emit()
 	raid.camp_modal.close_modal()
@@ -403,7 +419,7 @@ func _run() -> void:
 	_check(report.blocks_mined>0 and report.finds.any(func(e): return e.id=="ore_copper") and GameState.museum_collection.has("ore_copper"),"The return slip records both the mined seam and its extracted ore")
 	_check(report.kills >= 1 and report.finds.any(func(e): return e.id == trophy and e.qty == 1) and GameState.museum_collection.get(trophy) == 1,
 		"The completed cart countdown must settle the guard kill and physically recovered trophy")
-	_check(home.report_modal.visible and report.get("first_reds",[])==["find_oldmoon_astrolabe"] and report.shipment.id=="find_star_sextant"
+	_check(home.report_modal.visible and report.get("first_reds",[])==["find_oldmoon_astrolabe"] and report.shipment.id==DISPATCH_FIND
 		and report.entry_fee==entry.fee and report.exit_fee==cart.fare and GameState.gold==balance-int(entry.fee)-MineCamp.POSTAGE-int(cart.fare),
 		"Returning across the actual scene transition did not preserve the ticket, parcel, postage and first-red stamp")
 	await _capture("p4-expedition-return.png")
@@ -422,7 +438,7 @@ func _run() -> void:
 	home = await _wait_scene(HOME) as HomesteadScene
 	if home == null: return _finish()
 	_check(home.report_modal.visible and home.report_modal._store.disabled and home.report_modal._sell.disabled and GameState.gold==gold
-		and GameState.count_all_owned("find_oldmoon_astrolabe")==1 and GameState.count_all_owned("find_star_sextant")==1,"Continuing the dispatched estate duplicated or lost its deposit")
+		and GameState.count_all_owned("find_oldmoon_astrolabe")==1 and GameState.count_all_owned(DISPATCH_FIND)==1,"Continuing the dispatched estate duplicated or lost its deposit")
 	if not _press(home.report_modal,"返回庄园"): return _finish()
 	_check(not home.player.controls_locked and SaveSystem.load_game() and GameState.last_raid_report.is_empty(),"Acknowledging the saved return did not restore normal estate controls")
 	_check(GameState.museum_collection.get(trophy) == 1 and GameState.count_all_owned(trophy) >= 1 and GameState.discovered_mobs.has("skeleton"),"Reloading home keeps the combat trophy, its extraction stamp and the defeated guard in the codex")

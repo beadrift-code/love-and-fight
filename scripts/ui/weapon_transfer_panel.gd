@@ -5,6 +5,7 @@ signal applied(message: String)
 
 var _source: ItemInstance
 var _at_home := false
+var _open_loot: GridInventory
 var _choices: Array[ItemInstance] = []
 var _plan: WeaponPartTransfer
 var _picker: OptionButton
@@ -89,16 +90,17 @@ func _weapon_card(parent: Control, receiver: bool) -> void:
 		_from_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
-func open_for(donor: ItemInstance, include_stash: bool) -> void:
+func open_for(donor: ItemInstance, include_stash: bool, open_loot: GridInventory = null) -> void:
 	_source = donor
 	_at_home = include_stash
+	_open_loot = open_loot
 	var loose := GearCraft.PARTS.has(donor.def_id)
 	_title.text = "安装配件" if loose else "配件移装"
 	_from_title.text = GearCraft.SLOT_NAMES[GearCraft.PARTS[donor.def_id][1]] if loose else "原武器"
 	_from_art.texture = InventorySkin.item_preview(donor.def_id)
 	_from_name.text = ItemDB.get_item(donor.def_id).name
 	_from_name.add_theme_color_override("font_color", ItemDB.get_rarity_info(donor.display_grade()).color)
-	_from_place.text = GameState.gear_location(donor)
+	_from_place.text = "当前容器" if _open_loot != null and _open_loot.get_by_uid(donor.uid) == donor else GameState.gear_location(donor)
 	_fill_targets()
 	show()
 	if _picker.disabled: _close.grab_focus()
@@ -131,7 +133,7 @@ func _fill_targets(preferred_uid := -1) -> void:
 
 func _select(index: int) -> void:
 	var target: ItemInstance = _choices[index] if index >= 0 and index < _choices.size() else null
-	_plan = WeaponPartTransfer.preview(_source, target, _at_home)
+	_plan = WeaponPartTransfer.preview(_source, target, _at_home, _open_loot)
 	_to_art.texture = InventorySkin.item_preview(target.def_id) if target != null else null
 	_to_place.text = GameState.gear_location(target) if target != null else ""
 	if target != null:
@@ -210,6 +212,7 @@ func _commit() -> void:
 	if not is_visible_in_tree() or _apply.disabled: return
 	var result := _plan.commit()
 	if not result.ok:
+		UiFeedback.result(_notice, false, "")
 		_fill_targets(_plan.target.uid if _plan.target != null else -1)
 		_notice.text = result.msg
 		_notice.add_theme_color_override("font_color", InventorySkin.DANGER)
@@ -224,12 +227,18 @@ func dismiss() -> void:
 	_choices.clear()
 	_source = null
 	_plan = null
+	_open_loot = null
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or not (event is InputEventKey and event.pressed and not event.echo): return
+	if not is_visible_in_tree(): return
+	if event.is_action_pressed("ui_cancel"):
+		dismiss()
+		get_viewport().set_input_as_handled()
+		return
+	if not (event is InputEventKey and event.pressed and not event.echo): return
 	match event.keycode:
-		KEY_ESCAPE, KEY_I: dismiss()
+		KEY_I: dismiss()
 		KEY_TAB:
 			var controls: Array[Button] = [_close]
 			if not _picker.disabled: controls.append(_picker)

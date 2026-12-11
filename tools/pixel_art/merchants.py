@@ -1,12 +1,13 @@
-"""Counter portraits and four in-world trade gestures for each vendor."""
-from pathlib import Path
+"""Counter portraits and distinct trade gestures for the three street vendors."""
 from PIL import Image
+
 from .canvas import SPRITES, strip, save
-from .people import figure
+from .street_people import MASTERS, register_poses, trade_poses
 
 
 def build():
-    faces = Image.open(Path(__file__).parent / "masters/merchants.png")
-    save(faces, "portraits/market_merchants.png")
-    for kind, file in (("smith", "npc_smith"), ("alchemy", "npc_alchemist"), ("furniture", "npc_carpenter")):
-        strip([figure(kind, frame) for frame in range(4)]).save(SPRITES / f"characters/{file}.png")
+    with Image.open(MASTERS / "merchants.png") as faces:
+        save(faces, "portraits/market_merchants.png")
+    for row, name in enumerate(("npc_smith", "npc_carpenter", "npc_alchemist")):
+        poses = register_poses(trade_poses()[row], 47, (48, 48))
+        strip(poses).save(SPRITES / "characters" / f"{name}.png")

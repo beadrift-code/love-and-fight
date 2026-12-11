@@ -178,13 +178,14 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			GameState.stamina -= 12.0
 			p._alt_skill_cd = p.weapon_recovery(1.05)
 			p._invuln_timer = maxf(p._invuln_timer, 0.20)
-			if p.rig != null: p.rig.trigger_recoil()
+			var launch := p.begin_ranged_shot(target_pos)
+			var muzzle := launch.origin
+			aim_dir = launch.x
 			WeaponVfx.spawn_afterimage(p.rig, Color(0.52, 0.94, 0.66, 0.55))
 			p.velocity = Vector2(-signf(aim_dir.x if absf(aim_dir.x) > 0.05 else float(p.facing)) * 185.0, -205.0)
 			if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "retreat_shot")
 			AudioManager.play_sfx(shot_sound(subtype), -4.0, 0.1)
 			var sb_lift: float = -0.04 * absf(aim_dir.x) * signf(aim_dir.x)
-			var muzzle := p.weapon_origin(target_pos)
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 30.0, 0.0, subtype)
 			var pr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(sb_lift) * 450.0,
 				int(wdef.get("damage", 18)), 110.0, Color("#6ee08a"), true, 0, 0, false,
@@ -221,13 +222,14 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			var found := GameState.take_magazine_rounds(GameState.primary_mag, 1)
 			GameState.state_changed.emit()
 			p._alt_skill_cd = p.weapon_recovery(1.45)
-			if p.rig != null: p.rig.trigger_recoil()
+			var launch := p.begin_ranged_shot(target_pos)
+			var muzzle := launch.origin
+			aim_dir = launch.x
 			AudioManager.play_sfx(shot_sound(subtype), -2.5, 0.06)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 2.8, 0.10)
 			var c_dmg: int = int(round(float(wdef.get("damage", 22)) * 1.35))
 			var xb_lift: float = -0.025 * absf(aim_dir.x) * signf(aim_dir.x)
-			var muzzle := p.weapon_origin(target_pos)
-			WeaponVfx.spawn_thrust(p.get_parent(), muzzle, aim_dir, 28.0, subtype)
+			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 38.0, 0.0, subtype)
 			var bpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(xb_lift) * 520.0,
 				c_dmg, 275.0, Color("#8ce6eb"), true, 0, 0, false,
 				int(wdef.get("pen_level", 2)) + 1 + GameState.get_extra_pen_bonus(),
@@ -265,14 +267,15 @@ static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vecto
 			var weapon: ItemInstance = GameState.equip_slots.primary
 			p._alt_skill_cd = 1.35
 			p.emit_weapon_noise(wdef)
-			if p.rig != null:
-				p.rig.trigger_recoil()
-				p.rig.trigger_strike(aim_dir, 0, false, "rocket")
+			var launch := p.begin_ranged_shot(target_pos)
+			var muzzle := launch.origin
+			aim_dir = launch.x
+			if p.rig != null: p.rig.trigger_strike(aim_dir, 0, false, "rocket")
 			AudioManager.play_sfx("sfx_rocket_jump", -2.0, 0.06)
-			PhysicsFx.spawn_shell_casing(p.get_parent(), p.tile_world, center, -float(p.facing), true)
-			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, center + aim_dir * 14.0, aim_dir, 8, Color("#ff944d"))
+			p.eject_spent_case(true)
+			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, muzzle, aim_dir, 8, Color("#ff944d"))
 			PhysicsFx.apply_blast_impulse(p.get_parent(), center + aim_dir * 16.0, 56.0, 220.0)
-			WeaponVfx.spawn_muzzle_cone(p.get_parent(), p.weapon_origin(target_pos), aim_dir, 58.0, 0.55, "handcannon")
+			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 58.0, 0.55, "handcannon", p.rig)
 			WeaponVfx.spawn_afterimage(p.rig, Color(1.0, 0.58, 0.32, 0.55))
 			Fx.directional_shake(p.get_tree(), -aim_dir, 4.6, 0.13)
 			p.velocity = -aim_dir * 265.0
@@ -472,10 +475,11 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			var tether := p.consume_tether_crit()
 			var found := GameState.take_magazine_rounds(GameState.primary_mag, shots)
 			GameState.state_changed.emit()
-			if p.rig != null: p.rig.trigger_recoil()
+			var launch := p.begin_ranged_shot(target_pos)
+			var muzzle := launch.origin
+			aim_dir = launch.x
 			AudioManager.play_sfx(shot_sound(subtype), -3.0, 0.08)
 			AudioManager.play_sfx("sfx_dodge", -7.0, 0.08, 0, 1.35)
-			var muzzle := p.weapon_origin(target_pos)
 			AtmosphereEngine.flash(p.get_parent(), muzzle, Color("#6ee08a"), 54.0, 0.13)
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, muzzle, aim_dir, 6, Color("#8ef5a8"))
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 35.0, 0.0, subtype)
@@ -502,7 +506,9 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			var cartridge: String = GameState.primary_mag.ammo_id
 			var found := GameState.take_magazine_rounds(GameState.primary_mag, 1)
 			GameState.state_changed.emit()
-			if p.rig != null: p.rig.trigger_recoil()
+			var launch := p.begin_ranged_shot(target_pos)
+			var muzzle := launch.origin
+			aim_dir = launch.x
 			AudioManager.play_sfx(shot_sound(subtype), -1.5, 0.05)
 			AudioManager.play_sfx("sfx_parry_perfect", -8.0, 0.05, 0, 1.35)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 3.2, 0.11)
@@ -510,7 +516,6 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			var lb_syn: Dictionary = apply_aerial_ranged_synergy(p, "longbow", aim_dir, false)
 			var lb_grav: float = maxf(0.12, float(wdef.get("gravity_scale", 0.22)) * 0.72)
 			var lb_lift: float = -0.018 * absf(aim_dir.x) * signf(aim_dir.x)
-			var muzzle := p.weapon_origin(target_pos)
 			AtmosphereEngine.flash(p.get_parent(), muzzle, Color("#fae078"), 68.0, 0.16)
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, muzzle, aim_dir, 8, Color("#ffe89c"))
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 42.0, 0.22, subtype)
@@ -538,20 +543,22 @@ static func execute_charged_attack(p: PlayerSide, wdef: Dictionary, target_pos: 
 			var cartridge: String = GameState.primary_mag.ammo_id
 			var found := GameState.take_magazine_rounds(GameState.primary_mag, 1)
 			GameState.state_changed.emit()
-			if p.rig != null: p.rig.trigger_recoil()
-			PhysicsFx.spawn_shell_casing(p.get_parent(), p.tile_world, center, -float(p.facing), false)
+			var recoil_x := aim_dir.x
+			var launch := p.begin_ranged_shot(target_pos)
+			var muzzle := launch.origin
+			aim_dir = launch.x
+			p.eject_spent_case(false)
 			AudioManager.play_sfx("sfx_gunshot", -1.2, 0.05)
 			AudioManager.play_sfx("sfx_explosion", -7.5, 0.06, 0, 1.28)
-			AtmosphereEngine.flash(p.get_parent(), p.weapon_origin(target_pos), Color("#ffaa44"), 78.0, 0.16)
-			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, p.weapon_origin(target_pos), aim_dir, 9, Color("#ffc466"))
-			p.apply_weapon_recoil(aim_dir.x * 95.0)
+			AtmosphereEngine.flash(p.get_parent(), muzzle, Color("#ffaa44"), 78.0, 0.16)
+			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, muzzle, aim_dir, 9, Color("#ffc466"))
+			p.apply_weapon_recoil(recoil_x * 95.0)
 			Fx.directional_shake(p.get_tree(), -aim_dir, 4.4, 0.12)
 			Fx.camera_punch_zoom(p.get_tree(), 1.04, 0.09)
 			var ml_syn: Dictionary = apply_aerial_ranged_synergy(p, "matchlock", aim_dir, false)
 			if str(ml_syn["tag"]) != "":
 				CombatReadout.pop(p, &"combo")
-			var muzzle := p.weapon_origin(target_pos)
-			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 46.0, 0.09, subtype)
+			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 46.0, 0.09, subtype, p.rig)
 			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir * 760.0,
 				int(round(base_dmg * 1.38 * float(ml_syn["dmg_mult"]))), 300.0, Color("#fae078"), true, 0,
 				int(wdef.get("pierce", 0)) + 1, false, pen + 1 + int(ml_syn["pen_bonus"]), armor_dmg * 1.55, minf(1.0, 0.55 + float(ml_syn["crit_bonus"])), 0.09)

@@ -68,13 +68,16 @@ static func settle(shown: Dictionary) -> Dictionary:
 	GameState.gold += proceeds
 	GameState.merchant_spent[merchant] = previous_standing + proceeds
 	# Observers see the change only after inventory, money and standing are on disk together.
-	if not SaveSystem.save_game():
+	var state := GameState.to_save_dict()
+	GameState.record_sale_step(state.guide_state)
+	if not SaveSystem.write_save(state):
 		GameState.business = previous_business
 		grid.items.assign(previous_items)
 		GameState.gold -= proceeds
 		if had_standing: GameState.merchant_spent[merchant] = previous_standing
 		else: GameState.merchant_spent.erase(merchant)
 		return {"ok":false, "count":0, "gold":0, "msg":"存档写入失败，货品已保留，可重新出售"}
+	GameState.guide_state = state.guide_state
 	grid.changed.emit()
 	GameState.gold_changed.emit(GameState.gold)
 	GameState.state_changed.emit()

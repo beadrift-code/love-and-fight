@@ -1,7 +1,6 @@
 extends HomesteadScene
-## Isolated furnishing and conversation presets. E talks, V changes resident, Z changes zoom.
+## Isolated furnishing and conversation presets. E talks, V changes resident.
 
-const DETAIL_ZOOM := TileWorld.WORLD_ZOOM * 2.0
 const RESIDENTS := ["vivian", "arachne", "luna", "ignis", "celine"]
 const ROOMS := [
 	["furn_coffin_bed", "furn_wine_cabinet", "furn_crimson_rug"],
@@ -21,12 +20,11 @@ func _ready() -> void:
 	_arrange_room()
 	super._ready()
 	var hint := Label.new()
-	hint.text = "V 换伙伴    Z 切换镜头"
+	hint.text = "V 换伙伴"
 	hint.position = Vector2(9, 41)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.get_child(0).add_child(hint)
 	_stand_by_resident()
-	cam.zoom = DETAIL_ZOOM
 	_frame_conversation(false)
 
 
@@ -35,7 +33,7 @@ func _arrange_room() -> void:
 	var profile := ItemDB.get_girl(gid)
 	var room: Dictionary = GameState.lair_rooms[1]
 	for other: String in RESIDENTS:
-		GameState.girls_state[other].status = "settled" if other == gid else "away"
+		GameState.girls_state[other].status = "visiting" if other == gid else "away"
 		GameState.girls_state[other].lair_idx = 1 if other == gid else -1
 	room.resident_id = gid
 	room.wallpaper = profile.theme
@@ -62,13 +60,7 @@ func _stand_by_resident() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_Z:
-			Fx.finish_camera_punch(cam)
-			cam.zoom = TileWorld.WORLD_ZOOM if cam.zoom == DETAIL_ZOOM else DETAIL_ZOOM
-			_frame_conversation(romance_modal.visible)
-			get_viewport().set_input_as_handled()
-			return
-		if event.keycode == KEY_V and not _any_modal_open() and not build_mode:
+		if event.keycode == KEY_V and not _any_modal_open():
 			_resident_index = (_resident_index + 1) % RESIDENTS.size()
 			_arrange_room()
 			_on_furniture_or_room_updated()

@@ -5,21 +5,42 @@ signal closed
 signal chosen(route: String)
 signal loadout_requested
 
-const Desk := preload("res://scripts/ui/estate_desk.gd")
 var _panel: PanelContainer
 var _routes: HBoxContainer
-var _head: HBoxContainer
-var _tax_cash: Label
-var _tax_total: Label
-var pledges: Array = []
-var tax_confirmed := false
-var _tax: VBoxContainer
-var _tax_route := ""
-var _tax_note: Label
+var _arrears_warning: Label
 var _balance: HBoxContainer
 var _readiness: Label
 var _buttons := {}
 var _briefing: Button
+var _cards := {}
+var _selected_route := ""
+var _ticket: HBoxContainer
+var _destination: Label
+var _launch: Button
+
+class LiftLever extends Control:
+	var engaged := false
+	var armed := false
+
+	func _draw() -> void:
+		var base := Vector2i(10,12)
+		var grip := Vector2i(14,12) if engaged else Vector2i(5,4)
+		var edge := InventorySkin.GOLD if armed else InventorySkin.MUTED
+		draw_rect(Rect2(3,12,14,5),InventorySkin.INK)
+		draw_rect(Rect2(4,13,12,2),InventorySkin.LINE)
+		var steps := maxi(absi(grip.x-base.x),absi(grip.y-base.y))
+		for step in range(steps+1):
+			var at := Vector2(base).lerp(Vector2(grip),float(step)/steps).round()
+			draw_rect(Rect2(at,Vector2(2,2)),edge)
+		draw_rect(Rect2(Vector2(grip)-Vector2(2,2),Vector2(6,4)),InventorySkin.INK)
+		draw_rect(Rect2(Vector2(grip)-Vector2(1,1),Vector2(4,2)),edge)
+
+
+	func set_engaged(value: bool) -> void:
+		engaged = value
+		queue_redraw()
+
+var _lever: LiftLever
 
 
 func _ready() -> void:
@@ -35,9 +56,10 @@ func _ready() -> void:
 	_panel = InventorySkin.panel()
 	center.add_child(_panel)
 	var body := InventorySkin.column(_panel,6)
-	_head = InventorySkin.row(body,8)
-	var head := _head
-	InventorySkin.heading(head,"lantern","竖井调度室").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var head := InventorySkin.row(body,8)
+	var heading := InventorySkin.heading(head,"lantern","竖井调度室")
+	InventorySkin.menu_caption(heading)
+	heading.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_readiness = InventorySkin.label(head,"",InventorySkin.SILVER)
 	_readiness.tooltip_text = "战备按穿戴装备的估值合计，含词条与配件。损毁装备不计入。"
 	_readiness.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -49,8 +71,6 @@ func _ready() -> void:
 	InventorySkin.action(head,"战前配装",_open_loadout).tooltip_text = "查看三套预设、补购费用和配后可去的矿层"
 	InventorySkin.close_button(head,close_modal,"返回庄园 · Esc")
 
-	_tax = InventorySkin.column(body,4)
-	_tax.hide()
 	_routes = InventorySkin.row(body,6)
 	var cards := _routes
 	for id: String in RaidRoutes.ROUTES:
@@ -58,11 +78,14 @@ func _ready() -> void:
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.WELL,route.color.darkened(0.35),5,5))
 		cards.add_child(card)
+		_cards[id] = card
 		var column := InventorySkin.column(card,4)
 		var art := load("res://assets/sprites/ui/lift_%s.png" % id) as Texture2D
 		InventorySkin.picture(column,art,Vector2(152,68),route.landmark)
 		var title := InventorySkin.row(column,3)
-		InventorySkin.label(title,route.name,route.color).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nameplate := InventorySkin.label(title,route.name,route.color)
+		InventorySkin.menu_caption(nameplate)
+		nameplate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		InventorySkin.label(title,route.label,InventorySkin.MUTED)
 		InventorySkin.rule(column)
 		var way := InventorySkin.label(column,route.exit,InventorySkin.SILVER)
@@ -76,27 +99,84 @@ func _ready() -> void:
 		var requirement := int(route.requirement)
 		var threshold := "无战备门槛" if requirement == 0 else "战备 %s%s" % [GameState.format_money(requirement), " 或付维护费" if id == "crypt" else ""]
 		InventorySkin.label(notes,threshold,InventorySkin.MUTED)
-		_buttons[id] = InventorySkin.action(column,"",_choose.bind(id),true)
+		var button := InventorySkin.action(column,"",_select_route.bind(id))
+		button.toggle_mode = true
+		_buttons[id] = button
+
+	_arrears_warning = InventorySkin.label(body,"",InventorySkin.DANGER)
+	_arrears_warning.hide()
+	_ticket = InventorySkin.row(body,8)
+	_destination = InventorySkin.heading(_ticket,"pickaxe","请选择矿层",InventorySkin.SILVER)
+	_destination.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_launch = InventorySkin.action(_ticket,"下矿",func(): _choose(_selected_route),true)
+	InventorySkin.menu_caption(_launch)
+	_launch.custom_minimum_size = Vector2(96,24)
+	_launch.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lever = LiftLever.new()
+	_lever.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_launch.add_child(_lever)
+	_lever.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	_lever.offset_left = 4
+	_lever.offset_top = -10
+	_lever.offset_right = 24
+	_lever.offset_bottom = 10
+	_launch.button_down.connect(_lever.set_engaged.bind(true))
+	_launch.button_up.connect(_lever.set_engaged.bind(false))
 
 
-func open_modal() -> void:
-	pledges.clear()
-	tax_confirmed = false
-	_tax.hide()
-	_routes.show()
-	_head.show()
+func open_modal(message := "") -> void:
+	_selected_route = ""
+	_ticket.show()
+	_launch.disabled = true
+	_lever.armed = false
+	_lever.set_engaged(false)
+	_destination.text = "请选择矿层"
+	_launch.text = "下矿"
+	_launch.tooltip_text = "税款在下矿时结算，可先去庄园账本处理" if EstateBusiness.tax_due_today() else ""
+	var closing := bool(GameState.business.get("foreclosure_armed", false)) and GameState.day == int(GameState.business.get("deadline", 0))
+	_arrears_warning.visible = closing
+	if closing:
+		_arrears_warning.text = "今日是最后宽限日。欠税未清，翌日庄园将被查封。"
+		_launch.text = "仍然下矿"
 	_panel.add_theme_stylebox_override("panel",InventorySkin.frame_style())
 	_panel.custom_minimum_size.x = 0
 	_briefing.button_pressed = false
 	var value := RaidRoutes.readiness(GameState.equip_slots)
-	_readiness.text = "战备 %s" % GameState.format_money(value)
+	_readiness.text = message if not message.is_empty() else "战备 %s" % GameState.format_money(value)
 	InventorySkin.set_money_box(_balance, GameState.gold)
 	for id: String in _buttons:
 		var fare := GameState.departure_quote(id)
 		var button: Button = _buttons[id]
-		button.text = "付 %s 入井" % GameState.format_money(fare.fee) if fare.fee > 0 and fare.ok else fare.msg
+		button.text = "选择 · %s" % GameState.format_money(fare.fee) if fare.fee > 0 and fare.ok else fare.msg
 		button.disabled = not fare.ok
+		button.set_pressed_no_signal(false)
+		_cards[id].add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE,5,5))
 	show()
+	for button: Button in _buttons.values():
+		if not button.disabled:
+			button.grab_focus()
+			break
+
+
+func _select_route(id: String) -> void:
+	if not visible or not _routes.visible or not GameState.departure_quote(id).ok: return
+	var changed := id != _selected_route
+	_selected_route = id
+	var route: Dictionary = RaidRoutes.ROUTES[id]
+	var fee := int(GameState.departure_quote(id).fee)
+	for key: String in _cards:
+		var active := key == id
+		_buttons[key].set_pressed_no_signal(active)
+		_cards[key].add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.TILE if active else InventorySkin.WELL,route.color if active else InventorySkin.LINE,5,5))
+	_destination.text = "%s　·　%s" % [route.name,GameState.format_money(fee) + " 入井" if fee else "免入井费"]
+	_launch.disabled = false
+	_lever.armed = true
+	_lever.queue_redraw()
+	if changed: AudioManager.play_sfx("sfx_lift_selector",-5.0,0.02)
+	_launch.focus_neighbor_top = _launch.get_path_to(_buttons[id])
+	for button: Button in _buttons.values():
+		button.focus_neighbor_bottom = button.get_path_to(_launch)
+
 
 
 func _open_loadout() -> void:
@@ -106,21 +186,11 @@ func _open_loadout() -> void:
 
 
 func _choose(id: String) -> void:
-	if not visible: return
+	if not visible or not RaidRoutes.ROUTES.has(id): return
 	if not GameState.departure_quote(id).ok:
 		open_modal()
 		return
-	if EstateBusiness.tax_due_today() and EstateBusiness.auction().get("active",false):
-		var error := EstateBusiness.settle_lot(true)
-		if not error.is_empty():
-			_readiness.text = error
-			return
-		if not GameState.departure_quote(id).ok:
-			open_modal()
-			return
-	if EstateBusiness.tax_due_today() and not tax_confirmed:
-		_show_tax(id)
-		return
+	AudioManager.play_sfx("sfx_lift_latch",-4.5,0.02)
 	hide()
 	chosen.emit(id)
 
@@ -131,70 +201,6 @@ func close_modal() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	if visible and event.is_action_pressed("ui_cancel"):
 		close_modal()
 		get_viewport().set_input_as_handled()
-
-
-
-func _show_tax(id: String) -> void:
-	_tax_route = id
-	pledges.clear()
-	for child in _tax.get_children():
-		_tax.remove_child(child)
-		child.queue_free()
-	_head.hide()
-	_routes.hide()
-	_panel.add_theme_stylebox_override("panel",Desk.surface())
-	_panel.custom_minimum_size.x = 420
-	Desk.place_header(_tax,"clock","教会税单","第 %d 天" % GameState.day)
-	var amounts := InventorySkin.row(_tax,5)
-	_tax_total = Desk.metric(amounts,"应缴合计","")
-	_tax_cash = Desk.metric(amounts,"可付现金","")
-	_tax_note = Desk.metric(amounts,"结算后","")
-	Desk.label(_tax,"出发矿层 · "+str(RaidRoutes.ROUTES[id].name),Desk.QUIET)
-	var row := InventorySkin.row(_tax,6)
-	var pick := MenuButton.new()
-	pick.text = "选藏品抵扣"
-	Desk.button_style(pick)
-	row.add_child(pick)
-	var menu := pick.get_popup()
-	Desk.popup_style(menu)
-	menu.hide_on_checkable_item_selection = false
-	for item in EstateBusiness.collateral():
-		var value := maxi(1,EstateBusiness.valuation(item)*60/100)
-		menu.add_check_item("%s ×%d　%s" % [ItemDB.get_item(item.def_id).name,item.count,GameState.format_money(value)])
-		menu.set_item_metadata(menu.item_count-1,item.uid)
-	pick.disabled = menu.item_count == 0
-	pick.tooltip_text = "仓库已鉴定藏品按估价六成抵税，多余找零"
-	menu.index_pressed.connect(func(index: int):
-		var uid := int(menu.get_item_metadata(index))
-		var checked := not menu.is_item_checked(index)
-		menu.set_item_checked(index,checked)
-		if checked: pledges.append(uid)
-		else: pledges.erase(uid)
-		_update_tax())
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(space)
-	Desk.button(row,"重选矿层",open_modal)
-	Desk.button(row,"返回筹款",close_modal)
-	Desk.button(row,"确认并下井",func():
-		tax_confirmed = true
-		_choose(_tax_route),true)
-	_tax.show()
-	_update_tax()
-
-
-func _update_tax() -> void:
-	var total := EstateBusiness.tax()+int(GameState.business.get("arrears",0))
-	var cash := mini(total,maxi(0,GameState.gold-int(GameState.departure_quote(_tax_route).fee)))
-	var rest := total-cash
-	for uid in pledges:
-		if rest<=0: break
-		var item := GameState.stash.get_by_uid(int(uid))
-		if item!=null: rest -= maxi(1,EstateBusiness.valuation(item)*60/100)
-	_tax_total.text = GameState.format_money(total)
-	_tax_cash.text = GameState.format_money(cash)
-	_tax_note.text = "欠 "+GameState.format_money(rest) if rest>0 else "找零 "+GameState.format_money(-rest) if rest<0 else "结清"
-	_tax_note.add_theme_color_override("font_color",Desk.RED if rest>0 else Desk.CREAM)

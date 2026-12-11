@@ -1,4 +1,5 @@
 """Paint the native-size hunter, held equipment and first mine bay."""
+import os
 from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw
@@ -38,7 +39,10 @@ def line(draw, points, color, width=1):
 
 
 def save(image, relative):
-    image.resize((image.width * 2, image.height * 2), Image.Resampling.NEAREST).save(SPRITES / relative)
+    target = SPRITES / relative
+    if relative.startswith("characters/held_") and relative != "characters/held_supplies.png" and target.exists() and os.environ.get("FORCE_PROCEDURAL_HELD") != "1":
+        return
+    image.resize((image.width * 2, image.height * 2), Image.Resampling.NEAREST).save(target)
 
 
 # Each leg follows hip, knee, ankle, toe. Far boot first keeps the stride readable.
@@ -123,16 +127,7 @@ def build_hunter():
 
 
 def build_held():
-    if __package__:
-        from .pixel_art.held_illustrations import frame
-    else:
-        from pixel_art.held_illustrations import frame
-    cells = []
-    for item, kind in (("pick_copper", "pick"), ("wpn_shortsword", "sword"), ("wpn_crossbow", "crossbow")):
-        weapon = frame(item, kind, tip=(18,7), size=(20,14), grip=(4,8))
-        cells.append(weapon.resize((40,28), Image.Resampling.NEAREST))
-    cells.extend((hunter.near_sleeve(), hunter.hand()))
-    strip(cells).save(SPRITES / "characters/hunter_held.png")
+    strip([hunter.near_sleeve(), hunter.hand()]).save(SPRITES / "characters/hunter_held.png")
 
 
 def build_inventory_art():

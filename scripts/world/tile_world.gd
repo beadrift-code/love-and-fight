@@ -7,6 +7,7 @@ signal noise_emitted(world_pos: Vector2, radius: float)
 
 const TILE_SIZE: int = 16
 const WORLD_ZOOM := Vector2(0.5, 0.5)
+const CAVE_WALL_MATERIAL := preload("res://scripts/effects/materials/cave_background.tres")
 const CORNER_SIDES := [3, 6, 12, 9]
 const CORNERS := [Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
@@ -34,6 +35,7 @@ enum {
 	T_ROPE = 20,
 	T_CRACKED_FLOOR = 21,
 	T_WEB = 22,
+	T_BRICK_PLATFORM = 23,
 }
 
 enum {
@@ -71,6 +73,7 @@ const TILE_META: Dictionary = {
 	T_ROPE: {"atlas": Vector2i(7, 1), "solid": false, "rope": true, "hp": 10.0, "power": 1, "drop": "item_rope"},
 	T_CRACKED_FLOOR: {"atlas": Vector2i(12, 0), "solid": true, "cracked": true, "hp": 14.0, "power": 1, "drop": ""},
 	T_WEB: {"atlas": Vector2i(13, 0), "solid": false, "web": true, "hp": 8.0, "power": 1, "drop": ""},
+	T_BRICK_PLATFORM: {"atlas": Vector2i(14, 0), "solid": false, "platform": true, "hp": 60.0, "power": 2, "drop": ""},
 }
 
 const BG_ATLAS: Dictionary = {
@@ -87,6 +90,8 @@ const BG_ATLAS: Dictionary = {
 var width: int = 160
 var height: int = 180
 var destructible: bool = true
+var grapple_anchors: Dictionary[Vector2i, bool] = {}
+var ambient_light_floor := Color.BLACK
 var enable_lighting: bool = false
 
 var _fg_grid := PackedByteArray()
@@ -193,6 +198,7 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 	_damage_map.clear()
 	_cracking_tiles.clear()
 	lantern_colors.clear()
+	grapple_anchors.clear()
 	_fixture_lights.clear()
 	_dynamic_lights.clear()
 	_light_dirty = true
@@ -211,6 +217,7 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 		add_child(bg_layer)
 	else:
 		bg_layer.clear()
+	bg_layer.material = CAVE_WALL_MATERIAL if is_destructible and use_lights else null
 
 	if fg_layer == null:
 		fg_layer = TileMapLayer.new()
@@ -270,7 +277,7 @@ func _build_tileset() -> TileSet:
 	ts.add_physics_layer(0)
 	ts.set_physics_layer_collision_layer(0, 1)
 	ts.set_physics_layer_collision_mask(0, 0)
-	# Physics Layer 1 -> collision layer 2 (one-way wooden platforms)
+	# Physics Layer 1 -> collision layer 2 (one-way platforms)
 	ts.add_physics_layer(1)
 	ts.set_physics_layer_collision_layer(1, 2)
 	ts.set_physics_layer_collision_mask(1, 0)
@@ -304,16 +311,17 @@ func _build_tileset() -> TileSet:
 		var ac: Vector2i = m["atlas"]
 		src.create_tile(ac)
 		_solid[tid] = int(bool(m.get("solid", false)))
-		if not _solid[tid] and tid != T_PLATFORM: continue
+		var one_way := bool(m.get("platform", false))
+		if not _solid[tid] and not one_way: continue
 		for v in range(3):
 			for column in range(count):
 				ac = Vector2i(column, 4 + int(tid) * 3 + v)
 				src.create_tile(ac)
 				var data := src.get_tile_data(ac, 0)
-				var layer := 1 if tid == T_PLATFORM else 0
+				var layer := 1 if one_way else 0
 				data.add_collision_polygon(layer)
-				data.set_collision_polygon_points(layer, 0, plat_box if tid == T_PLATFORM else full_box)
-				if tid == T_PLATFORM:
+				data.set_collision_polygon_points(layer, 0, plat_box if one_way else full_box)
+				if one_way:
 					data.set_collision_polygon_one_way(layer, 0, true)
 					data.set_collision_polygon_one_way_margin(layer, 0, 2.0)
 
@@ -352,8 +360,33 @@ func is_solid(tx: int, ty: int) -> bool:
 	return bool(_solid[get_tile(tx, ty)])
 
 
+func is_grapple_surface(cell: Vector2i) -> bool:
+	return grapple_anchors.has(cell) or is_solid(cell.x, cell.y)
+
+
 func is_platform(tx: int, ty: int) -> bool:
-	return get_tile(tx, ty) == T_PLATFORM
+	var tile := get_tile(tx, ty)
+	return tile == T_PLATFORM or tile == T_BRICK_PLATFORM
+
+
+func grapple_target(cell: Vector2i) -> Vector2:
+	var at := tile_to_world_center(cell.x, cell.y)
+	if get_tile(cell.x, cell.y) == T_BRICK_PLATFORM: at.y -= 6.0
+	return at
+
+
+func arena_platform_contact(from: Vector2, to: Vector2) -> Vector2:
+	var a := to_local(from)
+	var b := to_local(to)
+	if b.y <= a.y: return Vector2.INF
+	var first := maxi(0, floori(a.y / TILE_SIZE) + 1)
+	var last := mini(height - 1, floori(b.y / TILE_SIZE))
+	for row in range(first, last + 1):
+		var y := float(row * TILE_SIZE)
+		var x := lerpf(a.x, b.x, (y - a.y) / (b.y - a.y))
+		if get_tile(floori(x / TILE_SIZE), row) == T_BRICK_PLATFORM:
+			return to_global(Vector2(x, y))
+	return Vector2.INF
 
 
 func finish_generation() -> void:
@@ -376,11 +409,12 @@ func _draw_foreground(pos: Vector2i, tid: int) -> void:
 		fg_layer.erase_cell(pos)
 		return
 	var ac: Vector2i = TILE_META[tid]["atlas"]
-	if _solid[tid] or tid == T_PLATFORM:
+	var one_way := tid == T_PLATFORM or tid == T_BRICK_PLATFORM
+	if _solid[tid] or one_way:
 		var x := pos.x
 		var y := pos.y
 		var code := 0
-		if tid == T_PLATFORM:
+		if one_way:
 			for dx in [-1, 1]:
 				var nx: int = x + dx
 				if not is_solid(nx, y) and not is_platform(nx, y):
@@ -489,7 +523,7 @@ func bind_effect_terrain(ink: ShaderMaterial) -> void:
 	ink.set_shader_parameter("foreground", _effect_tiles)
 	ink.set_shader_parameter("tile_size", float(TILE_SIZE))
 	ink.set_shader_parameter("solid_ids", solid_ids)
-	ink.set_shader_parameter("platform_id", T_PLATFORM)
+	ink.set_shader_parameter("platform_ids", (1 << T_PLATFORM) | (1 << T_BRICK_PLATFORM))
 
 
 func world_to_tile(wpos: Vector2) -> Vector2i:
@@ -756,9 +790,9 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 		var row_off: int = y * width
 		for x in range(x0, x1 + 1):
 			var idx: int = row_off + x
-			var r_out: float = clampf(_light_r[idx], 0.0, 1.0)
-			var g_out: float = clampf(_light_g[idx], 0.0, 1.0)
-			var b_out: float = clampf(_light_b[idx], 0.0, 1.0)
+			var r_out: float = clampf(_light_r[idx], ambient_light_floor.r, 1.0)
+			var g_out: float = clampf(_light_g[idx], ambient_light_floor.g, 1.0)
+			var b_out: float = clampf(_light_b[idx], ambient_light_floor.b, 1.0)
 			# Crisp darkness cutoff so unlit rock interiors are pure black like Terraria!
 			if r_out < 0.035 and g_out < 0.035 and b_out < 0.035:
 				_light_img.set_pixel(x, y, Color.BLACK)
@@ -771,4 +805,4 @@ func get_tile_light_rgb(tx: int, ty: int) -> Color:
 	if not use_terraria_lighting or not in_bounds(tx, ty):
 		return Color.WHITE
 	var idx: int = ty * width + tx
-	return Color(clampf(_light_r[idx], 0.0, 1.0), clampf(_light_g[idx], 0.0, 1.0), clampf(_light_b[idx], 0.0, 1.0))
+	return Color(clampf(_light_r[idx], ambient_light_floor.r, 1.0), clampf(_light_g[idx], ambient_light_floor.g, 1.0), clampf(_light_b[idx], ambient_light_floor.b, 1.0))

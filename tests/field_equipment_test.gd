@@ -30,25 +30,33 @@ static func _loose_parts(host: Node, check: Callable) -> void:
 	check.call(part.searched and not WeaponPartTransfer.preview(part,gun,false).commit().ok,"Appraising a part in the chest does not yet grant ownership")
 	loot._box_view._quick_transfer_at(part.gx,part.gy)
 	part = GameState.backpack.get_by_uid(part.uid)
-	loot._bp_view._handle_right_click(part.gx,part.gy)
-	var menu := loot._bp_view.get_child(-1) as PopupMenu
-	check.call(menu != null and menu.get_item_text(menu.get_item_index(2)).contains("安装"),"A collected loose part opens the install menu from the mine backpack")
-	menu.id_pressed.emit(2)
-	menu.hide()
-	var panel := loot._transfer
-	var plan := panel._plan
-	check.call(panel.visible and panel._apply.text == "安装配件" and plan.target == gun and plan.target_after.magazine_capacity() == 8 and not panel._choices.has(spare),"Field fitting previews the selected weapon's real capacity and only offers available weapons")
-	panel._apply.pressed.emit()
-	check.call(not panel.visible and loot.visible and gun.sockets.breech.uid == part.uid and gun.sockets.breech.insured and gun.sockets.breech.raid_count == 1 and GameState.backpack.get_by_uid(part.uid) == null and not plan.commit().ok,"Confirm consumes the same insured, raid-found fitting exactly once without closing its container")
 	loot.close_modal()
 	loot.free()
+	var panel := InventoryModal.new()
+	host.add_child(panel)
+	panel.open_modal(false)
+	panel._slot_widgets.primary.pressed.emit()
+	check.call(panel._weapon_page.visible and panel._page_weapon==gun and panel._weapon_mag.text.contains("/ 5"),
+		"Clicking the equipped gun opens its fitted sockets and current capacity")
+	var breech: WeaponSocketSlot
+	for socket in panel._socket_widgets:
+		if socket.socket_key=="breech": breech=socket
+	check.call(breech!=null and breech.accepts(part),"The weapon page provides a matching drop target")
+	if breech != null:
+		panel._bp_view._handle_left_click(part.gx,part.gy)
+		breech.drop_held_item()
+	check.call(gun.sockets.get("breech",{}).get("uid")==part.uid and gun.sockets.breech.insured
+		and gun.sockets.breech.raid_count==1 and GameState.backpack.get_by_uid(part.uid)==null
+		and panel._weapon_mag.text.contains("/ 8"),"Dragging fits the same insured part and updates the gun page without closing it")
+	panel.close_modal()
+	panel.free()
 	var fresh := ItemInstance.create("mod_rotary_mag")
 	GameState.backpack.try_place_instance_auto(fresh)
 	check.call(not WeaponPartTransfer.preview(fresh,gun,false).commit().ok and GameState.backpack.get_by_uid(fresh.uid) == fresh and not WeaponPartTransfer.preview(fresh,spare,false).commit().ok,"Occupied mounts and a remote warehouse gun leave the fitting untouched")
 	GameState.stash.try_place_instance_auto(ItemInstance.create("case_ammo"))
 	var before := GameState.to_save_dict()
 	var next_uid := ItemInstance._next_uid
-	plan = WeaponPartTransfer.preview(fresh,spare,true)
+	var plan := WeaponPartTransfer.preview(fresh,spare,true)
 	check.call(plan.problem.is_empty() and before == GameState.to_save_dict() and next_uid == ItemInstance._next_uid,"Inspecting a loose part at home leaves unopened cases, physical IDs and inventory unchanged")
 	GameState.backpack.transfer_to(fresh,GameState.safe_box)
 	check.call(not plan.commit().ok and spare.sockets.is_empty(),"Moving a loose fitting before confirming invalidates its original preview")

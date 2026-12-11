@@ -1,0 +1,153 @@
+extends ColorRect
+
+signal dismissed
+
+const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
+const Reveal := preload("res://scripts/ui/settlement_reveal.gd")
+var _paper: PanelContainer
+var _body: VBoxContainer
+var _overview: VBoxContainer
+var _details: VBoxContainer
+var _error: Label
+var _close: Button
+var _more: Button
+var _estimate: int
+var _total: Label
+var _stamp: VBoxContainer
+var _reveal: Tween
+
+
+func _ready() -> void:
+	color = Color(0.08,0.06,0.08,0.73)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_paper = CounterSkin.panel(center,CounterSkin.VELLUM,12,8)
+	_body = InventorySkin.column(_paper,6)
+	visibility_changed.connect(func():
+		if not is_visible_in_tree(): _settle_reveal())
+	hide()
+
+
+func present(book: Dictionary) -> void:
+	_begin("回收小屋 · 日结",GameState.day)
+	var recorded := not book.is_empty()
+	var partial := recorded and int(book.first)>1
+	var caption := "已记收货总估值" if partial else "收进藏品总估值"
+	var value := int(book.stock_in) if recorded else -1
+	_headline(caption,value,EstateBusiness.gatehouse_verdict(book),true,"未留账")
+	if recorded:
+		var net := int(book.received)-int(book.spent)+int(book.stock_in)-int(book.stock_out)
+		_result_line("预估净盈亏",_signed(net),"收货 %d　供货 %d　送客 %d" % [book.bought,book.sold,book.passed])
+		if partial: CounterSkin.label(_overview,"旧账缺页 · 从第 %d 位来客起计" % book.first,CounterSkin.RUBRIC)
+		CounterSkin.label(_details,"赚价差  %s　　亏价差  %s" % [GameState.format_money(book.gain),GameState.format_money(book.loss)],CounterSkin.INK)
+		InventorySkin.rule(_details)
+		_amount("收货花费",int(book.spent))
+		_amount("供货收款",int(book.received))
+		_amount("收进货估值",int(book.stock_in))
+		_amount("交出货估值",int(book.stock_out))
+		CounterSkin.label(_details,"货值按交易当时的商人回收价计。",CounterSkin.FADED)
+	_finish("收支明细" if recorded else "")
+
+
+func _begin(caption: String, day: int) -> void:
+	_settle_reveal()
+	_paper.custom_minimum_size.x = 432
+	for child in _body.get_children():
+		_body.remove_child(child)
+		child.queue_free()
+	var head := InventorySkin.row(_body,8)
+	CounterSkin.label(head,caption,CounterSkin.INK).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	CounterSkin.label(head,"第 %d 天" % day,CounterSkin.FADED)
+	_overview = InventorySkin.column(_body,8)
+	_details = InventorySkin.column(_body,4)
+	_details.hide()
+
+
+func _headline(caption: String, amount: int, verdict: String, gatehouse: bool, missing: String) -> void:
+	var row := InventorySkin.row(_overview,10)
+	var mount := CounterSkin.panel(row,CounterSkin.MOSS if gatehouse else CounterSkin.WINE,12,9)
+	mount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var amount_box := InventorySkin.column(mount,4)
+	CounterSkin.label(amount_box,caption,CounterSkin.CREAM)
+	_estimate = amount
+	_total = CounterSkin.label(amount_box,missing if amount < 0 else GameState.format_money(0),CounterSkin.GOLD)
+	_total.add_theme_font_size_override("font_size",24)
+	_total.accessibility_name = caption + " · " + (missing if amount < 0 else GameState.format_money(amount))
+
+	# Reserve the seal's footprint while its face moves independently of the row.
+	var slot := Control.new()
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(slot)
+	_stamp = InventorySkin.column(slot,2)
+	var stamp := InventorySkin.picture(_stamp,CounterSkin.seal(gatehouse),Vector2(26,29))
+	stamp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var words := CounterSkin.label(_stamp,verdict,CounterSkin.RUBRIC)
+	words.add_theme_font_size_override("font_size",24)
+	words.accessibility_name = "本场评语 · " + verdict
+	slot.custom_minimum_size = _stamp.get_combined_minimum_size()
+	_stamp.size = slot.custom_minimum_size
+	_stamp.pivot_offset = (_stamp.size * Vector2(0.5,1)).round()
+	_stamp.modulate.a = 0.0
+
+
+func _start_reveal() -> void:
+	_reveal = Reveal.play(self,_estimate,_total,_stamp)
+
+
+func _settle_reveal() -> void:
+	if _reveal == null: return
+	_reveal.kill()
+	_reveal = null
+	Reveal.finish(_estimate,_total,_stamp)
+
+
+func _result_line(caption: String, amount: String, activity: String) -> void:
+	var line := InventorySkin.row(_overview,8)
+	CounterSkin.label(line,caption+"　"+amount,CounterSkin.INK).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	CounterSkin.label(line,activity,CounterSkin.FADED)
+
+
+func _finish(detail_caption: String) -> void:
+	InventorySkin.rule(_body)
+	_error = CounterSkin.label(_body,"",CounterSkin.RUBRIC)
+	_error.hide()
+	var actions := InventorySkin.row(_body,8)
+	_more = null
+	if not detail_caption.is_empty():
+		_more = CounterSkin.action(actions,detail_caption,func():
+			_settle_reveal()
+			_details.visible = not _details.visible
+			_overview.visible = not _details.visible
+			_more.text = "返回总览" if _details.visible else detail_caption)
+		_more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_close = CounterSkin.action(actions,"收账离席",func(): dismissed.emit(),CounterSkin.BRASS)
+	_close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Keep navigation within the receipt while it covers the counter.
+	for button: Button in actions.get_children():
+		var other := _more if button==_close and _more!=null else _close
+		for side in [SIDE_LEFT,SIDE_RIGHT]: button.set_focus_neighbor(side,button.get_path_to(other))
+		for side in [SIDE_TOP,SIDE_BOTTOM]: button.set_focus_neighbor(side,NodePath("."))
+		button.focus_next = button.get_path_to(other)
+		button.focus_previous = button.focus_next
+	show()
+	_close.grab_focus()
+	_start_reveal()
+	AudioManager.play_sfx("sfx_counter_unfold",-6.0,0.03)
+
+
+func _signed(amount: int) -> String:
+	return ("+" if amount>0 else "") + GameState.format_money(amount)
+
+
+func _amount(caption: String, coins: int) -> void:
+	var row := InventorySkin.row(_details,8)
+	CounterSkin.label(row,caption,CounterSkin.FADED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	CounterSkin.label(row,GameState.format_money(coins),CounterSkin.INK)
+
+
+func show_error(message: String) -> void:
+	_error.text = message
+	_error.show()

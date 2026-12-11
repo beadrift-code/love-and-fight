@@ -74,7 +74,14 @@ func _check_forge_window(bench: WorkbenchModal) -> void:
 	if reforge:
 		bench._scroll.ensure_control_visible(reforge)
 		await get_tree().process_frame
-		_click(reforge)
+		reforge.grab_focus()
+		var event := InputEventKey.new()
+		event.keycode = KEY_ENTER
+		event.pressed = true
+		get_viewport().push_input(event)
+		await get_tree().create_timer(0.65).timeout
+		event.pressed = false
+		get_viewport().push_input(event)
 		check(bench._last_forge_uid==gun.uid and bench._prior_traits.contains("快手") and gun.sockets.get("breech",{}).get("uid")==part.uid,"重铸结果对照原词条且保留实装配件")
 		bench._scroll.scroll_vertical=0
 		await _snap("reforge_result")
@@ -163,9 +170,35 @@ func _walk_upper_street(estate: HomesteadScene) -> void:
 	estate.auction_modal.close_modal()
 
 
+func _check_unsold_copper_rounding() -> void:
+	GameState.reset_new_game()
+	GameState.day = 3
+	var crown := ItemInstance.create("helm_abyss_crown")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 461
+	crown.roll_gear(4,rng)
+	for condition in range(1,ceili(crown.get_max_durability())+1):
+		crown.durability = condition
+		if EstateBusiness.valuation(crown)==350: break
+	check(EstateBusiness.valuation(crown)==350,"流拍回归使用估价 350 铜的四档旧冠")
+	GameState.stash.try_place_instance_auto(crown)
+	check(EstateBusiness.start_lot(crown,3500).is_empty(),"旧冠进入拍卖托管")
+	var before := GameState.gold
+	check(int(EstateBusiness.auction().fee)==49,"350 铜的 14% 流拍费精确到 49 铜")
+	var legacy := GameState.to_save_dict()
+	legacy.business.auction.fee = 50
+	GameState.load_save_dict(legacy)
+	check(int(EstateBusiness.auction().fee)==49,"读取尚未落槌的旧拍品时更正估费")
+	check(EstateBusiness.settle_lot(true).is_empty(),"旧冠无人跟价后落槌")
+	check(SaveSystem.load_game() and before-GameState.gold==49
+		and int(EstateBusiness.auction().settlement.fee)==49 and GameState.stash.get_by_uid(crown.uid)!=null,
+		"流拍扣款、回执与退回原物在读档后相符")
+
+
 func _ready() -> void:
 	AudioManager.muted = true
 	SaveSystem.save_path = "user://estate_counter_test_%d.json" % OS.get_process_id()
+	_check_unsold_copper_rounding()
 	GameState.reset_new_game()
 	GameState.prologue_seen = true
 	var estate: HomesteadScene = preload("res://scenes/world/homestead.tscn").instantiate()
@@ -202,13 +235,24 @@ func _ready() -> void:
 	_key(KEY_RIGHT)
 	_key(KEY_ENTER)
 	shop._card._process(1.0)
-	check(not shop._card.opinion.is_empty() and shop._candidate_panel.visible,"第二处线索听取鉴定师判断")
+	check(shop._candidate_panel.visible and shop._card.opinion.has("hint") and not shop._card.opinion.has("id") and not shop._card.opinion.has("value"),"第二处物痕只给大类，不透露品名和价格")
 	await _snap("shop_estimate")
-	# All observed marks and the ranked resale offers survive reopening.
+	# Found marks and the same tentative opinion survive reopening.
 	_click_at(shop._card.get_global_transform()*shop._card._site(2))
 	shop._card._process(1.0)
 	check(shop._card.found.size()==3,"可检出第三处线索")
 	var appraisal: Dictionary = shop._card.opinion.duplicate(true)
+	# Exercise the longest possible opinion in the actual panel at the native canvas size.
+	var longest: String = shop._card.IDS[0]
+	for id: String in shop._card.IDS:
+		if str(ItemDB.get_item(id).name).length()>str(ItemDB.get_item(longest).name).length(): longest = id
+	shop._card.opinion = {"id":longest,"confidence":4,"unsure":false}
+	shop._refresh_candidates()
+	await _snap("gatehouse_full_speech")
+	var speech: Label = shop._appraiser_text
+	check(shop._candidate_panel.get_global_rect().encloses(speech.get_global_rect()) and shop._stage.get_global_rect().encloses(shop._candidate_panel.get_global_rect())
+		and speech.get_line_count()>1 and speech.get_visible_line_count()==speech.get_line_count(),"最长鉴定台词完整换行，边框在柜台内")
+	shop._card.opinion = appraisal.duplicate(true)
 	shop.close_modal()
 	check(SaveSystem.load_game(),"三线索保存可读档")
 	await _enter(estate,"gatehouse")
@@ -226,6 +270,12 @@ func _ready() -> void:
 	check(GameState.gold==balance-cost and GameState.stash.count_def(v.id)==1,"按价收货，实物入库")
 	check(not EstateBusiness.visit_action("deal").is_empty() and GameState.gold==balance-cost,"禁止重复收货")
 	var seen_faces := [int(seller.face)]
+	var spent := cost
+	var stock_in := EstateBusiness.resale_value(v.id)
+	var stock_out := 0
+	var received := 0
+	var buys := 1
+	var sales := 0
 	for number in range(2,EstateBusiness.VISITS_PER_DAY+1):
 		_click(shop._main)
 		var queued := EstateBusiness.visitor()
@@ -235,10 +285,51 @@ func _ready() -> void:
 		check(SaveSystem.load_game(),"接待序号可读档")
 		shop.open_modal()
 		check(EstateBusiness.visitor().number==number and shop.phase==AuctionModal.Phase.OFFER,"重开柜台续接同一位")
-		_click(shop._pass)
+		if queued.who==5 and sales==0:
+			GameState.backpack.add_item_auto(queued.id,1)
+			received += int(queued.offer)
+			stock_out += EstateBusiness.resale_value(queued.id)
+			sales += 1
+			_click(shop._main)
+		elif queued.who!=5 and buys==1:
+			GameState.gold += int(queued.offer)
+			spent += int(queued.offer)
+			stock_in += EstateBusiness.resale_value(queued.id)
+			buys += 1
+			_click(shop._main)
+		else: _click(shop._pass)
 		await _wait_for(shop,AuctionModal.Phase.DONE)
-	check(shop._main.text=="离席" and not EstateBusiness.next_visitor().is_empty(),"第十位离开后当日收摊")
-	shop.close_modal()
+		check(shop._day_report.visible==(number==EstateBusiness.VISITS_PER_DAY),"只在第十位离场后自动出账")
+	check(not EstateBusiness.next_visitor().is_empty(),"第十位离开后当日收摊")
+	var book := EstateBusiness.gatehouse_book()
+	check(book.spent==spent and book.received==received and book.stock_in==stock_in and book.stock_out==stock_out,"来客日结按交易时的货物估值和实际报价记账")
+	check(book.gain-book.loss==received-spent+stock_in-stock_out,"每笔赚亏加总等于现金和货值净变动")
+	check(book.bought==buys and book.sold==sales and book.passed==10-buys-sales,"每位客人只入账一次")
+	await _snap("gatehouse_day_book")
+	check(shop._day_report._close.has_focus(),"日结弹窗独占确认键")
+	check(shop._day_report._overview.is_visible_in_tree() and not shop._day_report._details.visible,"回收结算先看总览")
+	_key(KEY_LEFT)
+	_key(KEY_ENTER)
+	check(shop._day_report._details.is_visible_in_tree() and shop._day_report._more.has_focus(),"方向键可查看收支明细")
+	_key(KEY_ENTER)
+	check(shop._day_report._overview.is_visible_in_tree(),"收支明细可返回总览")
+	check(shop._day_report._total.text==GameState.format_money(stock_in) and shop._day_report._stamp.modulate.a==1,"提前翻明细再返回时显示最终估值和评语")
+	_click(shop._day_report._close)
+	check(not shop.visible and SaveSystem.load_game() and EstateBusiness.visitor().book_seen,"收账离席后记录已读")
+	shop.open_modal()
+	check(not shop._day_report.visible and shop._main.text=="查看日结","已读日结可回看")
+	_click(shop._main)
+	check(shop._day_report.visible and EstateBusiness.gatehouse_book()==book,"查账不重记交易")
+	var receipt := shop._day_report
+	check(receipt._total.text=="0铜" and receipt._stamp.modulate.a==0,"重看日结从零起数")
+	receipt._reveal.custom_step(0.4)
+	check(receipt._total.text!="0铜" and receipt._total.text!=GameState.format_money(stock_in) and receipt._stamp.modulate.a==0,"数额滚动时不露评语")
+	receipt._reveal.custom_step(0.48)
+	check(receipt._total.text==GameState.format_money(stock_in) and receipt._stamp.modulate.a==0,"估值停稳后留出读数时间")
+	receipt._reveal.custom_step(0.6)
+	check(receipt._stamp.modulate.a==1 and receipt._stamp.position.y==0 and receipt._stamp.scale==Vector2.ONE,"评语在预留位置落印")
+	_key(KEY_ESCAPE)
+	check(not shop.visible,"返回键可收账离席")
 	GameState.day = 3
 	var player_stock := GameState.to_save_dict()
 	for grid in GameState.owned_grids(): grid.clear()
@@ -292,10 +383,13 @@ func _ready() -> void:
 	await _snap("auction_price")
 	var uid := c._lots[id].uid
 	var charge := EstateBusiness.opening_cost()
+	var session_start := GameState.gold
+	c._lots[id].cost_basis = 120
 	balance=GameState.gold
 	_click(c._main)
 	check(GameState.stash.get_by_uid(uid)==null and GameState.gold==balance-charge,"拍品托管并仅扣净开场费")
 	var a:=EstateBusiness.auction()
+	var expected_estimate := int(a.base)
 	var bidders: Array = a.patrons.duplicate(true)
 	a.caps=[4000,3000,2900,0,0,0]
 	await _watch_entrance(c,"auction")
@@ -342,6 +436,7 @@ func _ready() -> void:
 	var open2 := c.recommended
 	_click(c._main)
 	var a2 := EstateBusiness.auction()
+	expected_estimate += int(a2.base)
 	a2.caps = [open2, 0, 0, 0, 0, 0]
 	await _wait_for(c, AuctionModal.Phase.DECIDE)
 	_click(c._shill25)
@@ -355,16 +450,21 @@ func _ready() -> void:
 	_click(c._shelf.get_child(0))
 	var item := c._lots[0]
 	var saved:=item.to_dict()
+	expected_estimate += EstateBusiness.valuation(item)
+	var third_fee := EstateBusiness.fee(EstateBusiness.valuation(item),item.display_grade())
 	c._price.fill(99999999)
 	_click(c._main)
 	await _wait_for(c,AuctionModal.Phase.DONE)
 	check(GameState.stash.get_by_uid(item.uid).to_dict()==saved,"流拍原物同一 UID、成本与格位")
+	var sold_basis := 120
 	for number in [4,5]:
 		_click(c._main)
 		await get_tree().process_frame
 		await get_tree().process_frame
 		_click(c._shelf.get_child(0))
 		var opening := c.recommended
+		sold_basis += c._lots[c._selected].trade_basis()
+		expected_estimate += EstateBusiness.valuation(c._lots[c._selected])
 		_click(c._main)
 		var last := EstateBusiness.auction()
 		last.caps = [opening,0,0,0,0,0]
@@ -374,8 +474,48 @@ func _ready() -> void:
 		check(last.number==number and str(last.result).begins_with("成交"),"第四、五件拍品均可成交")
 	var spare := ItemInstance.create("find_cap_badge")
 	GameState.stash.try_place_instance_auto(spare)
-	check(c._main.text=="离席" and EstateBusiness.start_lot(spare,100)=="今日无法开拍","第五件后禁止第六件")
+	check(c._day_report.visible and c._day_report._close.has_focus() and EstateBusiness.start_lot(spare,100)=="今日无法开拍","第五件后自动出报告并禁止第六件")
+	var report := EstateBusiness.auction_report()
+	check(report.complete and report.rows.size()==5 and report.sold==3 and report.rows[1].shill_failed and not report.rows[2].sold,"报告按顺序列出成交、暗托流拍与无人应价")
+	check(report.rows[0].price==sale and report.rows[0].fee==ceili(sale*0.05) and report.opening==charge and report.basis==sold_basis,"报告使用落槌金额、实际佣金、开场净支与进货成本")
+	check(report.cash==GameState.gold-session_start and report.profit==report.cash-sold_basis and report.unsold_fee==int(a2.fee)+third_fee,"逐笔净利与钱袋、两笔流拍费对账")
+	check(report.valued_lots==5 and report.estimate==expected_estimate,"汇总五次上拍时的估值，包含流拍货")
+	await _snap("auction_close_report")
+	_click(c._day_report._more)
+	await _snap("auction_report_details")
+	check(c._day_report._details.is_visible_in_tree(),"五件拍品明细可展开")
+	check(c._stage.get_global_rect().encloses(c._day_report._paper.get_global_rect()),"收盘报告完整显示在柜台内")
 	c.close_modal()
+	check(SaveSystem.load_game(),"未读的收盘报告随存档恢复")
+	c.open_modal()
+	var loaded := EstateBusiness.auction_report()
+	check(c._day_report.visible and loaded.rows.size()==5 and loaded.profit==report.profit and loaded.cash==report.cash and loaded.rows[1].shill_failed,"重进不会改变五笔回执")
+	var valid := SaveSystem.save_path
+	SaveSystem.save_path = valid.path_join("missing/save.json")
+	_click(c._day_report._close)
+	check(c._day_report.visible and c._day_report._error.visible and not EstateBusiness.auction().get("book_seen",false),"记账失败可重试")
+	SaveSystem.save_path = valid
+	_click(c._day_report._close)
+	check(not c.visible and EstateBusiness.auction().book_seen,"收账后离席")
+	c.open_modal()
+	check(not c._day_report.visible and c._main.text=="查看拍卖报告","当天可回看已读报告")
+	_click(c._main)
+	check(c._day_report.visible and GameState.gold==session_start+int(report.cash),"回看不重复扣费或发钱")
+	_key(KEY_ESCAPE)
+	var prior_book := GameState.to_save_dict()
+	# Older session histories lack transaction amounts. Keep known outcomes available without invented totals.
+	var old_session := EstateBusiness.auction()
+	old_session.history[0].erase("settlement")
+	old_session.history[0].erase("base")
+	check(EstateBusiness.auction_report().valued_lots==4,"旧档缺失估值时不报完整总额")
+	old_session.erase("book_seen")
+	check(not EstateBusiness.auction_report().complete and EstateBusiness.auction_report().rows[0].sold,"旧回执可读且明确缺账")
+	GameState.day += 1
+	c.open_modal()
+	check(c._day_report.visible,"跨日回来也能领取上场未读报告")
+	check(c._day_report._total.text=="未完整留档","旧账估值缺失时保留提示")
+	_click(c._day_report._close)
+	GameState.load_save_dict(prior_book)
 	GameState.gold=1000
 	GameState.stash.add_item_auto("ore_copper",4)
 	check(EstateBusiness.upgrade("workshop")=="修缮完成" and EstateBusiness.level("workshop")==1,"修棚耗费钱料")
@@ -405,16 +545,13 @@ func _ready() -> void:
 	check(entries != null,"可以展开实际收支")
 	if entries != null: _click(entries)
 	await _snap("accounts")
+	check(_control_button(estate.workbench_modal,"缴纳税款") != null,"税日可直接在庄园账本缴税")
 	estate.workbench_modal.close_modal()
 	estate.departure_modal.open_modal()
-	estate.departure_modal._choose("shallow")
-	check(estate.departure_modal._tax.visible and not estate.departure_modal.tax_confirmed,"Tax confirmation at the lift")
+	estate.departure_modal._select_route("shallow")
+	check(estate.departure_modal._routes.visible and not estate.departure_modal._launch.disabled,
+		"税日选好矿层后直接启用下矿按钮")
 	await _snap("tax")
-	check(not estate.departure_modal._routes.visible,"核税时收起选矿层界面")
-	var reselect := _control_button(estate.departure_modal,"重选矿层")
-	_click(reselect)
-	check(estate.departure_modal._routes.visible and not estate.departure_modal.tax_confirmed,"返回路线不会提前确认税单")
-	estate.departure_modal._choose("shallow")
 	estate.departure_modal.close_modal()
 	var prior := GameState.gold
 	check(not GameState.begin_deployment("shallow",37).ok and GameState.gold==prior,"确认前不得缴税出发")
@@ -427,6 +564,7 @@ func _ready() -> void:
 	check(part.cost_basis==6 and stack.cost_basis==4,"拆堆成本守恒，余数留末份")
 	_test_season()
 	_test_sellers()
+	_test_gatehouse_margin()
 	_test_expanded_pool()
 	await _test_overdue_and_stash_seal(estate)
 	_test_haggle_lines(shop)
@@ -435,9 +573,49 @@ func _ready() -> void:
 	_test_facilities()
 	_test_calendar()
 	_test_sale_proceeds()
+	_test_auction_report_debt()
+	_test_departure_with_pending_lot(estate)
 	SaveSystem.delete_save()
 	print("ESTATE BUSINESS: %d failures" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _test_departure_with_pending_lot(estate: HomesteadScene) -> void:
+	GameState.reset_new_game()
+	GameState.day = 30
+	GameState.gold = 1400
+	var lot := ItemInstance.create("find_royal_orrery")
+	GameState.stash.try_place_instance_auto(lot)
+	check(EstateBusiness.start_lot(lot,99999).is_empty(),"准备税日尚在竞价的拍品")
+	var prior := GameState.to_save_dict()
+	var on_disk := FileAccess.get_file_as_string(SaveSystem.save_path)
+	var charge := mini(GameState.gold,int(EstateBusiness.auction().fee))
+	var lift := estate.departure_modal
+	lift.open_modal()
+	lift._select_route("shallow")
+	check(lift._routes.visible and EstateBusiness.auction().active and GameState.to_save_dict() == prior,
+		"选矿层时保留未结拍品和税款")
+	lift.close_modal()
+	var path := SaveSystem.save_path
+	SaveSystem.save_path = "user://missing_business_test_directory/fail.json"
+	check(not GameState.begin_deployment("shallow",37,true).ok and EstateBusiness.auction().active
+		and GameState.gold == prior.gold and EstateBusiness.tax_due_today() and GameState.stash.get_by_uid(lot.uid)==null,
+		"出发写入失败时一并撤销拍卖结算、退件和扣税")
+	SaveSystem.save_path = path
+	check(FileAccess.get_file_as_string(path)==on_disk,"取消或失败后磁盘仍保留未结拍品")
+	var remaining := maxi(0,EstateBusiness.tax()-int(prior.gold)+charge)
+	var receipt := {}
+	lift.chosen.disconnect(estate._depart_on_route)
+	var record_departure := func(route: String): receipt.merge(GameState.begin_deployment(route,37,true))
+	lift.chosen.connect(record_departure)
+	lift.open_modal()
+	lift._select_route("shallow")
+	lift._launch.pressed.emit()
+	lift.chosen.disconnect(record_departure)
+	lift.chosen.connect(estate._depart_on_route)
+	check(not lift.visible and receipt.get("ok",false) and not EstateBusiness.auction().active
+		and not EstateBusiness.tax_due_today() and int(GameState.business.arrears)==remaining
+		and GameState.stash.get_by_uid(lot.uid)!=null,"一次下矿操作直接出发，原物退回并结算税款")
 
 
 func _test_season() -> void:
@@ -479,15 +657,15 @@ func _test_sellers() -> void:
 			visit.limit=0.70
 			var first:=int(visit.offer)
 			EstateBusiness.visit_action("haggle")
-			check(visit.haggled and visit.offer<first and not EstateBusiness.visit_action("haggle").is_empty(),"只可议价一次")
+			check(visit.haggled and visit.offer==maxi(1,roundi(first*0.8)) and not EstateBusiness.visit_action("haggle").is_empty(),"只可议价一次")
 			check(EstateBusiness.visit_action("deal").is_empty(),"矿匣成交")
 			var basis:=0
 			for item in GameState.stash.items: basis+=item.cost_basis
-			check(basis==visit.offer,"矿匣产物继承完整购价")
+			check(basis==visit.offer and EstateBusiness.gatehouse_book().spent==visit.offer,"矿匣和日结均记录议价后的完整购价")
 		elif day==3:
 			visit.limit=0.95
 			EstateBusiness.visit_action("haggle")
-			check(visit.done and not visit.accepted,"议价失败当日收摊")
+			check(visit.done and not visit.accepted and EstateBusiness.gatehouse_book().passed==1,"议价失败计入送客")
 		elif day==5:
 			EstateBusiness.visit_action("deal")
 			check(GameState.stash.count_def(visit.id)>0 and EstateBusiness._counter_collectible(visit.id),"逃兵仅出售旧藏品")
@@ -504,6 +682,29 @@ func _test_sellers() -> void:
 	check(not EstateBusiness.visit_action("deal").is_empty() and not EstateBusiness.visitor().done and GameState.gold==previous.gold,"存档失败不扣款也不成交")
 	SaveSystem.save_path=original_path
 	check(EstateBusiness.visitor().id==active.id,"重试时仍为同批来货")
+
+
+func _test_gatehouse_margin() -> void:
+	GameState.reset_new_game()
+	GameState.day = 2
+	GameState.gold = 10000
+	var v := EstateBusiness.visitor()
+	var id := str(v.id)
+	var worth := EstateBusiness.resale_value(id)
+	# Mid-day migration: visitors before this one have no historical receipts.
+	v.number = 9
+	v.offer = worth+10
+	check(EstateBusiness.visit_action("deal").is_empty(),"可高于估值收货")
+	check(EstateBusiness.next_visitor().is_empty(),"切换到最后一位")
+	var buyer := EstateBusiness.visitor()
+	buyer.who = 5
+	buyer.id = id
+	buyer.offer = worth+50
+	check(EstateBusiness.visit_action("deal").is_empty(),"最后一位买走原货")
+	var book := EstateBusiness.gatehouse_book()
+	check(book.first==9 and book.bought==1 and book.sold==1 and book.loss==10 and book.gain==50 and book.stock_in==book.stock_out and GameState.gold==10040,"同一件先收后售，净赚四十铜，不重复计算货值")
+	GameState.day += 1
+	check(EstateBusiness.gatehouse_book().is_empty(),"次日重新记账")
 
 
 func _test_failed_return() -> void:
@@ -631,6 +832,7 @@ func _test_overdue_and_stash_seal(estate: HomesteadScene) -> void:
 	check(GameState.business.get("sealed", "") == "stash" and GameState.stash.closed_rows == 1, "无已修设施时改封主仓底行")
 	var legacy := GameState.to_save_dict()
 	legacy.business.erase("sealed")
+	legacy.business.erase("foreclosure_armed")
 	GameState.load_save_dict(legacy)
 	check(GameState.stash.closed_rows == 1 and GameState.business.get("sealed") == "stash","旧欠税档恢复主仓底行查封")
 	var base_arrears := int(GameState.business.arrears)
@@ -638,9 +840,11 @@ func _test_overdue_and_stash_seal(estate: HomesteadScene) -> void:
 		GameState._advance_to_next_day()
 	check(GameState.day == 35 and not EstateBusiness.is_overdue() and int(GameState.business.arrears) == base_arrears, "宽限期最后一天不加收滞纳金")
 	GameState._advance_to_next_day()
-	check(GameState.day == 36 and EstateBusiness.is_overdue(), "第 36 天进入逾期状态")
+	check(GameState.day == 36 and EstateBusiness.is_overdue() and not EstateBusiness.is_foreclosed(),
+		"未启用查封的旧档第 36 天仍可补缴欠税")
 	var day36_arrears := int(GameState.business.arrears)
-	check(day36_arrears > base_arrears, "逾期每日加收 5% 滞纳金")
+	var penalty := clampi(ceili(base_arrears * 0.05), 10, 250)
+	check(day36_arrears == base_arrears + penalty, "旧档逾期每日加收 5% 滞纳金")
 	var lot := EstateBusiness.lots()[0]
 	check(EstateBusiness.start_lot(lot, EstateBusiness.min_opening(EstateBusiness.valuation(lot))).contains("逾期"), "逾期期间教会暂禁拍卖")
 	var desk := estate.workbench_modal
@@ -761,3 +965,27 @@ func _same_patron(actual: Dictionary, expected: Dictionary) -> bool:
 	for key in ["face","coat","dye","build","fastener"]:
 		if int(actual[key]) != int(expected[key]): return false
 	return true
+
+func _test_auction_report_debt() -> void:
+	GameState.reset_new_game()
+	GameState.day = 3
+	GameState.business.fees = 30
+	GameState.gold = EstateBusiness.opening_cost()+30
+	var initial := GameState.gold
+	for i in EstateBusiness.LOTS_PER_SESSION:
+		var item := ItemInstance.create("find_royal_orrery" if i==1 else "find_rail_regulator")
+		GameState.stash.try_place_instance_auto(item)
+		var price := EstateBusiness.valuation(item)
+		check(EstateBusiness.start_lot(item,price).is_empty(),"债务对账场次可开拍")
+		var lot := EstateBusiness.auction()
+		lot.caps = [price if i==1 else 0,0,0,0,0,0]
+		if i==4:
+			var path := SaveSystem.save_path
+			SaveSystem.save_path = path.path_join("missing/save.json")
+			check(not EstateBusiness.settle_lot(true).is_empty() and EstateBusiness.auction_report().is_empty(),"第五件写入失败不会生成收盘报告")
+			SaveSystem.save_path = path
+		check(EstateBusiness.settle_lot(true).is_empty(),"流拍挂账与落槌偿欠完成入账")
+	var book := EstateBusiness.auction_report()
+	check(book.rows[0].cash==0 and book.rows[0].fee>0 and book.rows[0].old_debt==30,"此前欠费和本场未付流拍费分别记录")
+	check(book.rows[1].cash==book.rows[1].price-book.rows[1].fee-book.rows[0].fee and GameState.business.fees==0,"落槌收入实际抵清首笔流拍欠费")
+	check(book.cash==GameState.gold-initial and book.profit==book.cash+30,"上场旧债只影响钱袋，本场费用只扣一次")

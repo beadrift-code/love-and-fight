@@ -495,7 +495,8 @@ func loaded_magazine(weapon: ItemInstance) -> Dictionary:
 	return {}
 
 
-func plan_ammo_return(ammo_id: String, count: int, include_stash: bool, part_dest: GridInventory = null, part_cells := 0) -> Dictionary:
+func plan_ammo_return(ammo_id: String, count: int, include_stash: bool, part_dest: GridInventory = null,
+		part_cells := 0, layouts := {}) -> Dictionary:
 	var destinations: Array = []
 	var returns: Array[Dictionary] = []
 	var left := count
@@ -510,7 +511,8 @@ func plan_ammo_return(ammo_id: String, count: int, include_stash: bool, part_des
 	for entry: Array in destinations:
 		if left == 0: break
 		var grid: GridInventory = entry[0]
-		var space := grid.capacity_for_stack(ammo_id,left,false,null,part_cells if grid == part_dest else 0)
+		var layout: GridInventory = layouts.get(grid,grid)
+		var space := layout.capacity_for_stack(ammo_id,left,false,null,part_cells if grid == part_dest else 0)
 		if space > 0:
 			returns.append({"destination":entry[0], "place":entry[1], "count":space})
 			left -= space
@@ -527,7 +529,7 @@ func take_magazine_rounds(mag: Dictionary, count: int) -> int:
 	return found
 
 
-func store_returned_rounds(ammo_id: String, returns: Array, found := 0) -> void:
+func store_returned_rounds(ammo_id: String, returns: Array, found := 0, notify := true) -> Array[GridInventory]:
 	var changed_grids: Array[GridInventory] = []
 	for entry: Dictionary in returns:
 		var grid: GridInventory = entry.destination.case_inventory() if entry.destination is ItemInstance else entry.destination
@@ -536,7 +538,9 @@ func store_returned_rounds(ammo_id: String, returns: Array, found := 0) -> void:
 		if entry.count > marked: grid.add_item_auto(ammo_id, entry.count-marked, false, true, false, false)
 		found -= marked
 		changed_grids.append(grid)
-	for grid in changed_grids: grid.changed.emit()
+	if notify:
+		for grid in changed_grids: grid.changed.emit()
+	return changed_grids
 
 
 func excess_rounds_after_removal(weapon: ItemInstance, slots: Array) -> int:
@@ -547,18 +551,85 @@ func excess_rounds_after_removal(weapon: ItemInstance, slots: Array) -> int:
 	return maxi(0, int(mag.get("count",0)) - capacity)
 
 
-func fit_part(gear: ItemInstance, part: ItemInstance, origin: GridInventory, include_stash := true) -> Dictionary:
-	if not owned_gear(include_stash).has(gear) or not gear.searched or part == null or origin not in owned_grids(include_stash) or origin.get_by_uid(part.uid) != part or not part.searched:
-		return {"ok":false,"msg":"请先收取这件配件"}
+func fitting_problem(gear: ItemInstance, part: ItemInstance, replace := false) -> String:
+	if gear == null or not gear.searched: return "请选择已鉴定的武器"
+	if part == null or not part.searched: return "请先鉴定配件"
 	var def := ItemDB.get_item(part.def_id)
 	var slot: String = def.get("slot","")
 	if def.get("cat") != "mod" or slot not in GearCraft.sockets_for(ItemDB.get_item(gear.def_id)):
-		return {"ok":false,"msg":"武器没有对应插槽"}
-	if gear.sockets.has(slot): return {"ok":false,"msg":"请先拆下原配件"}
+		return "武器没有对应插槽"
+	if not replace and gear.sockets.has(slot): return "%s已占用，请先拆下原配件" % GearCraft.SLOT_NAMES[slot]
+	return ""
+
+
+func fit_part(gear: ItemInstance, part: ItemInstance, origin: GridInventory, include_stash := true,
+		open_loot: GridInventory = null, replace := false) -> Dictionary:
+	if not owned_gear(include_stash).has(gear):
+		return {"ok":false,"msg":"请先收取这件武器"}
+	var problem := fitting_problem(gear,part,replace)
+	if not problem.is_empty(): return {"ok":false,"msg":problem}
+	var from_open_loot := not include_stash and open_loot != null and origin == open_loot
+	if origin == null or origin.get_by_uid(part.uid) != part or (not from_open_loot and origin not in owned_grids(include_stash,false)):
+		return {"ok":false,"msg":"配件已不在原位置"}
+	var def := ItemDB.get_item(part.def_id)
+	var slot: String = def.slot
+	if gear.sockets.has(slot):
+		return _move_socket_part(gear,slot,backpack,Vector2i(-1,-1),include_stash,part,origin)
 	gear.sockets[slot] = part.to_dict()
 	origin.remove_by_uid(part.uid)
 	state_changed.emit()
 	return {"ok":true,"msg":"已装入" + str(def.name)}
+
+
+func remove_fitting_at(gear: ItemInstance, slot: String, uid: int, dest: GridInventory,
+		cell: Vector2i, include_stash := false) -> Dictionary:
+	if not owned_gear(include_stash).has(gear) or not gear.sockets.has(slot) or int(gear.sockets[slot].get("uid",0)) != uid:
+		return {"ok":false,"msg":"插槽内容已变化"}
+	var carried := [backpack,rig_inv,safe_box]
+	if include_stash: carried.append(stash)
+	if dest not in carried: return {"ok":false,"msg":"请把配件拖到随身物品栏"}
+	return _move_socket_part(gear,slot,dest,cell,include_stash)
+
+
+func _move_socket_part(gear: ItemInstance, slot: String, dest: GridInventory, cell: Vector2i,
+		include_stash: bool, incoming: ItemInstance = null, origin: GridInventory = null) -> Dictionary:
+	# Check the post-move free space while the live gun and both inventories are intact.
+	var cursor := ItemInstance._next_uid
+	var removed := ItemInstance.from_dict(gear.sockets[slot])
+	var layout := dest.copy_layout()
+	var layouts := {dest:layout}
+	if origin != null:
+		if origin != dest: layouts[origin] = origin.copy_layout()
+		layouts[origin].remove_by_uid(incoming.uid,false)
+	var spot := layout.find_spot_for(removed) if cell.x < 0 else {"x":cell.x,"y":cell.y,"rot":removed.rotated}
+	if not spot.has("x") or not layout.place_instance(removed,spot.x,spot.y,spot.rot,false):
+		ItemInstance._next_uid = cursor
+		return {"ok":false,"msg":"背包没有空间放回旧配件" if incoming != null else "这个位置放不下配件"}
+	var mag := loaded_magazine(gear)
+	var bonus := int(GearCraft.PARTS[incoming.def_id][6].get("mag",0)) if incoming != null else 0
+	var excess := maxi(0,int(mag.get("count",0))-gear.magazine_capacity([slot],bonus))
+	var refund := {}
+	if excess > 0:
+		refund = plan_ammo_return(mag.ammo_id,excess,include_stash,null,0,layouts)
+		if not refund.problem.is_empty():
+			ItemInstance._next_uid = cursor
+			return {"ok":false,"msg":refund.problem}
+	var changed_grids: Array[GridInventory] = [dest]
+	if incoming != null:
+		origin.remove_by_uid(incoming.uid,false)
+		gear.sockets[slot] = incoming.to_dict()
+		if origin != dest: changed_grids.append(origin)
+	else:
+		gear.sockets.erase(slot)
+	dest.place_instance(removed,spot.x,spot.y,spot.rot,false)
+	if excess > 0:
+		for grid in store_returned_rounds(mag.ammo_id,refund.returns,take_magazine_rounds(mag,excess),false):
+			if grid not in changed_grids: changed_grids.append(grid)
+	for grid in changed_grids: grid.changed.emit()
+	state_changed.emit()
+	var message := "已替换 · 旧配件已回背包" if incoming != null else "已卸下" + str(ItemDB.get_item(removed.def_id).name)
+	if excess > 0: message += " · 退回 %d 发" % excess
+	return {"ok":true,"msg":message}
 
 
 func strip_parts(gear: ItemInstance, dest: GridInventory, only_slot := "", at_home := false) -> Dictionary:
@@ -2088,7 +2159,10 @@ func _move_return_finds(sell: bool, grids: Dictionary, warehouse: GridInventory,
 			else:
 				var places := StashCases.delivery_plan(warehouse,item,amount)
 				line["places"] = places
-				moved = StashCases.deliver(grid,item,warehouse,places)
+				var received: Variant = entry.get("auction_received",{}) if EstateBusiness.is_auctionable(item) else null
+				moved = StashCases.deliver(grid,item,warehouse,places,received)
+				if moved > 0 and received is Dictionary:
+					entry["auction_received"] = received
 			if moved > 0:
 				line["count"] = moved
 				lines.append(line)
@@ -2103,18 +2177,24 @@ func departure_quote(route: String) -> Dictionary:
 
 
 func begin_deployment(route: String, custom_seed := -1, accept_tax := false, pledges: Array = []) -> Dictionary:
+	if EstateBusiness.is_foreclosed(): return {"ok": false, "msg": "庄园已被查封"}
 	var fare := departure_quote(route)
 	if not fare.ok: return fare
 	if EstateBusiness.tax_due_today() and not accept_tax: return {"ok":false,"msg":"请先核对本季税单"}
-	if EstateBusiness.auction().get("active",false):
-		var error := EstateBusiness.settle_lot(true)
+	var prior := to_save_dict()
+	var has_lot := bool(EstateBusiness.auction().get("active",false))
+	if has_lot:
+		var error := EstateBusiness.settle_lot(true,false)
 		if not error.is_empty(): return {"ok":false,"msg":error}
 		fare = departure_quote(route)
-		if not fare.ok: return fare
-	var prior := to_save_dict()
+		if not fare.ok:
+			load_save_dict(prior)
+			return fare
 	if EstateBusiness.tax_due_today():
 		var error := EstateBusiness.apply_tax(pledges,gold-int(fare.fee),true)
-		if not error.is_empty(): return {"ok":false,"msg":error}
+		if not error.is_empty():
+			if has_lot: load_save_dict(prior)
+			return {"ok":false,"msg":error}
 	if fare.fee > 0: add_gold(-int(fare.fee))
 	prepare_night_raid(custom_seed, route)
 	raid_entry_fee = int(fare.fee)
@@ -2122,6 +2202,7 @@ func begin_deployment(route: String, custom_seed := -1, accept_tax := false, ple
 		load_save_dict(prior)
 		raid_run_buffs.clear()
 		return {"ok":false,"msg":"出发存档失败，请检查存储空间并重试"}
+	if has_lot: gold_changed.emit(gold)
 	return fare
 
 

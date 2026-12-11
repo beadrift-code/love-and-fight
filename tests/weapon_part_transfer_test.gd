@@ -9,6 +9,8 @@ static func run(host: Node, check: Callable) -> void:
 	_field_capacity(check)
 	_other_weapon_families(check)
 	_menus(host,check)
+	_direct_fitting(host,check)
+	_replacing_loaded_fittings(check)
 	GameState.reset_new_game()
 
 
@@ -188,3 +190,99 @@ static func _menus(host: Node, check: Callable) -> void:
 	check.call(loot.visible and not loot._transfer.visible and GameState.backpack.get_by_uid(loose.uid) == loose and loose.sockets.is_empty() and donor.sockets.breech.uid == loose_part.uid, "Field confirmation keeps the search open and the donor in its original pack cell")
 	loot.close_modal()
 	loot.free()
+	GameState.backpack = GridInventory.new(8,4)
+	var packed_gun := ItemInstance.create(GUN)
+	var spare := ItemInstance.create("mod_silver_bore")
+	GameState.backpack.try_place_instance_auto(packed_gun)
+	GameState.backpack.try_place_instance_auto(spare)
+	var bag_ui := InventoryModal.new()
+	host.add_child(bag_ui)
+	bag_ui.open_modal(false)
+	var bag := bag_ui._bp_view
+	bag._handle_left_click(spare.gx,spare.gy)
+	bag._handle_left_click(packed_gun.gx,packed_gun.gy)
+	check.call(packed_gun.sockets.get("breech",{}).get("uid")==spare.uid and GameState.backpack.get_by_uid(spare.uid)==null,
+		"Placing a loose fitting on a gun in the pack attaches it without equipping the gun")
+	bag_ui.close_modal()
+	bag_ui.free()
+
+
+static func _direct_fitting(host: Node, check: Callable) -> void:
+	_start("wpn_crossbow")
+	var gun: ItemInstance = GameState.equip_slots.primary
+	var bow: ItemInstance = GameState.equip_slots.secondary
+	GameState.backpack = GridInventory.new(1,1)
+	GameState.backpack.add_item_auto("ore_iron")
+	var box := GridInventory.new(4,2)
+	var shroud := ItemInstance.create("mod_brass_shroud",1,true)
+	shroud.raid_count = 1
+	box.try_place_instance_auto(shroud)
+	var stock := ItemInstance.create("mod_walnut_stock")
+	box.try_place_instance_auto(stock)
+	var spring := ItemInstance.create("mod_rotary_mag",1,false,false)
+	box.try_place_instance_auto(spring)
+	var loot := LootContainerModal.new()
+	host.add_child(loot)
+	loot.open_container(box,"军械箱")
+	check.call(not GameState.fit_part(gun,shroud,box,false).ok and not GameState.fit_part(gun,spring,box,false,box).ok,
+		"An arbitrary box or a sealed part cannot bypass field appraisal")
+	loot._box_view._handle_right_click(shroud.gx,shroud.gy)
+	check.call(not loot._transfer.visible and loot._box_view.find_children("*","PopupMenu").is_empty(),"Right-clicking a loose fitting does not start installation")
+	loot._box_view._handle_left_click(shroud.gx,shroud.gy)
+	loot._weapons[0].drop_held_item()
+	check.call(box.get_by_uid(shroud.uid)==null and gun.sockets.get("muzzle",{}).get("uid")==shroud.uid
+		and gun.sockets.muzzle.insured and gun.sockets.muzzle.raid_count==1 and is_equal_approx(gun.noise_factor(),0.45),
+		"Direct chest installation preserves provenance and the fitted suppressor immediately reduces noise")
+	loot._box_view._handle_left_click(stock.gx,stock.gy)
+	loot._weapons[1].drop_held_item()
+	check.call(bow.sockets.is_empty() and box.get_by_uid(stock.uid)==stock and TarkovGridView.drag_state.get("inst")==stock,
+		"A rejected drag keeps the original part available for another placement")
+	loot._weapons[0].drop_held_item()
+	check.call(gun.sockets.get("stock",{}).get("uid")==stock.uid and box.get_by_uid(stock.uid)==null
+		and TarkovGridView.drag_state.is_empty(),"Dropping a chest part on the equipped gun fits it in one step")
+	var occupied := ItemInstance.create("mod_walnut_stock")
+	box.try_place_instance_auto(occupied)
+	loot._box_view._handle_left_click(occupied.gx,occupied.gy)
+	loot._weapons[0].drop_held_item()
+	check.call(box.get_by_uid(occupied.uid)==occupied and gun.sockets.stock.uid==stock.uid,
+		"An occupied slot cannot replace the fitting without a backpack cell")
+	GameState.backpack.consume_def("ore_iron",1)
+	loot._weapons[0].drop_held_item()
+	check.call(box.get_by_uid(occupied.uid)==null and gun.sockets.stock.uid==occupied.uid
+		and GameState.backpack.get_by_uid(stock.uid)!=null,"An occupied slot swaps the fitting once the pack can receive the original")
+	loot.close_modal()
+	loot.free()
+
+
+static func _replacing_loaded_fittings(check: Callable) -> void:
+	_start("wpn_crossbow")
+	var gun: ItemInstance = GameState.equip_slots.primary
+	var rotary := _fit(gun,"mod_rotary_mag",true)
+	GameState.primary_mag = {"ammo_id":SILVER,"count":8,"raid_count":2}
+	GameState.secondary_mag.count = 2
+	GameState.backpack = GridInventory.new(3,1)
+	GameState.backpack.add_item_auto(SILVER,60)
+	GameState.rig_inv = GridInventory.new(2,1)
+	GameState.rig_inv.add_item_auto(SILVER,59)
+	var bore := ItemInstance.create("mod_silver_bore")
+	GameState.backpack.try_place_instance_auto(bore)
+	var result := GameState.fit_part(gun,bore,GameState.backpack,false,null,true)
+	check.call(not result.ok and "2 发" in result.msg and gun.sockets.breech.uid==rotary.uid
+		and GameState.backpack.get_by_uid(bore.uid)==bore and GameState.primary_mag.count==8
+		and GameState.rig_inv.count_def(SILVER)==59,"A failed refund changes neither the fitted part, loaded rounds, nor loose rounds")
+	GameState.rig_inv.items[0].count = 57
+	var observations: Array[bool] = []
+	var observe := func(): observations.append(gun.sockets.breech.uid==bore.uid and GameState.primary_mag.count==5
+		and GameState.backpack.get_by_uid(rotary.uid)!=null and GameState.rig_inv.count_def(SILVER)==60)
+	GameState.backpack.changed.connect(observe,CONNECT_ONE_SHOT)
+	GameState.rig_inv.changed.connect(observe,CONNECT_ONE_SHOT)
+	result = GameState.fit_part(gun,bore,GameState.backpack,false,null,true)
+	check.call(result.ok and "退回 3 发" in result.msg and observations==[true,true]
+		and GameState.backpack.get_by_uid(rotary.uid).insured and GameState.backpack.get_by_uid(rotary.uid).raid_count==1
+		and GameState.rig_inv.items[0].raid_count==2 and GameState.secondary_mag.count==2,
+		"One replacement commits both compartments, reuses the incoming cell, and preserves insurance and recovered rounds")
+	var pack := GridInventory.new(4,2)
+	GameState.backpack = pack
+	check.call(GameState.remove_fitting_at(gun,"breech",bore.uid,pack,Vector2i(2,1),false).ok
+		and pack.get_at(2,1).uid==bore.uid and gun.sockets.is_empty() and GameState.primary_mag.count==5,
+		"Dragging an installed fitting out places the physical fitting in the chosen cell")

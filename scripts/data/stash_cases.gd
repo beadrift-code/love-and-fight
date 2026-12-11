@@ -75,7 +75,8 @@ static func delivery_plan(warehouse: GridInventory, item: ItemInstance, quantity
 	return places
 
 
-static func deliver(source: GridInventory, item: ItemInstance, warehouse: GridInventory, places: Array) -> int:
+static func deliver(source: GridInventory, item: ItemInstance, warehouse: GridInventory, places: Array,
+		received: Variant = null) -> int:
 	var moved := 0
 	for place: Dictionary in places:
 		var destination := warehouse
@@ -83,6 +84,17 @@ static func deliver(source: GridInventory, item: ItemInstance, warehouse: GridIn
 			var holder := warehouse.get_by_uid(place.uid)
 			if holder == null: break
 			destination = holder.case_inventory()
+		var prior := {}
+		if received is Dictionary:
+			for stack in destination.items:
+				if stack.def_id == item.def_id: prior[stack.uid] = stack.count
 		moved += source.transfer_to(item,destination,place.count)
+		if received is Dictionary:
+			for stack in destination.items:
+				if stack.def_id != item.def_id: continue
+				var added := stack.count - int(prior.get(stack.uid,0))
+				if added > 0:
+					var id := str(stack.uid)
+					received[id] = int(received.get(id,0)) + added
 	return moved
 

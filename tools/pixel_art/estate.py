@@ -6,7 +6,7 @@ from .canvas import (
     ROSE, ICE, flame, save, strip,
 )
 
-from .people import boots, worker_face
+from .street_people import register_poses, trade_poses
 
 MASTERS = Path(__file__).parent / "masters"
 STONE = "#706670"
@@ -38,9 +38,9 @@ def cutout(source, bounds, max_size, colors):
     return finish_sprite(part, colors)
 
 
-def storey_front(master, left, right, width, courses):
-    """Register the painted sills to the walkable floors, measured from the ground."""
-    source = Image.open(MASTERS / master).convert("RGBA")
+def storey_front(source, bounds, width, courses):
+    """Align the masonry sills in each painted elevation with its walkable floors."""
+    left, _, right, _ = bounds
     front = Image.new("RGBA", (width, sum(height for _, _, height in courses)))
     y = 0
     for top, bottom, height in courses:
@@ -48,7 +48,6 @@ def storey_front(master, left, right, width, courses):
         front.paste(band.resize((width, height), Image.Resampling.LANCZOS), (0, y))
         y += height
     return finish_sprite(front, 144)
-
 
 def sprite_sheet(master, entries, cell_size, columns, destination, replacements=None):
     source = Image.open(MASTERS / master).convert("RGBA")
@@ -125,68 +124,12 @@ def banners():
     return strip(frames)
 
 
-def shift_worker(frame, porter=False):
-    canvas = Canvas(50, 27)
-    step = (0, 1, 0, -1)[frame]
-    bob = frame % 2
-    if not porter:
-        canvas.line(IRON, (18, 14), (27, 18))
-        canvas.poly(IRON, (23, 14), (47, 14), (44, 21), (28, 21), edge=INK)
-        canvas.line(BRASS, (25, 15), (46, 15))
-        canvas.line(MID, (29, 19), (43, 19))
-        canvas.dot(SILVER, (29, 16), (41, 16))
-        for x in (29, 42):
-            canvas.oval(INK, (x - 3, 20, x + 3, 26))
-            canvas.oval(IRON, (x - 2, 21, x + 2, 25))
-            canvas.dot(WALNUT, (x, 23))
-            canvas.dot(SILVER, (x + step, 22))
-        for (x, dy) in ((27, 0), (32, -2), (37, -1), (42, 0)):
-            canvas.poly(DARK_STONE, (x - 3, 14), (x - 2, 11 + dy), (x, 10 + dy), (x + 3, 12 + dy), (x + 4, 14), edge=INK)
-            canvas.line(STONE, (x - 2, 12 + dy), (x, 11 + dy))
-    native = canvas.im.resize((100,54),Image.Resampling.NEAREST)
-    worker = Canvas(48,48)
-    boots(worker,"smith",step*2)
-    body = Canvas(48,48)
-    cloth = "#547e7d" if porter else "#60768a"
-    body.poly("#414752",(16,21),(22,17),(27,18),(31,20),(32,25),(29,29),
-              (29,35),(25,37),(21,35),(15,37),(14,32),(16,27),(13,24),edge=INK)
-    body.poly(cloth,(16,21),(21,19),(26,21),(28,25),(25,31),(19,34),(16,32),(18,27))
-    body.line("#a4b4ac",(17,22),(21,20),(24,22))
-    body.line("#463b41",(15,32),(21,33),(28,30),width=2)
-    body.box(BRASS,(22,31,24,33))
-    worker_face(body,"furniture" if porter else "smith")
-    if not porter:
-        body.poly("#73625c",(20,14),(23,15),(25,17),(29,16),(32,16),(31,20),
-                  (28,22),(24,21),(22,19),(20,19))
-        body.line("#ad9280",(24,18),(27,20),(29,19))
-    body.poly("#625667" if porter else "#876749",(14,10),(15,6),(19,3),(24,3),
-              (28,5),(30,8),(35,8),(36,9),(32,11),(27,10),(22,10),(17,12),(14,12),edge=INK)
-    body.line("#b19aab" if porter else "#c2a072",(16,8),(19,5),(24,4),(26,5))
-    body.line("#96867a",(24,9),(29,9),(32,9))
-    if porter:
-        body.poly("#947452",(3,21),(4,12),(8,7),(14,5),(18,7),(19,11),
-                  (17,20),(13,25),(5,24),edge=INK)
-        body.poly("#b99469",(5,18),(6,13),(10,9),(14,8),(16,9),(13,12),(11,20),(7,22))
-        body.line("#745544",(12,8),(12,13),(9,22))
-        body.line("#d0b08a",(6,14),(8,11),(10,10))
-        arm=[(27,22),(23,28),(16,18)]
-    else:
-        arm=[(28,22),(30,28),(38,24-bob)]
-    body.line(INK,*arm,width=5)
-    body.line(cloth,*arm[:2],width=4)
-    body.line("#bc8d70",*arm[1:],width=3)
-    body.line("#e5bb91",(arm[1][0],arm[1][1]-1),(arm[2][0],arm[2][1]-1))
-    worker.paste(body.im,(0,bob))
-    native.alpha_composite(worker.im,(27 if porter else -1,4))
-    return native
-
-
 def build_workers():
-    sheet=Canvas(400,108)
-    for row in range(2):
-        frames=[shift_worker(frame,porter=row==1) for frame in range(4)]
-        sheet.paste(strip(frames),(0,row*54))
-    sheet.im.save(SPRITES / "characters/estate_workers.png")
+    porter, hauler = trade_poses()[3:]
+    atlas = Image.new("RGBA", (400, 108))
+    atlas.paste(strip(register_poses(hauler, 48, (100, 54), head_anchor=27)), (0, 0))
+    atlas.paste(strip(register_poses(porter, 48, (100, 54))), (0, 54))
+    atlas.save(SPRITES / "characters/estate_workers.png")
 
 
 def smoke(frame):
@@ -205,15 +148,23 @@ def build_lords_house():
     cutout(source, (0,0,*source.size), (608,255), 144).save(SPRITES / "furniture/estate_lords_house.png")
 
 
+def build_shopfronts():
+    source = Image.open(MASTERS / "estate_shopfronts.png").convert("RGBA")
+    hall = storey_front(source, (62, 31, 646, 608), 264,
+                        ((31, 329, 128), (329, 467, 64), (467, 608, 64)))
+    hall.save(SPRITES / "furniture/estate_guildhall.png")
+    joinery = storey_front(source, (800, 134, 1316, 608), 232,
+                           ((134, 472, 148), (472, 608, 64)))
+    smith_master = Image.open(MASTERS / "estate_smithy_gable.png").convert("RGBA")
+    smithy = cutout(smith_master, (0, 0, *smith_master.size), (230, 179), 144)
+    alchemy = cutout(source, (754, 650, 1372, 1102), (226, 174), 144)
+    sprite_sheet("estate_architecture.png", ARCHITECTURE, (320, 340), 3,
+                 "furniture/estate_buildings.png", {0: smithy, 1: joinery, 2: alchemy})
+
+
 def build_scenery():
     build_lords_house()
-    hall = storey_front("estate_guildhall.png", 14, 1238, 264,
-                        ((0, 576, 128), (576, 854, 64), (854, 1230, 64)))
-    hall.save(SPRITES / "furniture/estate_guildhall.png")
-    joinery = storey_front("estate_joinery.png", 39, 1291, 232,
-                           ((5, 802, 148), (802, 1149, 64)))
-    sprite_sheet("estate_architecture.png", ARCHITECTURE, (320, 340), 3,
-                 "furniture/estate_buildings.png", {1: joinery})
+    build_shopfronts()
     sprite_sheet("estate_gate.png", (
         ((25, 0, 1120, 710), (180, 152)), ((1136, 0, 1423, 710), (38, 94)),
         ((1425, 0, 2172, 710), (132, 76)),

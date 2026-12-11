@@ -25,6 +25,8 @@ const GATE := preload("res://assets/sprites/furniture/estate_gate.png")
 const FITTINGS := preload("res://assets/sprites/furniture/estate_fittings.png")
 const WORKERS := preload("res://assets/sprites/characters/estate_workers.png")
 const SMOKE := preload("res://assets/sprites/furniture/estate_chimney.png")
+const SCENERY_MATERIAL := preload("res://scripts/effects/materials/estate_background.tres")
+const ACTOR_MATERIAL := preload("res://scripts/effects/materials/street_actor.tres")
 const TILE := TileWorld.TILE_SIZE
 enum Fitting { WELL, COACH, BOARD, CARGO, CAGE, RACK }
 
@@ -52,6 +54,7 @@ func build(map_width: int, ground_row: int) -> void:
 	for span: Vector2i in [Vector2i(25, 82), Vector2i(120, 171)]:
 		var wall := Sprite2D.new()
 		wall.texture = BOUNDARY
+		wall.material = SCENERY_MATERIAL
 		wall.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		wall.region_enabled = true
 		wall.region_rect = Rect2(0, 0, (span.y - span.x) * TILE, BOUNDARY.get_height())
@@ -150,6 +153,10 @@ func _sprite(parent: Node2D, texture: Texture2D, frames: Vector2i, index: int, f
 	sprite.offset = Vector2(-frame_size.x / 2, -frame_size.y)
 	sprite.position = feet.round()
 	sprite.z_index = depth
+	if texture == WORKERS:
+		sprite.material = ACTOR_MATERIAL
+	elif texture == FRONTS or texture == GUILDHALL or texture == GATE or texture == FITTINGS:
+		sprite.material = SCENERY_MATERIAL
 	parent.add_child(sprite)
 	return sprite
 

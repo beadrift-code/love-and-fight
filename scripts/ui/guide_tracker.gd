@@ -14,14 +14,14 @@ const TEXT_DONE := Color("#7c7288")
 
 const STEP_META := {
 	"talk_vivian": {
-		"title": "与大厅里的薇薇安交谈 [E]",
+		"title": "与大厅里的薇薇安交谈",
 		"short": "薇薇安",
 		"vivian_tip": "门既已开，契约便算生效。十日之内，你需活着带回深渊里的东西——先去右侧竖井看看吧。",
 	},
 	"enter_mine": {
 		"title": "整备随身行囊，前往右侧竖井下矿",
 		"short": "深渊竖井",
-		"vivian_tip": "按 Tab 放进右侧随身背包的弹药与药品才能带下去。电梯就在庄园最右侧。",
+		"vivian_tip": "把弹药和药品放进随身背包，从庄园东侧的竖井下矿。",
 	},
 	"extract_loot": {
 		"title": "在深渊搜刮宝物并活着撤离",
@@ -29,12 +29,12 @@ const STEP_META := {
 		"vivian_tip": "",
 	},
 	"sell_loot": {
-		"title": "回庄园将战利品变现（集市或拍卖柜台）",
+		"title": "出售带回的战利品",
 		"short": "拍卖柜台",
-		"vivian_tip": "沾着矿尘的宝贝留着生锈可换不来子弹——直接卖给集市，或者去柜台同那些冤大头抬价，随你。",
+		"vivian_tip": "沾着矿尘的宝贝留着生锈可换不来子弹——可以在撤离回执上出售散货，也可以带去集市或拍卖柜台。",
 	},
 	"home_bond": {
-		"title": "按 B 添置家具或赠礼，加深契约",
+		"title": "添置家具或赠礼，加深契约",
 		"short": "客房 / 薇薇安",
 		"vivian_tip": "这间屋子未免太冷清了些。按 B 添件摆设，或者送份像样的礼物——心情好时，我给你的赐福也会更慷慨。",
 	},
@@ -46,12 +46,12 @@ const STEP_META := {
 }
 
 const ONE_TIME_HINTS := {
-	"tab_stash": ["薇薇安", "左侧是安全仓库，右侧随身背包里的东西才会带下矿洞——撤离失败将会遗失。", "#edc586"],
-	"auction": ["薇薇安", "用估价镜看清底价再喊价——贪得无厌会把客人吓跑。", "#edc586"],
+	"tab_stash": ["薇薇安", "宅邸仓库留在地面。随身背包和装备袋会带下矿，贵重小件可放入安全箱。", "#edc586"],
+	"auction": ["薇薇安", "选一件拍品，参考建议起拍价。起拍价过高容易流拍。", "#edc586"],
 	"build": ["薇薇安", "选择家具摆进客房可提升星级，住户越满意，赋予你的战斗契约越强。", "#edc586"],
-	"mine_loot": ["深渊手记", "靠近容器按 [E] 搜刮；拿上值钱货就留好退路。", "#c8d6e8"],
+	"mine_loot": ["深渊手记", "靠近容器搜刮，留意撤离路线。", "#c8d6e8"],
 	"mine_combat": ["深渊手记", "[左键] 射击 · [Shift] 翻滚闪避 · [R] 换弹 · [X] 切枪。", "#e8b4a0"],
-	"mine_extract": ["深渊手记", "寻找升腾【绿色信号烟】的撤离点，靠近按 [E] 并守住数秒即可带走战利品！", "#6ee08a"],
+	"mine_extract": ["深渊手记", "打开矿图选一个可用出口，跟随地图下的指向。", "#6ee08a"],
 	"church_debt": ["薇薇安", "教会的税单不等人，逾期未缴会加收滞纳金甚至查封门户。", "#e06c75"],
 }
 
@@ -72,6 +72,8 @@ var _last_step := ""
 var _pulse_t := 0.0
 var _target_world_x := NAN
 var _target_label := ""
+var _in_mine := false
+var _mine_has_cargo := false
 var _cam_ref: Camera2D = null
 var _banner_ref: StoryBanner = null
 
@@ -88,13 +90,16 @@ func _exit_tree() -> void:
 		GameState.state_changed.disconnect(_refresh)
 
 
-func bind(cam: Camera2D, banner: StoryBanner = null) -> void:
+func bind(cam: Camera2D, banner: StoryBanner = null, in_mine := false) -> void:
+	_in_mine = in_mine
+	_expand_btn.visible = not in_mine
 	_cam_ref = cam
 	_banner_ref = banner
 	_refresh()
 
 
 func set_suppressed(sup: bool) -> void:
+	if _suppressed == sup: return
 	_suppressed = sup
 	_sync_visibility()
 
@@ -109,6 +114,24 @@ func clear_world_target() -> void:
 	_target_label = ""
 
 
+func show_mine_cargo(has_cargo: bool) -> void:
+	if _mine_has_cargo == has_cargo: return
+	_mine_has_cargo = has_cargo
+	_refresh()
+
+
+func _active_step() -> String:
+	if not _in_mine: return GameState.current_guide_step_id()
+	if GameState.guide_state.get("dismissed", false) or GameState.is_guide_step_done("extract_loot"): return ""
+	return "extract_loot"
+
+
+func _step_title(step: String) -> String:
+	if _in_mine and step == "extract_loot":
+		return "携带物资，前往撤离点" if _mine_has_cargo else "搜刮物资并撤离"
+	return STEP_META.get(step, {}).get("title", "")
+
+
 func trigger_hint(hint_id: String, urgent: bool = false) -> void:
 	if _banner_ref == null or DisplayServer.get_name().contains("headless"):
 		return
@@ -117,7 +140,10 @@ func trigger_hint(hint_id: String, urgent: bool = false) -> void:
 	if not GameState.mark_guide_hint(hint_id):
 		return
 	var h: Array = ONE_TIME_HINTS[hint_id]
-	_banner_ref.show_line(str(h[0]), str(h[1]), str(h[2]), 4.8, "", urgent)
+	var message := str(h[1])
+	if hint_id == "mine_combat" and UiFeedback.active_pad >= 0:
+		message = "RT 攻击 · B 翻滚 · ↑ 换弹 · → 切枪"
+	_banner_ref.show_line(str(h[0]), message, str(h[2]), 4.8, "", urgent)
 
 
 func complete_step(step_id: String, show_next_tip: bool = true) -> void:
@@ -126,7 +152,7 @@ func complete_step(step_id: String, show_next_tip: bool = true) -> void:
 		return
 	_pulse_t = 1.0
 	if show_next_tip and _banner_ref != null and not DisplayServer.get_name().contains("headless"):
-		var next_id := GameState.current_guide_step_id()
+		var next_id := _active_step()
 		if next_id != "" and STEP_META.has(next_id):
 			var tip: String = str(STEP_META[next_id].get("vivian_tip", ""))
 			if tip != "" and GameState.mark_guide_hint("step_tip_" + next_id):
@@ -240,34 +266,30 @@ static func _make_edge_pill(pos: Vector2) -> PanelContainer:
 
 
 func _refresh() -> void:
-	var cur := GameState.current_guide_step_id()
-	if cur != _last_step:
-		_last_step = cur
-		if cur != "" and STEP_META.has(cur):
-			_title_lbl.text = str(STEP_META[cur]["title"])
-		if _expanded:
-			_rebuild_list()
+	var current := _active_step()
+	_last_step = current
+	_title_lbl.text = _step_title(current)
+	if _expanded: _rebuild_list()
 	_sync_visibility()
 
 
 func _rebuild_list() -> void:
 	for ch in _list_box.get_children():
+		_list_box.remove_child(ch)
 		ch.queue_free()
-	var cur := GameState.current_guide_step_id()
-	for sid in GameState.GUIDE_STEP_ORDER:
-		var done := GameState.is_guide_step_done(sid)
-		var l := Label.new()
-		var mark := "✓ " if done else ("✦ " if sid == cur else "· ")
-		l.text = mark + str(STEP_META[sid]["title"])
-		l.add_theme_font_size_override("font_size", 9)
-		l.add_theme_color_override("font_color", TEXT_DONE if done else (GOLD if sid == cur else Color("#b8aec4")))
-		_list_box.add_child(l)
+	var current := _active_step()
+	var steps: Array[String] = ["extract_loot"] if _in_mine else GameState.GUIDE_STEP_ORDER
+	for step in steps:
+		var done := GameState.is_guide_step_done(step)
+		var mark := "✓ " if done else ("✦ " if step == current else "· ")
+		var label := InventorySkin.label(_list_box, "")
+		label.text = mark + Loc.t(_step_title(step))
+		label.add_theme_color_override("font_color", TEXT_DONE if done else (GOLD if step == current else Color("#b8aec4")))
 
 
 func _sync_visibility() -> void:
-	var active := (not _suppressed) and (GameState.current_guide_step_id() != "")
-	visible = active
-	if not active:
+	visible = not _suppressed and not _last_step.is_empty()
+	if not visible:
 		_edge_left.visible = false
 		_edge_right.visible = false
 
@@ -292,8 +314,8 @@ func _process(delta: float) -> void:
 	if abs_dx < 190.0:
 		return
 	var alpha := clampf((abs_dx - 190.0) / 110.0, 0.0, 0.90)
-	var cur := GameState.current_guide_step_id()
-	var nm := _target_label if _target_label != "" else str(STEP_META.get(cur, {}).get("short", "目标"))
+	var nm := _target_label if _target_label != "" else str(STEP_META.get(_last_step, {}).get("short", "目标"))
+	nm = Loc.t(nm)
 	if dx < 0.0:
 		_edge_left_lbl.text = "◂ " + nm
 		_edge_left.visible = true

@@ -216,7 +216,15 @@ def load_carriage(c,slot,tier):
     # Portions actually visible from the side. Keep the face, grip and knees clear.
     if slot=="bag":
         if tier == 2:
-            c.surface.paste(hunter.costume("pack"), (0, 0))
+            pack = c.surface
+            pack.poly(INK, (12, 21), (9, 21), (6, 24), (4, 28), (4, 35), (7, 38),
+                      (13, 37), (16, 34), (15, 24))
+            pack.poly("#574551", (11, 22), (7, 25), (5, 29), (5, 34), (8, 37),
+                      (13, 35), (14, 27), (13, 23))
+            pack.poly("#8a665c", (7, 25), (10, 23), (13, 24), (12, 28), (6, 29))
+            pack.line("#bf8e6f", (7, 25), (10, 24), (12, 25))
+            pack.line("#805a56", (6, 31), (8, 33), (11, 33))
+            pack.dot(BRASS, (8, 30))
             return
         edge=[6,6,5,5,4,4][tier-1]; left=[3,2,1,1,0,0][tier-1]
         shade,body,hi,trim,_=[LINEN,LEATHER,DEEP_TEAL,VOID,EMBER,VOID][tier-1]
@@ -228,7 +236,12 @@ def load_carriage(c,slot,tier):
         if tier==6: c.line(ICE,(1,10),(3,8),(5,10),(3,12),(1,10))
     else:
         if tier == 1:
-            c.surface.paste(hunter.costume("harness"), (0, 0))
+            webbing = c.surface
+            webbing.line("#493541", (15, 24), (17, 28), (21, 31), (25, 33), width=3)
+            webbing.line("#a67760", (15, 24), (17, 27), (21, 30))
+            webbing.poly("#4e3642", (24, 30), (28, 30), (30, 33), (29, 36), (24, 36), (22, 34))
+            webbing.poly("#946c60", (24, 31), (28, 31), (29, 33), (25, 34), (23, 33))
+            webbing.dot(BRASS, (27, 33))
             return
         c.line(WALNUT,(7,10),(13,15),width=2); c.line(BRASS,(7,10),(12,14))
         for x in ([11] if tier==1 else ([8,12] if tier<4 else [6,10,14])):

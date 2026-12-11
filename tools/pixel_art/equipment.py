@@ -1,9 +1,9 @@
-"""Native-size equipment masters. The in-world grip is (5, 11); inventory art is fitted independently."""
+"""Build wearable and held atlases, with independent inventory art."""
 import json
 from pathlib import Path
 from PIL import Image
 from . import armoury, held_illustrations, inventory_art, tailor
-from .canvas import Canvas, strip, save, gem, INK, PARCH, BRASS, OAK, ICE
+from .canvas import SPRITES, Canvas, strip, save, gem, INK, PARCH, BRASS, OAK, ICE
 
 if "." in __package__:
     from ..build_hunter_art import STRIDES, OFFSETS, body_layer
@@ -21,11 +21,7 @@ KINDS = ("shortbow","longbow","crossbow","matchlock","handcannon","sword","blade
 ART = json.loads((Path(__file__).resolve().parents[2] / "scripts/data/equipment_art.json").read_text())
 
 
-def weapon(kind,tier,identity="",released=False,draw_ratio=1.0):
-    item = identity or held_illustrations.FRAMES[kind][tier-1]
-    if item:
-        tip = next((pose["tip"] for pose in ART["held"].get(kind, []) if pose["id"] == item), None)
-        return held_illustrations.frame(item, kind, tip, released, draw_ratio=draw_ratio)
+def _fallback_weapon(kind, tier, identity="", released=False, draw_ratio=1.0):
     c=Canvas(30,23)
     colors=TIERS[tier-1]
     shade,metal,light=colors
@@ -115,33 +111,34 @@ def build():
     build_wardrobe()
 
 
-def build_held_weapons():
+def build_held_weapons(kinds=KINDS):
     illustrated_icons = {filename for filename, _ in inventory_art.illustrations().values()}
-    for kind in KINDS:
-        frames=[weapon(kind,t) for t in range(1,7)]
-        if kind not in ("pick","staff"):
-            for tier,pic in enumerate(frames,1):
+    path = Path(__file__).resolve().parents[2] / "scripts/data/held_weapon_anchors.json"
+    anchors = json.loads(path.read_text()) if kinds != KINDS else {}
+    for kind in kinds:
+        ids = list(held_illustrations.FRAMES[kind])
+        variants = ART["held"].get(kind, [])
+        slots = [(tier, item, None) for tier, item in enumerate(ids, 1)]
+        slots.extend((spec["tier"], spec["id"], spec["tip"]) for spec in variants)
+        registered = [held_illustrations.frames(kind, *slot) for slot in slots]
+        pictures = [entry.image for entry, shaft in registered]
+        anchors[kind] = [[entry.grip, entry.tip] for entry, shaft in registered]
+        if kind not in ("pick", "staff"):
+            for tier in range(1, 7):
                 legacy_name = f"ico_{kind}_t{tier}"
-                if legacy_name not in illustrated_icons:
-                    save(weapon_icon(pic,kind),f"items/{legacy_name}.png")
-        for spec in ART["held"].get(kind,[]):
-            pic=weapon(kind,spec["tier"],spec["id"])
-            frames.append(pic)
-        sheet=strip(frames)
-        if kind in ("shortbow","longbow"):
-            # Keep row 1 for the release frame. The other rows follow actual draw progress.
-            slots = [(t, "") for t in range(1, 7)]
-            slots += [(spec["tier"], spec["id"]) for spec in ART["held"].get(kind, [])]
+                if ids[tier-1] is None and legacy_name not in illustrated_icons:
+                    save(weapon_icon(_fallback_weapon(kind, tier), kind), f"items/{legacy_name}.png")
+        sheet = strip(pictures)
+        if kind in ("shortbow", "longbow"):
             bow_sheet = Image.new("RGBA", (sheet.width, sheet.height * 4))
             for row, (released, ratio) in enumerate(((False, 0.0), (True, 0.0), (False, 0.5), (False, 1.0))):
-                poses = [weapon(kind, tier, item, released, ratio) for tier, item in slots]
+                poses = [held_illustrations.frames(kind, *slot, released=released, draw_ratio=ratio)[0].image for slot in slots]
                 bow_sheet.paste(strip(poses), (0, row * sheet.height))
             sheet = bow_sheet
         elif kind == "flail":
             flail_sheet = Image.new("RGBA", (sheet.width, sheet.height * 2))
             flail_sheet.paste(sheet)
-            for index, pic in enumerate(frames):
-                handle = pic.crop((0, 0, 12, pic.height))
-                flail_sheet.paste(handle, (index * pic.width, sheet.height))
+            flail_sheet.paste(strip([shaft for entry, shaft in registered]), (0, sheet.height))
             sheet = flail_sheet
-        save(sheet,f"characters/held_{kind}.png")
+        sheet.save(SPRITES / "characters" / f"held_{kind}.png")
+    path.write_text("{\n" + ",\n".join(f'  "{kind}": {json.dumps(values)}' for kind, values in anchors.items()) + "\n}\n")

@@ -2,8 +2,7 @@ shader_type canvas_item;
 
 // The costume atlas uses cool green fabric, with warm leather and brass fittings.
 uniform vec4 dye : source_color = vec4(0.25, 0.4, 0.4, 1.0);
-uniform sampler2D face_atlas : source_color, filter_linear, repeat_disable;
-uniform vec2 face_cell;
+uniform vec2 collar_socket;
 varying vec4 light_tint;
 void vertex() {
 	light_tint = COLOR;
@@ -14,14 +13,13 @@ void fragment() {
 	float value = dot(ink.rgb, vec3(0.28, 0.54, 0.18));
 	vec3 dyed = dye.rgb * (value / 0.31);
 	vec3 fabric = mix(ink.rgb, dyed, cloth * 0.95);
-	// Continue the neck into the recessed, ink-black opening of the headless garment.
+	// The dark recess is the lining under the painted neck and collar.
 	vec2 cell_uv = fract(UV * vec2(4.0, 2.0));
-	float opening = (1.0 - smoothstep(0.018, 0.075, max(ink.r, max(ink.g, ink.b))))
-		* (1.0 - smoothstep(0.13, 0.17, abs(cell_uv.x - 0.5)))
-		* (1.0 - smoothstep(0.27, 0.32, cell_uv.y));
-	float neck_x = clamp(0.5 + (cell_uv.x - 0.5) * 1.55, 0.39, 0.61);
-	vec2 sample_uv = (face_cell + vec2(neck_x, 0.875 + 0.025 * sin(cell_uv.y * 25.0))) / vec2(4.0, 2.0);
-	vec3 skin = texture(face_atlas, sample_uv).rgb;
-	float collar_shadow = mix(0.87, 0.48, smoothstep(0.06, 0.27, cell_uv.y));
-	COLOR = vec4(mix(fabric, skin * collar_shadow, opening), ink.a) * light_tint;
+	vec2 offset = cell_uv - collar_socket;
+	float opening = (1.0 - smoothstep(0.024, 0.088, max(ink.r, max(ink.g, ink.b))))
+		* (1.0 - smoothstep(0.12, 0.18, abs(offset.x)))
+		* (1.0 - smoothstep(0.08, 0.17, offset.y));
+	float shade = mix(0.27, 0.10, smoothstep(-0.02, 0.13, offset.y));
+	vec3 lining = vec3(0.024, 0.021, 0.023) + dye.rgb * shade;
+	COLOR = vec4(mix(fabric, lining, opening * 0.83), ink.a) * light_tint;
 }

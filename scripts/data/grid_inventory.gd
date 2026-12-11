@@ -105,7 +105,7 @@ func can_place(inst: ItemInstance, x: int, y: int, rot: bool, ignore_uid: int = 
 	return true
 
 
-func place_instance(inst: ItemInstance, x: int, y: int, rot: bool) -> bool:
+func place_instance(inst: ItemInstance, x: int, y: int, rot: bool, notify := true) -> bool:
 	if inst.count < 1 or inst.count > _get_max_stack(inst.def_id):
 		return false
 	if not can_place(inst, x, y, rot, inst.uid):
@@ -115,7 +115,7 @@ func place_instance(inst: ItemInstance, x: int, y: int, rot: bool) -> bool:
 	inst.rotated = rot and inst.can_rotate()
 	if get_by_uid(inst.uid) == null:
 		items.append(inst)
-	changed.emit()
+	if notify: changed.emit()
 	return true
 
 
@@ -302,6 +302,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 
 ## Generated loot may need another row. Carried and player-owned grids stay fixed.
 func stock_equipment(item: ItemInstance) -> void:
+	item.raid_count = item.count
 	item.searched = false
 	var span := item.get_base_size()
 	cols = maxi(cols, mini(span.x, span.y))
@@ -311,14 +312,13 @@ func stock_equipment(item: ItemInstance) -> void:
 func stock_loot(def_id: String, count: int = 1) -> void:
 	assert(accepts_def(def_id), "A generated chest must accept its own loot")
 	if not accepts_def(def_id): return
-	var collectible: bool = ItemInstance._lookup_def(def_id).get("cat", "") == "loot"
-	var rem := add_item_auto(def_id, count, false, false, collectible)
+	var rem := add_item_auto(def_id, count, false, false, true)
 	if rem == 0: return
 	var size := ItemInstance.create(def_id).get_base_size()
 	cols = maxi(cols, mini(size.x, size.y))
 	while rem > 0:
 		rows += 1
-		rem = add_item_auto(def_id, rem, false, false, collectible)
+		rem = add_item_auto(def_id, rem, false, false, true)
 
 
 ## Alt＋右键在空位拆分堆叠。
@@ -395,12 +395,12 @@ func capacity_for_stack(def_id: String, count: int, insured := false, physical: 
 	return mini(room, count)
 
 
-func remove_by_uid(uid: int) -> ItemInstance:
+func remove_by_uid(uid: int, notify := true) -> ItemInstance:
 	for i in range(items.size()):
 		if items[i].uid == uid:
 			var removed: ItemInstance = items[i]
 			items.remove_at(i)
-			changed.emit()
+			if notify: changed.emit()
 			return removed
 	return null
 
@@ -413,7 +413,7 @@ func count_def(def_id: String, identified_only := false) -> int:
 	return total
 
 
-func consume_def(def_id: String, amount: int = 1, identified_only := false) -> int:
+func consume_def(def_id: String, amount: int = 1, identified_only := false, provenance := {}) -> int:
 	var need: int = maxi(0, amount)
 	var taken: int = 0
 	for i in range(items.size() - 1, -1, -1):
@@ -422,7 +422,8 @@ func consume_def(def_id: String, amount: int = 1, identified_only := false) -> i
 		var it: ItemInstance = items[i]
 		if it.def_id == def_id and (it.searched or not identified_only):
 			var take: int = mini(it.count, need)
-			it.take_units(take)
+			var found := it.take_units(take)
+			if provenance.has("found"): provenance.found += found
 			need -= take
 			taken += take
 			if it.count <= 0:

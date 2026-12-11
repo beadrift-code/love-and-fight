@@ -9,8 +9,12 @@ enum Part { LEGS, SHIRT, COAT, HAT, HELMET, PLATE, GAITERS, BAG, RIG }
 
 const BODY := preload("res://assets/sprites/characters/hunter_layers.png")
 const SHIRT_UNDER_HELMET := 7
+const HEADLAMP_HELMETS := ["helm_t1_miner", "helm_iron_sallet"]
+# Both helmet designs paint the lens in the same 2 × 2 pixel cluster.
+const HEADLAMP_LENS := Vector2(28.5, 8.5)
+const CAVE_ACTOR_MATERIAL := preload("res://scripts/effects/materials/cave_actor.tres")
 const GEAR := preload("res://assets/sprites/characters/hunter_held.png")
-const HELD_FRAMES := {"pick_copper": 0, "wpn_shortsword": 1, "wpn_crossbow": 2}
+const HELD_ANCHORS := preload("res://scripts/data/held_weapon_anchors.json")
 const SUPPLIES := ["item_torch", "item_platform", "item_bomb", "pot_heal"]
 const WEAR := {
 	Part.HELMET: preload("res://assets/sprites/characters/worn_helmet.png"),
@@ -23,9 +27,6 @@ const LEGACY_WEAPONS := {
 	"wpn_bloodsword": "blade", "wpn_musket": "matchlock", "wpn_scattergun": "handcannon",
 	"wpn_astral_staff": "staff", "wpn_void_scepter": "staff",
 }
-# Tip coordinates in the half-resolution drawing, relative to the common grip at (5, 11).
-const RANGED_TIPS := {"shortbow": Vector2(22,11), "longbow": Vector2(22,11),
-	"crossbow": Vector2(21,8), "matchlock": Vector2(28,8), "handcannon": Vector2(18,8), "staff": Vector2(25,9)}
 const SHOULDERS := [
 	Vector2(0, -24), Vector2(0, -22), Vector2(2, -24), Vector2(0, -22),
 	Vector2(2, -24), Vector2(0, -22), Vector2(0, -26), Vector2(0, -24),
@@ -40,6 +41,7 @@ var anim_state: int = AnimState.IDLE
 var facing: int = 1
 var aim_angle: float = 0.0
 var body_root := Node2D.new()
+var _body_art := Node2D.new()
 var rear_arm := Sprite2D.new()
 var _hook_arm := Node2D.new()
 var front_arm := Node2D.new()
@@ -69,6 +71,7 @@ var _spin_angle := 0.0
 var _hurt_time := 0.0
 var _recoil := 0.0
 var _recoil_pitch := 0.0
+var _hold_shot_pose := false
 var _held_id := ""
 var _held_kind := ""
 var _held_base_rot := 0.0
@@ -83,16 +86,19 @@ var _search_side := 1
 func _ready() -> void:
 	z_index = 5
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_body_art)
 	add_child(body_root)
 	body_root.position.y = -20
+	_body_art.position = body_root.position
 	rear_arm.texture = preload("res://assets/sprites/characters/hunter_rear_arm.png")
 	rear_arm.hframes = Pose.size()
 	rear_arm.centered = false
 	rear_arm.position = Vector2(-20, -28)
-	body_root.add_child(rear_arm)
+	_body_art.add_child(rear_arm)
 	body_root.add_child(_hook_arm)
-	_hook_arm.add_child(_arm_sprite(3, Vector2(-2, -16)))
-	_hook_arm.add_child(_arm_sprite(4, Vector2(8, -16)))
+	_hook_arm.z_index = -1
+	_hook_arm.add_child(_arm_sprite(0, Vector2(-2, -16)))
+	_hook_arm.add_child(_arm_sprite(1, Vector2(8, -16)))
 	_hook_arm.hide()
 	for part in range(Part.size()):
 		var piece := Sprite2D.new()
@@ -106,15 +112,15 @@ func _ready() -> void:
 			piece.frame_coords = Vector2i(0, part)
 		piece.centered = false
 		piece.position = Vector2(-20, -28)
-		body_root.add_child(piece)
+		_body_art.add_child(piece)
 		_layers.append(piece)
-	body_root.move_child(_layers[Part.BAG], 0)
+	_body_art.move_child(_layers[Part.BAG], 0)
 	body_root.add_child(_upper_arm)
-	_upper_arm.add_child(_arm_sprite(3, Vector2(-2, -16)))
+	_upper_arm.add_child(_arm_sprite(0, Vector2(-2, -16)))
 	_upper_arm.hide()
 	_edge_sheen.shader = preload("res://scripts/effects/weapon_sheen.gdshader")
 	body_root.add_child(front_arm)
-	front_arm.add_child(_arm_sprite(3, Vector2(-2, -16)))
+	front_arm.add_child(_arm_sprite(0, Vector2(-2, -16)))
 	_sleeve.texture = preload("res://assets/sprites/characters/worn_sleeves.png")
 	_sleeve.hframes = _sleeve.texture.get_width() / 20
 	_sleeve.centered = false
@@ -123,7 +129,7 @@ func _ready() -> void:
 	front_arm.add_child(hand_socket)
 	hand_socket.position = Vector2(12, 0)
 	hand_socket.add_child(held_spr)
-	hand_socket.add_child(_arm_sprite(4, Vector2(-4, -16)))
+	hand_socket.add_child(_arm_sprite(1, Vector2(-4, -16)))
 	held_spr.add_child(muzzle_socket)
 	_focus.texture = preload("res://assets/vfx/weapon_focus.png")
 	_focus.hframes = 5
@@ -141,7 +147,7 @@ func _ready() -> void:
 func _arm_sprite(frame_index: int, at: Vector2) -> Sprite2D:
 	var sprite := Sprite2D.new()
 	sprite.texture = GEAR
-	sprite.hframes = 5
+	sprite.hframes = 2
 	sprite.frame = frame_index
 	sprite.centered = false
 	sprite.position = at
@@ -194,6 +200,7 @@ func set_held_item(def_id: String) -> void:
 	_swing = 0.0
 	_recoil = 0.0
 	_recoil_pitch = 0.0
+	_hold_shot_pose = false
 	_held_base_rot = 0.0
 	_held_base_scale = Vector2.ONE
 	held_spr.modulate = Color.WHITE
@@ -203,16 +210,7 @@ func set_held_item(def_id: String) -> void:
 	held_spr.texture = null
 	held_spr.position = Vector2.ZERO
 	held_spr.offset = Vector2.ZERO
-	if HELD_FRAMES.has(def_id):
-		held_spr.texture = GEAR
-		held_spr.hframes = 5
-		held_spr.frame = HELD_FRAMES[def_id]
-		held_spr.centered = false
-		held_spr.offset = Vector2(-8, -16)
-		held_spr.rotation = 0.0
-		held_spr.scale = Vector2.ONE
-		muzzle_socket.position = Vector2(28, -2)
-	elif def_id in SUPPLIES:
+	if def_id in SUPPLIES:
 		held_spr.texture = preload("res://assets/sprites/characters/held_supplies.png")
 		held_spr.hframes = SUPPLIES.size()
 		held_spr.frame = SUPPLIES.find(def_id)
@@ -229,13 +227,16 @@ func set_held_item(def_id: String) -> void:
 				held_spr.texture = load(sheet)
 				held_spr.hframes = held_spr.texture.get_width() / 60
 				held_spr.vframes = held_spr.texture.get_height() / 46
-				held_spr.frame = int(item.get("held_frame", clampi(int(item.get("rarity", 1)), 1, 6) - 1))
+				var frame := int(item.get("held_frame", clampi(int(item.get("rarity", 1)), 1, 6) - 1))
+				held_spr.frame = frame
 				held_spr.centered = false
-				held_spr.offset = Vector2(-10, -22)
+				var anchor: Array = HELD_ANCHORS.data[kind][frame]
+				var grip := Vector2(anchor[0][0], anchor[0][1])
+				var tip := Vector2(anchor[1][0], anchor[1][1])
+				held_spr.offset = grip * -2.0
 				held_spr.rotation = 0.0
 				held_spr.scale = Vector2.ONE
-				var tip: Vector2 = item.get("held_tip", RANGED_TIPS.get(kind, Vector2(20, 10)))
-				muzzle_socket.position = (tip - Vector2(5, 11)) * 2.0
+				muzzle_socket.position = (tip - grip) * 2.0
 				held_spr.visible = true
 				return
 		var path: String = item.get("icon", "")
@@ -387,7 +388,22 @@ func get_lamp_origin(holding_torch: bool) -> Vector2:
 	if holding_torch:
 		# The flame is centred on texel (11, 7) of the 40 × 34 torch frame.
 		return held_spr.to_global(held_spr.offset + Vector2(11, 7))
-	return body_root.to_global(Vector2(7, -20))
+	var helmet := _layers[Part.HELMET]
+	if headlamp_strength() > 0.0:
+		# The helmet atlas translates every pose by the same amount as its shoulder anchor.
+		var pose_offset: Vector2 = SHOULDERS[helmet.frame_coords.x] - SHOULDERS[Pose.IDLE]
+		return helmet.to_global(HEADLAMP_LENS + pose_offset)
+	return _body_art.to_global(Vector2(0, -19))
+
+
+func headlamp_strength() -> float:
+	var helmet: ItemInstance = GameState.equip_slots.get("helmet")
+	if helmet == null or helmet.def_id not in HEADLAMP_HELMETS: return 0.0
+	return float(ItemDB.get_item(helmet.def_id).get("light_bonus", 0.0))
+
+
+func headlamp_direction() -> Vector2:
+	return (_body_art.to_global(Vector2.RIGHT) - _body_art.global_position).normalized()
 
 
 func aim_muzzle_at(target: Vector2) -> Vector2:
@@ -395,7 +411,23 @@ func aim_muzzle_at(target: Vector2) -> Vector2:
 	if absf(delta_x) > 3.0:
 		facing = 1 if delta_x > 0.0 else -1
 	body_root.scale = Vector2(float(facing), 1.0)
+	_body_art.scale.x = facing
 	front_arm.rotation = front_arm.position.angle_to_point(body_root.to_local(target))
+	return get_muzzle_global_pos()
+
+
+func pose_ranged_shot(target: Vector2, recoil: bool) -> Vector2:
+	aim_muzzle_at(target)
+	# Aim the barrel line through the cursor even when the muzzle sits above the grip.
+	var to_target := body_root.to_local(target) - front_arm.position
+	var bore_angle := held_spr.rotation
+	var port := front_arm.to_local(get_muzzle_global_pos()).rotated(-bore_angle)
+	if to_target.length_squared() > port.length_squared():
+		front_arm.rotation -= bore_angle + asin(port.y / to_target.length())
+	if _upper_arm.visible: _upper_arm.rotation = front_arm.rotation
+	if recoil: trigger_recoil()
+	_hold_shot_pose = true
+	_focus.hide()
 	return get_muzzle_global_pos()
 
 
@@ -411,13 +443,25 @@ func update_equipment_preview(delta: float) -> void:
 
 
 func adapt_to_torchlight(light: Color) -> void:
-	# The tile lightmap multiplies the finished sprite. Under amber light the
-	# slate wool needs a little more blue to stay distinct from skin and leather.
+	if rear_arm.material == null:
+		rear_arm.material = CAVE_ACTOR_MATERIAL
+		for layer in _layers:
+			layer.material = CAVE_ACTOR_MATERIAL
+	# Lift the cloth in low torchlight. Very dark and well-lit tiles retain their full range.
+	var value := maxf(light.r, maxf(light.g, light.b))
+	var low_light := smoothstep(0.06, 0.22, value) * (1.0 - smoothstep(0.48, 0.92, value))
+	var fill := 1.0 + 0.66 * low_light
 	var warmth := smoothstep(0.10, 0.50, light.r - light.b)
-	body_root.modulate = Color(1.0, 1.0 + 0.13 * warmth, 1.0 + 0.62 * warmth)
+	var tint := Color(fill, fill * (1.0 + 0.09 * warmth), fill * (1.0 + 0.40 * warmth))
+	_body_art.modulate = tint
+	body_root.modulate = tint
 
 
 func update_rig(delta: float, state: int, side: int, world_angle: float, reloading: bool, hurt_flash: bool) -> void:
+	# Show the launch pose once before recoil pulls the weapon away from its flash.
+	if _hold_shot_pose:
+		_hold_shot_pose = false
+		return
 	anim_state = state
 	if _swing > 0.0 and not _instant_aim.is_zero_approx():
 		world_angle = _instant_aim.angle()
@@ -861,6 +905,12 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 	body_root.scale = Vector2(float(facing) * body_squash.x, body_squash.y)
 	body_root.rotation = body_lean
 	body_root.position = Vector2(roundf(travel) * facing, body_y)
+	# Clothing follows the painted keys. The weapon rig retains continuous aim, recoil and sockets.
+	_body_art.position = body_root.position.round()
+	_body_art.scale = Vector2(float(facing), 1.0)
+	var full_turn := state == AnimState.ROLL or (_swing > 0.0 and (
+		_swing_style == "release_flip" or (_held_kind == "dagger" and (_swing_style == "spin" or _swing_finisher))))
+	_body_art.rotation = body_lean if full_turn else 0.0
 	_set_pose(pose)
 	_update_equipment()
 	front_arm.visible = pose != Pose.TUCK
@@ -882,6 +932,8 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		elif _charge_ratio >= 0.32: bow_row = 2
 		held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, bow_row)
 	front_arm.rotation = angle - body_lean * facing if keep_aim else angle
+	if _held_kind == "shield":
+		held_spr.rotation = -front_arm.rotation - body_lean * facing
 	# The near forearm pivots from its animated elbow. Keep a continuous sleeve back to the shoulder.
 	_upper_arm.position = front_arm.position
 	_upper_arm.rotation = front_arm.rotation

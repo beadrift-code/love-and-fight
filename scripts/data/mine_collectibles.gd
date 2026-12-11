@@ -143,6 +143,8 @@ static func chest_source(category: String, title: String) -> String:
 		"旧军械弹药箱": return "armory"
 		"炼金药剂木柜": return "medical"
 		"血族酒窖橡木桶": return "cellar"
+	var source := MineContainerCatalog.source_for_title(title)
+	if not source.is_empty(): return source
 	match category:
 		"normal": return "supplies"
 		"high": return "strongbox"

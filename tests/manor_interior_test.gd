@@ -14,6 +14,9 @@ func _ready() -> void:
 	var estate: HomesteadScene = preload("res://scenes/world/homestead.tscn").instantiate()
 	add_child(estate)
 	await get_tree().process_frame
+	check(estate.cam.zoom == TileWorld.WORLD_ZOOM,"庄园进场使用正常探索视距")
+	key_press(KEY_Z)
+	check(estate.cam.zoom == TileWorld.WORLD_ZOOM,"庄园街面按 Z 保持原视距")
 	var door: Dictionary = {}
 	for s in estate._hotspots:
 		if s.kind == "manor": door = s

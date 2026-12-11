@@ -1,6 +1,6 @@
 extends Node
 
-const CUES := ["pack", "fit", "reject", "page", "bid", "auction_open", "sold", "unsold", "lens", "clue", "appraised", "armor_break", "armor_block", "armor_graze", "forge", "gate", "unlock", "storm_warning", "treasure", "affection", "mine_ore", "mine_rock", "mine_break", "parry_perfect"]
+const CUES := ["pack", "fit", "reject", "page", "bid", "auction_open", "sold", "unsold", "lens", "clue", "appraised", "armor_break", "armor_block", "armor_graze", "forge", "reforge", "gate", "unlock", "storm_warning", "treasure", "affection", "mine_ore", "mine_rock", "mine_break", "parry_perfect"]
 var failures := 0
 
 

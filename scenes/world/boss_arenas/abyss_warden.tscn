@@ -1,0 +1,31 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/boss_arena.gd" id="1"]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/backgrounds/boss_arenas/abyss_warden.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/monsters/arenas/abyss_warden.png" id="3"]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/monsters/arenas/abyss_warden_phase_two.png" id="4"]
+
+[node name="SealedSanctum" type="Node2D"]
+script = ExtResource("1")
+boss_kind = "boss_warden"
+title = "封渊圣所"
+depth = 3
+biome = "crimson_abyss"
+room_tiles = Vector2i(66, 26)
+wall_tile = 8
+background_tile = 8
+stone = Color(0.22353, 0.19608, 0.30588, 1)
+trim = Color(0.60392, 0.50588, 0.40392, 1)
+light = Color(0.95686, 0.77255, 0.47843, 1)
+recovery = 0.9
+shelves = Array[Vector3i]([Vector3i(6, 2, 7), Vector3i(20, 2, 7), Vector3i(31, 2, 5), Vector3i(40, 2, 7), Vector3i(54, 2, 7), Vector3i(12, 5, 6), Vector3i(23, 6, 5), Vector3i(36, 5, 5), Vector3i(47, 6, 6), Vector3i(10, 10, 5), Vector3i(22, 12, 4), Vector3i(33, 10, 5), Vector3i(45, 12, 5), Vector3i(55, 10, 5)])
+objective_tiles = Array[Vector2i]([Vector2i(23, 2), Vector2i(43, 2)])
+boss_size = 1.56
+base_hp = 1980
+contact_damage = 43
+damage_scale = 1.27
+illustration = ExtResource("2")
+boss_frames = ExtResource("3")
+phase_two_art = ExtResource("4")

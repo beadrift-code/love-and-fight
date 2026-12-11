@@ -83,7 +83,7 @@ func _update_hint() -> void:
 	if is_instance_valid(_preview_enemy) and _preview_enemy.hp > 0:
 		enemy_name = "　·　" + _preview_enemy._display_name()
 		if _preview_enemy.is_boss(): enemy_name += "　阶段 %d" % _preview_enemy.boss_phase
-	_hint.text = "%s · %s　 J 换武器　 V 换装　 E 搜箱　 Z 镜头\nN 换怪物　 B 换首领　 P 下一阶段%s" % [KITS[_kit_index][0], weapon.get("name", "空手"), enemy_name]
+	_hint.text = "%s · %s　 J 换武器　 V 换装　 E 搜箱\nN 换怪物　 B 换首领　 P 下一阶段%s" % [KITS[_kit_index][0], weapon.get("name", "空手"), enemy_name]
 
 
 func _start_encounter(boss := false) -> void:

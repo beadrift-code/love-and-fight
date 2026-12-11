@@ -31,6 +31,8 @@ var _condition_fills: Dictionary = {}
 var _condition_clocks: Dictionary = {}
 var _help_open := false
 var _prompt_lbl: Label = null
+var _prompt_bag: TextureRect
+var _prompt_hold: ColorRect
 var _slot_panels: Array[PanelContainer] = []
 var _slot_icons: Array[TextureRect] = []
 var _slot_labels: Array[Label] = []
@@ -43,6 +45,9 @@ var raid_time_left: float = 0.0
 var raid_depth_m: int = 0
 var raid_depth_tier := 1
 var context_prompt: String = ""
+var context_bag := false
+var context_hold := 0.0
+var narration: StoryBanner
 
 
 func _ready() -> void:
@@ -215,6 +220,13 @@ func _build_hud() -> void:
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.add_theme_color_override("font_color", Color("#fae078"))
 	root.add_child(_prompt_lbl)
+	_prompt_bag = InventorySkin.picture(_prompt_lbl,InventorySkin.symbol("bag"),Vector2(12,12))
+	_prompt_bag.hide()
+	_prompt_hold = ColorRect.new()
+	_prompt_hold.color = InventorySkin.GOLD
+	_prompt_hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_lbl.add_child(_prompt_hold)
+	_prompt_hold.hide()
 
 	# Bottom-Left 6-Slot Hotbar
 	_hotbar = HBoxContainer.new()
@@ -322,6 +334,7 @@ func _on_hotbar_changed(_idx: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _hint_lbl != null and _hint_lbl.visible: _update_control_hint()
 	_update_dynamic_labels()
 	if _hp_trail != null:
 		_trail_hold = maxf(0, _trail_hold - delta)
@@ -348,6 +361,19 @@ func _update_dynamic_labels() -> void:
 		_stam_bar.size.x = 90.0 * clampf(GameState.stamina / maxf(1.0, GameState.max_stamina), 0.0, 1.0)
 	if _prompt_lbl != null:
 		_prompt_lbl.text = context_prompt
+		_prompt_bag.visible = context_bag
+		_prompt_hold.visible = context_hold > 0.0
+		if context_bag:
+			var font := _prompt_lbl.get_theme_font("font")
+			var width := font.get_string_size(context_prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,_prompt_lbl.get_theme_font_size("font_size")).x
+			var start := floorf((_prompt_lbl.size.x-width)/2.0)
+			_prompt_bag.position = Vector2(start-16,5)
+			_prompt_hold.position = Vector2(start,_prompt_lbl.size.y-1)
+			_prompt_hold.size = Vector2(floorf(width*context_hold),2)
+		var floor_y := 294.0 if is_raid_mode else 311.0
+		if not context_prompt.is_empty() and is_instance_valid(narration):
+			floor_y = minf(floor_y, narration.visible_top() - _prompt_lbl.size.y - 5.0)
+		_prompt_lbl.position.y = floor_y
 
 	if _gear_lbl != null:
 		var prot: Dictionary = GameState.get_armor_protection()
@@ -402,17 +428,22 @@ func _update_dynamic_labels() -> void:
 				_estate_marks.get_child(2).visible = not GameState.seen_ending
 				_tax_days.visible = not GameState.seen_ending
 				var debt := int(GameState.business.get("arrears", 0))
-				if EstateBusiness.is_overdue():
-					_tax_days.text = "逾期 · %s" % GameState.format_money(debt)
-					_tax_days.add_theme_color_override("font_color", InventorySkin.DANGER)
+				var gap := EstateBusiness.funding_gap()
+				var days := EstateBusiness.tax_days_left()
+				var tint := InventorySkin.SILVER
+				if EstateBusiness.is_foreclosed():
+					_tax_days.text = "庄园查封"
+					tint = InventorySkin.DANGER
 				elif debt > 0:
-					_tax_days.text = "欠税 · %s" % GameState.format_money(debt)
-					_tax_days.add_theme_color_override("font_color", InventorySkin.GOLD)
+					var grace := maxi(0, int(GameState.business.get("deadline", 0)) - today)
+					_tax_days.text = "%s · 欠%s" % ["逾期" if EstateBusiness.is_overdue() else ("%d天宽限" % grace if grace > 0 else "最后宽限日"), GameState.format_money(debt)]
+					tint = InventorySkin.DANGER if grace <= 1 else InventorySkin.GOLD
 				else:
-					var days := (30-today%30)%30
-					_tax_days.text = "%d天" % days if days>3 else "%d天 · %s" % [days,GameState.format_money(EstateBusiness.tax())]
-					_tax_days.add_theme_color_override("font_color", InventorySkin.SILVER)
-
+					var time := "%d天到期" % days if days > 0 else "今日缴税"
+					_tax_days.text = time + (" · 差" + GameState.format_money(gap) if gap > 0 else " · 已备足")
+					if gap > 0 and days <= 10:
+						tint = InventorySkin.DANGER if days <= 3 else InventorySkin.GOLD
+				_tax_days.add_theme_color_override("font_color", tint)
 
 
 func _update_conditions() -> void:
@@ -440,15 +471,22 @@ func _update_conditions() -> void:
 	_condition_row.visible = any_active
 
 
+func _update_control_hint() -> void:
+	_hint_lbl.text = "Tab 背包　M 地图与见闻　Shift 翻滚　R 换弹　X 切枪　F 钩索" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互"
+	if UiFeedback.active_pad >= 0:
+		_hint_lbl.text = "A 交互　X 跳　B 翻滚　Y 背包　肩键选工具　扳机攻击　Back 地图" if is_raid_mode else "左摇杆移动　X 跳　A 交互　Y 仓库　Back 地图"
+
+
 func refresh_hud() -> void:
 	if _gold_lbl == null:
 		return
+	_update_control_hint()
 	_gold_lbl.text = GameState.format_money(GameState.gold)
 	if _gold_box != null:
 		InventorySkin.set_money_box(_gold_box, GameState.gold)
 	var gdef: Dictionary = ItemDB.get_girl(GameState.active_partner_id)
 	_pact_lbl.text = "♥%s" % str(gdef.get("name", "无"))
-	_hint_lbl.text = "Tab 背包　M 地图与见闻　Shift 翻滚　R 换弹　X 切枪　F 钩索" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互    Z 远近"
+
 
 	var active_idx: int = player_ref.active_slot if player_ref != null else 0
 	var slot_defs: Array[String] = [

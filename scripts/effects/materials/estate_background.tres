@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://scripts/effects/world_readability.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/exposure = 0.88
+shader_parameter/contrast = 0.78
+shader_parameter/saturation = 0.76
+shader_parameter/pivot = 0.15

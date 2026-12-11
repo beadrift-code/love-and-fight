@@ -287,8 +287,7 @@ func _header() -> void:
 	for bar: HBoxContainer in [_tabs, _filters]:
 		for b: Button in bar.get_children():
 			var active: bool = b.get_meta("key") == (_section if bar == _tabs else _smith_filter)
-			InventorySkin.style_key(b, active)
-			InventorySkin.menu_caption(b)
+			InventorySkin.style_tab(b, active, bar == _filters)
 	_filters.visible = shop_kind == "smith" and _section == "stock"
 
 

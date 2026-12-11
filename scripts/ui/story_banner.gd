@@ -122,6 +122,10 @@ func _display(entry: Dictionary) -> void:
 	_panel.visible = true
 
 
+func visible_top() -> float:
+	return _panel.get_global_rect().position.y if _panel != null and _panel.is_visible_in_tree() else INF
+
+
 func _process(delta: float) -> void:
 	if not _active or not visible:
 		return

@@ -2,7 +2,7 @@ class_name RaidReportModal
 extends CanvasLayer
 
 signal closed
-signal go_auction_requested
+signal go_auction_requested(item_uids: Array[int])
 signal redeploy_requested
 
 const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
@@ -23,7 +23,9 @@ var _notice: Label
 var _receipt: ScrollContainer
 var _details_button: Button
 var _sale_value: HBoxContainer
+var _tax_progress: Label
 var _auction_btn: Button
+var _auction_items := {}
 var _redeploy_btn: Button
 
 
@@ -155,6 +157,7 @@ func open_modal() -> void:
 	InventorySkin.rule(_body)
 	var actions := InventorySkin.row(_body,6)
 	_sale_value = InventorySkin.money_box(actions)
+	_tax_progress = InventorySkin.label(_body, "", InventorySkin.GOLD)
 	if report.has("finds"):
 		_store = InventorySkin.action(actions,"分类入库",_handle.bind(false),true)
 		_store.tooltip_text = "把本趟带回的矿石与藏品优先送入相应专箱，余下放入仓库"
@@ -177,10 +180,11 @@ func open_modal() -> void:
 	var flow_spacer := Control.new()
 	flow_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	flow_row.add_child(flow_spacer)
-	_auction_btn = InventorySkin.action(flow_row, "前往拍卖搏高价", func():
+	_auction_btn = InventorySkin.action(flow_row, "前往拍卖行", func():
+		var item_uids: Array[int] = []
+		item_uids.assign(_auction_items.keys())
 		if _close_and_save():
-			go_auction_requested.emit(), true)
-	_auction_btn.tooltip_text = "保留的金红秘宝可直接带去拍卖会竞价出售"
+			go_auction_requested.emit(item_uids), true)
 	_redeploy_btn = InventorySkin.action(flow_row, "快速再下一趟", func():
 		if _close_and_save():
 			redeploy_requested.emit())
@@ -397,28 +401,62 @@ func _gallery(parent: Control, report: Dictionary, celebrate: bool) -> void:
 func _refresh_actions() -> void:
 	_store_quote = GameState.handle_return_finds(false)
 	_cash_quote = GameState.handle_return_finds(true)
-	_store.disabled = _store_quote.count == 0
+	_store.disabled = EstateBusiness.is_foreclosed() or _store_quote.count == 0
 	_sell.disabled = _cash_quote.count == 0
 	InventorySkin.set_money_box(_sale_value,int(_cash_quote.coins))
 	_sale_value.visible = not _sell.disabled
+	_show_tax_progress(int(_cash_quote.coins))
+	if EstateBusiness.is_foreclosed(): _sell.disabled = true
 
 
-func _has_auction_treasures() -> bool:
-	for inv in [GameState.backpack, GameState.safe_box, GameState.stash]:
-		if inv == null: continue
-		for inst in inv.items:
-			var r := ItemDB.get_item_rarity(inst.def_id)
-			var cat := str(ItemDB.get_item(inst.def_id).get("cat", ""))
-			if cat == "loot" and (r == 0 or r >= 5):
-				return true
-	return false
+func _show_tax_progress(proceeds: int) -> void:
+	_tax_progress.visible = not GameState.seen_ending
+	var gap := EstateBusiness.funding_gap()
+	if EstateBusiness.is_foreclosed():
+		_tax_progress.text = "教会已查封庄园"
+	elif gap == 0:
+		_tax_progress.text = "税款已备足"
+	else:
+		_tax_progress.text = "税款还差 %s" % GameState.format_money(gap)
+		if proceeds > 0:
+			var after_sale := EstateBusiness.funding_gap(proceeds)
+			_tax_progress.text += " · 卖出散货后还差 %s" % GameState.format_money(after_sale) if after_sale > 0 else " · 卖出散货即可筹足"
+
+
+func _return_auction_items() -> Dictionary:
+	var report := GameState.last_raid_report
+	var found := {}
+	for entry: Dictionary in report.get("finds",[]):
+		var qty := int(entry.qty)
+		var received: Dictionary = entry.get("auction_received",{})
+		for uid: String in received:
+			var units := mini(qty,int(received[uid]))
+			found[int(uid)] = int(found.get(int(uid),0)) + units
+			qty -= units
+		if qty > 0 and int(entry.uid) > 0:
+			found[int(entry.uid)] = int(found.get(int(entry.uid),0)) + qty
+	var available := {}
+	for item in EstateBusiness.lots():
+		var count := mini(item.count,int(found.get(item.uid,0))) if report.has("finds") else item.count
+		if count > 0: available[item.uid] = count
+	return available
 
 
 func _refresh_flow_shortcuts() -> void:
 	if _auction_btn != null:
-		_auction_btn.visible = GameState.day >= 2 and _has_auction_treasures()
+		_auction_items = _return_auction_items()
+		_auction_btn.visible = not EstateBusiness.is_foreclosed() and GameState.day >= 2 and not _auction_items.is_empty()
+		var count := 0
+		for qty: int in _auction_items.values(): count += qty
+		var heading := "本趟 %d 件可上拍" % count if GameState.last_raid_report.has("finds") else "%d 件可上拍" % count
+		var next_day := EstateBusiness.next_auction_day()
+		_auction_btn.text = heading
+		if EstateBusiness.is_overdue(): _auction_btn.text += " · 先补缴欠税"
+		elif next_day != GameState.day: _auction_btn.text += " · 第 %d 天开拍" % next_day
+		_auction_btn.tooltip_text = "查看符合拍卖条件的物品"
+		_auction_btn.accessibility_name = _auction_btn.text
 	if _redeploy_btn != null:
-		_redeploy_btn.visible = true
+		_redeploy_btn.visible = not EstateBusiness.is_foreclosed()
 
 
 func _handle(sell: bool) -> void:
@@ -428,7 +466,7 @@ func _handle(sell: bool) -> void:
 	else:
 		_notice.text = ("已出售 %d 件 · %s" % [result.count,GameState.format_money(result.coins)]) if sell else "已入库 %d 件" % result.count
 		if result.left > 0:
-			_notice.text += "　金红/礼物已留 %d 件" % result.left if (sell and _has_auction_treasures()) else ("　随身保留 %d 件" % result.left)
+			_notice.text += "　随身保留 %d 件" % result.left
 	_notice.show()
 	_refresh_actions()
 	_refresh_flow_shortcuts()
@@ -441,6 +479,8 @@ func _quote_legacy() -> void:
 	_sell.disabled = _legacy_quote.count == 0
 	InventorySkin.set_money_box(_sale_value,int(_legacy_quote.gold))
 	_sale_value.visible = not _sell.disabled
+	_show_tax_progress(int(_legacy_quote.gold))
+	if EstateBusiness.is_foreclosed(): _sell.disabled = true
 
 
 func _sell_legacy() -> void:

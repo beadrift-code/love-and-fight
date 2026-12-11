@@ -40,6 +40,7 @@ PROPS = {
     19: ("...11...", "..2222..", "..1331..", "..3443..", "..3443..", "..1331..", "..2222..", "........"),
     20: ("...21...", "...12...", "...32...", "...21...", "...12...", "...32...", "...21...", "...12..."),
     22: ("3......3", ".2....2.", ".22112..", "..222..1", "..22222.", "121.2...", ".2...2..", "2.....2."),
+    23: ("33333333", "22221222", "11111111", ".0..00..", "........", "........", "........", "........"),
 }
 PROP_COLORS = ("272433", "4d3a3d", "885f48", "bd956c", "ffe39a")
 BACK = [
@@ -57,6 +58,7 @@ BASE_ATLAS = {
     **{t: (t - 13, 1) for t in range(13, 21)},
     21: (12, 0),
     22: (13, 0),
+    23: (14, 0),
 }
 
 
@@ -75,6 +77,8 @@ def master(t, variant):
         pal = PROP_COLORS
         if t in (11, 22):
             pal = PALETTES[3]
+        elif t == 23:
+            pal = ("313042", "474959", "646575", "9998a5", "b3b0b9")
         if t in (18, 19):
             pal = ("432c36", "644641", "c87849", "f0ae55", "fff0a4")
         return motif(PROPS[t], pal), pal
@@ -120,7 +124,7 @@ def framed(t, im, pal, code, variant):
     im = im.copy()
     d = ImageDraw.Draw(im)
     dark, light = color(pal[0]), color(pal[3])
-    if t == 9:
+    if t in (9, 23):
         if code & 8:
             d.line((0, 0, 0, 2), fill=light)
         if code & 2:
@@ -150,7 +154,7 @@ def framed(t, im, pal, code, variant):
 
 def build_tileset():
     codes = [c for c in range(256) if allowed(c)]
-    atlas = Image.new("RGBA", (len(codes) * 8, (4 + 23 * 3) * 8))
+    atlas = Image.new("RGBA", (len(codes) * 8, (4 + (max(BASE_ATLAS) + 1) * 3) * 8))
 
     def put(x, y, im):
         atlas.paste(im, (x * 8, y * 8))
@@ -160,7 +164,7 @@ def build_tileset():
             im, pal = master(t, v)
             if v == 0:
                 put(*base, framed(t, im, pal, 1, v) if t == 1 else im)
-            if t not in PROPS or t == 9:
+            if t not in PROPS or t in (9, 23):
                 for column, code in enumerate(codes):
                     put(column, 4 + t * 3 + v, framed(t, im, pal, code, v))
     for i, pal in enumerate(BACK):

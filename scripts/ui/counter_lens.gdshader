@@ -1,6 +1,7 @@
 shader_type canvas_item;
 uniform bool obscured = false;
 uniform bool examining = false;
+uniform bool depressed = false;
 uniform vec2 lens_uv = vec2(0.5);
 uniform vec2 art_size = vec2(100.0);
 uniform vec2 mark_0;
@@ -18,7 +19,8 @@ void fragment() {
 		float glint = min(length((UV-mark_0)*art_size),min(length((UV-mark_1)*art_size),length((UV-mark_2)*art_size)));
 		if (examining && glint < 1.8) { texel = vec4(.76,.68,.48,1.0); }
 		float distance_px = length((UV-lens_uv)*art_size);
-		if (examining && distance_px < 19.0) {
+		float radius = depressed ? 16.0 : 19.0;
+		if (examining && distance_px < radius) {
 			vec2 uv = clamp(lens_uv+(UV-lens_uv)/1.55,vec2(0.0),vec2(.999));
 			vec2 grid = max(vec2(5.0),floor(art_size/4.0));
 			vec2 centre = (floor(uv*grid)+.5)/grid;
@@ -28,7 +30,7 @@ void fragment() {
 			vec3 haze = mix(vec3(dot(zoom.rgb,vec3(.30,.55,.15))),zoom.rgb,.52);
 			texel = vec4(mix(vec3(.23,.23,.21),haze,zoom.a*.77),1.0);
 			if (glint < 1.8) { texel.rgb = mix(texel.rgb,vec3(.8,.70,.49),.64); }
-			if (distance_px > 17.0) { texel = vec4(.88,.73,.44,1.0); }
+			if (distance_px > radius - 2.0) { texel = vec4(.88,.73,.44,1.0); }
 		}
 	}
 	COLOR = texel;
