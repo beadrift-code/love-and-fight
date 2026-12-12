@@ -415,10 +415,9 @@ func _draw() -> void:
 		_draw_plinth()
 		return
 	var known := not unknown or revealed
-	var title := str(ItemDB.get_item(item_id).name) if known else "来历待辨"
-	draw_style_box(CounterSkin.frame(CounterSkin.OAK),Rect2(Vector2.ZERO,size))
-	draw_style_box(CounterSkin.frame(CounterSkin.MOSS),Rect2(5,5,168,232))
-	_line(title,22,CounterSkin.GOLD,14)
+	var title := str(ItemDB.get_item(item_id).name) if known else "封存旧物"
+	draw_rect(Rect2(3,0,172,27),Color("#161e1bd7"))
+	_line(title,19,CounterSkin.GOLD,13)
 	var center := art_bounds().get_center()
 	# Brass turntable. Keep every clue in item UV space, including long narrow items.
 	for band in [[81,"#201619"],[80,"#95623d"],[79,"#e3ba73"],[78,"#38261e"],[75,"#142329"],[72,"#233737"]]:
@@ -428,16 +427,13 @@ func _draw() -> void:
 		draw_line((center+v*77).round(),(center+v*(72 if i%5==0 else 75)).round(),CounterSkin.GOLD)
 	for r in [67,54,35]:
 		draw_arc(center,r,0,TAU,96,Color("#aaad852a"))
-	for y in [12,229]:
-		for x in [12,166]:
-			draw_circle(Vector2(x,y),2,CounterSkin.FADED)
-			draw_circle(Vector2(x,y-1),1,CounterSkin.GOLD)
+	draw_rect(Rect2(3,193,172,43),Color("#131c19eb"))
 	if known:
 		_line("基础估值" if revealed else caption,209,CounterSkin.CREAM)
 		var value := int(ItemDB.get_item(item_id).sell_value)*quantity if revealed else EstateBusiness.resale_value(item_id)*quantity
 		_line(GameState.format_money(value),229,CounterSkin.GOLD,14)
 	else:
-		var words := "用放大镜查验物痕" if not lens else "查验亮点"
+		var words := "开镜寻找物痕" if not lens else "查验亮点"
 		if not found.is_empty():
 			var mark := _key_site if lens and _key_site in found else int(found.back())
 			words = "物痕 · " + str(FirstDay.EGG_MARKS[mark] if item_id == FirstDay.EGG else MARKS[stock][mark])
@@ -448,11 +444,11 @@ func _draw() -> void:
 			draw_circle(at,4,CounterSkin.INK)
 			draw_circle(at,3,CounterSkin.GOLD if i in found else Color("#556660"))
 			var rect := Rect2(60*i,248,58,28)
-			draw_style_box(CounterSkin.frame(CounterSkin.VELLUM if i in found else CounterSkin.OAK),rect)
+			draw_rect(rect.grow(-1),Color("#cda971") if i in found else Color("#34251d"))
 			var name_tag := str(i+1)
 			if i in found:
 				name_tag = FirstDay.EGG_MARKS[i] if item_id == FirstDay.EGG else MARKS[stock][i]
-			draw_string(FONT,rect.position+Vector2(0,18),Loc.t(name_tag),HORIZONTAL_ALIGNMENT_CENTER,58,9 if name_tag.length()>5 else 11,CounterSkin.INK if i in found else CounterSkin.GOLD)
+			draw_string(FONT,rect.position+Vector2(0,18),Loc.t(name_tag),HORIZONTAL_ALIGNMENT_CENTER,58,9 if name_tag.length()>=5 else 11,CounterSkin.INK if i in found else CounterSkin.GOLD)
 
 
 func _draw_plinth() -> void:

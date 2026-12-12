@@ -9,11 +9,13 @@ uniform float open_core : hint_range(0.0, 1.0) = 0.0;
 varying vec4 sprite_tint;
 
 void vertex() {
+	VERTEX = pose_vertex(VERTEX, UV);
+	UV = (cell + UV) / sheet;
 	sprite_tint = COLOR;
 }
 
 void fragment() {
-	vec2 at = joint_uv(UV, TEXTURE_PIXEL_SIZE);
+	vec2 at = UV;
 	float upper = 1.0 - smoothstep(0.05, 0.61, UV.y);
 	float side_weight = 0.55 + 0.45 * (UV.x * 2.0 - 1.0) * crown_side;
 	at.y -= crown_motion * TEXTURE_PIXEL_SIZE.y * upper * side_weight;
@@ -31,5 +33,5 @@ void fragment() {
 	vec4 upper_texel = texture(TEXTURE,at-vec2(0.,TEXTURE_PIXEL_SIZE.y));
 	float edge = max(1.-upper_texel.a, clamp(paint.g-upper_texel.g,0.,1.));
 	paint.rgb += vec3(.09,.74,.64)*(.35*edge+.07*crown_light);
-	COLOR = paint * sprite_tint;
+	COLOR = shed(paint,UV,TEXTURE_PIXEL_SIZE) * sprite_tint;
 }

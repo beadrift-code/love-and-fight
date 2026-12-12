@@ -86,6 +86,7 @@ func _ready() -> void:
 	await tree.scene_changed
 	var raid := tree.current_scene as AbyssRaidScene
 	await tree.process_frame
+	check(raid.cam.zoom == TileWorld.WORLD_ZOOM and raid.cam.zoom == Vector2.ONE * 0.5, "Rescue keeps normal exploration zoom")
 	check(raid.chests.size()==1 and raid.extractions.size()==1,"station and gate")
 	var gate: Dictionary = raid.extractions[0]
 	var landing := raid.player.global_position
@@ -190,7 +191,13 @@ func _ready() -> void:
 		if home.story_modal.visible: break
 		await get_tree().process_frame
 	check(home._steward.frame == 5 and home.story_modal.visible,"handover")
+	check(home.story_modal._speaker_lbl.text=="领主" and not home.story_modal._accounts.visible,"dialogue before tax")
+	home.story_modal._advance()
 	check(home._steward.texture.get_size()==Vector2(300,54) and home.story_modal._portrait_atlas.region.size==Vector2(104,104),"steward assets")
+	await capture("steward_talk")
+	home.story_modal._advance()
+	home.story_modal._advance()
+	check(home.story_modal._accounts.visible and home.story_modal._accounts.get_child_count()==8 and FirstDay.stage()=="tax","separate receipt waits for confirmation")
 	await capture("tax")
 	home.story_modal._finish_now()
 	check(FirstDay.stage()=="auction","tax before auction")
@@ -201,6 +208,8 @@ func _ready() -> void:
 	check(home._nearest_hotspot.get("kind")=="steward","talk hotspot")
 	await capture("post")
 	home._activate_hotspot(home._nearest_hotspot)
+	home.story_modal._finish_now()
+	check(home.story_modal._accounts.visible,"skipping a conversation still opens the receipt")
 	check(home.story_modal.visible and GameState.format_money(EstateBusiness.funding_gap()) in home.story_modal._body_lbl.text,"repeat live tax lookup")
 	home.story_modal._finish_now()
 	check(FirstDay.stage()=="auction" and GameState.get_affection("vivian")==14,"no repeat rewards")
@@ -228,18 +237,17 @@ func _ready() -> void:
 
 func _business() -> void:
 	var checkpoint := GameState.to_save_dict()
-	for choice in [[0.0,528],[0.10,581],[0.25,661]]:
+	for choice in [[0.0,362],[0.10,399],[0.25,454]]:
 		GameState.load_save_dict(checkpoint)
 		var starting := GameState.gold
 		var lots := EstateBusiness.lots()
 		check(lots.size()==1 and lots[0].uid==FirstDay.core_uid(),"preselect core")
 		check(EstateBusiness.start_lot(lots[0],384).is_empty(),"start special sale")
-		for expected in [384,442,500,558]:
-			check(EstateBusiness.record_bid().is_empty(),"bid")
-			check(SaveSystem.load_game() and int(EstateBusiness.last_real_bid(EstateBusiness.auction()).amount)==expected,"restore bid")
+		check(EstateBusiness.record_bid().is_empty(),"first offer")
+		check(SaveSystem.load_game() and int(EstateBusiness.last_real_bid(EstateBusiness.auction()).amount)==384,"restore bid")
+		check(not EstateBusiness.record_bid().is_empty(),"waiting never raises a bid")
 		if choice[0]>0:
 			check(EstateBusiness.shill_bid(choice[0]).accepted,"collector")
-			check(not EstateBusiness.shill_bid(choice[0]).ok,"only one raise")
 		check(EstateBusiness.settle_lot().is_empty(),"hammer")
 		check(SaveSystem.load_game() and GameState.gold==starting+choice[1],"net price")
 		EstateBusiness.settle_lot()
@@ -259,12 +267,19 @@ func _business() -> void:
 	for i in 32:
 		hall._process(4)
 		if hall.phase==AuctionModal.Phase.DECIDE: break
-	check(hall.phase==AuctionModal.Phase.DECIDE and hall.offer==558,"hammer decision")
-	check(hall._slip._speaker == load(EstateSteward.PORTRAIT),"steward bid advice")
+	check(hall.phase==AuctionModal.Phase.DECIDE and hall.offer==384,"hammer decision")
+	check("首拍保底" in hall._props.secondary and "号喊价" in hall._props.price_line and not hall._slip.visible,"first bid shows protection and paddle without a portrait")
 	await capture("decision")
+	for expected in [480,600]:
+		hall._shill(0.25)
+		for i in 5:
+			hall._process(4)
+			if hall.phase == AuctionModal.Phase.DECIDE: break
+		check(hall.offer==expected and hall._shill25.visible,"a real counteroffer requires a fresh decision")
+	await capture("raise")
 	hall._shill(0.25)
-	hall._process(4)
-	check(hall.offer==698 and not hall._shill25.visible,"raise once")
+	check(hall.offer==600 and not hall._shill25.visible and FirstDay.stage()=="auction","tutorial protects the last offer")
+	check(SaveSystem.load_game() and EstateBusiness.raises_left(EstateBusiness.auction())==0,"declined call survives reload")
 	hall._activate()
 	check(hall._props.hammer == 0 and not hall._props.sold and not hall._ledger.settled and hall._props.expression()==hall._props.HostPose.CALL,"hammer armed only on successful sale")
 	hall._process(0.36)
@@ -283,28 +298,24 @@ func _business() -> void:
 	shop.open_modal()
 	shop._activate()
 	shop._process(4)
-	check(shop._card.unknown and shop._main.disabled and shop.offer==28,"hidden egg")
+	check(shop._props.object==AuctionModal.PARCEL and not shop._main.disabled and shop.offer==28,"hidden egg, blind purchase available")
 	shop._decline()
 	shop._activate()
 	shop._process(4)
-	check(not EstateBusiness.visit_action("deal").is_empty(),"lens required")
 	shop._toggle_lens()
-	shop._card.examine(shop._card._site(0))
-	shop._card._process(1)
-	check(not shop._card.revealed and not shop._main.disabled,"appraisal")
-	check(shop._card.art_bounds().has_point(shop._card._site(0)),"dial covers first clue")
-	shop._process(0.016)
-	check(shop._props.advising and shop._props.examining,"appraiser examines with the player")
+	var unopened_gold := GameState.gold
+	check(shop._junior.visible and shop._senior.visible and not shop._card.revealed,"optional appraisal with both prices")
 	await capture("appraisal")
+	shop._toggle_lens()
 	shop.close_modal()
-	check(SaveSystem.load_game() and EstateBusiness.visitor().found.size()==1,"restore marks")
+	check(SaveSystem.load_game() and not EstateBusiness.visitor().done and GameState.gold==unopened_gold,"declining appraisal preserves the first parcel")
 	var actual_path := SaveSystem.save_path
 	SaveSystem.save_path = "user://missing_%d/purchase.json" % OS.get_process_id()
 	var before_purchase := GameState.gold
 	check(not EstateBusiness.visit_action("deal").is_empty() and GameState.gold==before_purchase and GameState.stash.count_def(FirstDay.EGG)==0,"failed purchase rolls back")
 	SaveSystem.save_path = actual_path
 	shop.open_modal()
-	check(shop._card.found == [0],"clue ticket survives reopening the counter")
+	check(shop._props.object==AuctionModal.PARCEL and shop._bid==28,"the first quote survives reopening the counter")
 	var was_muted := AudioManager.muted
 	AudioManager.muted = false
 	var balance := GameState.gold
@@ -315,15 +326,15 @@ func _business() -> void:
 	# Vary only the displayed cost. The recorded purchase must remain intact.
 	var paid := shop.offer
 	var best := EstateBusiness.resale_value(shop._card.item_id)*shop._card.quantity
-	check(shop._props.advising and shop._props.glow and shop._props.bargain and shop._appraiser_text.text.contains(GameState.format_money(best-paid)), "favourable estimate uses the buyback margin")
+	check(shop._card.revealed and "预计赚" in shop._speech.text and shop._speech.text.contains(GameState.format_money(best-paid)), "favourable estimate uses the buyback margin")
 	shop.offer = best
-	shop._refresh_candidates()
-	check(not shop._props.bargain and shop._appraiser_text.text.contains("税前刚好回本"),"neutral on break-even")
+	shop._layout_parcel()
+	check("预计回本" in shop._speech.text,"neutral on break-even")
 	shop.offer = best+1
-	shop._refresh_candidates()
-	check(not shop._props.bargain and shop._appraiser_text.text.contains("亏"),"no favourable reaction on a loss")
+	shop._layout_parcel()
+	check("预计亏" in shop._speech.text,"no favourable reaction on a loss")
 	shop.offer = paid
-	shop._refresh_candidates()
+	shop._layout_parcel()
 	shop._process(4)
 	check(shop._day_report.visible and FirstDay.stage()=="reveal","show card")
 	shop._day_report._settle_reveal()
@@ -334,7 +345,9 @@ func _business() -> void:
 	check(SaveSystem.load_game() and FirstDay.stage()=="done" and GameState.current_guide_step_id()=="","complete")
 	check(EstateBusiness.next_visitor().is_empty() and int(EstateBusiness.visitor().number)==2,"ordinary visitors")
 	var projected := GameState.gold + 882 - EstateBusiness.current_tax_target(882-28)
-	check(projected==238,"first resale includes incremental tax")
+	# 600 accepted, 30 commission, 2 opening. After reselling the egg,
+	# the first season owes 1500 + floor((568 + 854) * .15).
+	check(projected==159 and EstateBusiness.current_tax_target(882-28)==1713,"first resale includes incremental tax")
 	for item in GameState.stash.items.duplicate():
 		if item.def_id != FirstDay.EGG: continue
 		var quote := EstateBuyback.quote("furniture",0,item.uid)

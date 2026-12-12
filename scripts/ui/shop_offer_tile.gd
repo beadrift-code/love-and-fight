@@ -17,9 +17,12 @@ func setup(data: Dictionary) -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = str(offer.name)
 	accessibility_name = "%s，%s" % [offer.name, GameState.format_money(int(offer.price))]
+	if offer.get("locked",false) and offer.has("unlock"):
+		tooltip_text += "\n需 " + str(offer.unlock)
+		accessibility_name += "，需 " + str(offer.unlock)
 	if offer.type == "sell":
 		var item: ItemInstance = offer.instance
-		tooltip_text = "点击售出 %s ×%d · 格位 %d,%d" % [offer.name, offer.qty, item.gx+1, item.gy+1]
+		tooltip_text = "点击确认出售 %s ×%d · 格位 %d,%d" % [offer.name, offer.qty, item.gx+1, item.gy+1]
 		accessibility_name = "%s，%s" % [tooltip_text, GameState.format_money(int(offer.price))]
 	if offer.type == "barter":
 		var inputs := PackedStringArray()

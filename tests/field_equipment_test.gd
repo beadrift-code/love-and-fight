@@ -199,24 +199,27 @@ static func _skills_and_ward(host: Node, check: Callable) -> void:
 		GameState.fit_part(bow,mod,GameState.stash)
 	var data := bow.combat_definition()
 	var target := player.global_position + Vector2(120,-19)
-	GameState.primary_mag = {"count":3,"ammo_id":"ammo_abyss_tungsten"}
+	GameState.primary_mag = {"count":3,"ammo_id":"ammo_arrow"}
 	player._slingshot_t = 0.4
 	WeaponBehaviors.execute_charged_attack(player,data,target,1)
 	var shots := arena.get_children().filter(func(node: Node): return node is Projectile)
 	var volley := shots.size() == 3
 	for shot: Projectile in shots:
-		volley = volley and shot.crit_chance == 1 and shot.spent_round.ammo == "ammo_abyss_tungsten"
-		volley = volley and is_equal_approx(shot.armor_dmg,float(data.armor_dmg)*float(ItemDB.get_item("ammo_abyss_tungsten").armor_dmg_mult))
+		volley = volley and shot.crit_chance == 1 and shot.spent_round.ammo == "ammo_arrow"
+		volley = volley and is_equal_approx(shot.armor_dmg,float(data.armor_dmg)*float(ItemDB.get_item("ammo_arrow").armor_dmg_mult))
 	check.call(volley and GameState.primary_mag.count == 0 and player._slingshot_t == 0,"A three-arrow charged release consumes three real cartridges, uses their armor damage and spends one tether opportunity")
 	check.call(sounds.size() == 1 and is_equal_approx(sounds[0],float(data.noise)) and is_equal_approx(player._action_cd,0.26/1.18),"One fitted volley emits one reduced mine noise and uses the pulley recovery")
+	player._action_cd = 0
+	check.call(not WeaponBehaviors.perform_alt_skill(player,data,target),"Retreat requires an arrow")
+	GameState.primary_mag.count = 1
 	WeaponBehaviors.perform_alt_skill(player,data,target)
 	var retreat: Projectile = arena.get_children().filter(func(node: Node): return node is Projectile).back()
 	var armored := CaveEnemy.spawn(arena,world,retreat.position+Vector2(10,10),"skeleton",2)
-	var expected := ItemDB.compute_ballistic_damage(retreat.damage,8.0*1.35,retreat.pen_level,armored.armor_class,armored.armor_dur,armored.max_armor_dur)
+	var expected := ItemDB.compute_ballistic_damage(retreat.damage,float(ItemDB.get_item(bow.def_id).armor_dmg)*1.35,retreat.pen_level,armored.armor_class,armored.armor_dur,armored.max_armor_dur)
 	retreat._physics_process(0.01)
 	check.call(is_equal_approx(armored.max_armor_dur-armored.armor_dur,float(expected.armor_wear)) and armored.marked_t > 0,"A real backstep arrow applies its 35 percent breaker bonus to the guard's armor and marks the target")
 	armored.free()
-	check.call(retreat.crit_chance < 1 and retreat.spent_round.is_empty() and is_equal_approx(player._alt_skill_cd,1.05/1.18),"The following free retreat shot has normal critical chance and cannot refund a cartridge")
+	check.call(retreat.crit_chance < 1 and retreat.spent_round.get("ammo") == "ammo_arrow" and GameState.primary_mag.count == 0 and is_equal_approx(player._alt_skill_cd,1.05/1.18),"The following retreat shot has normal critical chance and spends its own arrow")
 	var gun := ItemInstance.create("wpn_mlock_t5_dragoon")
 	GameState.equip_item_instance("primary",gun)
 	for id: String in ["mod_walnut_stock","mod_brass_shroud","mod_silver_bore"]:

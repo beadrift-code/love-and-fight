@@ -271,10 +271,19 @@ func _auction() -> void:
 				if not EstateBusiness.next_bid(a).is_empty(): verify(EstateBusiness.record_bid().is_empty(),"first bid")
 				_persist("auction",_fingerprint(),home.pause_modal)
 				return
-		while not EstateBusiness.next_bid(a).is_empty():
+		if not EstateBusiness.next_bid(a).is_empty():
 			verify(EstateBusiness.record_bid().is_empty(),"bid")
 			if stopping: return
-		var winner := EstateBusiness.last_real_bid(a)
+		# Use the same decision points and visible signals as the auction screen.
+		for turn in EstateBusiness.MAX_RAISES:
+			if EstateBusiness.last_real_bid(a).is_empty(): break
+			var mood := EstateBusiness.room_interest(a)
+			if mood == "买家开始收牌": break
+			var response := EstateBusiness.shill_bid(.25 if mood == "多席争抢" else .10)
+			verify(response.ok, "raise")
+			if stopping: return
+			if not response.get("accepted",false): break
+		var winner := {} if a.get("shill_failed",false) else EstateBusiness.last_real_bid(a)
 		var physical := ItemInstance.from_dict(a.item)
 		var before := int(journal.cash)
 		if winner.is_empty():
@@ -490,6 +499,7 @@ func _return_goods() -> void:
 			journal.basis -= cost
 			_adjust(journal.stock,it.def_id,-qty)
 		home.report_modal._sell.pressed.emit()
+		home.report_modal.get_node("SaleConfirmation")._sell.pressed.emit()
 		journal.stats.loot_sales += int(journal.cash)-before
 		_check_books("return sale")
 	if not home.report_modal._store.disabled: home.report_modal._store.pressed.emit()

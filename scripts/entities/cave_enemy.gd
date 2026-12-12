@@ -229,6 +229,15 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_kind: String, 
 	return e
 
 
+const BOSS_RANK := {"mini_spider_queen":3,"mini_fungal_colossus":4,"mini_crimson_duke":5,"boss_warden":6}
+const VETERANS := ["skeleton","mimic","sniper_skeleton","shadow_assassin","abyss_shieldbearer","crimson_warlock","lava_golem"]
+
+
+func combat_rank() -> int:
+	if kind in BOSS_RANK: return BOSS_RANK[kind]
+	return clampi(2*depth_tier - (0 if kind in VETERANS else 1),1,6)
+
+
 func is_boss() -> bool:
 	return kind in BOSS_KINDS
 
@@ -361,6 +370,10 @@ func _ready() -> void:
 
 		_:
 			max_hp = 45; contact_dmg = 12; shape.size = Vector2(16, 16); max_poise = 35.0; mob_weight = 0
+	if not is_boss():
+		max_hp = ceili(max_hp * (1.32 if depth_tier == 1 else 1.24))
+		max_armor_dur *= 1.20
+		max_poise *= 1.20
 	var filename := kind if is_boss() else "mob_" + kind
 	var path := "res://assets/sprites/monsters/%s.png" % filename
 	if kind == "slime":
@@ -549,7 +562,7 @@ func _physics_process(delta: float) -> void:
 		airborne_t -= delta
 		velocity.x = move_toward(velocity.x, 0.0, 180.0 * delta)
 		velocity.y = minf(velocity.y + 300.0 * delta, 210.0)
-		_slide_with_wall_slam()
+		_slide_with_wall_slam(delta)
 		if hp <= 0: return
 		if is_on_floor() and velocity.y >= 0.0 and airborne_t < 0.45:
 			airborne_t = 0.0
@@ -564,7 +577,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, 480.0 * delta)
 		if kind not in ["bat", "crimson_warlock"]:
 			velocity.y = minf(velocity.y + 700.0 * delta, 350.0)
-		_slide_with_wall_slam()
+		_slide_with_wall_slam(delta)
 		if hp <= 0: return
 		queue_redraw()
 		return
@@ -576,7 +589,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, 500.0 * delta)
 		if kind not in ["bat", "crimson_warlock"]:
 			velocity.y = minf(velocity.y + 700.0 * delta, 350.0)
-		_slide_with_wall_slam()
+		_slide_with_wall_slam(delta)
 		if hp <= 0: return
 		queue_redraw()
 		return
@@ -721,7 +734,7 @@ func _physics_process(delta: float) -> void:
 				if is_on_wall(): _patrol_dir = -_patrol_dir
 				if _strike_pose <= 0.0: _spr.flip_h = _patrol_dir < 0
 
-	_slide_with_wall_slam()
+	_slide_with_wall_slam(delta)
 	if hp <= 0:
 		return
 
@@ -746,18 +759,13 @@ func _physics_process(delta: float) -> void:
 			GameState.poison_time = maxf(GameState.poison_time, 14.0)
 		elif hit and kind in ["skeleton", "mimic", "mini_spider_queen", "shadow_assassin", "mini_crimson_duke", "boss_warden"] and randf() < 0.40:
 			GameState.bleeding_time = maxf(GameState.bleeding_time, 14.0)
-	# 防止角色与怪物躯体无休止重叠挤压（玩家翻滚无敌期间允许穿过，其余时刻柔和推开保持可读轮廓）
-	if player != null and is_instance_valid(player) and player.get("roll_timer") <= 0.0:
-		var dx_sep: float = global_position.x - player.global_position.x
-		var dy_sep: float = absf(global_position.y - player.global_position.y)
-		var min_sep: float = hit_radius + 7.0
-		if dy_sep < 24.0 and absf(dx_sep) < min_sep:
-			var push_dir: float = signf(dx_sep) if absf(dx_sep) > 0.5 else (-1.0 if player.global_position.x > global_position.x else 1.0)
-			var overlap_ratio: float = clampf((min_sep - absf(dx_sep)) / min_sep, 0.0, 1.0)
-			if not is_boss():
-				velocity.x += push_dir * (140.0 + 180.0 * overlap_ratio) * delta
-			else:
-				player.velocity.x -= push_dir * (110.0 + 140.0 * overlap_ratio) * delta
+	if is_boss() and is_instance_valid(player) and player.roll_timer <= 0.0:
+		var dx_sep := global_position.x - player.global_position.x
+		var min_sep := hit_radius + 7.0
+		if absf(global_position.y - player.global_position.y) < 24.0 and absf(dx_sep) < min_sep:
+			var push_dir := -1.0 if dx_sep < 0.0 else 1.0
+			var overlap_ratio := (min_sep - absf(dx_sep)) / min_sep
+			player.velocity.x -= push_dir * (110.0 + 140.0 * overlap_ratio) * delta
 	var pose := _spr.frame_coords.x
 	if _fuse_t > 0.0:
 		pose = Pose.CHANNEL if _fuse_t < 0.36 else Pose.PREPARE
@@ -780,9 +788,33 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 
-func _slide_with_wall_slam() -> void:
-	var pre_vx: float = velocity.x
+# Keep the standing gap just inside contact range. Taper it as either body jumps over the other.
+func body_gap(height: float) -> float:
+	return (hit_radius + CONTACT_PADDING - 3.0) * (1.0 - smoothstep(9.0, 27.0, absf(height)))
+
+
+func _avoid_overlap(delta: float) -> void:
+	if tile_world != null and tile_world.viaduct: return
+	if is_boss() or not is_instance_valid(_observer) or _observer.tile_world != tile_world: return
+	if _observer.roll_timer > 0.0 or _observer._vault_time > 0.0 or _observer.grapple_active: return
+	var offset := global_position - _observer.global_position
+	if absf(offset.x) > hit_radius + CONTACT_PADDING + absf(velocity.x)*delta: return
+	var gap := body_gap(offset.y + velocity.y*delta)
+	if gap <= 0.0: return
+	var side := signf(offset.x) if not is_zero_approx(offset.x) else float(_observer.facing)
+	var limit := minf(210.0,(gap - absf(offset.x)) / maxf(delta,0.0001))
+	if velocity.x*side < limit and _observer.can_reach_enemy(self):
+		velocity.x = side * limit
+
+
+func _slide_with_wall_slam(delta: float) -> void:
+	var incoming := velocity.x
+	_avoid_overlap(delta)
+	# A separation correction is movement only, never stored knockback or wall damage.
+	var adjusted := not is_equal_approx(incoming,velocity.x)
+	var pre_vx := 0.0 if adjusted else incoming
 	move_and_slide()
+	if adjusted: velocity.x = 0.0
 	if _knockback_t > 0.0 and _wall_slam_cd <= 0.0 and absf(pre_vx) >= 130.0 and is_on_wall() and hp > 0:
 		_wall_slam_cd = 0.42
 		_knockback_t = 0.0
@@ -808,6 +840,7 @@ func _slide_with_wall_slam() -> void:
 
 
 func _attack_sound(release: bool) -> void:
+	if not release and not is_boss(): return
 	var pair: Array = ATTACK_SOUNDS.get(kind, [])
 	if pair.is_empty(): return
 	var gain := -5.0 if release else -10.0
@@ -1285,7 +1318,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 						EnemyAttackCue.impact(get_parent(), _lightning_target, true)
 					AudioManager.play_sfx_at("sfx_storm_strike", _lightning_target, -3.5, 0.05)
 					if player.global_position.distance_to(_lightning_target) < EnemyAttackPattern.LIGHTNING_RADIUS:
-						player.take_ballistic_damage(roundi(32 * _arena_damage), 16.0, 5, Vector2(0, -180), "深渊落雷", null, PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.STORM)
+						player.take_ballistic_damage(roundi(32 * _arena_damage), 16.0, 5, Vector2(0, -180), "深渊落雷", null, PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.STORM,0.0,false,combat_rank())
 			elif (_arena_storm_wait <= 0.0 and _telegraph_t <= 0.0 and (_arena_recovery_left <= 0.0 or _arena_storm_intro) if arena_bounds.has_area() else randf() < delta * 0.42):
 				_lightning_target = player.global_position
 				_lightning_t = lightning_warning_time()
@@ -1484,16 +1517,20 @@ func _fire_ranged_pattern(pdir: Vector2, player: PlayerSide, planned := PackedVe
 		var drift := EnemyAttackPattern.spore_offsets() if kind == "mini_fungal_colossus" else PackedFloat32Array()
 		velocities = _planned_volley(pdir, drift)
 	_attack_sound(true)
-	if kind == "lava_golem": Fx.camera_shake(get_tree(), 4.0, 0.15)
+	if kind == "lava_golem": Fx.camera_shake(get_tree(), 1.6, 0.09)
 	for shot_velocity in velocities:
 		var at := global_position + muzzle_offset(shot_velocity)
 		match kind:
 			"goblin_bomber":
 				var bomb := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 18, 160.0, Color("#ff8a65"), false, 0, 0, false, 2, 10.0, 0.0, EnemyAttackPattern.gravity_scale(kind), 36.0)
+				bomb.from_mob = not is_boss()
+				bomb.attack_rank = combat_rank()
 				bomb.flight = Projectile.Flight.BOMB
 			"cave_spider", "mini_spider_queen":
 				var queen := kind == "mini_spider_queen"
 				var web := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, roundi(16 * _arena_damage) if queen else 10, 110.0 if queen else 60.0, Color("#cfa8f5"), false, 0, 0, false, 3 if queen else 1, 10.0 if queen else 4.0, 0.0)
+				web.from_mob = not is_boss()
+				web.attack_rank = combat_rank()
 				web.hit_cause = "织影蛛后 · 缠丝" if queen else "织网洞蛛 · 吐丝"
 				if queen and arena_bounds.has_area():
 					web.mark_arena_shot(self, roundi(max_hp * 0.018))
@@ -1503,13 +1540,19 @@ func _fire_ranged_pattern(pdir: Vector2, player: PlayerSide, planned := PackedVe
 				web.is_web_slow = true
 			"sniper_skeleton":
 				var bolt := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 26, 175.0, Color("#ff5c6c"), false, 0, 0, false, 4, 16.0, 0.0)
+				bolt.from_mob = not is_boss()
+				bolt.attack_rank = combat_rank()
 				bolt.flight = Projectile.Flight.BOLT
 			"lava_golem":
 				var cinder := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 28, 220.0, Color("#ff7043"), false, 0, 0, true, 4, 18.0, 0.0)
+				cinder.from_mob = not is_boss()
+				cinder.attack_rank = combat_rank()
 				cinder.strike = WeaponVfx.Strike.HEW
 				cinder.flight = Projectile.Flight.CINDER
 			"mini_fungal_colossus":
 				var spore := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, roundi(22 * _arena_damage), 140.0, Color("#6ee08a"), false, 0, 0, false, 3, 12.0, 0.0, EnemyAttackPattern.gravity_scale(kind))
+				spore.from_mob = not is_boss()
+				spore.attack_rank = combat_rank()
 				spore.hit_cause = "腐菌巨像 · 孢雨"
 				if arena_bounds.has_area():
 					spore.mark_arena_shot(self)
@@ -1519,12 +1562,16 @@ func _fire_ranged_pattern(pdir: Vector2, player: PlayerSide, planned := PackedVe
 				spore.flight = Projectile.Flight.SPORE
 			"crimson_warlock":
 				var orb := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 22, 110.0, Color("#ff5c6c"), false, 0, 0, false, 4, 12.0, 0.0)
+				orb.from_mob = not is_boss()
+				orb.attack_rank = combat_rank()
 				orb.flight = Projectile.Flight.SPELL
 				orb.is_homing = true
 				orb.strike = WeaponVfx.Strike.HEX
 				_heal_nearby_ally()
 			"mini_crimson_duke":
 				var crescent := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, roundi(26 * _arena_damage), 170.0, Color("#ff5c6c"), false, 0, 0, true, 5, 16.0, 0.0)
+				crescent.from_mob = not is_boss()
+				crescent.attack_rank = combat_rank()
 				crescent.hit_cause = "猩红大公爵 · 血月剑气"
 				if arena_bounds.has_area():
 					crescent.mark_arena_shot(self, roundi(max_hp * 0.028))
@@ -1532,6 +1579,8 @@ func _fire_ranged_pattern(pdir: Vector2, player: PlayerSide, planned := PackedVe
 				crescent.strike = WeaponVfx.Strike.ROSE
 			"boss_warden":
 				var blade := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, roundi(25 * _arena_damage), 175.0, Color("#f5cb8e"), false, 0, 0, true, 5, 16.0, 0.0)
+				blade.from_mob = not is_boss()
+				blade.attack_rank = combat_rank()
 				blade.hit_cause = "深渊守坛骑士 · 符文剑阵"
 				if arena_bounds.has_area():
 					blade.mark_arena_shot(self)
@@ -1540,6 +1589,8 @@ func _fire_ranged_pattern(pdir: Vector2, player: PlayerSide, planned := PackedVe
 				blade.flight = Projectile.Flight.RUNE
 			_:
 				var shot := Projectile.spawn(get_parent(), tile_world, at, shot_velocity, 16, 150.0, Color("#ded5d8"), false, 0, 0, false, 3, 10.0, 0.0)
+				shot.from_mob = not is_boss()
+				shot.attack_rank = combat_rank()
 				match kind:
 					"skeleton": shot.flight = Projectile.Flight.BONE
 					"shadow_assassin":
@@ -1576,17 +1627,16 @@ func _heal_nearby_ally() -> void:
 
 func _start_fuse(duration: float) -> void:
 	_fuse_t = duration
-	AudioManager.play_sfx_at("sfx_spore_fuse", global_position, -6.0, 0.04)
 
 
 func _trigger_spore_self_destruct() -> void:
 	hp = 0
 	EnemyAttackCue.impact(get_parent(), global_position, false)
 	AudioManager.play_sfx_at("sfx_spore_burst", global_position, -3.5, 0.05)
-	Fx.camera_shake(get_tree(), 4.2, 0.14)
+	Fx.camera_shake(get_tree(), 1.6, 0.09)
 	for p in get_tree().get_nodes_in_group("player"):
 		if (p as Node2D).global_position.distance_to(global_position) <= EnemyAttackPattern.FUSE_RADIUS:
-			p.call("take_ballistic_damage", contact_dmg, 16.0, 3, Vector2(0, -160), "自爆孢子虫", null, PlayerSide.Impact.NORMAL, (p as Node2D).global_position.direction_to(global_position))
+			p.call("take_ballistic_damage", contact_dmg, 16.0, 3, Vector2(0, -160), "自爆孢子虫", null, PlayerSide.Impact.NORMAL, (p as Node2D).global_position.direction_to(global_position), WeaponVfx.Strike.PLAIN, 0.0, true, combat_rank())
 			GameState.poison_time = maxf(GameState.poison_time, 15.0)
 	for e in get_tree().get_nodes_in_group("enemy"):
 		if e != self and is_instance_valid(e) and (e as Node2D).global_position.distance_to(global_position) <= 58.0:
@@ -1606,6 +1656,12 @@ func _draw() -> void:
 	var bw: float = 34.0 if is_boss() else 18.0
 	var y_off := combat_bar_height()
 	if not arena_bounds.has_area() and (hp < max_hp or is_boss()):
+		var rank := combat_rank()
+		var tint: Color = ItemDB.get_rarity_info(rank).color
+		for i in rank:
+			var dot := Rect2(-bw*0.5-5-(i/3)*3,y_off+4-(i%3)*3,2,2)
+			draw_rect(dot.grow(1),Color("#17131e"))
+			draw_rect(dot,tint)
 		var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off - 1.0, bw + 2.0, 4.0), Color("#100c16"))
 		draw_rect(Rect2(-bw * 0.5, y_off, bw * ratio, 2.0), Color("#ba2d42"))
@@ -1794,7 +1850,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	# 破绽与跨武器状态引爆联动！
 	var is_execution: bool = false
 	var eff_pen: int = pen_level
-	var dmg_in: float = float(raw_dmg)
+	var dmg_in: float = float(raw_dmg) * (1.0 if is_boss() else 0.90)
 	var crit_in: bool = is_crit
 	if gear == null and from_melee and trigger_lifesteal: gear = GameState.equip_slots.primary
 	var eff_poise: float = poise_dmg
@@ -1840,7 +1896,8 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		dmg_in *= 1.45
 		eff_poise += 28.0
 
-	var res: Dictionary = ItemDB.compute_ballistic_damage(dmg_in, armor_dmg, eff_pen, armor_class, armor_dur, max_armor_dur)
+	var tier := ItemDB.get_item_rarity(gear.def_id) if gear != null else 0
+	var res := ItemDB.ranked_hit(dmg_in,armor_dmg,eff_pen,armor_class,armor_dur,max_armor_dur,tier,combat_rank())
 	var final_dmg: int = int(res["flesh_dmg"])
 	var out_str: String = str(res["outcome"])
 
@@ -1998,6 +2055,7 @@ func _die(dispersed := false) -> void:
 		else:
 			_spawn_death_ragdoll_fx()
 	GameState.record_quest_progress("kill_mobs", 1)
+	GameState.record_quest_progress("kill:" + kind, 1)
 	if is_big:
 		boss_event.emit(kind, "death")
 		GameState.record_quest_progress("kill_boss", 1)

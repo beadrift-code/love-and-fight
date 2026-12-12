@@ -138,6 +138,13 @@ func _fight_guard(raid: AbyssRaidScene) -> String:
 		_check(false,"The generated vault has no skeleton guard")
 		return ""
 	var before := raid.kills_count
+	# Exercise the rare successful copper roll deterministically, without changing the loot table.
+	var probe := RandomNumberGenerator.new()
+	for pick in 10000:
+		probe.seed = pick
+		if raid._mob_drop(probe.randi_range(0,99999),1) == 1:
+			raid._kill_rng.seed = pick
+			break
 	var initial_hp := guard.hp
 	var death_positions: Array[Vector2] = []
 	guard.killed.connect(func(_kind: String, at: Vector2): death_positions.append(at),CONNECT_ONE_SHOT)
@@ -172,7 +179,9 @@ func _fight_guard(raid: AbyssRaidScene) -> String:
 			await _capture("p4-mine-combat.png")
 	if moving != KEY_NONE: _move_key(moving,false)
 	_check(struck and death_positions.size()==1 and raid.kills_count > before and GameState.discovered_mobs.has("skeleton"),"The equipped sword must hit and kill a living vault guard")
-	var bags := raid.chests.filter(func(c): return c.cat=="corpse" and death_positions.has(c.pos))
+	# A guard can die during knockback. Its cache lands on the terrain below the hit.
+	var landings := death_positions.map(func(at: Vector2): return Vector2(at.x,raid.tile_world.prop_floor_y(at)))
+	var bags := raid.chests.filter(func(c): return c.cat=="corpse" and landings.has(c.pos))
 	if bags.is_empty():
 		_check(false,"The slain guard did not leave a searchable corpse")
 		return ""
@@ -264,6 +273,7 @@ func _sell_and_exhibit(home: HomesteadScene) -> void:
 	var dispatched: ItemInstance = deliveries[0]
 	var expected_sale := roundi(float(ItemDB.get_item(DISPATCH_FIND).sell_value) * 1.2)
 	shop._tiles["sell%d" % dispatched.uid].pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	_check(GameState.gold == balance + expected_sale and GameState.merchant_spent.furniture == standing + expected_sale and box.get_by_uid(dispatched.uid) == null and box.get_by_uid(red.uid) == red,
 		"Only the dispatched antique is sold with its furniture-shop premium, leaving the recovered red in the case")
 	shop.close_modal()
@@ -408,6 +418,10 @@ func _run() -> void:
 	var trophy := await _fight_guard(raid)
 	if trophy.is_empty(): return _finish()
 	await _mine_copper(raid)
+	var recovered_qty := 0
+	for item in GameState.backpack.items:
+		if item.def_id == trophy: recovered_qty += item.raid_count
+	_check(recovered_qty >= 2, "Guard copper stacks with the newly mined seam and retains both sources")
 	var cart: Dictionary = raid.extractions.filter(func(e): return e.id=="ext_rail")[0]
 	await _board_cart(raid,cart)
 	home = await _wait_scene(HOME,360) as HomesteadScene
@@ -417,7 +431,7 @@ func _run() -> void:
 		_check(false,"The hunter failed to extract on map %d. %s" % [map_seed,report.get("subtitle","")])
 		return _finish()
 	_check(report.blocks_mined>0 and report.finds.any(func(e): return e.id=="ore_copper") and GameState.museum_collection.has("ore_copper"),"The return slip records both the mined seam and its extracted ore")
-	_check(report.kills >= 1 and report.finds.any(func(e): return e.id == trophy and e.qty == 1) and GameState.museum_collection.get(trophy) == 1,
+	_check(report.kills >= 1 and report.finds.any(func(e): return e.id == trophy and e.qty == recovered_qty) and GameState.museum_collection.get(trophy) == recovered_qty,
 		"The completed cart countdown must settle the guard kill and physically recovered trophy")
 	_check(home.report_modal.visible and report.get("first_reds",[])==["find_oldmoon_astrolabe"] and report.shipment.id==DISPATCH_FIND
 		and report.entry_fee==entry.fee and report.exit_fee==cart.fare and GameState.gold==balance-int(entry.fee)-MineCamp.POSTAGE-int(cart.fare),
@@ -441,7 +455,7 @@ func _run() -> void:
 		and GameState.count_all_owned("find_oldmoon_astrolabe")==1 and GameState.count_all_owned(DISPATCH_FIND)==1,"Continuing the dispatched estate duplicated or lost its deposit")
 	if not _press(home.report_modal,"返回庄园"): return _finish()
 	_check(not home.player.controls_locked and SaveSystem.load_game() and GameState.last_raid_report.is_empty(),"Acknowledging the saved return did not restore normal estate controls")
-	_check(GameState.museum_collection.get(trophy) == 1 and GameState.count_all_owned(trophy) >= 1 and GameState.discovered_mobs.has("skeleton"),"Reloading home keeps the combat trophy, its extraction stamp and the defeated guard in the codex")
+	_check(GameState.museum_collection.get(trophy) == recovered_qty and GameState.count_all_owned(trophy) >= recovered_qty and GameState.discovered_mobs.has("skeleton"),"Reloading home keeps the combat trophy, its extraction stamp and the defeated guard in the codex")
 	await _sell_and_exhibit(home)
 	print("EXPEDITION RESULT | seed %d | kills %d | blocks %d | corpse %s" % [GameState.current_raid_seed,report.kills,report.blocks_mined,trophy])
 	# Exercise the tallest return screen at the project's native viewport after the saved gameplay assertions.

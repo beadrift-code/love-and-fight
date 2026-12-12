@@ -128,6 +128,9 @@ func _run() -> void:
 	var before := GameState.gold
 	home.report_modal._sell.grab_focus()
 	_pad_tap(JOY_BUTTON_A)
+	_check(home.report_modal.has_node("SaleConfirmation") and GameState.gold == before,"Gamepad opens a sale without transferring goods")
+	_pad_tap(JOY_BUTTON_DPAD_RIGHT)
+	_pad_tap(JOY_BUTTON_A)
 	_check(GameState.gold > before and SaveSystem.load_game() and GameState.is_guide_step_done("sell_loot"),"Selling on the receipt saves money and tutorial progress together")
 	_pad_tap(JOY_BUTTON_B)
 	_check(not home.report_modal.visible,"Gamepad acknowledges the saved return")

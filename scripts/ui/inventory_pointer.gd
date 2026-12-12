@@ -117,8 +117,9 @@ func _present(item: ItemInstance,slot: EquipmentSlot) -> void:
 		_context.text = "拖动配件到对应插槽"
 	elif slot != null and slot.fittings_only:
 		_context.text = "拖动对应配件到武器上"
-	elif slot != null and slot.open_weapon_page.is_valid():
-		_context.text = "打开武器插槽"
+	elif data.cat=="weapon" and pack_panel!=null:
+		_context.visible = true
+		_context.text = "按住 Ctrl 查看插槽" if UiFeedback.active_pad<0 else "确认查看插槽"
 	elif not item.sockets.is_empty():
 		_context.visible = true
 		_context.text = "右键移装或拆卸 · Shift＋右键全拆"

@@ -37,6 +37,7 @@ var beat := Beat.GROW
 var elapsed := 0.0
 var volley_count := 0
 var cycle := 0
+var _fan_first := false
 var _room: Rect2
 var _tower: Sprite2D
 var _crown: ShaderMaterial
@@ -82,7 +83,9 @@ func caption() -> String:
 	match beat:
 		Beat.GROW: return "破壳扎根"
 		Beat.OPEN: return "菌核外露 · 反击"
-		_: return "扎根形态"
+		Beat.RAIN_WARNING, Beat.RAIN: return "菌盖落雨"
+		Beat.ROOT_WARNING, Beat.ROOT_SWEEP: return "根须震浪"
+		_: return "菌褶扇射"
 
 
 func can_take_damage() -> bool:
@@ -109,22 +112,11 @@ func clear_spores() -> void:
 
 func dissolve() -> void:
 	clear_spores()
-	var remains := Sprite2D.new()
-	remains.texture = _tower.texture
-	remains.centered = false
-	remains.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	remains.z_as_relative = false
-	remains.z_index = _tower.z_index
-	boss.get_parent().add_child(remains)
-	remains.global_transform = _tower.global_transform
-	var tween := remains.create_tween().set_parallel(true)
-	tween.tween_property(remains, "modulate", Color(0.40, 0.49, 0.34, 0.0), 0.7)
-	tween.tween_property(remains, "position:y", remains.position.y + 28.0, 0.7)
-	tween.chain().tween_callback(remains.queue_free)
+	_regalia.rig.dissolve(boss.get_parent(),FAN_COLOR,true)
 
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(boss) or boss.hp <= 0: return
+	if not is_instance_valid(boss) or boss.hp <= 0 or boss._hitstop_t > 0.0: return
 	elapsed += delta
 	match beat:
 		Beat.RAIN:
@@ -138,9 +130,25 @@ func _physics_process(delta: float) -> void:
 				_spout_fans(volley_count)
 				volley_count += 1
 	if elapsed >= DURATIONS[beat]:
-		_enter_beat(Beat.RAIN_WARNING if beat == Beat.OPEN else (beat + 1) as Beat)
+		_enter_beat(_next_beat())
 	_pose_tower()
 	queue_redraw()
+
+
+func _next_beat() -> Beat:
+	match beat:
+		Beat.OPEN: return Beat.RAIN_WARNING
+		Beat.RAIN:
+			# A high perch draws a sideways volley. Staying low draws roots.
+			_fan_first = cycle > 0 and _hunter_body().y < -55.0
+			clear_spores()
+			return Beat.FAN_WARNING if _fan_first else Beat.ROOT_WARNING
+		Beat.FAN:
+			clear_spores()
+			return Beat.ROOT_WARNING if _fan_first else Beat.OPEN
+		Beat.ROOT_SWEEP:
+			return Beat.OPEN if _fan_first else Beat.FAN_WARNING
+		_: return (beat+1) as Beat
 
 
 func _enter_beat(next: Beat) -> void:
@@ -274,6 +282,8 @@ func _plan_root_ledge() -> void:
 	if selected.has_area():
 		_root_ledge = Rect2(selected.position - Vector2(0.0, SHELF_EXPOSURE),
 			Vector2(selected.size.x, SHELF_EXPOSURE + selected.size.y + 36.0))
+		# The lowest ledge's downward reach can otherwise cross the floor.
+		_root_ledge.size.y = minf(_root_ledge.size.y,-_root_ledge.position.y)
 
 
 func _plan_fan() -> void:
@@ -395,7 +405,7 @@ func _hit_roots() -> void:
 	_swept = true
 	if hunter.take_ballistic_damage(roundi(48.0 * boss._arena_damage), 18.0, 4,
 			Vector2(signf(body.x) * 170.0, -138.0), "腐菌巨像 · 根须震浪", null,
-			PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.SPORE):
+			PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.SPORE,0.0,false,boss.combat_rank()):
 		CombatFeedback.apply_local_hitstop(boss, [hunter], 0.075)
 
 
@@ -436,6 +446,16 @@ func _pose_tower() -> void:
 	_regalia.resting = beat == Beat.OPEN
 	_regalia.power = clampf(light,0.0,1.0) if motion >= 0 else 0.0
 	_regalia.recoil = clampf(-motion/9.0,0.0,1.0)
+	_regalia.rig.gesture = &""
+	_regalia.rig.side = side
+	if beat in [Beat.FAN_WARNING,Beat.FAN]:
+		_regalia.rig.gesture = &"fan"
+	elif beat in [Beat.ROOT_WARNING,Beat.ROOT_SWEEP]:
+		_regalia.rig.gesture = &"root"
+		_regalia.power = smoothstep(.05,.78,t) if beat == Beat.ROOT_WARNING else 0.0
+		_regalia.recoil = 1.0 - smoothstep(.10,.83,t) if beat == Beat.ROOT_SWEEP else 0.0
+	elif beat == Beat.RAIN and volley_count > 0:
+		_regalia.recoil = 1.0 - smoothstep(0.0,RAIN_INTERVAL,elapsed - (volley_count-1)*RAIN_INTERVAL)
 	_crown.set_shader_parameter("crown_motion", motion)
 	_crown.set_shader_parameter("crown_light", light)
 	_crown.set_shader_parameter("crown_side", side)
@@ -466,6 +486,16 @@ func _draw() -> void:
 			var pulse := WARNING.intensity(DURATIONS[beat] - elapsed)
 			WARNING.area(self, _root_bounds(), pulse)
 			WARNING.area(self, _root_ledge, pulse)
+			for side: float in [-1.0,1.0]:
+				var limit := _room.end.x if side>0.0 else -_room.position.x
+				for i in 12:
+					var u := (i+.5)/12.0
+					var rise := smoothstep(u*.68,u*.68+.26,progress)
+					if rise <= 0.0: continue
+					var at := Vector2(u*side*limit,-1.0)
+					var tip := at + Vector2(4*side,-rise*(5.0+2.0*sin(i*17)))
+					draw_colored_polygon(PackedVector2Array([at-Vector2(8,0),tip,at+Vector2(8,0)]),Color("92b642",rise*.88))
+					draw_circle(tip,1.2,Color("ffec83",rise))
 		Beat.ROOT_SWEEP:
 			_draw_root_sweep(progress)
 		Beat.FAN_WARNING:
@@ -488,7 +518,7 @@ func _draw_root_sweep(progress: float) -> void:
 	for x in range(roundi(area.position.x), roundi(area.end.x), 26):
 		var height := _ground_tip_height(x + 13.0, reach)
 		var size := Vector2(minf(28.0, area.end.x - x), height)
-		_atlas(2, floori(float(x) / 26.0), Rect2(Vector2(x, -height), size), Color(1, 1, 1, 0.93 - progress * 0.40))
+		_atlas(2, floori(float(x) / 26.0), Rect2(Vector2(x, -height), size), Color(1.24, 1.43, 1.08, 0.86 - progress * 0.40))
 	if not _root_ledge.has_area(): return
 	var rise := _ledge_progress()
 	if rise <= 0.0: return
@@ -500,7 +530,8 @@ func _draw_root_sweep(progress: float) -> void:
 	var ledge := _ledge_hitbox(rise)
 	for x in range(left, limit, 24):
 		var cap := Rect2(x, ledge.position.y, minf(26.0, limit - x), ledge.size.y)
-		_atlas(2, floori(float(x) / 24.0), cap, Color(1, 1, 1, rise))
+		_atlas(2, floori(float(x) / 24.0), cap, Color(1.12, 1.43, .9, rise*.82))
+		BURST.flare(self,cap.position+Vector2(cap.size.x*.6,5),2.5,Color("fcff83"),rise)
 
 
 func _draw_rain_warning(first_wave_left: float) -> void:

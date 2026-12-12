@@ -101,67 +101,60 @@ func _gatehouse(room: AuctionModal) -> void:
 	for i in 900:
 		if room.phase == AuctionModal.Phase.OFFER: break
 		await get_tree().process_frame
-	_check(room.phase == AuctionModal.Phase.OFFER and room._lens.has_focus(), "The arriving seller gives focus to the loupe")
-	_check(room._slip.detail.begins_with("付款后余 %s" % GameState.format_money(GameState.gold-room.offer))
-		and room._card.unknown, "The offer shows the exact remaining cash without identifying the find")
+	_check(room.phase == AuctionModal.Phase.OFFER and room._lens.has_focus(), "Appraisal gets focus without committing a purchase")
+	_check(GameState.format_money(GameState.gold-room.offer) in room._main.tooltip_text and room._props.object==room.PARCEL
+		and not room._card.visible, "A blind offer shows remaining cash but keeps the contents sealed")
 	await _hold(16)
 	await _snap("buyback-seller")
 	await _click(room._lens)
-	var card := room._card
-	var at := card.get_global_transform() * card._site(0)
+	var wallet := GameState.gold
+	_check(room._junior.visible and room._senior.visible and room._junior.has_focus(), "Two appraisal prices, junior selected by default")
+	_check(not room._junior.get_global_rect().intersects(room._senior.get_global_rect()), "Appraiser buttons fit side by side")
+	await _snap("appraisal-choices")
+	_key(KEY_ESCAPE)
+	_check(room.visible and not room._junior.visible and GameState.gold == wallet, "Cancelling appraisal leaves the booth and wallet intact")
+	await _click(room._lens)
+	var at := room._junior.get_global_rect().get_center()
 	_motion(at)
-	_mouse(at, true)
-	_motion(at + Vector2(22, 0), true)
-	_mouse(at + Vector2(22, 0), false)
-	_check(not card.spinning and card.found.is_empty(), "Dragging off a mark cancels the scan")
-	_motion(at)
-	_mouse(at, true)
-	await _hold(8)
-	_check(not card.spinning and card.found.is_empty(), "Pressing the loupe doesn't discover a mark yet")
-	_mouse(at, false)
-	await _snap("scan")
-	await _await_scan(card)
-	_check(card.found == [0] and AudioManager._last_play_ms.has("sfx_clue"), "The completed scan records exactly one clue")
-	for i in 2:
-		_pad(JOY_BUTTON_DPAD_RIGHT, true)
-		_pad(JOY_BUTTON_DPAD_RIGHT, false)
+	_mouse(at,true)
+	await _hold(7)
+	_check(GameState.gold==wallet, "Holding an appraisal never pays early")
+	_motion(at+Vector2(132,-60),true)
+	_mouse(at+Vector2(132,-60),false)
+	_check(GameState.gold==wallet, "Dragging away cancels the appraisal")
+	room._junior.grab_focus()
 	_pad(JOY_BUTTON_A, true)
 	await _hold(7)
 	_pad(JOY_BUTTON_A, false)
-	await _await_scan(card)
-	_check(card.found == [0,1] and not card.opinion.is_empty(), "Gamepad scan produces the appraiser's opinion")
-	await _hold(32)
+	await _hold(5)
 	var v := EstateBusiness.visitor()
+	_check(int(v.get("expert",0))==1 and not room._lens.visible and GameState.gold==wallet-10 and "初级鉴定师" in room._advice.text,
+		"Gamepad pays exactly one silver for the junior opinion")
+	_check(not EstateBusiness.appraise_parcel(2).is_empty() and GameState.gold==wallet-10, "No duplicate appraisal")
+	wallet=GameState.gold
 	var quote := int(v.offer)
-	var wallet := GameState.gold
 	var stock := GameState.count_all_owned(v.id)
-	at = room._main.get_global_rect().get_center()
 	if preview.is_empty():
 		GameState.add_gold(-wallet)
+		_check(room._main.disabled and "钱币不足" in room._props.aside, "A short wallet reports the shortfall and disables payment")
 		await _click(room._main)
-		_check(room.phase == AuctionModal.Phase.OFFER and room._main.disabled and "钱币不足" in room._slip.detail
-			and not AudioManager._last_play_ms.has("sfx_counter_seal"), "Unaffordable buyback explains the shortfall and leaves the slip unstamped")
+		_check(room.phase == AuctionModal.Phase.OFFER and not EstateBusiness.visitor().done, "No receipt or delivery without payment")
 		GameState.add_gold(wallet)
 		var valid_path := SaveSystem.save_path
 		SaveSystem.save_path = valid_path.path_join("unwritable/save.json")
 		await _click(room._main)
 		SaveSystem.save_path = valid_path
 		_check(not EstateBusiness.visitor().done and GameState.gold == wallet and GameState.count_all_owned(v.id) == stock, "A failed save restores the buyer's wallet and stock")
-		_check(not AudioManager._last_play_ms.has("sfx_counter_seal") and not card.spinning, "Rollback must not stamp the receipt or start verification")
+		_check(room._props.object==room.PARCEL and not room._card.revealed and not room._warning.is_empty(), "Rollback leaves the parcel sealed")
+	at = room._main.get_global_rect().get_center()
 	_motion(at)
-	_mouse(at, true)
+	_mouse(at,true)
 	await _hold(10)
-	_check(GameState.gold == wallet and not card.revealed, "Holding the seal leaves ownership and coins unchanged")
-	_mouse(at, false)
-	_check(room.phase == AuctionModal.Phase.VERIFY and GameState.gold == wallet - quote and AudioManager._last_play_ms.has("sfx_counter_seal"), "Saved deal stamps once before verification")
-	await _await_scan(card)
-	_check(card.revealed and GameState.count_all_owned(v.id) == stock + int(v.qty), "Verification reveals the purchased collectible")
+	_check(GameState.gold == wallet and not room._card.revealed, "Holding buy keeps the parcel sealed")
+	_mouse(at,false)
+	_check(room.phase==AuctionModal.Phase.LEAVING and GameState.gold==wallet-quote and AudioManager._last_play_ms.has("sfx_chest_open"), "Payment and opening happen on release")
+	_check(room._card.revealed and GameState.count_all_owned(v.id) == stock + int(v.qty), "Revealed collectible delivered exactly once")
+	_check(not EstateBusiness.parcel_bid(quote).is_empty() and GameState.gold==wallet-quote, "Cannot pay twice")
 	await _snap("receipt")
 	await _hold(40)
 	room.close_modal()
-
-
-func _await_scan(card: Control) -> void:
-	for i in 450:
-		if not card.spinning: break
-		await get_tree().process_frame

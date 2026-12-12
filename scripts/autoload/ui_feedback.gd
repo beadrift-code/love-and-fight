@@ -5,13 +5,49 @@ var navigating := false
 var active_pad := -1
 var _hovered_id := 0
 var _navigation_frame := -1
+const SIZE_FILE := "user://display.cfg"
+# One, two and three physical pixels per 640×360 game pixel.
+const WINDOW_SIZES := [Vector2i(640,360), Vector2i(1280,720), Vector2i(1920,1080)]
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if DisplayServer.get_name() != "headless":
+		var cfg := ConfigFile.new()
+		if cfg.load(SIZE_FILE) == OK:
+			var saved = cfg.get_value("display","size")
+			if saved is Vector2i and saved in WINDOW_SIZES:
+				apply_window_size(saved, false)
 	_ensure_pad_binding(&"ui_accept", JOY_BUTTON_A)
 	_ensure_pad_binding(&"ui_cancel", JOY_BUTTON_B)
 	get_tree().node_added.connect(_on_node_added)
+
+
+func fits_screen(size: Vector2i) -> bool:
+	if DisplayServer.get_name() == "headless": return true
+	var bounds := DisplayServer.screen_get_size(get_window().current_screen)
+	return size.x <= bounds.x and size.y <= bounds.y
+
+
+func apply_window_size(size: Vector2i, remember := true) -> bool:
+	if size not in WINDOW_SIZES or DisplayServer.get_name() == "headless" or not fits_screen(size):
+		return false
+	var window := get_window()
+	var screen := window.current_screen
+	var work := DisplayServer.screen_get_usable_rect(screen)
+	if size == DisplayServer.screen_get_size(screen) and "--wid" not in OS.get_cmdline_args():
+		window.mode = Window.MODE_FULLSCREEN
+	else:
+		window.mode = Window.MODE_WINDOWED
+		window.size = size
+		var frame := window.get_size_with_decorations()
+		var border := window.position - window.get_position_with_decorations()
+		window.position = work.position + ((work.size - frame) / 2).max(Vector2i.ZERO) + border
+	if remember:
+		var cfg := ConfigFile.new()
+		cfg.set_value("display","size",size)
+		if cfg.save(SIZE_FILE) != OK: push_warning("画面尺寸仅在本次运行中生效")
+	return true
 
 
 func _ensure_pad_binding(action: StringName, code: JoyButton) -> void:
@@ -33,6 +69,12 @@ func _on_node_added(node: Node) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		var large: Vector2i = WINDOW_SIZES.back()
+		if fits_screen(large):
+			apply_window_size(WINDOW_SIZES[1] if get_window().size == large else large)
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.22):
 		active_pad = event.device
 	elif event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length_squared() > 0):

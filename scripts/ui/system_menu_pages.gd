@@ -7,7 +7,16 @@ var tabs: Array[Button] = []
 var sliders := {}
 var readings := {}
 var settings_open := false
+var _resolution: OptionButton
 var _drag_channel := ""
+
+
+func _ready() -> void:
+	get_window().size_changed.connect(_on_window_resized)
+
+
+func _on_window_resized() -> void:
+	if settings_open and is_instance_valid(_resolution): _refresh_display()
 
 
 func build(front_caption: String) -> void:
@@ -28,6 +37,7 @@ func build(front_caption: String) -> void:
 	settings = InventorySkin.column(self,6)
 	for channel: String in ["master","bgm","sfx"]:
 		_add_fader(channel,{"master":"主音量","bgm":"音乐","sfx":"音效"}[channel])
+	_add_display_row()
 	_add_language_row()
 	settings.hide()
 	refresh_volumes()
@@ -43,7 +53,9 @@ func set_page(to_settings: bool, audible := true) -> void:
 	tabs[1].set_pressed_no_signal(to_settings)
 	actions.visible = not to_settings
 	settings.visible = to_settings
-	if to_settings: refresh_volumes()
+	if to_settings:
+		refresh_volumes()
+		_refresh_display()
 	if changed and audible:
 		AudioManager.play_sfx("sfx_page",-6.0,0.045)
 		tabs[int(to_settings)].grab_focus()
@@ -106,6 +118,34 @@ func _add_fader(channel: String, caption: String) -> void:
 	slider.drag_ended.connect(func(changed: bool):
 		_drag_channel = ""
 		if changed: AudioManager.save_volumes())
+
+
+func _add_display_row() -> void:
+	var line := InventorySkin.row(settings,6)
+	var caption := InventorySkin.label(line,"画面尺寸　F11")
+	InventorySkin.menu_caption(caption)
+	_resolution = OptionButton.new()
+	_resolution.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_resolution.custom_minimum_size.y = 22
+	_resolution.accessibility_name = caption.text
+	_resolution.tooltip_text = "F11 切换 720p / 1080p。编辑器内运行请在游戏视图关闭「下次运行时嵌入游戏」。"
+	InventorySkin.menu_caption(_resolution)
+	for size: Vector2i in UiFeedback.WINDOW_SIZES:
+		_resolution.add_item("%d × %d" % [size.x,size.y])
+	line.add_child(_resolution)
+	_resolution.get_popup().about_to_popup.connect(_refresh_display)
+	_resolution.item_selected.connect(func(index: int):
+		if not UiFeedback.apply_window_size(UiFeedback.WINDOW_SIZES[index]): _refresh_display()
+		_resolution.grab_focus())
+
+
+func _refresh_display() -> void:
+	for i in UiFeedback.WINDOW_SIZES.size():
+		var size: Vector2i = UiFeedback.WINDOW_SIZES[i]
+		_resolution.set_item_disabled(i,not UiFeedback.fits_screen(size))
+	_resolution.select(UiFeedback.WINDOW_SIZES.find(get_window().size))
+	if _resolution.selected < 0:
+		_resolution.text = "%d × %d" % [get_window().size.x,get_window().size.y]
 
 
 func _add_language_row() -> void:

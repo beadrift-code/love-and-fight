@@ -30,16 +30,16 @@ static func _cases(host: Node, check: Callable) -> void:
 	var parts: ItemInstance = GameState.buy_stash_case("case_parts").item
 	var display: ItemInstance = GameState.buy_stash_case("case_curios").item
 	check.call(panel.visible and first.get_size() == Vector2i(2,2) and first.case_inventory().free_cells() == 24 and medical.case_inventory().free_cells() == 20 and parts.case_inventory().free_cells() == 30 and display.get_size() == Vector2i(3,2) and GameState.gold == 3900,"Four warehouse cases have their billed prices, footprints and interior capacity")
-	var ammo := ItemInstance.create("ammo_lead",60)
+	var ammo := ItemInstance.create("ammo_bolt",60)
 	GameState.stash.try_place_instance_auto(ammo)
 	panel._warehouse._quick_transfer_at(ammo.gx,ammo.gy)
-	check.call(first.case_inventory().count_def("ammo_lead") == 60 and second.case_inventory().items.is_empty(),"Shift transfer fills only the opened physical case")
+	check.call(first.case_inventory().count_def("ammo_bolt") == 60 and second.case_inventory().items.is_empty(),"Shift transfer fills only the opened physical case")
 	var inside := first.case_inventory().items.front() as ItemInstance
 	panel._inside._quick_transfer_at(inside.gx,inside.gy)
 	panel._warehouse._handle_right_click(second.gx,second.gy)
 	var loose := GameState.stash.get_by_uid(ammo.uid)
 	panel._warehouse._quick_transfer_at(loose.gx,loose.gy)
-	check.call(panel._case == second and second.case_inventory().count_def("ammo_lead") == 60 and first.case_inventory().items.is_empty(),"Opening a second case and transferring out and back preserves the stack UID")
+	check.call(panel._case == second and second.case_inventory().count_def("ammo_bolt") == 60 and first.case_inventory().items.is_empty(),"Opening a second case and transferring out and back preserves the stack UID")
 	var blocked := GameState.stash.transfer_to(second,GameState.backpack) == 0 and GameState.stash.transfer_to(first,medical.case_inventory()) == 0
 	for grid: GridInventory in [GameState.rig_inv,GameState.safe_box,GameState.keychain,GridInventory.new()]:
 		blocked = blocked and not grid.accepts_def(first.def_id)
@@ -57,12 +57,12 @@ static func _cases(host: Node, check: Callable) -> void:
 	GameState.rig_inv.clear()
 	for entry in GameState.RESTOCK_TARGETS:
 		GameState.restock_targets[GameState.restock_item_id(entry)] = 0
-	GameState.restock_targets["ammo_lead"] = 15
+	GameState.restock_targets["ammo_bolt"] = 15
 	GameState.restock_targets["med_bandage"] = 2
 	var quote := GameState.restock_quote()
-	check.call(quote.cost == 0 and quote.stored == 17 and second.case_inventory().count_def("ammo_lead") == 60,"Restock quote reads cases without consuming their contents")
+	check.call(quote.cost == 0 and quote.stored == 17 and second.case_inventory().count_def("ammo_bolt") == 60,"Restock quote reads cases without consuming their contents")
 	GameState.quick_restock_preset()
-	check.call(second.case_inventory().count_def("ammo_lead") == 45 and bandages.count_def("med_bandage") == 2,"Confirmed resupply uses boxed stock before the merchant")
+	check.call(second.case_inventory().count_def("ammo_bolt") == 45 and bandages.count_def("med_bandage") == 2,"Confirmed resupply uses boxed stock before the merchant")
 	panel.close_panel()
 	inventory.close_modal()
 	inventory.free()
@@ -70,7 +70,7 @@ static func _cases(host: Node, check: Callable) -> void:
 	var ids := [first.uid,second.uid,medical.uid]
 	SaveSystem.save_game()
 	SaveSystem.load_game()
-	check.call(GameState.stash.get_by_uid(ids[0]).case_inventory().items.is_empty() and GameState.stash.get_by_uid(ids[1]).case_inventory().count_def("ammo_lead") == 45 and GameState.stash.get_by_uid(ids[2]).case_inventory().count_def("med_bandage") == 2,"Organization and a disk reload keep each physical case and its own contents")
+	check.call(GameState.stash.get_by_uid(ids[0]).case_inventory().items.is_empty() and GameState.stash.get_by_uid(ids[1]).case_inventory().count_def("ammo_bolt") == 45 and GameState.stash.get_by_uid(ids[2]).case_inventory().count_def("med_bandage") == 2,"Organization and a disk reload keep each physical case and its own contents")
 	GameState.gold = 0
 	check.call(not GameState.buy_stash_case("case_ammo").ok,"Buying a case with insufficient coins is rejected")
 	GameState.gold = 500
@@ -89,6 +89,11 @@ static func _kits(check: Callable) -> void:
 	check.call(not locked.ok and "声望" in locked.msg and GameState.to_save_dict() == original,"Presets respect merchant reputation and reject the entire transaction")
 	GameState.merchant_spent.smith = 3000
 	GameState.merchant_spent.alchemy = 3000
+	original = GameState.to_save_dict()
+	locked = RaidLoadout.prepare("siege",true,true)
+	check.call(not locked.ok and "第 13 天" in locked.msg and GameState.to_save_dict()==original,
+		"Preset purchases cannot bypass the smith date with maxed reputation")
+	GameState.day = RaidRoutes.BOSS_OPEN_DAY.mini_crimson_duke
 	var gun := ItemInstance.create("wpn_mlock_t5_dragoon")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4511
@@ -98,7 +103,7 @@ static func _kits(check: Callable) -> void:
 	GameState.stash.try_place_instance_auto(fitting)
 	GameState.fit_part(gun,fitting,GameState.stash)
 	var old_bow: ItemInstance = GameState.equip_slots.secondary
-	GameState.secondary_mag = {"count":7,"ammo_id":"ammo_lead"}
+	GameState.secondary_mag = {"count":7,"ammo_id":"ammo_bolt"}
 	var box: ItemInstance = GameState.buy_stash_case("case_ammo").item
 	box.case_inventory().add_item_auto("ammo_silver_ap",36)
 	var prior := GameState.to_save_dict()
@@ -110,7 +115,7 @@ static func _kits(check: Callable) -> void:
 	GameState.gold = quote.cost
 	var equipped := RaidLoadout.prepare("siege",true,true)
 	check.call(equipped.ok and GameState.gold == 0 and GameState.equip_slots.primary == gun and gun.insured and gun.sockets.breech.uid == fitting.uid,"A single confirmation equips and insures the original affixed, socketed gun for the displayed total")
-	check.call(GameState.stash.get_by_uid(old_bow.uid)==old_bow and GameState.stash.count_def("ammo_lead")==7,"Displaced weapons and their actual remaining rounds return to the warehouse")
+	check.call(GameState.stash.get_by_uid(old_bow.uid)==old_bow and GameState.stash.count_def("ammo_bolt")==7,"Displaced weapons and their actual remaining rounds return to the warehouse")
 	check.call(GameState.equip_slots.primary.magazine_capacity() == GameState.primary_mag.count and GameState.primary_mag.ammo_id=="ammo_silver_ap" and GameState.primary_mag.count + GameState.count_carried_item("ammo_silver_ap") == 36 and box.case_inventory().count_def("ammo_silver_ap")==0,"The kit loads the physical magazine and conserves rounds taken from the ammo case")
 	GameState.day = RaidRoutes.BOSS_OPEN_DAY.boss_warden
 	check.call(RaidLoadout.prepare("siege",true).cost==0 and GameState.departure_quote("abyss").ok,"Reapplying an equipped, insured siege kit costs zero and qualifies it for the deep lift")
@@ -205,6 +210,7 @@ static func _routes(host: Node, check: Callable) -> void:
 	GameState.gold = 18000
 	GameState.merchant_spent.smith = 3000
 	GameState.merchant_spent.alchemy = 3000
+	GameState.day = RaidRoutes.BOSS_OPEN_DAY.mini_crimson_duke
 	RaidLoadout.prepare("siege",false,true)
 	var balance := GameState.gold
 	GameState.day = RaidRoutes.BOSS_OPEN_DAY.boss_warden

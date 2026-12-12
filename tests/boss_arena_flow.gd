@@ -105,8 +105,11 @@ func _equip_test_kit(kind: String) -> void:
 	GameState.backpack = GridInventory.new(6, 5)
 	GameState.equip_item_by_id("primary", DUEL_GEAR[kind][0], true)
 	GameState.equip_item_by_id("secondary", DUEL_GEAR[kind][1], true)
+	# The hunter now takes uncovered head and leg damage even in a plate cuirass.
 	GameState.equip_item_by_id("armor", "arm_inquisitor_plate", true)
-	GameState.secondary_mag = {"count": GameState.equip_slots.secondary.magazine_capacity(), "ammo_id":"ammo_abyss_tungsten"}
+	GameState.equip_item_by_id("helmet", "helm_t4_inquisitor", true)
+	GameState.equip_item_by_id("legs", "legs_t4_plate", true)
+	GameState.secondary_mag = {"count": GameState.equip_slots.secondary.magazine_capacity(), "ammo_id":"ammo_bolt" if GameState.hand_type(GameState.equip_slots.secondary) == "crossbow" else "ammo_abyss_tungsten"}
 	GameState.hp = GameState.get_max_hp() - 7
 	GameState.stamina = GameState.get_max_stamina()
 	GameState.bleeding_time = 0.0
@@ -173,6 +176,8 @@ func _check_footwork(boss: CaveEnemy) -> void:
 	var start := boss.position.x
 	var goal := boss._step_goal
 	var rig = boss._spr.get_child(0).rig
+	_expect(rig.skin is MeshInstance2D and rig.skin.texture == boss._spr.texture and rig.skin.mesh.get_surface_count() == 1,
+		kind+" renders the original frame as one connected articulated mesh")
 	var angles: PackedFloat32Array = rig.angles.duplicate()
 	await _wait(0.15)
 	_expect(rig.angles != angles and rig.angles.size()==6,kind+" animates six joints through the step")
@@ -365,9 +370,6 @@ func _exercise_final_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 	hunter.velocity = Vector2.ZERO
 	if kind == "boss_warden":
 		_expect(boss._active_boss_nodes.size() == 2, "Warden transformation retains its breakable totems")
-		for node: ShootableProp in boss._active_boss_nodes.duplicate():
-			while is_instance_valid(node) and not node.hit_once: node.on_shot_hit()
-		_expect(boss._active_boss_nodes.is_empty(), "Both altar totems can be broken during the second form")
 	_expect(await _wait_until(func(): return form.beat == 1 and form._move_index == 0, 120), kind + " warns before firing")
 	_expect(not form._shots.is_empty() and not form._shots[0].fired, kind + " first attack uses planned projectile paths")
 	var dense_shots: int = form._shots.size()
@@ -392,16 +394,21 @@ func _exercise_final_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 	if kind == "boss_warden":
 		_expect(form._marks.size() == 1 and form._marks[0].box.size.y > 200.0,
 			"The warden telegraphs a full-height strike")
-		_expect(await _wait_until(func(): return form._charged_lane.has_area(), 90),
-			"The first strike leaves a charged lane")
+		_expect(await _wait_until(func(): return form._charged_lane.has_area(), 90) and form._charged_lane.size.y == 30.0,
+			"The first strike leaves a low charged lane that can be jumped")
+		var first_altar: float = form._calling_altar
 		var first_lane: Rect2 = form._charged_lane
 		hunter.position = stage.feet(42, 2)
 		hunter.velocity = Vector2.ZERO
 		_expect(await _wait_until(func(): return form.beat == 1 and form._move_index == 2, 125),
 			"The second thunder strike forecasts its own target")
-		_expect(form._charged_lane == first_lane and not first_lane.intersects(form._marks[0].box)
+		_expect(form._calling_altar == -first_altar and form._charged_lane == first_lane and not first_lane.intersects(form._marks[0].box)
 			and form._marks[0].contains(form._focus - Vector2(0, 14)),
 			"The active first lane stays dangerous while the followup forecasts the new position")
+		var first_totem: ShootableProp = boss._active_boss_nodes[0]
+		while is_instance_valid(first_totem) and not first_totem.hit_once: first_totem.on_shot_hit()
+		_expect(boss._active_boss_nodes.size()==1, "The first broken totem leaves only the other side lit")
+		_expect(form._marks.size()==1, "A broken totem never erases a lightning warning already committed")
 	else:
 		_expect(form._marks.size() == 1 and form._marks[0].contains(form._focus - Vector2(0, 14)),
 			kind + " opens the pursuit with a clear hit region")
@@ -443,6 +450,54 @@ func _exercise_final_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 	await _wait(0.46)
 	_expect(boss.hp < hp, kind + " can also be punished with a normal ranged strike")
 	hunter.trigger_weapon_swap()
+	if kind == "boss_warden":
+		_expect(await _wait_until(func(): return form._move_index == 1 and form.beat == 1, 390), "After the altar breaks, a single pillar is still announced")
+		_expect(not form._has_echo and await _wait_until(func(): return form.beat == 3 or form._move_index==2,145) and form.beat == 3 and form.opening_left()>2.10, "One destroyed totem skips the next echo and extends the counter")
+		var last_totem: ShootableProp = boss._active_boss_nodes[0]
+		while is_instance_valid(last_totem) and not last_totem.hit_once: last_totem.on_shot_hit()
+		_expect(boss._active_boss_nodes.is_empty(), "Both altar totems can be broken during the second form")
+		form._move_index = 1
+		form._arm_move()
+		_expect(not form._has_echo and form._marks[0].box.size.x == 48.0 and await _wait_until(func(): return form.opening_left()>2.30,105),
+			"No totems leave only a narrow central cast followed by the longest opening")
+	elif kind == "mini_crimson_duke":
+		var moves = preload("res://scripts/combat/arena_final_form.gd").Move
+		_expect(form._choose_finish(moves.MOON_HEW,Vector2(form._body_x(),0)) == moves.LOW_SWEEP,"Close on the ground baits the low sweep")
+		_expect(form._choose_finish(moves.MOON_HEW,Vector2(100,-76)) == moves.FALLING_ROSE,"High platforms bait a vertical finish")
+		for high in [false,true]:
+			hunter.position = boss.position + Vector2(form._body_x()+55,-80 if high else 0)
+			form._move_index = 1
+			form._arm_move()
+			var region: Rect2 = form._marks[0].box
+			_expect((region.size.y > 200.0 if high else region.size.y < 40.0) and region.has_point(form._focus-Vector2(0,14)),
+				"Committed duke finish and target position have matching geometry")
+			hunter.position.x -= 100
+			await _wait(0.26)
+			_expect(not form._marks[0].fired and form._marks[0].box==region and form._regalia.rig.gesture==(&"plunge" if high else &"sweep"),
+				"Moving after the telegraph cannot rotate or drag the finish")
+			_expect(await _wait_until(func(): return form._marks[0].fired,55), "Duke releases on the marked tick")
+			_expect(await _wait_until(func(): return form.opening_left()>1.7,90), "Alternate finish leads to an actual opening")
+	elif kind == "mini_spider_queen":
+		var moves = preload("res://scripts/combat/arena_final_form.gd").Move
+		hunter.velocity = Vector2(105,0)
+		_expect(form._choose_finish(moves.LEG_STAMPS,Vector2(50,-82)) == moves.LEG_STAMPS,"A sprint baits alternating stabs at the handoff")
+		hunter.velocity = Vector2.ZERO
+		_expect(form._choose_finish(moves.LEG_STAMPS,Vector2(50,-82)) == moves.PINCER,"The spider can switch to a double pincer after the teaching round")
+		hunter.position = boss.position + Vector2(45,0)
+		form._move_index = 1
+		form._arm_move()
+		_expect(form._marks.size()==2 and not form._marks[0].box.intersects(form._marks[1].box)
+			and not form._marks[0].contains(form._focus) and not form._marks[1].contains(form._focus),"Pincer leaves an escape pocket between its tips")
+		_expect(await _wait_until(func(): return form._marks.size()==3,100) and form._marks[0].fired and form._marks[1].fired
+			and not form._marks[2].fired and form._marks[2].delay-form.elapsed>=.5,"Pincer arms a fresh, delayed stab only after the double impact")
+		_expect(await _wait_until(func(): return form.opening_left()>1.65,100) and form._live.is_empty(),"Pincer clears its scattered projectiles before recovery")
+		hunter.position = stage.feet(20)
+		form._move_index = 1
+		form._arm_move()
+		var cover: Rect2 = form._shelf_above(form._focus-Vector2(0,14))
+		var leg_x: float = form._marks[0].box.get_center().x
+		_expect(cover.has_area() and (is_equal_approx(leg_x,cover.position.x) or is_equal_approx(leg_x,cover.end.x))
+			and form._shots.is_empty(),"A sheltered chase commits to one shelf edge and leaves the other free")
 
 
 func _exercise_rooted_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:

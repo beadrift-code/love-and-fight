@@ -1,5 +1,7 @@
 class_name InventoryModal
 extends CanvasLayer
+
+const SALE := preload("res://scripts/ui/sale_confirmation.gd")
 ## Pack at the left, equipped hunter at the right. At home the stash opens beside the pack.
 
 signal closed
@@ -15,6 +17,8 @@ var _equipment: PanelContainer
 var _equipment_overview: VBoxContainer
 var _weapon_page: VBoxContainer
 var _page_weapon: ItemInstance
+var _ctrl_page := false
+var _ctrl_down := false
 var _page_anchor: Control
 var _weapon_mag: Label
 var _weapon_notice: Label
@@ -238,7 +242,7 @@ func _slot(parent: Control, key: String, title: String) -> void:
 	slot.fitting_finished.connect(_on_direct_fit)
 	if key in ["primary","secondary"]:
 		slot.open_weapon_page = func(weapon: ItemInstance): _open_weapon_page(weapon,slot)
-		slot.tooltip_text = "查看武器插槽"
+		slot.tooltip_text = "按住 Ctrl 查看插槽"
 	parent.add_child(slot)
 	_slot_widgets[key] = slot
 
@@ -355,6 +359,7 @@ func _refresh_weapon_page() -> void:
 
 
 func _close_weapon_page() -> void:
+	_ctrl_page = false
 	_page_weapon = null
 	_weapon_page.hide()
 	_refresh_guide()
@@ -418,6 +423,7 @@ func _restore_focus(preferred: Control = null) -> void:
 
 
 func open_modal(include_stash: bool) -> void:
+	_ctrl_down = false
 	_transfer.dismiss()
 	_help.button_pressed = false
 	show_stash = include_stash
@@ -442,6 +448,9 @@ func open_modal(include_stash: bool) -> void:
 
 
 func close_modal() -> void:
+	if has_node("SaleConfirmation"):
+		$SaleConfirmation._finish(false)
+		return
 	_transfer.dismiss()
 	if _cases.visible: _cases.close_panel()
 	TarkovGridView.cancel_drag_restore()
@@ -481,7 +490,9 @@ func refresh_ui() -> void:
 	var prot := GameState.get_armor_protection()
 	_health.text = "%d/%d" % [GameState.hp,GameState.get_max_hp()]
 	_health.accessibility_name = "生命 " + _health.text
-	_armor.text = str(int(prot.armor_class))
+	_armor.text = "%.2f" % prot.rating
+	_armor.tooltip_text = "综合防护  %.2f\n胸甲 50%%　头盔 25%%　腿甲 25%%\n各件按自身等级和耐久分别减伤，空位不减伤。" % prot.rating
+	_armor.mouse_filter = Control.MOUSE_FILTER_PASS
 	_armor.accessibility_name = "护甲 " + _armor.text
 	var partner := str(ItemDB.get_girl(GameState.active_partner_id).get("name",""))
 	if not GameState.secondary_partner_id.is_empty() and GameState.can_use_dual_pact():
@@ -510,7 +521,7 @@ func _refresh_guide() -> void:
 			_info_lbl.text = "请腾出相邻两格" if blocked else "晶核拖入安全箱"
 		elif FirstDay.secured(): _info_lbl.text = "晶核已保全"
 		elif show_stash:
-			_info_lbl.text = "点主手查看详情" if _page_weapon == null else "安全箱 · 阵亡保留"
+			_info_lbl.text = "按住 Ctrl 查看插槽" if _page_weapon == null else "安全箱 · 阵亡保留"
 			_sb_view.guide_cells = Rect2i(0,0,2,2)
 		else: _info_lbl.text = ""
 		_info_lbl.add_theme_color_override("font_color", InventorySkin.GOLD)
@@ -564,8 +575,30 @@ func _on_direct_fit(message: String, ok: bool) -> void:
 		_weapon_notice.add_theme_color_override("font_color",InventorySkin.SAFE if ok else InventorySkin.GOLD)
 
 
+func _check_ctrl_page() -> void:
+	if not _ctrl_down:
+		if _ctrl_page and TarkovGridView.drag_state.is_empty(): _close_weapon_page()
+		return
+	if _page_weapon or _cases.visible or _transfer.visible or has_node("SaleConfirmation") or not TarkovGridView.drag_state.is_empty(): return
+	var target := get_viewport().gui_get_hovered_control()
+	var weapon: ItemInstance
+	if target is EquipmentSlot:
+		weapon = target.item
+	elif target is TarkovGridView:
+		weapon = target.pointed_item()
+	if weapon == null or not weapon.searched or ItemDB.get_item(weapon.def_id).get("cat","")!="weapon":
+		target = _slot_widgets.primary
+		weapon = target.item
+	if weapon == null or not weapon.searched or not GameState.owned_gear(show_stash).has(weapon): return
+	if GearCraft.sockets_for(ItemDB.get_item(weapon.def_id)).is_empty(): return
+	_open_weapon_page(weapon,target)
+	_ctrl_page = true
+
+
 func _process(delta: float) -> void:
 	if not visible: return
+	if _ctrl_down and not Input.is_key_pressed(KEY_CTRL): _ctrl_down = false
+	if _ctrl_down or _ctrl_page: _check_ctrl_page()
 	_doll.update_equipment_preview(delta)
 	if _notice_left>0:
 		_notice_left -= delta
@@ -611,8 +644,11 @@ func _collect_parcels() -> void:
 
 
 func _on_sell_loot() -> void:
-	var shown := _sale_quote
 	TarkovGridView.cancel_drag_restore()
+	SALE.ask(self, _sale_quote, _settle_sale)
+
+
+func _settle_sale(shown: Dictionary) -> void:
 	var result := EstateBuyback.settle(shown)
 	_show_notice(result.msg)
 	if result.count > 0: AudioManager.play_sfx("sfx_coin",-4.0,0.12)
@@ -620,11 +656,17 @@ func _on_sell_loot() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or _transfer.visible: return
+	if visible and event is InputEventKey and event.keycode==KEY_CTRL and not event.echo:
+		_ctrl_down = event.pressed
+		_check_ctrl_page()
+		return
+	if not visible or _transfer.visible or has_node("SaleConfirmation"): return
 	if event.is_action_pressed("ui_cancel"):
 		if _cases.visible: _cases.close_panel()
 		elif _page_weapon != null and not TarkovGridView.drag_state.is_empty(): TarkovGridView.cancel_drag_restore()
-		elif _page_weapon != null: _close_weapon_page()
+		elif _page_weapon != null:
+			_ctrl_down = false
+			_close_weapon_page()
 		else: close_modal()
 		get_viewport().set_input_as_handled()
 		return

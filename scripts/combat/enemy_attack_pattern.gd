@@ -87,8 +87,4 @@ static func velocities(kind: String, phase: int, aim: Vector2, spores: PackedFlo
 
 static func clear_segment(world: TileWorld, start: Vector2, end: Vector2) -> bool:
 	if world == null: return true
-	var steps := maxi(1, ceili(start.distance_to(end) / 6.0))
-	for i in range(1, steps + 1):
-		var tile := world.world_to_tile(start.lerp(end, float(i) / steps))
-		if world.is_solid(tile.x, tile.y): return false
-	return true
+	return world.first_wall(start,end) == TileWorld.NO_WALL

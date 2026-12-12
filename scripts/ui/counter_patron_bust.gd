@@ -56,6 +56,8 @@ func dress(person: Dictionary) -> void:
 	_socket = (neck - Vector2.ONE * CELL / 2.0) * _head.scale
 	_rest = (collar_anchor - _socket).round()
 	_head.position = _rest
+	_neck.set_shader_parameter("collar_rise",0.047 if coat in [1,4,5,7] else 0.082)
+	_neck.set_shader_parameter("broad_neck",face in [17,18])
 	_neck.set_shader_parameter("neck_socket", neck / CELL)
 	_fabric.set_shader_parameter("collar_socket", collar / CELL)
 	_fabric.set_shader_parameter("dye", Patrons.DYES[int(person.dye)])

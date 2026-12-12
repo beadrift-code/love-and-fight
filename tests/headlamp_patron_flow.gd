@@ -1,12 +1,12 @@
 extends "res://tests/expedition_flow.gd"
 
 const MINE := preload("res://scenes/world/abyss_raid.tscn")
-const Patron := preload("res://scripts/ui/counter_patron_bust.gd")
+const Visitor := preload("res://scripts/ui/window_visitor.gd")
 
 
 func _run() -> void:
 	await _test_headlamp()
-	_test_collars()
+	_test_portraits()
 	print("HEADLAMP PATRON FLOW | %d checks | %d failures" % [_checks, _failures])
 	get_tree().quit(1 if _failures else 0)
 
@@ -60,15 +60,16 @@ func _test_headlamp() -> void:
 	await get_tree().process_frame
 
 
-func _test_collars() -> void:
-	var bust := Patron.new()
+func _test_portraits() -> void:
+	var bust := Visitor.new()
 	add_child(bust)
-	for face in Patron.FACE_NECK_ROWS.size():
-		for coat in Patron.COAT_COLLARS.size():
-			for build in [-2, 2]:
-				bust.dress({"face": face, "coat": coat, "build": build, "dye": 0, "fastener": 2})
-				var neck := Vector2(128, Patron.FACE_NECK_ROWS[face]) + bust._head.get_rect().position
-				var collar: Vector2 = Patron.COAT_COLLARS[coat] + bust._coat.get_rect().position
-				var error := bust._head.to_global(neck).distance_to(bust._coat.to_global(collar))
-				_check(error <= 0.72, "Face %d joins coat %d on the same output pixel" % [face, coat])
+	var jobs := {}
+	for i in EstateBusiness.Patrons.VISITORS.size():
+		var guest := EstateBusiness.Patrons.portrait(i)
+		bust.dress(guest)
+		jobs[guest.trade] = true
+		_check(bust.portrait==i and not guest.has("coat") and not guest.has("face"),"One cutout per visitor %d" % i)
+		_check(Visitor.BASES[i] in range(470,512),"Visitor %d hands sit on the window sill" % i)
+		_check(Visitor.SHEETS[i/6].get_size()==Vector2(1536,1024),"Visitor sheet dimensions %d" % i)
+	_check(jobs.size()>=30,"Distinct occupations")
 	bust.queue_free()

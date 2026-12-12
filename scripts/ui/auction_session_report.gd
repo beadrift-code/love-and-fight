@@ -19,7 +19,7 @@ func present(book: Dictionary) -> void:
 		if int(row.qty)>1: title += " ×%d" % row.qty
 		var name_tag := CounterSkin.label(table,title,CounterSkin.INK)
 		name_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		CounterSkin.label(table,"成交" if row.sold else ("抬价流拍" if row.shill_failed else "流拍"),CounterSkin.INK if row.sold else CounterSkin.RUBRIC)
+		CounterSkin.label(table,"成交" if row.sold else ("追价流拍" if row.shill_failed else "流拍"),CounterSkin.INK if row.sold else CounterSkin.RUBRIC)
 		CounterSkin.label(table,GameState.format_money(row.price) if row.sold else "—",CounterSkin.INK)
 		CounterSkin.label(table,GameState.format_money(row.fee) if int(row.fee)>=0 else "缺录",CounterSkin.FADED)
 	InventorySkin.rule(_details)

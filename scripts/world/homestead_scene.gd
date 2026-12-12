@@ -112,7 +112,6 @@ func _ready() -> void:
 	hud = HudBar.new()
 	add_child(hud)
 	hud.bind_player(player, false)
-	hud.menu_requested.connect(_on_hud_menu_requested)
 
 	map_overlay = RaidMapOverlay.new()
 	add_child(map_overlay)
@@ -512,7 +511,7 @@ func _show_day_pacing_banner() -> void:
 		urgent = gap > 0 and days <= 3
 	elif GameState.day == 1 and GameState.prologue_seen:
 		title = "第 1 日 · 初入鸦巢"
-		text = "第 30 天首次缴税，至少 15 金。先去右侧矿井，带回的散货可以换成现金。"
+		text = "第 30 天首次缴税，至少 %s。先去右侧矿井，带回的散货可以换成现金。" % GameState.format_money(1500)
 	elif GameState.day == 2:
 		title = "第 2 日 · 拍卖会开张"
 		text = "白紫散货可一键清仓，金红秘宝留给拍卖柜台搏高价！"
@@ -671,6 +670,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			manor.toggle_edit()
 			_sync_player_lock()
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_K:
+			pause_modal.open_moves(false)
+			_sync_player_lock()
+			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
 			pause_modal.open_modal(false)
 			_sync_player_lock()
@@ -688,7 +691,7 @@ func _activate_hotspot(hs: Dictionary) -> void:
 		shop_modal.open_shop(param)
 	elif kind == "steward":
 		_frame_porch(_steward)
-		story_modal.play_sequence("",[EstateSteward.ledger(false)],_leave_porch)
+		story_modal.play_sequence("",EstateSteward.briefing(false),_leave_porch)
 	elif kind == "auction":
 		auction_modal.open_modal()
 		if guide_tracker != null:
@@ -841,11 +844,10 @@ func _enter_steward() -> void:
 
 func _deliver_tax_bill(retry := false) -> void:
 	if not retry: AudioManager.play_sfx("sfx_counter_unfold",-6.0,0.025)
-	var page := EstateSteward.ledger(true)
+	var pages := EstateSteward.briefing(true)
 	if retry:
-		page.text = "税单进度未保存。检查存储空间后重试。"
-		page.next = "重试保存"
-	story_modal.play_sequence("",[page],func():
+		pages.assign([{"title":"税单进度未保存","text":"请检查存储空间后重试。","next":"重试保存"}])
+	story_modal.play_sequence("",pages,func():
 		if not FirstDay.finish_dialogue("tax"):
 			_deliver_tax_bill(true)
 			return

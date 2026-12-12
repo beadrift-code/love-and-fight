@@ -13,6 +13,7 @@ var _original: ItemInstance
 var _waiting_for_player_to_leave := false
 var _found_in_raid := true
 var _grounded := false
+var _half_height := 5.0
 var _spin_vel := 0.0
 
 
@@ -48,6 +49,9 @@ func _ready() -> void:
 		var texture_size := _spr.texture.get_size()
 		var factor := minf(1.0, 20.0 / maxf(texture_size.x, texture_size.y))
 		_spr.scale = Vector2.ONE * factor
+	if _spr.texture != null:
+		_half_height = maxf(2.0, _spr.texture.get_height() * _spr.scale.y * 0.5)
+	if tile_world != null: _spr.material = tile_world.terrain_effect_material(false)
 	add_child(_spr)
 
 
@@ -57,11 +61,9 @@ func _physics_process(delta: float) -> void:
 		_full_warn_cd -= delta
 	if _spr != null:
 		if _grounded and absf(vel.y) < 12.0:
-			_spr.rotation = move_toward(_spr.rotation, 0.0, 12.0 * delta)
-			_spr.position.y = roundf(sin(_age * 5.0) * 2.0)
+			_spr.rotation = rotate_toward(_spr.rotation, 0.0, 12.0 * delta)
 		else:
 			_spr.rotation += _spin_vel * delta
-			_spr.position.y = 0.0
 
 	# Check magnet attraction toward player
 	var players: Array[Node] = get_tree().get_nodes_in_group("player")
@@ -80,6 +82,11 @@ func _physics_process(delta: float) -> void:
 			var eq_slot: String = GameState.slot_for_item_def(item_id)
 			var identified := _original == null or _original.searched
 			var can_auto_equip := identified and eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null and GameState.carrier_contents_fit(eq_slot, item_id)
+			if can_auto_equip and eq_slot in ["primary","secondary"]:
+				var partner: ItemInstance = GameState.equip_slots.secondary if eq_slot == "primary" else GameState.equip_slots.primary
+				var kind := str(idef_chk.get("subtype",""))
+				if kind == "shield": can_auto_equip = GameState.hand_type(partner) in GameState.SHIELD_PARTNERS
+				elif GameState.hand_type(partner) == "shield": can_auto_equip = kind in GameState.SHIELD_PARTNERS
 			if can_auto_equip or GameState.backpack.capacity_for_stack(item_id,1,_original != null and _original.insured,_original) > 0:
 				position += to_p.normalized() * 230.0 * delta
 				if dist < 14.0:
@@ -129,9 +136,9 @@ func _physics_process(delta: float) -> void:
 			vel.x = -vel.x * 0.48
 			_spin_vel = -_spin_vel * 0.6
 			next_pos.x = position.x
-		var tc_y: Vector2i = tile_world.world_to_tile(Vector2(next_pos.x, next_pos.y + 5.0))
-		if vel.y > 0.0 and (tile_world.is_solid(tc_y.x, tc_y.y) or tile_world.is_platform(tc_y.x, tc_y.y)):
-			next_pos.y = float(tc_y.y * TileWorld.TILE_SIZE) - 5.0
+		var tc_y: Vector2i = tile_world.world_to_tile(Vector2(next_pos.x, next_pos.y + _half_height))
+		if vel.y > 0.0 and (tile_world.is_solid(tc_y.x, tc_y.y) or (position.y + _half_height <= tc_y.y * TileWorld.TILE_SIZE and tile_world.is_platform(tc_y.x, tc_y.y))):
+			next_pos.y = float(tc_y.y * TileWorld.TILE_SIZE) - _half_height
 			if vel.y > 62.0:
 				vel.y = -vel.y * 0.44
 				vel.x *= 0.76

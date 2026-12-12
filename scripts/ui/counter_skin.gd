@@ -10,6 +10,37 @@ const CREAM := Color("#f9e7c3")
 const GOLD := Color("#edc88a")
 const Desk := preload("res://scripts/ui/estate_desk.gd")
 static var _styles: Dictionary = {}
+static var _ink_material: ShaderMaterial
+
+
+static func ink_material() -> ShaderMaterial:
+	if _ink_material == null:
+		_ink_material = ShaderMaterial.new()
+		_ink_material.shader = preload("res://scripts/effects/counter_ink.gdshader")
+	return _ink_material
+
+
+# Thin brass highlights let the painted wood remain visible under the controls.
+static func inset(fill: Color, edge: Color = Color.TRANSPARENT, x := 5, y := 3) -> StyleBoxFlat:
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = fill
+	skin.border_color = edge
+	skin.set_border_width_all(1 if edge.a > 0 else 0)
+	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+		skin.set_content_margin(side,x if side in [SIDE_LEFT,SIDE_RIGHT] else y)
+	return skin
+
+
+static func counter_button(button: Button, primary: bool, moss: bool) -> void:
+	var fill := Color("#cd9c57") if primary else (Color("#243731ed") if moss else Color("#352229ef"))
+	var edge := Color("#ffda8d") if primary else Color("#976e45")
+	button.add_theme_stylebox_override("normal",inset(fill,edge))
+	button.add_theme_stylebox_override("hover",inset(fill.lightened(0.14),GOLD))
+	button.add_theme_stylebox_override("pressed",inset(fill.darkened(0.18),GOLD))
+	button.add_theme_stylebox_override("disabled",inset(Color("#221c1cd9"),Color("#53473c")))
+	var focus := inset(Color.TRANSPARENT,Color("#ffe3a2"))
+	focus.set_expand_margin_all(2)
+	button.add_theme_stylebox_override("focus",focus)
 
 
 static func frame(material: int, x := 7, y := 4, tone := Color.WHITE, depressed := false) -> StyleBoxTexture:
@@ -48,6 +79,7 @@ static func seal(gatehouse: bool) -> AtlasTexture:
 
 static func label(host: Control, words: String, color := CREAM) -> Label:
 	var line := Desk.label(host,words,color)
+	line.material = ink_material()
 	line.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
 	return line
 

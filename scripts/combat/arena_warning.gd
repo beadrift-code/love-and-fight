@@ -86,9 +86,9 @@ static func _fill(canvas: CanvasItem, rim: PackedVector2Array, inside: PackedVec
 	var clear := Color(RED, 0.0)
 	canvas.draw_colored_polygon(inside, bright)
 	# Together with the red wash, a warm contour stays legible against purple stone.
-	# Use the same inset and pulse so the highlight cannot outlive the real warning.
-	var edge := inside.duplicate()
-	edge.append(inside[0])
+	# The outer contour is the exact hit boundary. Keep the gradient inside it.
+	var edge := rim.duplicate()
+	edge.append(rim[0])
 	canvas.draw_polyline(edge,Color("ffdfa6",minf(strength*0.91,0.93)),1.25)
 	for i in rim.size():
 		var j := (i + 1) % rim.size()

@@ -97,6 +97,7 @@ var enable_lighting: bool = false
 
 var _fg_grid := PackedByteArray()
 var _effect_tiles: ImageTexture
+var terrain_revision := 0
 var _effect_tiles_dirty := true
 var _terrain_materials: Dictionary[bool, ShaderMaterial] = {}
 var _bg_grid := PackedByteArray()
@@ -124,9 +125,17 @@ var _fixture_lights: Dictionary[Vector2i, Color] = {}
 var _dynamic_lights: Array[Dictionary] = []
 var _actor_lights := {}
 var _light_dirty := true
-var _last_light_camera := Vector2i.ZERO
+var _fixed_light: Image
+var _relight := Rect2i()
+var _last_floor := Color.BLACK
 var _last_light_player := Vector2i.ZERO
 var _last_light_rgb := Color.BLACK
+var _torch_tile := NO_WALL
+var _beam_origin := Vector2.ZERO
+var _beam_direction := Vector2.RIGHT
+var _beam_strength := 0.0
+const BEAM_HALF_ANGLE := 0.32
+
 var lantern_colors: Dictionary[Vector2i, Color] = {}
 var _surface_y_light: int = 8
 
@@ -256,6 +265,8 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 		_light_b.resize(total); _light_b.fill(0.0)
 		_light_img = Image.create(width, height, false, Image.FORMAT_RGB8)
 		_light_img.fill(Color.BLACK)
+		_fixed_light = Image.create(width, height, false, Image.FORMAT_RGB8)
+		_relight = Rect2i(0, 0, width, height)
 		_light_map_tex = ImageTexture.create_from_image(_light_img)
 		if _light_sprite == null:
 			_light_sprite = Sprite2D.new()
@@ -363,6 +374,52 @@ func is_solid(tx: int, ty: int) -> bool:
 	return bool(_solid[get_tile(tx, ty)])
 
 
+## Exact traversal of the foreground grid. One-way ledges and background walls remain open.
+## Return the first blocking cell even when a fast move crosses it between physics ticks.
+const NO_WALL := Vector2i(-2147483647,-2147483647)
+
+
+func first_wall(start: Vector2, finish: Vector2) -> Vector2i:
+	var a := to_local(start) / TILE_SIZE
+	var b := to_local(finish) / TILE_SIZE
+	var cell := Vector2i(a.floor())
+	var last := Vector2i(b.floor())
+	var step := (last - cell).sign()
+	if is_solid(cell.x,cell.y): return cell
+	if cell == last: return NO_WALL
+	var ray := b - a
+	var dx := absf(1.0 / ray.x) if step.x else INF
+	var dy := absf(1.0 / ray.y) if step.y else INF
+	var tx := absf(cell.x + (1 if step.x > 0 else 0) - a.x) * dx if step.x else INF
+	var ty := absf(cell.y + (1 if step.y > 0 else 0) - a.y) * dy if step.y else INF
+	while cell != last:
+		if cell.x == last.x: tx = INF
+		if cell.y == last.y: ty = INF
+		if absf(tx-ty) < 0.000001:
+			# Do not squeeze diagonally through the seam of two touching blocks.
+			if is_solid(cell.x + step.x,cell.y) and is_solid(cell.x,cell.y + step.y):
+				return cell + Vector2i(step.x,0)
+			cell += step
+			tx += dx
+			ty += dy
+		elif tx < ty:
+			cell.x += step.x
+			tx += dx
+		else:
+			cell.y += step.y
+			ty += dy
+		if is_solid(cell.x,cell.y): return cell
+	return NO_WALL
+
+
+func can_reach_enemy(origin: Vector2, target: Node2D) -> bool:
+	var point := target.global_position - Vector2(0,14)
+	if target is CaveEnemy:
+		if target.tile_world != null and target.tile_world != self: return false
+		point = target.melee_target(origin,clampf(target.hit_radius*0.8,6.0,16.0))
+	return first_wall(origin,point) == NO_WALL
+
+
 func is_grapple_surface(cell: Vector2i) -> bool:
 	return grapple_anchors.has(cell) or is_solid(cell.x, cell.y)
 
@@ -370,6 +427,30 @@ func is_grapple_surface(cell: Vector2i) -> bool:
 func is_platform(tx: int, ty: int) -> bool:
 	var tile := get_tile(tx, ty)
 	return tile == T_PLATFORM or tile == T_BRICK_PLATFORM
+
+
+# A two-cell prop can straddle a ledge. Ignore the empty space between its feet.
+func prop_floor_y(foot: Vector2) -> float:
+	var left := floori((foot.x - 6.0) / TILE_SIZE)
+	var right := floori((foot.x + 6.0) / TILE_SIZE)
+	for y in range(maxi(0, floori(foot.y / TILE_SIZE)), height):
+		if is_solid(left, y) or is_platform(left, y) or is_solid(right, y) or is_platform(right, y):
+			return float(y * TILE_SIZE)
+	return foot.y
+
+
+# Use the space between the native wall (-5) and the mine's foreground (0).
+static func seat_prop(art: Sprite2D, to_floor: float, half_width: float) -> void:
+	art.z_as_relative = false
+	art.z_index = -1
+	var shadow := Polygon2D.new()
+	shadow.show_behind_parent = true
+	shadow.position.y = to_floor
+	shadow.color = Color(0.025, 0.014, 0.042, 0.54)
+	shadow.polygon = PackedVector2Array([
+		Vector2(-half_width, 0), Vector2(-half_width * 0.7, -2), Vector2(half_width * 0.7, -2),
+		Vector2(half_width, 0), Vector2(half_width * 0.7, 1), Vector2(-half_width * 0.7, 1)])
+	art.add_child(shadow)
 
 
 func grapple_target(cell: Vector2i) -> Vector2:
@@ -464,7 +545,7 @@ func _add_light(pos: Vector2i, tid: int) -> void:
 func set_bg(tx: int, ty: int, bg_id: int) -> void:
 	if not in_bounds(tx, ty): return
 	var key := ty * width + tx
-	_light_dirty = true
+	if not _building and _bg_grid[key] != bg_id: _dirty_lighting(Vector2i(tx,ty))
 	_bg_grid[key] = bg_id
 	if _building: return
 	if bg_id == BG_NONE: bg_layer.erase_cell(Vector2i(tx, ty))
@@ -476,7 +557,6 @@ func set_tile(tx: int, ty: int, tid: int) -> void:
 	var key := ty * width + tx
 	var old := get_tile(tx, ty)
 	var pos := Vector2i(tx, ty)
-	_light_dirty = true
 	_fg_grid[key] = tid
 	if old != tid: _invalidate_effect_tiles()
 	_damage_map.erase(key)
@@ -484,6 +564,8 @@ func set_tile(tx: int, ty: int, tid: int) -> void:
 	if _building: return
 	crack_layer.erase_cell(pos)
 	if old == tid: return
+	terrain_revision += 1
+	_dirty_lighting(pos)
 	_remove_light(key)
 	if tid != T_EMPTY: _add_light(pos, tid)
 	for y in range(maxi(ty - 1, 0), mini(ty + 2, height)):
@@ -620,6 +702,44 @@ func can_place_support_tile(tx: int, ty: int, player_rect_world: Rect2, is_solid
 
 
 # Continuous emitters do not consume the limited pool of transient combat flashes.
+static func beam_length(strength: float) -> float:
+	return 148.0 + strength * 156.0
+
+
+func set_personal_lights(torch: Vector2i, lens: Vector2, direction: Vector2, strength: float) -> void:
+	# Keep the three emitters independent. Turning in place or removing gear invalidates the map.
+	lens = lens.snapped(Vector2(2, 2)) if strength > 0 else Vector2.ZERO
+	direction = direction.normalized() if strength > 0 else Vector2.RIGHT
+	if _torch_tile == torch and _beam_origin == lens and _beam_direction == direction and _beam_strength == strength: return
+	_torch_tile = torch
+	_beam_origin = lens
+	_beam_direction = direction
+	_beam_strength = strength
+	_light_dirty = true
+
+
+func _project_headlamp(bounds: Rect2i) -> void:
+	# Project directly onto the final lightmap, after diffuse propagation. Light the first rock face only.
+	if _beam_strength <= 0.0: return
+	var distance := beam_length(_beam_strength)
+	var region := Rect2i(world_to_tile(_beam_origin), Vector2i.ONE).grow(ceili(distance / TILE_SIZE)).intersection(bounds)
+	for y in range(region.position.y, region.end.y):
+		for x in range(region.position.x, region.end.x):
+			var point := tile_to_world_center(x, y)
+			var offset := point - _beam_origin
+			var along := offset.dot(_beam_direction)
+			if along <= 0 or along >= distance: continue
+			var width_here := 8.0 + along * tan(BEAM_HALF_ANGLE)
+			var across := absf(offset.cross(_beam_direction))
+			if across >= width_here: continue
+			var wall := first_wall(_beam_origin, point)
+			if wall != NO_WALL and wall != Vector2i(x, y): continue
+			var intensity := (0.83 + _beam_strength * 0.55) * (1.0 - smoothstep(0.28, 1.0, along / distance))
+			intensity *= 1.0 - smoothstep(0.5, 1.0, across / width_here)
+			var base := _light_img.get_pixel(x, y)
+			_light_img.set_pixel(x, y, Color(maxf(base.r,intensity),maxf(base.g,intensity*0.91),maxf(base.b,intensity*0.72)))
+
+
 func set_actor_lights(sources: Dictionary) -> void:
 	if sources == _actor_lights: return
 	_actor_lights = sources
@@ -638,7 +758,15 @@ func _seed_lamps(lights: Dictionary, x0: int, x1: int, y0: int, y1: int) -> void
 
 func set_fixture_light(tile: Vector2i, color: Color) -> void:
 	_fixture_lights[tile] = color
+	_dirty_lighting(tile)
+
+
+func _dirty_lighting(tile: Vector2i) -> void:
+	if not use_terraria_lighting: return
 	_light_dirty = true
+	# Even an unoccluded torch falls below the black cutoff within 26 cells.
+	var patch := Rect2i(tile, Vector2i.ONE).grow(26)
+	_relight = _relight.merge(patch) if _relight.has_area() else patch
 
 
 ## 注入瞬态动态战斗光源（开枪爆闪、炸药、剑气、法球照亮真实岩壁，持续 ttl 秒后自动衰减消失）
@@ -654,25 +782,72 @@ func add_dynamic_light(world_pos: Vector2, rgb: Color, ttl: float = 0.14) -> voi
 	_light_dirty = true
 
 
-## 泰拉瑞亚式逐格 RGB 泛洪光照引擎：
-## - 空气格衰减 0.90/格（火把照亮约 12 格洞穴），实心岩壁强遮挡衰减 0.56/格（墙后深处纯黑！）
-## - 仅在当前视野窗口 (+16 格缓冲) 内执行双轮四向扫描，极速无卡顿！
-func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_rgb: Color, surface_y: int = 8) -> void:
-	if not use_terraria_lighting or _light_img == null:
-		return
-	if not _light_dirty and cam_tile == _last_light_camera and player_tile == _last_light_player and player_rgb == _last_light_rgb and surface_y == _surface_y_light:
+# Per-channel maxima and attenuation let static and moving sources be swept separately.
+# Walking never changes the light cast by the walls, torches or moon.
+func update_terraria_lighting(_cam_tile: Vector2i, player_tile: Vector2i, player_rgb: Color, surface_y: int = 8) -> void:
+	if not use_terraria_lighting or _light_img == null: return
+	var bounds := Rect2i(0, 0, width, height)
+	if _surface_y_light != surface_y or _last_floor != ambient_light_floor:
+		_relight = bounds
+		_surface_y_light = surface_y
+		_last_floor = ambient_light_floor
+	if not _light_dirty and not _relight.has_area() and player_tile == _last_light_player and player_rgb == _last_light_rgb:
 		return
 	_light_dirty = false
-	_last_light_camera = cam_tile
 	_last_light_player = player_tile
 	_last_light_rgb = player_rgb
-	_surface_y_light = surface_y
-	var x0: int = maxi(0, cam_tile.x - 56)
-	var x1: int = mini(width - 1, cam_tile.x + 56)
-	var y0: int = maxi(0, cam_tile.y - 38)
-	var y1: int = mini(height - 1, cam_tile.y + 38)
+	if ambient_light_floor == Color.WHITE:
+		if _relight.has_area():
+			_light_img.fill(Color.WHITE)
+			_light_map_tex.update(_light_img)
+			_relight = Rect2i()
+		return
+	if _relight.has_area():
+		var rect := _relight.intersection(bounds)
+		if rect.has_area():
+			_rebuild_fixed_light(rect.position.x, rect.end.x - 1, rect.position.y, rect.end.y - 1)
+		_relight = Rect2i()
 
-	# 1. Seed light emitters inside active camera window
+	_light_img.blit_rect(_fixed_light, bounds, Vector2i.ZERO)
+	_light_r.fill(0.0)
+	_light_g.fill(0.0)
+	_light_b.fill(0.0)
+	var area := _moving_lamp(Rect2i(), player_tile, player_rgb)
+	if _torch_tile != NO_WALL:
+		area = _moving_lamp(area, _torch_tile, Color(1.05, 0.82, 0.42))
+	for tile: Vector2i in _actor_lights:
+		area = _moving_lamp(area, tile, _actor_lights[tile])
+	for dl in _dynamic_lights:
+		var fade := clampf(float(dl.ttl) / float(dl.max_ttl), 0.0, 1.0)
+		area = _moving_lamp(area, dl.tile, dl.rgb * fade)
+	area = area.intersection(bounds)
+	if area.has_area():
+		_spread_light(area.position.x, area.end.x-1, area.position.y, area.end.y-1)
+		for y in range(area.position.y, area.end.y):
+			for x in range(area.position.x, area.end.x):
+				var idx := y * width + x
+				if maxf(_light_r[idx], maxf(_light_g[idx], _light_b[idx])) < 0.035: continue
+				var base := _fixed_light.get_pixel(x, y)
+				_light_img.set_pixel(x, y, Color(maxf(base.r, _light_r[idx]), maxf(base.g, _light_g[idx]), maxf(base.b, _light_b[idx])))
+	_project_headlamp(bounds)
+	_light_map_tex.update(_light_img)
+
+
+func _moving_lamp(area: Rect2i, tile: Vector2i, rgb: Color) -> Rect2i:
+	if not in_bounds(tile.x,tile.y): return area
+	var peak := maxf(rgb.r, maxf(rgb.g, rgb.b))
+	if peak < 0.035: return area
+	var idx := tile.y * width + tile.x
+	_light_r[idx] = maxf(_light_r[idx],rgb.r)
+	_light_g[idx] = maxf(_light_g[idx],rgb.g)
+	_light_b[idx] = maxf(_light_b[idx],rgb.b)
+	var radius := ceili(log(0.035 / peak) / log(0.87))
+	var footprint := Rect2i(tile, Vector2i.ONE).grow(radius)
+	return area.merge(footprint) if area.has_area() else footprint
+
+
+func _rebuild_fixed_light(x0: int, x1: int, y0: int, y1: int) -> void:
+	# Only terrain and fixtures belong to the persistent lightmap.
 	for y in range(y0, y1 + 1):
 		var row_off: int = y * width
 		for x in range(x0, x1 + 1):
@@ -682,7 +857,7 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 			var g: float = 0.0
 			var b: float = 0.0
 			# Night surface moonlight penetrates open sky tiles!
-			if y <= surface_y + 1 and _solid[tid] == 0 and _bg_grid[idx] == BG_NONE:
+			if y <= _surface_y_light + 1 and _solid[tid] == 0 and _bg_grid[idx] == BG_NONE:
 				r = 0.64; g = 0.66; b = 0.84
 			match tid:
 				T_TORCH:
@@ -698,30 +873,35 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 					r = maxf(r, 0.08); g = maxf(g, 0.22); b = maxf(b, 0.28)
 				T_ORE_BLOODSTONE:
 					r = maxf(r, 0.24); g = maxf(g, 0.05); b = maxf(b, 0.09)
+			# Carry light from unchanged terrain into a patch after digging.
+			if (x == x0 and x0 > 0) or (x == x1 and x1 < width-1) or (y == y0 and y0 > 0) or (y == y1 and y1 < height-1):
+				var boundary := _fixed_light.get_pixel(x, y)
+				r = maxf(r, boundary.r)
+				g = maxf(g, boundary.g)
+				b = maxf(b, boundary.b)
 			_light_r[idx] = r
 			_light_g[idx] = g
 			_light_b[idx] = b
 
-	for lights: Dictionary in [_fixture_lights,_actor_lights]:
-		_seed_lamps(lights,x0,x1,y0,y1)
+	_seed_lamps(_fixture_lights,x0,x1,y0,y1)
+	_spread_light(x0,x1,y0,y1)
+	# Keep the original black cutoff in unlit rock.
+	for y in range(y0, y1 + 1):
+		var row_off: int = y * width
+		for x in range(x0, x1 + 1):
+			var idx: int = row_off + x
+			var r_out: float = clampf(_light_r[idx], ambient_light_floor.r, 1.0)
+			var g_out: float = clampf(_light_g[idx], ambient_light_floor.g, 1.0)
+			var b_out: float = clampf(_light_b[idx], ambient_light_floor.b, 1.0)
+			# Crisp darkness cutoff so unlit rock interiors are pure black like Terraria!
+			if r_out < 0.035 and g_out < 0.035 and b_out < 0.035:
+				_fixed_light.set_pixel(x, y, Color.BLACK)
+			else:
+				_fixed_light.set_pixel(x, y, Color(r_out, g_out, b_out))
 
-	# 2. Seed player dynamic light (handheld torch or faint helmet/personal aura) & transient combat lights
-	if in_bounds(player_tile.x, player_tile.y):
-		var pidx: int = player_tile.y * width + player_tile.x
-		_light_r[pidx] = maxf(_light_r[pidx], player_rgb.r)
-		_light_g[pidx] = maxf(_light_g[pidx], player_rgb.g)
-		_light_b[pidx] = maxf(_light_b[pidx], player_rgb.b)
-	for dl in _dynamic_lights:
-		var dtc: Vector2i = dl["tile"]
-		if dtc.x < x0 or dtc.x > x1 or dtc.y < y0 or dtc.y > y1: continue
-		var fade_d: float = clampf(float(dl["ttl"]) / maxf(0.01, float(dl["max_ttl"])), 0.0, 1.0)
-		var dcol: Color = dl["rgb"]
-		var didx: int = dtc.y * width + dtc.x
-		_light_r[didx] = maxf(_light_r[didx], dcol.r * fade_d)
-		_light_g[didx] = maxf(_light_g[didx], dcol.g * fade_d)
-		_light_b[didx] = maxf(_light_b[didx], dcol.b * fade_d)
 
-	# 3. Two 8-direction smooth sweeps (cardinal + gentle diagonal blend for round organic cave pools, zero diamond corners!)
+func _spread_light(x0: int, x1: int, y0: int, y1: int) -> void:
+	# Two 8-direction smooth sweeps (cardinal + gentle diagonal blend for round organic cave pools, zero diamond corners!)
 	for _pass in range(2):
 		# Horizontal L -> R and R -> L
 		for y in range(y0, y1 + 1):
@@ -800,24 +980,7 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 						_light_g[di4] = maxf(_light_g[di4], _light_g[idx4] * d_air4)
 						_light_b[di4] = maxf(_light_b[di4], _light_b[idx4] * d_air4)
 
-	# 4. Write RGB lightmap texture (unlit deep rock becomes pitch black!)
-	for y in range(y0, y1 + 1):
-		var row_off: int = y * width
-		for x in range(x0, x1 + 1):
-			var idx: int = row_off + x
-			var r_out: float = clampf(_light_r[idx], ambient_light_floor.r, 1.0)
-			var g_out: float = clampf(_light_g[idx], ambient_light_floor.g, 1.0)
-			var b_out: float = clampf(_light_b[idx], ambient_light_floor.b, 1.0)
-			# Crisp darkness cutoff so unlit rock interiors are pure black like Terraria!
-			if r_out < 0.035 and g_out < 0.035 and b_out < 0.035:
-				_light_img.set_pixel(x, y, Color.BLACK)
-			else:
-				_light_img.set_pixel(x, y, Color(r_out, g_out, b_out))
-	_light_map_tex.update(_light_img)
-
-
 func get_tile_light_rgb(tx: int, ty: int) -> Color:
 	if not use_terraria_lighting or not in_bounds(tx, ty):
 		return Color.WHITE
-	var idx: int = ty * width + tx
-	return Color(clampf(_light_r[idx], ambient_light_floor.r, 1.0), clampf(_light_g[idx], ambient_light_floor.g, 1.0), clampf(_light_b[idx], ambient_light_floor.b, 1.0))
+	return _light_img.get_pixel(tx, ty)

@@ -1,18 +1,11 @@
 extends Control
-## Foreground props only. The modal owns all offers, inventory and settlement.
-const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
+## Only presentation lives here. A sale is durable before its closing chime.
+const Trim := preload("res://scripts/ui/counter_trim.gd")
 const FONT := preload("res://scripts/ui/estate_desk.gd").FONT
 const IMPACT := 0.32
-const APPRAISER := preload("res://assets/sprites/auction/appraiser.png")
-const HOST := preload("res://assets/sprites/auction/auctioneer.png")
 enum HostPose { LISTEN, CALL, NOD }
 var _call_left := 0.0
-var _portrait := Sprite2D.new()
 var hammer := -1.0
-var elapsed := 0.0
-var bidder := -1
-var lift := 0.0
-var pressure := false
 var appraisal := false
 var examining := false
 var advising := false
@@ -22,25 +15,26 @@ var sold := false
 var lot := ""
 var valuation := ""
 var terms := ""
+var object: Texture2D
+var price_line := ""
+var secondary := ""
+var sealed := false
+var cash := ""
+var aside := ""
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_portrait.texture = APPRAISER if appraisal else HOST
-	_portrait.hframes = 3
-	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	_portrait.scale = Vector2.ONE * (0.193 if appraisal else 0.185)
-	_portrait.flip_h = appraisal
-	_portrait.show_behind_parent = true
-	_portrait.hide()
-	add_child(_portrait)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func reset_lot() -> void:
 	hammer = -1.0
 	sold = false
 	_call_left = 0.0
-	_portrait.hide()
+	object = null
+	price_line = ""
+	secondary = ""
 
 
 func announce_bid() -> void:
@@ -57,7 +51,6 @@ func expression() -> int:
 func advance(delta: float) -> bool:
 	var struck := false
 	_call_left = maxf(0,_call_left-delta)
-	elapsed += delta
 	if hammer >= 0:
 		var before := hammer
 		hammer += delta
@@ -66,108 +59,49 @@ func advance(delta: float) -> bool:
 			sold = true
 			struck = true
 		if hammer > 1.4: hammer = -1
-	_portrait.visible = advising if appraisal else not lot.is_empty()
-	if appraisal:
-		_portrait.frame = (2 if bargain else 0) if glow else (1 if examining else 0)
-		_portrait.position = Vector2(550,92+roundf(sin(elapsed*2.2)))
-	elif _portrait.visible:
-		_portrait.frame = expression()
-		# Align the collar across differently posed atlas cells.
-		var shift: int = [0,4,5][_portrait.frame]
-		_portrait.position = Vector2(419+shift,118+roundf(sin(elapsed*2.6)))
 	queue_redraw()
 	return struck
 
 
+func _line(words: String, x: int, y: int, width: int, px := 12, tint := Color("#ffe6b8")) -> void:
+	if words.is_empty(): return
+	var measured := FONT.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	if measured > width: px = maxi(9,floori(px*width/measured))
+	var pos := Vector2(x-width*0.5,y)
+	draw_string(FONT,pos+Vector2(1,1),words,HORIZONTAL_ALIGNMENT_CENTER,width,px,Color("#160e14"))
+	draw_string(FONT,pos,words,HORIZONTAL_ALIGNMENT_CENTER,width,px,tint)
+
+
 func _draw() -> void:
+	if object:
+		var foot := Vector2(314,284) if appraisal else Vector2(320,217)
+		var size_max := Vector2(128,89) if appraisal else Vector2(122,109)
+		var tex := object.get_size()
+		var extent := (tex*minf(size_max.x/tex.x,size_max.y/tex.y)).round()
+		draw_set_transform(foot-Vector2(0,10 if appraisal else 4),0,Vector2(1,0.26 if appraisal else 0.13))
+		draw_circle(Vector2.ZERO,minf(59,extent.x*0.46),Color("#170c15a8"))
+		draw_set_transform(Vector2.ZERO)
+		draw_texture_rect(object,Rect2(foot-Vector2(roundf(extent.x/2),extent.y),extent),false)
 	if appraisal:
-		_motes(Vector2(518,64),56,120)
-		if advising:
-			draw_style_box(CounterSkin.frame(CounterSkin.OAK),Rect2(483,147,134,12))
-			if glow and bargain: _motes(Vector2(548,95),76,99)
+		if not sealed: return
+		_line(cash,538,269,72,14)
+		if not aside.is_empty():
+			var w := clampi(ceili(FONT.get_string_size(aside,HORIZONTAL_ALIGNMENT_CENTER,-1,12).x*0.5)+12,48,138)
+			draw_style_box(Trim.frame(Trim.WALNUT),Rect2(315-w,290,w*2,25))
+			_line(aside,315,308,w*2-16,12)
 		return
 	if lot.is_empty(): return
-	_motes(Vector2(316,97),65,154)
-	var paper := Rect2(9,174,167,108)
-	draw_style_box(CounterSkin.frame(CounterSkin.OAK),paper)
-	draw_style_box(CounterSkin.frame(CounterSkin.VELLUM),paper.grow(-4))
-	draw_style_box(CounterSkin.frame(CounterSkin.WINE),Rect2(17,183,151,27))
-	draw_string(FONT,Vector2(20,201),Loc.t(lot),HORIZONTAL_ALIGNMENT_CENTER,145,12,CounterSkin.CREAM)
-	draw_string(FONT,Vector2(15,232),Loc.t(valuation),HORIZONTAL_ALIGNMENT_CENTER,155,12,CounterSkin.INK)
-	draw_line(Vector2(25,242),Vector2(160,242),CounterSkin.FADED)
-	draw_string(FONT,Vector2(15,263),Loc.t(terms),HORIZONTAL_ALIGNMENT_CENTER,155,12,CounterSkin.RUBRIC)
-	if lift > 0 and bidder >= 0: _paddle()
-	_gavel()
-
-
-func _motes(center: Vector2, radius: float, height: float) -> void:
-	for i in 32:
-		var t := fmod(i*0.372+elapsed*(0.12+i%4*0.029),1.0)
-		var at := center+Vector2(sin(i*72.17+elapsed*0.45)*radius*(0.22+i%5*0.17),(0.5-t)*height)
-		var color := Color(1.0,0.8,0.48,sin(PI*t)*0.74)
-		draw_rect(Rect2(at.floor(),Vector2.ONE),color)
-		if i%7==0 and t>0.42 and t<0.55:
-			draw_rect(Rect2(at.floor()-Vector2(2,0),Vector2(5,1)),color)
-			draw_rect(Rect2(at.floor()-Vector2(0,2),Vector2(1,5)),color)
-
-
-func _paddle() -> void:
-	var p := Vector2(188,roundf(224-98*lift))
-	draw_set_transform(p,-0.12)
-	draw_rect(Rect2(-4,12,8,68),Color("#240f17"))
-	draw_rect(Rect2(-2,12,4,66),Color("#ad6940"))
-	draw_rect(Rect2(-1,15,1,58),CounterSkin.GOLD)
-	# Glove closes around the handle, with the cuff disappearing below the sill.
-	draw_style_box(CounterSkin.frame(CounterSkin.SLATE),Rect2(-8,54,20,29))
-	draw_rect(Rect2(-9,50,20,6),CounterSkin.GOLD)
-	draw_rect(Rect2(-10,32,19,19),CounterSkin.INK)
-	for j in 4:
-		draw_rect(Rect2(-8,33+j*4,14-j,3),Color("#97705c"))
-		draw_rect(Rect2(-8,33+j*4,11-j,1),Color("#deb085"))
-	draw_rect(Rect2(3,31,5,12),Color("#c6946e"))
-	for band in [[19,"#210f17"],[18,"#b27541"],[17,"#f8d88e"],[15,"#552134"],[13,"#782438"]]:
-		draw_circle(Vector2.ZERO,band[0],Color(band[1]))
-	draw_set_transform(p)
-	draw_string(FONT,Vector2(-14,5),"%02d" % (bidder+1),HORIZONTAL_ALIGNMENT_CENTER,28,14,CounterSkin.CREAM)
-	draw_set_transform(Vector2.ZERO)
-
-
-func _gavel() -> void:
-	var base := Vector2(402,201)
-	draw_style_box(CounterSkin.frame(CounterSkin.OAK),Rect2(374,198,94,11))
-	draw_rect(Rect2(378,199,86,1),CounterSkin.GOLD)
-	draw_rect(Rect2(386,195,33,4),Color("#582e20"))
-	draw_rect(Rect2(388,195,29,1),Color("#ffc688"))
-	# The hand pivots above the sounding block. Rest, anticipation, impact and rebound.
-	var angle := 0.32 if pressure else 0.06
-	if hammer >= 0:
-		angle = 0.32+0.53*smoothstep(0,0.20,hammer)-0.85*smoothstep(0.20,IMPACT,hammer)
-		angle += 0.12*sin(PI*clampf((hammer-IMPACT)/0.16,0,1))
-	elif sold: angle = 0
-	draw_set_transform(base+Vector2(46,-16),angle)
-	draw_rect(Rect2(-46,-3,54,6),Color("#240f17"))
-	draw_rect(Rect2(-46,-2,53,4),Color("#95462c"))
-	draw_rect(Rect2(-46,-2,52,1),CounterSkin.GOLD)
-	draw_rect(Rect2(-37,-4,5,8),Color("#dc9852"))
-	draw_style_box(CounterSkin.frame(CounterSkin.OAK),Rect2(-54,-9,16,18))
-	for y in [-11,6]:
-		draw_rect(Rect2(-55,y,18,5),CounterSkin.INK)
-		draw_rect(Rect2(-54,y+1,16,3),Color("#ad542c"))
-		draw_rect(Rect2(-53,y+1,14,1),CounterSkin.GOLD)
-	draw_rect(Rect2(-7,-7,15,14),Color("#251324"))
-	for j in 4:
-		draw_rect(Rect2(j*3-6,-6+j,3,10),Color("#ac8773"))
-		draw_rect(Rect2(j*3-6,-6+j,2,8),Color("#fff0cf"))
-	draw_rect(Rect2(-8,4,16,3),Color("#deb58a"))
-	draw_set_transform(Vector2.ZERO)
-	var label := "成交" if sold else "灰鸦拍卖师"
-	if hammer >= 0 and not sold: label = "最后一次"
-	if sold or pressure or hammer >= 0:
-		draw_style_box(CounterSkin.frame(CounterSkin.WINE),Rect2(502,190,100,26))
-		draw_string(FONT,Vector2(502,207),Loc.t(label),HORIZONTAL_ALIGNMENT_CENTER,100,12,CounterSkin.GOLD)
-	var t := (hammer-IMPACT)/0.48
-	if t >= 0 and t < 1:
-		for i in 17:
-			var v := Vector2.RIGHT.rotated(-PI*i/16.0)
-			var pt := base+v*(9+25*t)+Vector2(0,-6+12*t*t)
-			draw_rect(Rect2(pt.round(),Vector2(2,2)),Color(1,0.8,0.41,1-t))
+	var board := Rect2(212,47,216,61)
+	# Two short brass hangers attach the price board to the curtain rail.
+	for hook in [230,410]:
+		for link in range(32,49,4):
+			draw_rect(Rect2(hook-2,link,4,5),Color("#261313"))
+			draw_rect(Rect2(hook-1,link,2,4),Color("#a35826"))
+			draw_rect(Rect2(hook-1,link,1,2),Color("#edb264"))
+	draw_style_box(Trim.frame(Trim.VELVET,true),board)
+	if secondary.is_empty():
+		_line(price_line,320,84,188,16)
+	else:
+		_line(price_line,320,73,188,16)
+		Trim.divider(self,Vector2(320,79),81)
+		_line(secondary,320,97,190,12,Color("#f2c888"))

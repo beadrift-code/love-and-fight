@@ -185,7 +185,7 @@ func _gui_input(event: InputEvent) -> void:
 				equip_instance(hit, dbl_slot)
 			else:
 				_handle_left_click(cell.x, cell.y)
-		elif (event.shift_pressed or event.ctrl_pressed) and drag_state.is_empty():
+		elif (event.shift_pressed or (event.ctrl_pressed and not weapon_page_requested.has_connections())) and drag_state.is_empty():
 			_quick_transfer_at(cell.x,cell.y)
 		else:
 			_handle_left_click(cell.x,cell.y)
@@ -440,7 +440,7 @@ func _handle_right_click(cx: int, cy: int) -> void:
 		var eq_verb := "装备至副手" if slot == "secondary" else "装备至主手"
 		InventorySkin.weapon_menu(self,hit,inventory,eq_verb if equip else "快速转移",primary,
 			transfer if part_transfer_requested.has_connections() else Callable(),stash_access,false,Vector2.INF,
-			inspect if can_inspect else Callable())
+			inspect if can_inspect and UiFeedback.navigating else Callable())
 		return
 	if allow_equip_right_click and not slot.is_empty():
 		equip_instance(hit,slot)

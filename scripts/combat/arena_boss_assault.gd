@@ -212,7 +212,7 @@ func _release_wave(hunter: PlayerSide) -> void:
 	if is_instance_valid(hunter) and threatens(hunter.global_position):
 		var impulse := Vector2(signf(hunter.global_position.x - caster.global_position.x) * 145.0, -145.0)
 		hit = hunter.take_ballistic_damage(_damage, _damage * 0.34, caster.attack_pen, impulse, _name, null,
-			PlayerSide.Impact.NORMAL, Vector2.UP, _strike)
+			PlayerSide.Impact.NORMAL, Vector2.UP, _strike,0.0,false,caster.combat_rank())
 		if hit:
 			if pattern == Pattern.BLOOM:
 				GameState.poison_time = maxf(GameState.poison_time, 6.0)

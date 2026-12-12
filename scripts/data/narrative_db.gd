@@ -265,7 +265,7 @@ const LORE_NOTES: Array[Dictionary] = [
 	{"id": "note_father_1", "title": "父亲手记·其一", "biome": "mine", "text": "翻遍地窖才看懂《暗月封渊契》。根本不是发财矿权——灰鸦家世世代代，是拿血脉当塞子堵住旧月裂口。"},
 	{"id": "note_father_2", "title": "父亲手记·其二", "biome": "catacombs", "text": "裂谷边碰见守坛骑士，他跟黑曜重甲长在一起了。他说光靠灰鸦一家按不住下面，得凑齐地底老族群的力量。"},
 	{"id": "note_father_3", "title": "父亲手记·末页", "biome": "crimson_abyss", "text": "灯油干了，瘴气漫到腰了。小子：教会的话一个字别信；上面若碰见同样没家可回的异类，搭个伙吧，屋里人多冬天没那么冷。"},
-	{"id": "note_goblin_ledger", "title": "铜牙的油污账本", "biome": "any", "text": "周二：收灰鸦小子180金当了幅破画。他腿明显折了还讨价还价……算了，下次65金应急包多塞卷干净纱布。"},
+	{"id": "note_goblin_ledger", "title": "铜牙的油污账本", "biome": "any", "text": "周二：收灰鸦小子180\ued01当了幅破画。他腿明显折了还讨价还价……算了，下次65\ued01应急包多塞卷干净纱布。"},
 ]
 
 const ENDINGS: Dictionary = {

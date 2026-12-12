@@ -25,7 +25,14 @@ static func _gallery(host: Node, check: Callable) -> void:
 		book.open_gallery()
 		# The item just brought home is the first ready exhibit.
 		var card: Control = book._list_box.get_child(1)
-		var button := card.find_children("*", "Button", true, false)[0] as Button
+		var preview := card.find_child("InspectExhibit", true, false) as Button
+		var image := preview.find_children("*", "TextureRect", true, false)[0] as TextureRect
+		check.call(image.texture == InventorySkin.item_preview(id) and image.texture.get_width() >= 256, "Gallery uses inspection artwork for " + id)
+		preview.pressed.emit()
+		check.call(book._museum_selected == id and not id in GameState.displayed_trophies, "Inspecting a relic opens its detail without mounting it")
+		book._museum_open("")
+		card = book._list_box.get_child(1)
+		var button := card.find_child("MountExhibit", true, false) as Button
 		var names := card.find_children("*", "Label", true, false)
 		all_mounted = all_mounted and carried == 1 and id in receipt.first_reds and not button.disabled
 		all_mounted = all_mounted and names.any(func(label: Label): return label.text == ItemDB.get_item(id).name)

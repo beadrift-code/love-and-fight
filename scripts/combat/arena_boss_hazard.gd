@@ -104,7 +104,7 @@ func _burst() -> void:
 		STORM: strike = WeaponVfx.Strike.STORM
 	var hit := hunter.take_ballistic_damage(_damage, _damage * 0.38, caster.attack_pen,
 		Vector2(signf(gap.x) * 120.0, -125.0), NAMES[kind], null,
-		PlayerSide.Impact.NORMAL, Vector2.UP, strike)
+		PlayerSide.Impact.NORMAL, Vector2.UP, strike,0.0,false,caster.combat_rank())
 	if hit and kind == BLOOD:
 		caster.restore_arena_health(roundi(caster.max_hp * 0.05))
 	elif hit and kind == SPORE and GameState.hp > 0:

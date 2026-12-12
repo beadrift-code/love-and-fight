@@ -3,13 +3,13 @@ extends Node
 
 # 暗区突围·无限风格 6 阶品质色板与名称 + 0阶泰拉式无阶唯一奇物饰品
 const RARITY_META: Dictionary = {
-	0: {"name": "奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.96), "search_sec": 2.95},
-	1: {"name": "寻常", "color": Color("#ded5d8"), "bg": Color(0.22, 0.21, 0.27, 0.90), "search_sec": 0.28},
-	2: {"name": "精工", "color": Color("#6ee08a"), "bg": Color(0.14, 0.30, 0.22, 0.90), "search_sec": 0.42},
-	3: {"name": "稀罕", "color": Color("#79b9ff"), "bg": Color(0.13, 0.26, 0.38, 0.90), "search_sec": 0.72},
-	4: {"name": "秘铸", "color": Color("#b980f0"), "bg": Color(0.27, 0.16, 0.38, 0.92), "search_sec": 1.15},
-	5: {"name": "传世", "color": Color("#fae078"), "bg": Color(0.40, 0.30, 0.12, 0.94), "search_sec": 1.85},
-	6: {"name": "赤红秘宝", "color": Color("#ff5c6c"), "bg": Color(0.48, 0.11, 0.17, 0.96), "search_sec": 2.70},
+	0: {"name": "奇物", "color": Color("#68f2e8"), "bg": Color(0.09, 0.28, 0.33, 0.96), "search_sec": 2.0},
+	1: {"name": "寻常", "color": Color("#ded5d8"), "bg": Color(0.22, 0.21, 0.27, 0.90), "search_sec": 0.30},
+	2: {"name": "精工", "color": Color("#6ee08a"), "bg": Color(0.14, 0.30, 0.22, 0.90), "search_sec": 0.45},
+	3: {"name": "稀罕", "color": Color("#79b9ff"), "bg": Color(0.13, 0.26, 0.38, 0.90), "search_sec": 0.50},
+	4: {"name": "秘铸", "color": Color("#b980f0"), "bg": Color(0.27, 0.16, 0.38, 0.92), "search_sec": 1.0},
+	5: {"name": "传世", "color": Color("#fae078"), "bg": Color(0.40, 0.30, 0.12, 0.94), "search_sec": 1.4},
+	6: {"name": "赤红秘宝", "color": Color("#ff5c6c"), "bg": Color(0.48, 0.11, 0.17, 0.96), "search_sec": 2.0},
 }
 
 const MineCollectibles = preload("res://scripts/data/mine_collectibles.gd")
@@ -90,26 +90,19 @@ const BASE_ITEMS: Dictionary = {
 		"icon": "res://assets/sprites/items/wpn_scattergun.png",
 		"desc": "单发倾泻 4 枚霰弹铅珠，近距瞬间撕裂兽群与重甲护板。"
 	},
-	"wpn_astral_staff": {
-		"id": "wpn_astral_staff", "name": "星象银杖", "cat": "weapon", "wtype": "magic", "rarity": 4, "req_rep": 2,
-		"w": 2, "h": 4, "max_stack": 1, "weight": 1.9, "price": 460, "sell_value": 210,
-		"damage": 28, "armor_dmg": 15.0, "pen_level": 3, "crit_chance": 0.18,
-		"cooldown": 0.36, "proj_speed": 300.0, "knockback": 110.0, "bounces": 4, "stamina_cost": 9.0,
-		"proj_color": "#cfa8f5",
-		"icon": "res://assets/sprites/items/wpn_astral_staff.png",
-		"desc": "无需弹药，挥杖放出在矿道岩壁间折返 4 次的星轨银球。"
-	},
-	"wpn_void_scepter": {
-		"id": "wpn_void_scepter", "name": "旧月权杖", "cat": "weapon", "wtype": "magic", "rarity": 6, "req_rep": 3,
-		"w": 2, "h": 4, "max_stack": 1, "weight": 2.0, "price": 1180, "sell_value": 580,
-		"damage": 44, "armor_dmg": 26.0, "pen_level": 5, "crit_chance": 0.28,
-		"cooldown": 0.34, "proj_speed": 380.0, "knockback": 140.0, "bounces": 3, "pierce": 2, "stamina_cost": 11.0,
-		"proj_color": "#ff5c6c",
-		"icon": "res://assets/sprites/items/wpn_void_scepter.png",
-		"desc": "封渊骑士团遗留的旧月权杖，释放穿透兼折返的赤红蚀月光球。"
-	},
-
 	# ==================== AMMO (2x1 boxes; weight per round plus box tare) ====================
+	"ammo_arrow": {
+		"id":"ammo_arrow", "name":"灰羽箭矢", "cat":"ammo", "family":"短弓和长弓", "rarity":1, "req_rep":1,
+		"w":2, "h":1, "max_stack":60, "weight":0.025, "pack_weight":0.14, "price":2, "sell_value":1,
+		"pen_level":1, "dmg_mult":1.0, "armor_dmg_mult":1.0, "icon":"res://assets/sprites/items/ammo_arrow.svg",
+		"desc":"短弓与长弓共用。每支箭单独消耗，按 R 从胸挂或背包补充。"
+	},
+	"ammo_bolt": {
+		"id":"ammo_bolt", "name":"铜翎弩矢", "cat":"ammo", "family":"弩", "rarity":1, "req_rep":1,
+		"w":2, "h":1, "max_stack":60, "weight":0.04, "pack_weight":0.20, "price":3, "sell_value":1,
+		"pen_level":1, "dmg_mult":1.0, "armor_dmg_mult":1.0, "icon":"res://assets/sprites/items/ammo_bolt.svg",
+		"desc":"弩专用。按住右键瞄准，松开消耗一支弩矢，蓄满提高伤害与暴击。"
+	},
 	"ammo_lead": {
 		"id": "ammo_lead", "name": "粗铸铅弹", "cat": "ammo", "rarity": 1, "req_rep": 1,
 		"w": 2, "h": 1, "max_stack": 60, "weight": 0.04, "pack_weight": 0.20, "price": 3, "sell_value": 1,
@@ -578,7 +571,7 @@ const GIRL_DEFS: Dictionary = {
 		"theme": "astral_mystic", "req_comfort": 65, "req_theme_score": 45,
 		"sprite": "res://assets/sprites/characters/girl_celine_sheet.png",
 		"portrait": "res://assets/sprites/portraits/celine_portraits.png",
-		"tint": Color(0.80, 0.88, 1.0, 1.0), "fav_gift": "relic_chalice", "reward_item": "wpn_astral_staff",
+		"tint": Color(0.80, 0.88, 1.0, 1.0), "fav_gift": "relic_chalice", "reward_item": "wpn_mace_t4_inquisitor",
 		"blessing_name": "灵视透视 & 幽冥快撤",
 		"blessing_desc": "隔墙微光标出附近宝箱位置，所有固定撤离点撤离提速 35%。"
 	},
@@ -587,6 +580,29 @@ const GIRL_DEFS: Dictionary = {
 
 ## 暗区突围·无限核心弹道穿甲与护甲耐久计算公式
 ## 返回：{flesh_dmg: int, armor_wear: float, outcome: String ("pen"|"partial"|"block"|"unarmored")}
+# Rank and plate resistance compete for the same damage reduction. They never multiply.
+static func rank_factor(attacking: int, defending: int) -> float:
+	var gap := clampi(attacking,1,6) - clampi(defending,1,6)
+	return 1.0 + clampi(gap,-3,3) * (0.15 if gap < 0 else 0.06)
+
+
+static func ranked_hit(raw: float, wear: float, penetration: int, plate: int,
+		current: float, capacity: float, attacking: int, defending: int) -> Dictionary:
+	var result := compute_ballistic_damage(raw,wear,penetration,plate,current,capacity)
+	if attacking <= 0: return result
+	var intact := clampf(current / maxf(capacity,0.01),0.0,1.0)
+	# Monster rank persists beneath armor. A hunter's protection comes from intact equipment.
+	var defense := maxi(defending,roundi(plate*intact))
+	var tier := rank_factor(attacking,maxi(defense,1))
+	var armor := plate * (0.45 + 0.55*intact)
+	if intact > 0 and plate > 0 and penetration < armor:
+		tier = minf(tier,1.0-minf(0.45,(armor-penetration)*0.15))
+	elif intact > 0 and penetration > attacking and tier < 1:
+		tier = minf(1.0,tier+0.05*minf(3,penetration-attacking))
+	result.flesh_dmg = maxi(1,roundi(raw*tier))
+	return result
+
+
 static func compute_ballistic_damage(raw_dmg: float, armor_dmg: float, pen_level: int,
 		armor_class: int, cur_dur: float, max_dur: float) -> Dictionary:
 	if armor_class <= 0 or cur_dur <= 0.0 or max_dur <= 0.0:
@@ -661,25 +677,33 @@ func get_rarity_info(rarity: int) -> Dictionary:
 	return RARITY_META.get(clampi(rarity, 1, 6), RARITY_META[1])
 
 
-## 搜打撤分档鉴定耗时：品质拉开清晰梯度 + 大格件体积微增 + 轻微随机抖动（制造"久转不出"悬念）
-func calc_search_duration(inst: ItemInstance, museum_bonus := false, jitter := true) -> float:
+## 每件物品独立计时，装备按实物品级，饰品统一两秒。
+func calc_search_duration(inst: ItemInstance) -> float:
 	if inst == null:
-		return 0.45
-	var grade: int = inst.display_grade()
-	var base: float = float(get_rarity_info(grade).get("search_sec", 0.5))
-	var sz: Vector2i = inst.get_base_size()
-	var cells: int = maxi(1, sz.x * sz.y)
-	var size_bonus: float = clampf(float(maxi(0, cells - 2)) * 0.06, 0.0, 0.35) if cells >= 4 else 0.0
-	var dur: float = base + size_bonus
-	if jitter:
-		dur *= randf_range(0.92, 1.08)
-	if museum_bonus:
-		dur /= 1.15
-	return maxf(0.22, dur)
+		return RARITY_META[1].search_sec
+	var grade := 0 if get_item(inst.def_id).get("cat") == "accessory" else inst.display_grade()
+	return get_rarity_info(grade).search_sec
 
 
 func grade_name(grade: int, category: String) -> String:
 	return "赤红" if grade == 6 and category in GearCraft.ROLLABLE else str(get_rarity_info(grade).name)
+
+
+const GUN_AMMO := ["ammo_abyss_tungsten","ammo_silver_ap","ammo_lead"]
+
+
+func ammunition(weapon: ItemInstance) -> Array:
+	if weapon == null: return []
+	var data := get_item(weapon.def_id)
+	match data.get("subtype",""):
+		"shortbow","longbow": return ["ammo_arrow"]
+		"crossbow": return ["ammo_bolt"]
+	return GUN_AMMO if data.get("wtype","") == "ranged" else []
+
+
+func default_ammo(weapon: ItemInstance) -> String:
+	var kinds := ammunition(weapon)
+	return str(kinds.back()) if not kinds.is_empty() else "ammo_lead"
 
 
 func get_item_rarity(def_id: String) -> int:
@@ -766,15 +790,18 @@ func get_theme_label(theme_key: String) -> String:
 func get_shop_items(shop_type: String, filter_key: String = "all") -> Array[String]:
 	if shop_type == "smith":
 		var out: Array[String] = []
+		if filter_key in ["all","parts"]:
+			for id: String in GearCraft.PARTS:
+				if ITEMS.has(id): out.append(id)
 		if filter_key in ["all", "ammo_pick"]:
-			out.append_array(["pick_copper", "pick_iron", "pick_mithril", "ammo_lead", "ammo_silver_ap", "ammo_abyss_tungsten"])
+			out.append_array(["pick_copper", "pick_iron", "pick_mithril", "ammo_arrow", "ammo_bolt", "ammo_lead", "ammo_silver_ap", "ammo_abyss_tungsten"])
 		if filter_key in ["all", "ranged"]:
 			for id in get_items_by_cat("weapon"):
 				if str(ITEMS[id].get("wtype", "")) == "ranged":
 					out.append(id)
 		if filter_key in ["all", "melee"]:
 			for id in get_items_by_cat("weapon"):
-				if str(ITEMS[id].get("wtype", "")) in ["melee", "magic"]:
+				if str(ITEMS[id].get("wtype", "")) == "melee":
 					out.append(id)
 		if filter_key in ["all", "armor"]:
 			out.append_array(get_items_by_cat("helmet"))

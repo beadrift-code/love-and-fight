@@ -188,12 +188,8 @@ func _on_gear_equipped_in_raid() -> void:
 	_announce("已穿戴",InventorySkin.SAFE)
 
 
-var _search_factor := 1.0
-
-
 func open_container(inv: GridInventory, title: String, kind_column := 0,
-		custom_badge: Texture2D = null, search_factor := 1.0) -> void:
-	_search_factor = search_factor
+		custom_badge: Texture2D = null) -> void:
 	_transfer.dismiss()
 	_help.button_pressed = false
 	treasure_card.dismiss_from(_panel)
@@ -250,21 +246,26 @@ func _contents_changed() -> void:
 
 
 func _pick_next_unsearched() -> void:
-	_searching_inst = null
-	_search_elapsed = 0.0
-	_search_beat_stage = 0
-	_box_view.searching_uid = -1
-	_box_view.search_progress = 0.0
-	_box_view.search_elapsed = 0.0
+	var next: ItemInstance = null
 	for it in container_inv.items:
 		if not it.searched:
-			_searching_inst = it
-			_box_view.searching_uid = it.uid
-			_search_dur = ItemDB.calc_search_duration(it, GameState.museum_collection.size() >= GameState.MUSEUM_SEARCH) * _search_factor
-			AudioManager.play_sfx("sfx_rummage",-7.0,0.12)
+			next = it
 			break
-	_box_view.queue_redraw()
+	_begin_search(next)
 	_refresh_status()
+
+
+func _begin_search(item: ItemInstance) -> void:
+	_searching_inst = item
+	_search_elapsed = 0.0
+	_search_beat_stage = 0
+	_box_view.searching_uid = item.uid if item != null else -1
+	_box_view.search_progress = 0.0
+	_box_view.search_elapsed = 0.0
+	if item != null:
+		_search_dur = ItemDB.calc_search_duration(item)
+		AudioManager.play_sfx("sfx_rummage", -7.0, 0.12)
+	_box_view.queue_redraw()
 
 
 func _refresh_status() -> void:
@@ -414,11 +415,11 @@ func _process(delta: float) -> void:
 	if _search_beat_stage == 0 and _search_elapsed >= 1.2:
 		_search_beat_stage = 1
 		AudioManager.play_sfx("sfx_rummage", -5.5, 0.06)
-	elif _search_beat_stage == 1 and _search_elapsed >= 2.0:
+	elif _search_beat_stage == 1 and _search_elapsed >= 1.65:
 		_search_beat_stage = 2
 		AudioManager.play_sfx("sfx_arcane", -11.0, 0.04)
 	_box_view.queue_redraw()
-	if _search_elapsed < _search_dur: return
+	if _search_elapsed + 0.000001 < _search_dur: return
 	_searching_inst.searched = true
 	GameState.discover_item(_searching_inst.def_id)
 	var data := ItemDB.get_item(_searching_inst.def_id)
@@ -485,15 +486,7 @@ func _collect_item(target: ItemInstance) -> bool:
 	if target == null or container_inv == null or container_inv.get_by_uid(target.uid) != target: return false
 	if not target.searched:
 		if _searching_inst == target: return true
-		_searching_inst = target
-		_search_elapsed = 0.0
-		_search_beat_stage = 0
-		_box_view.searching_uid = target.uid
-		_box_view.search_progress = 0.0
-		_box_view.search_elapsed = 0.0
-		_search_dur = ItemDB.calc_search_duration(target, GameState.museum_collection.size() >= GameState.MUSEUM_SEARCH) * _search_factor
-		AudioManager.play_sfx("sfx_rummage", -7.0, 0.12)
-		_box_view.queue_redraw()
+		_begin_search(target)
 		_announce("正在优先鉴定该物品……", InventorySkin.GOLD)
 		return true
 	var orig_cnt := target.count

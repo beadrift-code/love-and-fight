@@ -4,7 +4,7 @@ extends Sprite2D
 
 enum Art { STEEL, BLADE, CLEAVE, THRUST, GROUND, SPIN, CUT, FLASH, AIR, GUARD, MAUL,
 	RISE_CUT, AIR_STAB, SLIPSTREAM, CUSHION, LANDING, HOOK_CONTACT,
-	KNIFE, CHAIN, CHAIN_RING, MOON_EDGE, BOW_SNAP, SCATTER, HAMMER_WAVE, STAR_CAST }
+	KNIFE, CHAIN, CHAIN_RING, MOON_EDGE, BOW_SNAP, SCATTER, HAMMER_WAVE }
 enum Contact { BLOCK, PARTIAL, FLESH, CRITICAL, EXECUTE, SHATTER }
 enum Strike { PLAIN = -1, EDGE, DRAW, FANG, POINT, HEW, BELL, LINK, GUARD, FLETCH, SHOT, WEB, SPORE, ROSE, RUNE, STORM, SHELL, SHADOW_KNIFE, RIVET, HEX }
 # The last row of the contact atlas plays when a recipient actually recovers health.
@@ -63,9 +63,9 @@ func _add_stroke(sheet: Texture2D, art: int) -> void:
 		elif art == Art.BLADE: tint = Color("ff7394")
 	elif sheet == SHEET and art in [Art.THRUST,Art.KNIFE,Art.AIR_STAB]:
 		kind = LightStroke.Mode.POINT
-	elif sheet == SHEET and art in [Art.FLASH,Art.SCATTER,Art.STAR_CAST,Art.BOW_SNAP,Art.AIR]:
+	elif sheet == SHEET and art in [Art.FLASH,Art.SCATTER,Art.BOW_SNAP,Art.AIR]:
 		kind = LightStroke.Mode.BURST
-		tint = Color("ffae47") if art != Art.STAR_CAST else Color("b198ff")
+		tint = Color("ffae47")
 		if art in [Art.BOW_SNAP,Art.AIR]:
 			kind = LightStroke.Mode.POINT
 			tint = Color("a8d7ef")
@@ -134,8 +134,8 @@ static func strike_for(kind: String, charged := false) -> Strike:
 		"mace": return Strike.BELL
 		"flail": return Strike.LINK
 		"shield": return Strike.GUARD
-		"shortbow", "longbow": return Strike.FLETCH
-		"matchlock": return Strike.SHOT
+		"shortbow", "longbow", "crossbow": return Strike.FLETCH
+		"matchlock", "handcannon": return Strike.SHOT
 	return Strike.PLAIN
 
 
@@ -222,8 +222,7 @@ static func spawn_muzzle_cone(parent: Node, pos: Vector2, dir: Vector2, reach: f
 		"matchlock": art = Art.FLASH
 		"handcannon": art = Art.SCATTER if spread >= 0.30 else Art.FLASH
 		"shortbow", "longbow": art = Art.BOW_SNAP
-		"staff": art = Art.STAR_CAST
-	var motion := play_motion(parent, pos, dir, art, reach, 0.16 if kind == "staff" else (0.15 if gun else 0.11))
+	var motion := play_motion(parent, pos, dir, art, reach, 0.15 if gun else 0.11)
 	if motion != null:
 		motion.global_position = pos
 		motion.flip_v = dir.x < 0.0

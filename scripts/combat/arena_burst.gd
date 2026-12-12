@@ -22,7 +22,7 @@ static func missile(c: CanvasItem,kind: String,frame: int,small: bool) -> void:
 	var tail := Vector2(-span,0)
 	var tip := Vector2(6,0)
 	var offset := sin(frame*PI*.5)
-	var shadow := Color("170f30")
+	var shadow := Color(ink,0.24)
 	for side: int in [-1,1]:
 		var up := Vector2(0,side)
 		var bend := Vector2(-5,side*(5+offset))
@@ -75,18 +75,31 @@ static func gather(c: CanvasItem,kind: String,p: Vector2,charge: float,release: 
 	flare(c,p,3+a*4,LIGHT,a)
 
 static func cut(c: CanvasItem,a: Vector2,b: Vector2,width: float,fade: float) -> void:
-	var normal := a.direction_to(b).orthogonal()
+	var axis := a.direction_to(b)
+	var normal := axis.orthogonal()
 	var red := Color("ff2955")
-	c.draw_line(a,b,Color(red,.28*fade),width)
-	c.draw_line(a,b,Color(red,.92*fade),width*.5*fade)
-	c.draw_line(a,b,Color("fffcd1",fade),2+fade*4)
-	for i in 26:
-		var p := a.lerp(b,(i+.5)/26)
-		var s := 1 if i%2 else -1
-		var h := (1.0-fade)*width*(.3+.2*sin(i*9.0))
-		var end := p+normal*h*s
-		c.draw_line(p,end,Color(red,fade),2)
-		if i%3==0: flare(c,end,2.4,Color("ffc587"),fade)
+	var age := 1.0 - fade
+	# Keep the contact flash within the announced band, with two tapering
+	# curved afterimages and a bright travelling point on the cut.
+	c.draw_line(a,b,Color(red,.22*fade),width)
+	c.draw_line(a,b,Color(red,.64*fade),width*.30*fade)
+	c.draw_line(a,b,Color("fffcd1",fade),1+fade*2)
+	for flank: float in [-1.0,1.0]:
+		var last := a
+		for i in 22:
+			var u := (i+1)/22.0
+			var bend := width * (.18 + .28 * age) * sin(u * PI)
+			var next := a.lerp(b,u)+normal*flank*bend
+			c.draw_line(last,next,Color("ff8a88",fade*.9),1+2*fade*sin(u*PI))
+			if i%3==1:
+				var spark := next+normal*flank*width*.32*age
+				c.draw_line(next,spark,Color(red,fade),1)
+				flare(c,spark,1.2+1.6*absf(sin(i*4)),Color("ffc587"),fade)
+			last = next
+	var point := a.lerp(b,smoothstep(0.0,.62,age))
+	glow(c,point,Vector2(54,54),red,fade)
+	flare(c,point,8.0*fade,LIGHT,fade)
+
 
 static func impact(c: CanvasItem,kind: String,box: Rect2,fade: float) -> void:
 	if fade<=0.0 or not box.has_area(): return

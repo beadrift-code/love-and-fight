@@ -15,13 +15,14 @@ func _ready() -> void:
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var center := CenterContainer.new()
+	add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	center.offset_left = 32
+	center.offset_right = 272
 	var card := InventorySkin.panel()
-	add_child(card)
-	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	card.offset_left = 32
-	card.offset_right = 272
-	card.offset_top = -94
-	card.offset_bottom = 94
+	center.add_child(card)
+	card.custom_minimum_size = Vector2(240,188)
 	var body := InventorySkin.column(card,8)
 	var title := InventorySkin.heading(body,"lantern","鸦 巢")
 	InventorySkin.menu_caption(title,24)

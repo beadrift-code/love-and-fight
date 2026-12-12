@@ -19,7 +19,6 @@ const FLOURISH_CELL := Vector2(96,96)
 const MEND_MARK := Flourish.JAW + 2
 const GLINT := preload("res://scripts/effects/enemy_attack_glint.gdshader")
 const CELL := Vector2(30, 30)
-const DARK := Color("#322935")
 const COLORS := [Color("#df927b"), Color("#c4a9cf"), Color("#accc8e"), Color("#eea371"),
 	Color("#c895b4"), Color("#df99a0"), Color("#c7aad9"), Color("#efc982"),
 	Color("#c4b39a"), Color("#c59bc0"), Color("#cfbda4"), Color("#efcf95")]
@@ -112,7 +111,7 @@ func refresh(enemy: CaveEnemy) -> void:
 	var striking := enemy._strike_pose > 0.0 or enemy._bat_dive > 0.0
 	var channel := enemy._shell_heal_t > 0.0 or (enemy.kind == "boss_warden" and not enemy._active_boss_nodes.is_empty())
 	var field := enemy._fuse_t > 0.0 or enemy._lightning_t > 0.0 or enemy._queen_landing.is_finite()
-	visible = (charging or striking or channel or field or recovery) and not enemy.dormant_mimic and is_instance_valid(enemy._observer)
+	visible = ((striking and not charging and not field) or (enemy.is_boss() and (charging or striking or channel or field or recovery))) and not enemy.dormant_mimic and is_instance_valid(enemy._observer)
 	if not visible: return
 	var eyes := enemy._observer.global_position + Vector2(0, -16)
 	_sees_body = EnemyAttackPattern.clear_segment(enemy.tile_world, eyes, enemy.global_position + Vector2(0, enemy._rest_y))
@@ -347,7 +346,7 @@ func _draw_arena_opener(progress: float, fired: bool) -> void:
 				var knot := muzzle + Vector2(n * 5, 2)
 				var elbow := leg.lerp(knot, 0.48) + Vector2(0, lerpf(12.0, 0.0, charge))
 				var thread := PackedVector2Array([leg.round(), elbow.round(), knot.round()])
-				draw_polyline(thread, Color("#4b2758", opacity), 4)
+				draw_polyline(thread, Color(silk, opacity * 0.15), 3)
 				draw_polyline(thread, silk, 2)
 				_diamond(elbow, Vector2(2, 3), silk)
 			_diamond(muzzle, Vector2(3, 3), silk)
@@ -433,7 +432,7 @@ func _stamp(mark: Mark, at: Vector2, progress: float, angle: float, side := 1) -
 
 func _stroke(a: Vector2, b: Vector2, color: Color) -> void:
 	if a.round() == b.round(): return
-	draw_line(a.round(), b.round(), DARK, 4.0)
+	draw_line(a.round(), b.round(), Color(color,color.a * 0.19), 4.0)
 	draw_line(a.round(), b.round(), color, 2.0)
 
 
@@ -459,7 +458,7 @@ func _silk_impact(at: Vector2, progress: float) -> void:
 			web.append((at + n * rim * layer).round())
 		if layer == 1.0:
 			draw_colored_polygon(web, Color(color, opacity * 0.16))
-			draw_polyline(web, Color("#362338", opacity), 4.0)
+			draw_polyline(web, Color(color, opacity * 0.18), 3.0)
 		draw_polyline(web, Color(color, opacity * (0.85 if layer == 1.0 else 0.47)), 2.0)
 	for i in 12:
 		var end := at + Vector2.from_angle(i * TAU / 12.0) * rim
@@ -477,7 +476,7 @@ func _blood_gate(at: Vector2, progress: float, opacity: float) -> void:
 	var outline := PackedVector2Array([at + Vector2(-width, 0), at + Vector2(-width + 3, -height * 0.70),
 		crown, at + Vector2(width - 3, -height * 0.70), at + Vector2(width, 0)])
 	draw_colored_polygon(outline, Color("#571938", opacity * 0.75))
-	draw_polyline(outline, Color("#35142e", opacity), 5)
+	draw_polyline(outline, Color(color, opacity * 0.21), 4)
 	draw_polyline(outline, Color(color, opacity), 2)
 	for i in 5:
 		var point := at + Vector2(0, -height * (0.15 + i * 0.15))

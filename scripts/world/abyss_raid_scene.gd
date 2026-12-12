@@ -66,9 +66,6 @@ var ui_overlay: Node2D = null
 var atmosphere: AtmosphereEngine = null
 
 var raid_seed: int = 104729
-var _canopy: Node2D
-var _site_light := ShaderMaterial.new()
-var _search_site_backdrops: Array[Sprite2D] = []
 var raid_time_left: float = NIGHT_SECONDS
 var kills_count: int = 0
 var max_depth_m: int = 0
@@ -120,8 +117,6 @@ var _miasma_tick: float = 0.0
 var _map_refresh_t: float = 0.0
 var _pressure_timer: float = 16.0
 var _night_sky: TextureRect
-var _vista: ShaderMaterial
-var _exposure: ShaderMaterial
 var _explore_zoom := TileWorld.WORLD_ZOOM
 var _ambient: CanvasModulate
 var _visited_biomes: Dictionary = {}
@@ -133,6 +128,8 @@ var _mine_world: TileWorld
 var _mine_props: Node2D
 var _mine_entities: Node2D
 var _mine_chests: Array[Dictionary]
+var _barrels: Array[ShootableProp] = []
+var _support_revision := -1
 var _mine_exits: Array[Dictionary]
 var _boss_gates: Dictionary = {}
 var _arenas: Dictionary[String, BossArena] = {}
@@ -188,22 +185,19 @@ func _ready() -> void:
 	cam.position_smoothing_speed = 10.0
 	player.add_child(cam)
 	if not _rescue_chest.is_empty():
-		cam.zoom = Vector2.ONE * 1.25
-		cam.position.y = -52
-		cam.limit_top = -240
-		cam.limit_left = 74 * 16
-		cam.limit_right = 141 * 16
+		# The full bridge fits inside the normal exploration view. Keep both approaches in frame.
+		var half_view := Vector2i(cam.get_viewport_rect().size / cam.zoom * 0.5)
+		var center := Vector2i((76 + 139) * TileWorld.TILE_SIZE / 2, 12 * TileWorld.TILE_SIZE)
+		cam.limit_left = center.x - half_view.x
+		cam.limit_right = center.x + half_view.x
+		cam.limit_top = center.y - half_view.y
+		cam.limit_bottom = center.y + half_view.y
+		cam.position_smoothing_enabled = false
+		cam.force_update_scroll()
 		var viaduct := Viaduct.new()
 		_mine_space.add_child(viaduct)
 		viaduct.setup(cam)
 	else:
-		_vista = ShaderMaterial.new()
-		_vista.shader = preload("res://scripts/effects/vault_windows.gdshader")
-		_vista.set_shader_parameter("skyline",preload("res://assets/sprites/backgrounds/subterranean.png"))
-		tile_world.bg_layer.material = _vista
-		_exposure = ShaderMaterial.new()
-		_exposure.shader = preload("res://scripts/effects/mine_exposure.gdshader")
-		tile_world._light_sprite.material = _exposure
 		_set_depth_light(landing_tile().y - SURFACE_Y)
 
 	atmosphere = AtmosphereEngine.attach(self, "mine", tile_world, player, cam, float(SURFACE_Y * 16))
@@ -218,7 +212,6 @@ func _ready() -> void:
 	add_child(hud)
 	hud.bind_player(player, true)
 	_field_treasure = TreasureRevealCard.attach(self)
-	hud.menu_requested.connect(_on_hud_menu_requested)
 
 	map_overlay = RaidMapOverlay.new()
 	add_child(map_overlay)
@@ -296,16 +289,6 @@ func _set_depth_light(depth: int) -> void:
 	_night_sky.modulate.a = 1.0 - smoothstep(0, 24, depth)
 	# Keep CanvasModulate neutral white so TileWorld's Terraria RGB lightmap drives true darkness & torchlight!
 	_ambient.color = Color.WHITE
-	if _vista == null or _arena != null: return
-	var center := cam.get_screen_center_position()
-	var y := player.position.y / TileWorld.TILE_SIZE
-	var crypt := smoothstep(CAVERN_Y-6,CAVERN_Y+6,y)
-	var abyss := smoothstep(ABYSS_Y-6,ABYSS_Y+6,y)
-	var bounce := Color("8abff7").lerp(Color("cc9cff"),crypt).lerp(Color("ff7851"),abyss)
-	_exposure.set_shader_parameter("bounce",bounce)
-	_vista.set_shader_parameter("layer",crypt+abyss)
-	_vista.set_shader_parameter("drift",Vector2(clampf((center.x-1280)/10240,-0.12,0.12),sin(center.y/320)*0.052))
-	_vista.set_shader_parameter("tint",Color.WHITE.lerp(bounce,0.22))
 
 
 func landing_tile() -> Vector2i:
@@ -401,12 +384,11 @@ func _update_rescue_target() -> void:
 
 
 func generate_underground(seed_val: int) -> void:
-	for backdrop in _search_site_backdrops: backdrop.queue_free()
-	_search_site_backdrops.clear()
-	if is_instance_valid(_canopy): _canopy.queue_free()
-	_site_light.shader = preload("res://scripts/effects/hollow_lanterns.gdshader")
 	tile_world.setup_world(MAP_W, MAP_H, true, true, true)
 	for node: Node in _gate_segments.values() + _cave_details.values(): node.queue_free()
+	for barrel in _barrels:
+		if is_instance_valid(barrel): barrel.queue_free()
+	_barrels.clear()
 	_gate_segments.clear()
 	_cave_details.clear()
 	chests.clear()
@@ -617,6 +599,9 @@ func generate_underground(seed_val: int) -> void:
 		if rng.randf() < 0.65: _build_puzzle_vault(rng, 24, 98, 3)
 	for vloc in vault_locs:
 		_build_locked_vault(rng, vloc.x + rng.randi_range(-3, 3), vloc.y)
+	# The gallery roof meets the red vault. Lay it first so it cannot bury the
+	# cache, replace the door or open the sealed floor from below.
+	_carve_chamber_with_floor(36, 122, 16, 8, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_CRIMSON_VELVET)
 	_build_red_card_vault(rng, 44, 118)
 
 	# 5. 两类解谜密室：符文拉杆密室 + 限时打靶水晶密室！
@@ -626,14 +611,13 @@ func generate_underground(seed_val: int) -> void:
 
 	# 5b. 1层 & 2层区域小 Boss（矿道蛛母 / 菌窟腐化巨像）+ 爆裂火药桶与压板毒箭机关！
 	_carve_chamber_with_floor(28, 38, 14, 7, TileWorld.T_MOSS_COBBLE, TileWorld.BG_CAVE_ROCK)
-	_spawn_explosive_barrel(Vector2(32.0 * 16.0, 44.0 * 16.0))
+	_spawn_explosive_barrel(Vector2(32, 45) * TileWorld.TILE_SIZE)
 
 	_carve_chamber_with_floor(110, 74, 14, 7, TileWorld.T_FUNGAL_ROCK, TileWorld.BG_DUNGEON_WALL)
-	_spawn_explosive_barrel(Vector2(114.0 * 16.0, 80.0 * 16.0))
+	_spawn_explosive_barrel(Vector2(114, 81) * TileWorld.TILE_SIZE)
 
 	# 3层前哨 Boss：猩红大公爵（血族祭廊 ~128m）
-	_carve_chamber_with_floor(36, 122, 16, 8, TileWorld.T_DUNGEON_BRICK, TileWorld.BG_CRIMSON_VELVET)
-	_spawn_typed_container(rng, Vector2(40.0 * 16.0, 129.0 * 16.0), "high", 3, false)
+	_spawn_typed_container(rng, Vector2(40.0 * 16.0, 130.0 * 16.0), "high", 3, false)
 
 	var barrels_placed: int = 0
 	var gallery_has_barrel := false
@@ -694,9 +678,18 @@ func generate_underground(seed_val: int) -> void:
 		tile_world.set_tile(landing.x + 2, landing.y - 3, TileWorld.T_LANTERN)
 	_populate_rich_containers_and_enemies(rng)
 	_place_cave_details(seed_val)
-	_canopy = preload("res://scripts/world/mine_canopy.gd").new()
-	_canopy.install(tile_world,seed_val,CAVERN_Y,ABYSS_Y)
 	_place_boss_gates()
+	# Later shafts can remove the shelf of an already stocked room. A short one-way
+	# ledge preserves that room's loot depth without sealing the passage below it.
+	for chest in chests:
+		if not chest.spr.visible: continue
+		_clear_buried_cache(chest)
+		if tile_world.prop_floor_y(chest.pos) <= chest.pos.y: continue
+		for dx in [-6, 6]:
+			var foot := tile_world.world_to_tile(chest.pos + Vector2(dx, 0))
+			if tile_world.get_tile(foot.x, foot.y) == TileWorld.T_EMPTY:
+				tile_world.set_tile(foot.x, foot.y, TileWorld.T_PLATFORM)
+	_settle_mine_props()
 	tile_world.finish_generation()
 
 
@@ -863,6 +856,23 @@ func _fit_gate(tiles: Array[Vector2i], column: int) -> void:
 		_gate_segments[coord] = part
 
 
+func _settle_mine_props() -> void:
+	_support_revision = tile_world.terrain_revision
+	for chest in chests:
+		if chest.spr.visible: _seat_on_floor(chest)
+	if not underground_camp.is_empty(): _seat_on_floor(underground_camp)
+	for barrel in _barrels:
+		if is_instance_valid(barrel):
+			barrel.position.y = tile_world.prop_floor_y(barrel.position)
+
+
+func _seat_on_floor(prop: Dictionary) -> void:
+	var foot: Vector2 = prop.pos
+	var y := tile_world.prop_floor_y(foot)
+	prop.spr.position.y += y - foot.y
+	prop.pos = Vector2(foot.x, y)
+
+
 func _refresh_fittings() -> void:
 	for vault: Dictionary in puzzle_vaults:
 		var near := player.position.distance_to(vault.gate_pos) < 180.0
@@ -921,7 +931,7 @@ func _build_poi_miner_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> void
 			tile_world.set_tile(px, py, TileWorld.T_WOOD_BEAM)
 	_spawn_typed_container(rng, Vector2(float((vx + 4) * 16), float((vy + 6) * 16)), "normal", 1, false, "浅层更衣柜", 1)
 	_spawn_typed_container(rng, Vector2(float((vx + 7) * 16), float((vy + 6) * 16)), "special", 1, false, "", 4)
-	_spawn_explosive_barrel(Vector2(float((vx + 9) * 16), float((vy + 5) * 16)))
+	_spawn_explosive_barrel(Vector2(vx + 9, vy + 6) * TileWorld.TILE_SIZE)
 	generated_pois.append("miner_camp")
 
 
@@ -952,6 +962,9 @@ func _build_poi_crystal_geode(rng: RandomNumberGenerator, cx: int, cy: int) -> v
 				tile_world.set_bg(tx, ty, TileWorld.BG_ASTRAL_WALL)
 			elif d2 <= 1.05:
 				tile_world.set_tile(tx, ty, ore_t if rng.randf() < 0.72 else TileWorld.T_STONE)
+	# A mineral lip belongs to the chamber even where it crosses a natural rift.
+	for x in [cx - 1, cx]:
+		tile_world.set_tile(x, cy + 2, TileWorld.T_STONE)
 	_spawn_typed_container(rng, Vector2(float(cx * 16), float((cy + 2) * 16)), "special", _depth_tier_for_ty(cy), false, "", 34)
 	generated_pois.append("crystal_geode")
 
@@ -962,7 +975,7 @@ func _build_poi_catacomb_hall(rng: RandomNumberGenerator, vx: int, vy: int) -> v
 	# Cracked floor trap dropping straight into hidden basement chest!
 	for cx in range(vx + 6, vx + 9):
 		tile_world.set_tile(cx, vy + 5, TileWorld.T_CRACKED_FLOOR)
-	_spawn_typed_container(rng, Vector2(float((vx + 7) * 16), float((vy + 10) * 16)), "locked_safe", 2, true, "", 29)
+	_spawn_typed_container(rng, Vector2(float((vx + 7) * 16), float((vy + 11) * 16)), "locked_safe", 2, true, "", 29)
 	generated_pois.append("catacomb_hall")
 
 
@@ -973,18 +986,18 @@ func _build_poi_fungal_hall(rng: RandomNumberGenerator, vx: int, vy: int) -> voi
 		var sy: int = vy + 5 - step_i
 		tile_world.set_tile(sx, sy, TileWorld.T_PLATFORM)
 		tile_world.set_tile(sx + 1, sy, TileWorld.T_PLATFORM)
-	_spawn_typed_container(rng, Vector2(float((vx + 11) * 16), float((vy + 7) * 16)), "high", 2, false, "", 17)
+	_spawn_typed_container(rng, Vector2(float((vx + 11) * 16), float((vy + 8) * 16)), "high", 2, false, "", 17)
 	generated_pois.append("fungal_hall")
 
 
 func _build_underground_camp(rng: RandomNumberGenerator, vx: int, vy: int) -> void:
 	_carve_chamber_with_floor(vx, vy, 11, 6, TileWorld.T_MOSS_COBBLE, TileWorld.BG_DARK_TIMBER)
 	tile_world.set_tile(vx + 5, vy + 4, TileWorld.T_TORCH)
-	var cpos := Vector2(float((vx + 5) * 16 + 8), float((vy + 5) * 16))
+	var cpos := Vector2(vx + 5.5, vy + 6) * TileWorld.TILE_SIZE
 	var spr := Sprite2D.new()
 	spr.texture = load("res://assets/sprites/furniture/prop_workbench.png") as Texture2D
-	spr.modulate = Color("#6ee08a")
-	spr.position = cpos + Vector2(0, -14)
+	spr.position = cpos + Vector2(0, -16)
+	TileWorld.seat_prop(spr, 16, 20)
 	prop_layer.add_child(spr)
 	underground_camp = {"pos": cpos, "spr": spr, "lbl": null}
 	generated_pois.append("underground_camp")
@@ -1233,7 +1246,30 @@ func _populate_rich_containers_and_enemies(rng: RandomNumberGenerator) -> void:
 			mob_counts[d_tier] = int(mob_counts[d_tier]) + 1
 
 
-func _can_place_raid_chest(tx: int, ty: int, center: Vector2) -> bool:
+# An overlapping room can put a wall through an earlier geode or locker.
+# Move the existing inventory to the closest free ledge on its original floor.
+func _clear_buried_cache(chest: Dictionary) -> void:
+	if chest.cat not in ["normal","special","high"]: return
+	var cell := tile_world.world_to_tile(chest.pos - Vector2(6,1))
+	if not tile_world.is_solid(cell.x,cell.y) and not tile_world.is_solid(cell.x+1,cell.y): return
+	var depth := _depth_tier_for_ty(cell.y)
+	var best: Vector2 = chest.pos
+	var distance := INF
+	for y in range(cell.y - 8, cell.y + 9):
+		if _depth_tier_for_ty(y) != depth: continue
+		for x in range(cell.x - 12, cell.x + 13):
+			if tile_world.get_tile(x,y) != TileWorld.T_EMPTY or tile_world.get_tile(x,y-1) != TileWorld.T_EMPTY: continue
+			if not tile_world.is_solid(x,y+1): continue
+			var at := Vector2(x+1,y+1) * TileWorld.TILE_SIZE
+			var d := at.distance_squared_to(chest.pos)
+			if d < distance and _can_place_raid_chest(x,y,at,chest):
+				best = at
+				distance = d
+	chest.spr.position += best - chest.pos
+	chest.pos = best
+
+
+func _can_place_raid_chest(tx: int, ty: int, center: Vector2, moving: Dictionary = {}) -> bool:
 	# The caller has checked the left column and its supporting floor.
 	if tile_world.get_tile(tx + 1, ty) != TileWorld.T_EMPTY or tile_world.get_tile(tx + 1, ty - 1) != TileWorld.T_EMPTY:
 		return false
@@ -1243,7 +1279,7 @@ func _can_place_raid_chest(tx: int, ty: int, center: Vector2) -> bool:
 		if center.distance_squared_to(exit_point.pos) < 64.0 * 64.0: return false
 	if center.distance_squared_to(_power_pos) < 48.0 * 48.0: return false
 	for chest in chests:
-		if center.distance_squared_to(chest.pos) < 52.0 * 52.0: return false
+		if not is_same(chest,moving) and center.distance_squared_to(chest.pos) < 52.0 * 52.0: return false
 	return true
 
 
@@ -1316,8 +1352,9 @@ func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: Strin
 				pos = Vector2((wall.x + 0.5) * TileWorld.TILE_SIZE, (wall.y + 1) * TileWorld.TILE_SIZE)
 				spr.hide()
 				break
-		_dress_search_site(pos, profile)
-	spr.position = pos - Vector2(0, 20 if profile >= 0 else 16)
+	var to_floor := 19 if profile >= 0 else 15
+	spr.position = pos - Vector2(0, to_floor)
+	if not tile_world.viaduct: TileWorld.seat_prop(spr, to_floor, 16)
 	prop_layer.add_child(spr)
 
 	var lbl: Label = null
@@ -1341,28 +1378,6 @@ func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: Strin
 		"opened": false, "spr": spr, "lbl": lbl, "container": cinv,
 		"profile": profile, "cover": cover,
 	})
-
-
-func _dress_search_site(pos: Vector2, profile: int) -> void:
-	var theme := MineContainerCatalog.family(profile)
-	if theme != 6:
-		var cell := tile_world.world_to_tile(pos - Vector2(0, 21))
-		tile_world.set_fixture_light(cell, MineContainerCatalog.LIGHTS[theme] * 0.66)
-	for existing in _search_site_backdrops:
-		if int(existing.get_meta("theme")) == theme and existing.position.distance_squared_to(pos - Vector2(0, 32)) < 70.0 * 70.0:
-			return
-	var size := MineContainerCatalog.BACKDROP_CELL
-	var region := AtlasTexture.new()
-	region.atlas = MineContainerCatalog.BACKDROPS
-	region.region = Rect2(Vector2(theme * size.x, 0), Vector2(size))
-	var backdrop := Sprite2D.new()
-	backdrop.texture = region
-	backdrop.material = _site_light
-	backdrop.position = pos - Vector2(0, size.y / 2.0)
-	backdrop.z_index = -2
-	backdrop.set_meta("theme", theme)
-	tile_world.add_child(backdrop)
-	_search_site_backdrops.append(backdrop)
 
 
 func _stock_container(cinv: GridInventory, rng: RandomNumberGenerator, finds_rng: RandomNumberGenerator,
@@ -1405,6 +1420,8 @@ func _stock_container(cinv: GridInventory, rng: RandomNumberGenerator, finds_rng
 			id = ItemDB.MineCollectibles.roll(finds_rng, source, depth, grades[0], grades[1], luck)
 		if id.is_empty() or finds.has(id): continue
 		if GameState.raid_route == "shallow" and depth == 1 and ItemDB.get_item_rarity(id) > 3: continue
+		if id == "ammo_lead" and source == "armory":
+			id = ["ammo_lead","ammo_bolt","ammo_arrow"][gear_rng.randi_range(0,2)]
 		var kind: String = ItemDB.get_item(id).cat
 		if kind == "loot": finds[id] = true
 		var qty := 12 if kind == "ammo" else (4 if id in ["item_torch", "item_platform"] else 1)
@@ -1624,15 +1641,17 @@ func _on_target_crystal_hit(prop: ShootableProp) -> void:
 
 func _spawn_explosive_barrel(pos: Vector2) -> void:
 	var b: ShootableProp = ShootableProp.spawn_barrel(prop_layer, pos)
+	_barrels.append(b)
 	b.triggered.connect(func(p: ShootableProp):
 		AudioManager.play_sfx("sfx_explosion", -2.0, 0.08)
 		Fx.play_vfx(self, "barrel-explosion", p.global_position, 0.55, 0.0, false, false, 16)
 		Fx.camera_shake(get_tree(), 5.0, 0.2)
-		tile_world.explode_at(p.global_position, 3.2, 2)
 		for e in get_tree().get_nodes_in_group("enemy"):
 			if is_instance_valid(e) and (e as Node2D).global_position.distance_to(p.global_position) <= 74.0:
+				if not tile_world.can_reach_enemy(p.hit_position(),e): continue
 				if e.has_method("take_ballistic_hit"):
-					e.call("take_ballistic_hit", 95, 30.0, 4, Vector2(0, -180), true, true))
+					e.call("take_ballistic_hit", 95, 30.0, 4, Vector2(0, -180), true, true)
+		tile_world.explode_at(p.global_position, 3.2, 2))
 
 
 func _on_tile_mined(tx: int, ty: int, tile_id: int, wpos: Vector2) -> void:
@@ -1672,6 +1691,9 @@ func _register_enemy(node: Node) -> void:
 			node.boss_event.connect(_on_boss_event)
 
 
+var _kill_rng := RandomNumberGenerator.new()
+
+
 func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 	kills_count += 1
 	if _arena != null and kind == _arena.boss_kind:
@@ -1682,33 +1704,29 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 	if kind == "boss_warden":
 		boss_defeated = true
 		Fx.float_text(self, player.global_position, "深渊守坛骑士已讨伐！圣坛传送门解锁！", Color("#fae078"))
-	# One defeat, one container. Only the search panel can identify its contents.
+	var crng := _kill_rng
+	var loot_at := _arena.loot_landing(pos) if _arena != null else pos
+	if kind not in CaveEnemy.BOSS_KINDS:
+		var depth := _arena.depth if _arena != null else _depth_tier_for_ty(tile_world.world_to_tile(pos).y)
+		var drop := _mob_drop(crng.randi_range(0,99999), depth)
+		if drop == 0: return
+		var bag := GridInventory.new(6, 4)
+		if drop == -1:
+			bag.stock_loot("item_torch", crng.randi_range(1, 2))
+		elif drop == 1:
+			bag.stock_loot("ore_copper")
+		elif drop <= 4 and crng.randf() < 0.50:
+			bag.stock_loot(["ore_iron", "ore_mithril", "ore_gold"][drop-2])
+		else:
+			var pool := ItemDB.get_weapons_by_tier(drop,drop) if crng.randf() < 0.55 else ItemDB.get_armors_by_tier(drop,drop)
+			var item := ItemInstance.create(_pick_random_from(crng, pool))
+			item.roll_gear(drop, crng)
+			bag.stock_equipment(item)
+		if not bag.items.is_empty(): _spawn_loot_bag(loot_at,bag,"怪物遗囊")
+		return
 	var cinv := GridInventory.new(6, 4)
 	var luck := 1.0 + GameState.get_loot_luck_bonus()
-	var crng := RandomNumberGenerator.new()
-	crng.randomize()
-	if kind == "bat":
-		cinv.stock_loot("ore_copper")
-		if randf() < 0.35: cinv.stock_loot("ammo_lead", 8)
-	elif kind == "slime":
-		cinv.stock_loot("item_torch", 4)
-		if randf() < 0.45: cinv.stock_loot("gift_silk_amber")
-	elif kind == "goblin_bomber":
-		cinv.stock_loot("item_bomb")
-	elif kind == "cave_spider":
-		cinv.stock_loot("gift_silk_amber")
-	elif kind == "spore_bomber":
-		cinv.stock_loot("ore_copper")
-	elif kind in ["skeleton", "sniper_skeleton", "shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"]:
-		cinv.stock_loot("ammo_abyss_tungsten" if kind in ["abyss_shieldbearer", "lava_golem"] else "ammo_silver_ap", 10)
-		cinv.stock_loot("relic_chalice" if randf() < 0.55 * luck else "ore_gold", 1)
-		if randf() < 0.25 * luck: cinv.stock_loot("key_dungeon_gold", 1)
-		if randf() < 0.008 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-	elif kind == "mimic":
-		cinv.stock_loot("gift_blood_wine", 1)
-		cinv.stock_loot("relic_idol", 1)
-		if randf() < 0.035 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-	elif kind == "mini_spider_queen":
+	if kind == "mini_spider_queen":
 		cinv.stock_loot("key_dungeon_gold", 1)
 		cinv.stock_loot("gift_silk_amber", 2)
 		if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
@@ -1725,28 +1743,34 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 	_stock_enemy_equipment(cinv,crng,kind,pos)
 	var red := _roll_boss_red(kind,crng,luck)
 	if not red.is_empty(): cinv.stock_loot(red)
-	var loot_at := _arena.loot_landing(pos) if _arena != null else pos
-	if _arena == null and kind == "bat":
-		var cell := tile_world.world_to_tile(pos)
-		for y in range(cell.y,tile_world.height):
-			if tile_world.is_solid(cell.x,y) or tile_world.is_platform(cell.x,y):
-				loot_at.y = y * TileWorld.TILE_SIZE
-				break
-	_spawn_loot_bag(loot_at,cinv,"首领遗匣" if BOSS_RED_REWARDS.has(kind) else "怪物遗囊")
+	_spawn_loot_bag(loot_at,cinv,"首领遗匣")
+
+
+# Single table per 100,000 kills, independent of luck and blood moon.
+# -1 = torch, 1 = copper, 2..6 = item quality. No second equipment roll.
+static func _mob_drop(roll: int, depth: int) -> int:
+	if roll < 1800: return -1
+	if roll < 3400: return 1
+	if depth < 2: return 0
+	var rare := roll - 3400
+	var weights := [500, 160, 50, 12, 2] if depth == 2 else [800, 320, 110, 32, 6]
+	for i in weights.size():
+		rare -= int(weights[i])
+		if rare < 0: return i + 2
+	return 0
 
 
 func _stock_enemy_equipment(bag: GridInventory, rng: RandomNumberGenerator, kind: String, pos: Vector2) -> bool:
-	var boss := kind=="boss_warden"
-	var mini_boss := kind.begins_with("mini_") or kind=="mimic"
-	var elite := kind in ["sniper_skeleton","shadow_assassin","abyss_shieldbearer","crimson_warlock","lava_golem"]
-	var chance := 0.30 if boss else (0.15 if mini_boss else (0.07 if elite else 0.025))
+	if kind not in CaveEnemy.BOSS_KINDS: return false
+	var boss := kind == "boss_warden"
+	var chance := 0.30 if boss else 0.15
 	if rng.randf()>=chance: return false
 	var depth := _arena.depth if _arena != null else _depth_tier_for_ty(tile_world.world_to_tile(pos).y)
 	var low := 4 if boss else maxi(1,depth-1)
 	var high := 6 if boss else mini(5,depth+2)
 	var pool := ItemDB.get_weapons_by_tier(low,high) if rng.randf()<0.55 else ItemDB.get_armors_by_tier(low,high)
 	var item := ItemInstance.create(_pick_random_from(rng,pool))
-	var source := "boss" if boss else ("mini" if mini_boss else ("elite" if elite else "normal"))
+	var source := "boss" if boss else "mini"
 	item.roll_gear(RaidRoutes.gear_grade(rng,GameState.raid_route,depth,source,GameState.has_raid_modifier("blood_moon")),rng)
 	bag.stock_equipment(item)
 	return item in bag.items
@@ -1758,7 +1782,10 @@ func _spawn_loot_bag(pos: Vector2, cinv: GridInventory, title: String) -> void:
 	cspr.hframes = 3
 	cspr.vframes = 2
 	cspr.frame_coords = Vector2i(0,int(title == "首领遗匣"))
-	cspr.position = pos + Vector2(0, -14)
+	if _arena == null and not tile_world.viaduct:
+		pos.y = tile_world.prop_floor_y(pos)
+		TileWorld.seat_prop(cspr, 12, 14)
+	cspr.position = pos + Vector2(0, -12)
 	prop_layer.add_child(cspr)
 	chests.append({
 		"pos": pos, "cat": "corpse", "tier": 2, "title": title,
@@ -1881,6 +1908,9 @@ func _process(delta: float) -> void:
 		ui_overlay.queue_redraw()
 		return
 
+	if _rescue_chest.is_empty() and _support_revision != tile_world.terrain_revision:
+		_settle_mine_props()
+
 	var cur_depth: int = maxi(0, int((player.global_position.y / 16.0) - float(SURFACE_Y)))
 	_set_depth_light(cur_depth)
 	if FirstDay.stage() == "done":
@@ -1938,18 +1968,25 @@ func _update_terraria_cave_lighting() -> void:
 	var chest := player.global_position + Vector2(0, -16)
 	var p_tile: Vector2i = tile_world.world_to_tile(chest)
 	var cam_tile: Vector2i = tile_world.world_to_tile(cam.get_screen_center_position()) if cam != null else p_tile
-	var h_bonus: float = GameState.get_helmet_light_bonus()
-	var p_rgb := Color(0.29 + h_bonus * 0.72, 0.29 + h_bonus * 0.68, 0.33 + h_bonus * 0.50)
-	var lamp := player.global_position + Vector2(0, -26)
+	var h_bonus := GameState.get_helmet_light_bonus()
+	var p_rgb := Color(0.29 + h_bonus * 0.98, 0.29 + h_bonus * 0.90, 0.33 + h_bonus * 0.72)
+	var lens := chest
+	var beam_direction := Vector2.RIGHT
+	var strength := 0.0
+	var torch_tile := TileWorld.NO_WALL
 	if player.rig != null:
-		var torch_out := player.active_slot == 2 and player.rig.held_spr.is_visible_in_tree() and GameState.count_carried_item("item_torch") > 0
-		if torch_out or h_bonus > 0.0:
-			lamp = player.rig.get_lamp_origin(torch_out)
-		if torch_out: p_rgb = Color(1.05, 0.82, 0.42)
-	# If the hand extends into rock, the light stays on the hunter's side of the wall.
-	var light_tile := tile_world.world_to_tile(lamp) if EnemyAttackPattern.clear_segment(tile_world, chest, lamp) else p_tile
+		var rig := player.rig
+		strength = rig.headlamp_strength()
+		if strength > 0.0:
+			var origin := rig.get_lamp_origin(false)
+			if EnemyAttackPattern.clear_segment(tile_world, chest, origin): lens = origin
+			beam_direction = rig.headlamp_direction()
+		if player.active_slot == 2 and rig.held_spr.is_visible_in_tree() and GameState.count_carried_item("item_torch") > 0:
+			var flame := rig.get_lamp_origin(true)
+			torch_tile = tile_world.world_to_tile(flame) if EnemyAttackPattern.clear_segment(tile_world, chest, flame) else p_tile
+	tile_world.set_personal_lights(torch_tile, lens, beam_direction, strength)
 	if _arena != null: _arena.light_actor()
-	tile_world.update_terraria_lighting(cam_tile, light_tile, p_rgb, SURFACE_Y)
+	tile_world.update_terraria_lighting(cam_tile, p_tile, p_rgb, SURFACE_Y)
 	if player.rig != null:
 		player.rig.adapt_to_torchlight(tile_world.get_tile_light_rgb(p_tile.x, p_tile.y))
 	if atmosphere != null:
@@ -2354,7 +2391,7 @@ func _draw_world_overlays() -> void:
 
 
 func can_zoom_mine() -> bool:
-	return _vista != null and _arena == null and not _arena_switching and not map_overlay.full_map_open
+	return _rescue_chest.is_empty() and _arena == null and not _arena_switching and not map_overlay.full_map_open
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -2392,6 +2429,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			map_overlay.toggle_full_map()
 			var vp1: Viewport = get_viewport()
 			if vp1 != null: vp1.set_input_as_handled()
+		elif event.keycode == KEY_K and not map_overlay.full_map_open:
+			pause_modal.open_moves(true)
+			_sync_locks()
+			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
 			if map_overlay.full_map_open:
 				map_overlay.toggle_full_map()
@@ -2493,8 +2534,7 @@ func _open_container(chest: Dictionary) -> void:
 		icon = AtlasTexture.new()
 		icon.atlas = ROSE_COFFER
 		icon.region = Rect2(0,0,ROSE_COFFER.get_height(),ROSE_COFFER.get_height())
-	var search_factor := float(feature[5]) if not feature.is_empty() else 1.0
-	loot_modal.open_container(contents, str(chest.title), CHEST_KINDS.find(chest.cat), icon, search_factor)
+	loot_modal.open_container(contents, str(chest.title), CHEST_KINDS.find(chest.cat), icon)
 	_sync_locks()
 
 

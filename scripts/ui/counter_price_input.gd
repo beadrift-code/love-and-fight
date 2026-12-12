@@ -3,6 +3,7 @@ extends HBoxContainer
 signal changed
 signal submitted
 
+const Trim := preload("res://scripts/ui/counter_trim.gd")
 const Desk := preload("res://scripts/ui/estate_desk.gd")
 const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
 const FONT := Desk.FONT
@@ -35,15 +36,15 @@ func _ready() -> void:
 		field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		field.select_all_on_focus = true
 		field.accessibility_name = "起拍价，" + UNITS[i] + "币"
-		field.tooltip_text = field.accessibility_name
+		field.tooltip_text = "起拍价 · " + str(preload("res://scripts/ui/coin_glyphs.gd").UNITS[i])
 		field.add_theme_font_override("font",FONT)
 		field.add_theme_font_size_override("font_size",12)
 		field.add_theme_color_override("font_color",COLORS[i])
-		field.add_theme_stylebox_override("normal",CounterSkin.frame(CounterSkin.SLATE,3,2))
-		field.add_theme_stylebox_override("focus",CounterSkin.frame(CounterSkin.MOSS,3,2))
+		field.add_theme_stylebox_override("normal",Trim.frame(Trim.IRON,false,4,2))
+		field.add_theme_stylebox_override("focus",Trim.frame(Trim.FELT,false,4,2))
 		cell.add_child(field)
 		fields.append(field)
-		var unit := InventorySkin.label(cell,UNITS[i],COLORS[i])
+		var unit := InventorySkin.label(cell,preload("res://scripts/ui/coin_glyphs.gd").UNITS[i],Color.WHITE)
 		_units.append(unit)
 		unit.add_theme_font_override("font",FONT)
 		unit.add_theme_font_size_override("font_size",12)
@@ -67,7 +68,8 @@ func set_disabled(locked: bool) -> void:
 
 func _step_key(caption: String, direction: int) -> Button:
 	var button := CounterSkin.action(self, caption, _step.bind(direction), CounterSkin.OAK)
-	button.custom_minimum_size = Vector2(18, 24)
+	Trim.mount(button,Trim.WALNUT)
+	button.custom_minimum_size = Vector2(21, 24)
 	return button
 
 
@@ -84,18 +86,18 @@ func _update_keys() -> void:
 	_paint_fields()
 	for button: Button in [_less, _more]:
 		button.accessibility_name = ("减少" if button == _less else "增加") + "一" + UNITS[active_unit]
-		button.tooltip_text = button.accessibility_name
+		button.tooltip_text = ("减少 1" if button == _less else "增加 1") + str(preload("res://scripts/ui/coin_glyphs.gd").UNITS[active_unit])
 
 
 func _paint_fields() -> void:
 	for i in _units.size():
 		var down := i == _pressed_unit
 		var tone := Color(0.82, 0.81, 0.77) if down else Color.WHITE
-		var material := CounterSkin.MOSS if i == active_unit else CounterSkin.SLATE
-		var plate := CounterSkin.frame(material, 3, 2, tone, down)
+		var material := Trim.FELT if i == active_unit else Trim.IRON
+		var plate := Trim.frame(material,false,4,2,tone,down)
 		fields[i].add_theme_stylebox_override("normal", plate)
 		fields[i].add_theme_stylebox_override("focus", plate)
-		_units[i].add_theme_color_override("font_color", COLORS[i] if i == active_unit else InventorySkin.SILVER)
+		_units[i].add_theme_color_override("font_color", Color.WHITE if i == active_unit else Color(0.9,0.9,0.9))
 
 
 func _depress(index: int) -> void:

@@ -97,8 +97,13 @@ func _arc() -> void:
 			var length := radius*(0.80+u*0.20)
 			var brush := pow(maxf(0,sin(u*PI)),.74)*(.45+u)
 			pts.append(direction*length)
-			if i>0 and i<28: pts.insert(0,direction*(length-band*brush))
-		if end-start > .08 and width > 0.2: draw_colored_polygon(pts,tint)
+			if i>0 and i<28: pts.insert(0,direction*maxf(0.5,length-band*brush))
+		if end-start > .08 and width > 0.2:
+			# At the last subpixel of a swing the two edges can coincide.
+			if Geometry2D.triangulate_polygon(pts).is_empty():
+				draw_polyline(pts.slice(27),tint,1)
+			else:
+				draw_colored_polygon(pts,tint)
 	# Short separated streaks shear away from the outside of the cutting edge.
 	for i in 9:
 		var angle := end-0.3-i*0.28

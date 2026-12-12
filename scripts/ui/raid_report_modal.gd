@@ -1,6 +1,8 @@
 class_name RaidReportModal
 extends CanvasLayer
 
+const SALE := preload("res://scripts/ui/sale_confirmation.gd")
+
 signal closed
 signal go_auction_requested(item_uids: Array[int])
 signal redeploy_requested
@@ -464,7 +466,12 @@ func _refresh_flow_shortcuts() -> void:
 
 
 func _handle(sell: bool) -> void:
-	var result := GameState.handle_return_finds(sell, true, _cash_quote if sell else _store_quote)
+	if sell: SALE.ask(self, _cash_quote, _settle_return.bind(true))
+	else: _settle_return(_store_quote,false)
+
+
+func _settle_return(shown: Dictionary, sell: bool) -> void:
+	var result := GameState.handle_return_finds(sell, true, shown)
 	if result.get("changed", false): _notice.text = "货品或收件位置已变化，请核对新回执"
 	elif not result.get("saved", true): _notice.text = "存档写入失败，物品已保留，可重试"
 	else:
@@ -488,7 +495,11 @@ func _quote_legacy() -> void:
 
 
 func _sell_legacy() -> void:
-	var result := EstateBuyback.settle(_legacy_quote)
+	SALE.ask(self, _legacy_quote, _settle_legacy)
+
+
+func _settle_legacy(shown: Dictionary) -> void:
+	var result := EstateBuyback.settle(shown)
 	if not result.ok:
 		_notice.text = result.msg
 		_notice.show()
@@ -511,6 +522,9 @@ func _close_and_save() -> bool:
 
 
 func close_modal() -> void:
+	if has_node("SaleConfirmation"):
+		$SaleConfirmation._finish(false)
+		return
 	if not _close_and_save():
 		return
 	closed.emit()

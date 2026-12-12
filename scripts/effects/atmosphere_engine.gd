@@ -628,7 +628,7 @@ func _draw_active_lights() -> void:
 			var lens := rig.get_lamp_origin(false)
 			var halo := Vector2.ONE * (36.0 + strength * 28.0)
 			_draw_bloom(_active_light_layer, lens, halo, Color(0.92, 0.80, 0.62, (0.15 + strength * 0.14) * flk_p))
-			_draw_miner_beam_cone(lens, rig.headlamp_direction(), 138.0 + strength * 85.0, 0.32,
+			_draw_miner_beam_cone(lens, rig.headlamp_direction(), TileWorld.beam_length(strength), TileWorld.BEAM_HALF_ANGLE,
 				Color(0.98, 0.86, 0.64, 0.16 + strength * 0.14))
 		elif not holding_torch:
 			var vision_bonus := GameState.get_helmet_light_bonus()

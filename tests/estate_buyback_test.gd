@@ -58,15 +58,18 @@ static func _bulk_rules(host: Node, check: Callable) -> void:
 	shop._select("sell%d" % iron.uid)
 	iron.count = 3
 	shop._action.pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(shop._status.text == EstateBuyback.CHANGED and GameState.gold == balance and GameState.backpack.get_by_uid(iron.uid) == iron
 		and shop._offers[shop._selection].price == 102, "A larger stack must be requoted; its previous button cannot sell the extra unit")
 	var replacement := ItemInstance.create(antique.def_id)
 	GameState.backpack.remove_by_uid(antique.uid)
 	GameState.backpack.try_place_instance_auto(replacement)
 	shop._sell_all.pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(shop._status.text == EstateBuyback.CHANGED and GameState.gold == balance and GameState.backpack.get_by_uid(replacement.uid) == replacement,
 		"Replacing a quoted stack by another specimen of the same value invalidates a batch")
 	shop._sell_all.pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(GameState.gold == balance + 348 and GameState.merchant_spent.alchemy == 348 and not shop._sell_all.visible
 		and GameState.backpack.get_by_uid(iron.uid) == null and GameState.backpack.get_by_uid(replacement.uid) == null,
 		"The refreshed batch settles the exact displayed amount and reputation once")
@@ -84,8 +87,10 @@ static func _bulk_rules(host: Node, check: Callable) -> void:
 	var old_gold := GameState.gold
 	ordinary.count = 2
 	inventory._sell_btn.pressed.emit()
+	inventory.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(inventory._info_lbl.text == EstateBuyback.CHANGED and GameState.gold == old_gold, "Warehouse shortcut uses the shown quote on a stale stack")
 	inventory._sell_btn.pressed.emit()
+	inventory.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(GameState.gold == old_gold + 56 and inventory._sell_btn.disabled and GameState.backpack.get_by_uid(sealed.uid) == sealed,
 		"The inventory shortcut sells the refreshed two-unit stack without opening or selling the sealed one")
 	inventory.close_modal()
@@ -131,6 +136,7 @@ static func _case_sales(host: Node, check: Callable) -> void:
 	var gear_quote: int = shop._offers[shop._selection].price
 	gear.sockets.grip = ItemInstance.create("mod_lead_pommel").to_dict()
 	shop._action.pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(shop._status.text == EstateBuyback.CHANGED and shop._offers[shop._selection].price == gear_quote and GameState.stash.get_by_uid(gear.uid) == gear,
 		"Substituting an equally valuable attached physical part requires a new gear quote")
 	_source(shop, right.uid)
@@ -139,12 +145,14 @@ static func _case_sales(host: Node, check: Callable) -> void:
 	var balance := GameState.gold
 	GameState.equip_slots.acc1 = ItemInstance.create("acc_greedy_coin")
 	shop._action.pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(shop._status.text == EstateBuyback.CHANGED and GameState.gold == balance and shop._offers[shop._selection].price == roundi(2628.0 * 1.18),
 		"Changing a trader accessory updates the displayed price without prematurely selling the red")
 	GameState.equip_slots.acc1 = null
 	shop.refresh_shop()
 	GameState.stash.remove_by_uid(right.uid)
 	shop._action.pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(GameState.gold == balance and right.case_inventory().get_by_uid(right_copy.uid) == right_copy and shop._status.text == EstateBuyback.CHANGED,
 		"A case removed from the warehouse cannot sell through a lingering UI reference")
 	GameState.stash.try_place_instance_auto(right)
@@ -153,6 +161,7 @@ static func _case_sales(host: Node, check: Callable) -> void:
 	shop._tiles["sell%d" % right_copy.uid].grab_focus()
 	var old_quote: Dictionary = shop._offers[shop._selection].quote
 	shop._action.pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	shop._action.pressed.emit()
 	check.call(not EstateBuyback.settle(old_quote).ok and shop._selection == "" and right.case_inventory().get_by_uid(clock.uid) == clock
 		and GameState.gold == balance + 2628 and GameState.merchant_spent.furniture == 2628, "Selling one physical red clears the selection and cannot sell its neighbour on a second press")
@@ -195,10 +204,12 @@ static func _failed_writes(host: Node, check: Callable) -> void:
 	host.add_child(report)
 	report.open_modal()
 	report._sell.pressed.emit()
+	report.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(report.visible and "存档写入失败" in report._notice.text and GameState.backpack.get_by_uid(ore.uid) == ore and GameState.to_save_dict() == state,
 		"The legacy receipt stays open with its original stock and balance when a buyback cannot be saved")
 	DirAccess.remove_absolute(blocked_path)
 	report._sell.pressed.emit()
+	report.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(not report.visible and SaveSystem.load_game() and GameState.gold == int(state.gold)+56 and GameState.last_raid_report.is_empty()
 		and GameState.backpack.get_by_uid(ore.uid) == null and GameState.backpack.get_by_uid(sealed.uid) != null,
 		"Retrying the old receipt once after recovery saves exactly its ordinary ore and closes the receipt")
@@ -229,6 +240,7 @@ static func _current_receipt(host: Node, check: Callable) -> void:
 	var balance := GameState.gold
 	iron.count = 4
 	slip._sell.pressed.emit()
+	slip.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call("核对新回执" in slip._notice.text and GameState.gold == balance and iron.count == 4 and entries[0].remaining == 2,
 		"The current receipt also declines a stale quote, even when changing the home units leaves its total sale price identical")
 	GameState.stash.place_instance(curios, 6, 5, false)
@@ -245,6 +257,7 @@ static func _current_receipt(host: Node, check: Callable) -> void:
 		slip.free()
 		return
 	slip._sell.pressed.emit()
+	slip.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call("存档写入失败" in slip._notice.text and not slip._sell.disabled and GameState.to_save_dict() == state,
 		"A failed current-receipt sale preserves the full mixed stack, outstanding receipt, funds and standing")
 	slip._store.pressed.emit()

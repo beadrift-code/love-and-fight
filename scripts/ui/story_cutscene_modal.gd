@@ -9,6 +9,9 @@ var _rose: TextureRect
 var _letter: TextureRect
 var _standard: StyleBox
 var _panel: PanelContainer
+var _accounts := GridContainer.new()
+var _skip_btn := Button.new()
+var _content_row := HBoxContainer.new()
 var _dimmer: ColorRect
 var _title_lbl: Label = null
 var _speaker_lbl: Label = null
@@ -74,12 +77,12 @@ func _build_ui() -> void:
 	_title_lbl.add_theme_font_size_override("font_size", 9)
 	top_bar.add_child(_title_lbl)
 
-	var skip_btn := Button.new()
+	var skip_btn := _skip_btn
 	skip_btn.text = "跳过 [Esc]"
 	skip_btn.pressed.connect(_finish_now)
 	top_bar.add_child(skip_btn)
 
-	var content_row := HBoxContainer.new()
+	var content_row := _content_row
 	content_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_row.add_theme_constant_override("separation", 12)
 	vb.add_child(content_row)
@@ -112,6 +115,11 @@ func _build_ui() -> void:
 	_body_lbl.add_theme_font_size_override("font_size", 9)
 	_body_lbl.add_theme_color_override("font_color", Color("#eee6ec"))
 	text_vb.add_child(_body_lbl)
+
+	_accounts.columns = 2
+	_accounts.add_theme_constant_override("h_separation", 12)
+	_accounts.add_theme_constant_override("v_separation", 7)
+	vb.add_child(_accounts)
 
 	var footer := HBoxContainer.new()
 	vb.add_child(footer)
@@ -148,7 +156,13 @@ func _render_step() -> void:
 	var st: Dictionary = _steps[_idx]
 	var dialogue: bool = st.get("format","") == "dialogue"
 	var letter: bool = st.get("format","") == "letter"
-	var campaign := letter or FirstDay.stage() in ["briefing","reunion","tax"]
+	var accounts: bool = st.get("format","") == "accounts"
+	_skip_btn.visible = not accounts
+	_content_row.visible = not accounts
+	_accounts.visible = accounts
+	_panel.offset_left = -173 if accounts else -265
+	_panel.offset_right = 173 if accounts else 265
+	var campaign: bool = accounts or st.get("speaker") == "庄园管家" or letter or FirstDay.stage() in ["briefing","reunion","tax"]
 	_rose.visible = st.get("rose",false)
 	_letter.visible = letter
 	_panel.add_theme_stylebox_override("panel",CounterSkin.frame(CounterSkin.OAK,14,9) if campaign else _standard)
@@ -174,6 +188,24 @@ func _render_step() -> void:
 	var is_last: bool = (_idx >= _steps.size() - 1)
 	_hint_lbl.text = "%d / %d" % [_idx + 1, _steps.size()]
 	var action := "继续" if not is_last else "启程"
+	_hint_lbl.add_theme_font_size_override("font_size", 10 if accounts else 8)
+	_title_lbl.add_theme_font_size_override("font_size", 14 if accounts else 9)
+	if accounts:
+		_panel.offset_top = -81
+		_panel.offset_bottom = 81
+		_dimmer.color.a = 0.57
+		for child in _accounts.get_children():
+			_accounts.remove_child(child)
+			child.queue_free()
+		for row in st.figures:
+			var last: bool = row == st.figures.back()
+			var ink := (Color("#ff9585") if st.shortfall else Color("#96e6b0")) if last else CounterSkin.CREAM
+			var field := CounterSkin.label(_accounts,row[0],ink)
+			field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var amount := CounterSkin.label(_accounts,GameState.format_money(row[1]),ink)
+			amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_hint_lbl.text = str(st.speaker)
+		_accounts.accessibility_name = str(st.text)
 	_next_btn.text = str(st.get("next",action)) + ("  [A]" if UiFeedback.active_pad >= 0 else "  [E]")
 
 
@@ -187,6 +219,11 @@ func _advance() -> void:
 
 
 func _finish_now() -> void:
+	# Skipping dialogue still presents the ledger before the first-day checkpoint.
+	if _idx < _steps.size()-1 and _steps.back().get("format","") == "accounts":
+		_idx = _steps.size()-1
+		_render_step()
+		return
 	visible = false
 	var cb: Callable = _on_done
 	_on_done = Callable()
@@ -206,6 +243,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_E]:
 			_advance()
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_ESCAPE:
+		elif event.keycode == KEY_ESCAPE and not _accounts.visible:
 			_finish_now()
 			get_viewport().set_input_as_handled()

@@ -24,11 +24,44 @@ func _ready() -> void:
 	world.set_tile(10,9,TileWorld.T_EMPTY)
 	check(not canopy.supports(10,10),"Removing support releases decorations")
 	check(MineContainerCatalog.BACKDROPS.get_size()==Vector2(784,64),"All seven room cells")
+	var foot := Vector2(11, 8) * TileWorld.TILE_SIZE
+	world.set_tile(10,8,TileWorld.T_EMPTY)
+	world.set_tile(11,8,TileWorld.T_PLATFORM)
+	check(world.prop_floor_y(foot)==foot.y, "A single supporting edge keeps the prop on a ledge")
+	world.set_tile(11,8,TileWorld.T_EMPTY)
+	check(world.prop_floor_y(foot)==9 * TileWorld.TILE_SIZE, "A removed ledge exposes the next floor")
 	var raid := preload("res://scenes/world/abyss_raid.tscn").instantiate() as AbyssRaidScene
 	GameState.prepare_night_raid(1709)
 	add_child(raid)
+	check(raid.tile_world.bg_layer.material == TileWorld.CAVE_WALL_MATERIAL and raid.tile_world._light_sprite.material is CanvasItemMaterial and raid.tile_world._light_sprite.material.blend_mode == CanvasItemMaterial.BLEND_MODE_MUL, "Original cave walls and unlifted lightmap")
+	var grounded := true
+	for chest in raid.chests:
+		if chest.spr.visible:
+			var wall := raid.tile_world.world_to_tile(chest.pos - Vector2(0,1))
+			if chest.cat == "boss_room":
+				check(not raid.tile_world.is_solid(wall.x,wall.y),"Vault floor is clear above the sealed slab")
+			grounded = grounded and chest.pos.y == raid.tile_world.prop_floor_y(chest.pos) and chest.spr.z_index < 0
+	check(grounded, "Exposed containers rest on a floor behind solid foreground tiles")
+	for barrel in raid._barrels:
+		check(barrel.position.y == raid.tile_world.prop_floor_y(barrel.position) and barrel._spr.z_index < 0, "Barrel rests on the terrain")
+	var cave := raid.tile_world
+	var cell := Vector2i(20,46)
+	cave.update_terraria_lighting(cell,cell,Color(1.05,0.82,0.42),raid.SURFACE_Y)
+	var held_light := cave.get_tile_light_rgb(cell.x,cell.y)
+	cave.update_terraria_lighting(cell,cell+Vector2i(48,0),Color(1.05,0.82,0.42),raid.SURFACE_Y)
+	check(held_light.r > 0.99 and cave.get_tile_light_rgb(cell.x,cell.y).r < 0.8, "The old location darkens when the torch moves")
+	var probe := RandomNumberGenerator.new()
+	var seeds := {}
+	for s in 10000:
+		probe.seed = s
+		seeds[raid._mob_drop(probe.randi_range(0,99999),1)] = s
+		if seeds.has(1) and seeds.has(0): break
 	for kind in ["bat","slime","goblin_bomber","cave_spider","skeleton","mimic","spore_bomber","sniper_skeleton","shadow_assassin","abyss_shieldbearer","crimson_warlock","lava_golem"]:
 		var n := raid.chests.size()
+		raid._kill_rng.seed = seeds[0]
+		raid._on_enemy_killed(kind,raid.player.position)
+		check(raid.chests.size() == n,kind+" creates no empty bag on a missed roll")
+		raid._kill_rng.seed = seeds[1]
 		var enemy := CaveEnemy.spawn(raid.entity_layer,raid.tile_world,raid.player.position,kind)
 		enemy.is_split_child = true
 		enemy._die()
@@ -71,6 +104,17 @@ func _ready() -> void:
 	GameState.equip_slots.armor = null
 	rig.update_rig(0.02,CharacterRig.AnimState.IDLE,1,0,false,false)
 	check(rig._detail.helm.is_empty() and not rig._detail._tails.visible,"No stale parts on unequip")
+	var poses := {}
+	var cycle := CharacterRig.STRIDE_PIXELS
+	for step in 24:
+		rig.update_rig(1.0 / 60,CharacterRig.AnimState.RUN,1,0,false,false,cycle/24)
+		poses[snappedf(rig._gait.phase,0.001)] = true
+	check(poses.size() == 24 and rig._gait.visible and not rig._layers[CharacterRig.Part.LEGS].visible, "Distance drives one continuous gait without duplicate legs")
+	var before := rig._stride
+	rig.update_rig(0.2,CharacterRig.AnimState.IDLE,1,0,false,false,0)
+	check(rig._stride == before and not rig._gait.visible and rig._layers[CharacterRig.Part.LEGS].visible, "Stopping plants the boots without resetting the step")
+	rig.update_rig(1.0/60, CharacterRig.AnimState.RUN, -1, PI, false, false, 3.0)
+	check(is_equal_approx(rig._stride, fposmod(before - 0.25,4.0)), "Backpedalling reverses the gait")
 	print("FIELD ART | %d checks | %d failures" % [checks,failures])
 	SaveSystem.delete_save()
 	AudioManager.quit_game(0 if failures == 0 else 1)

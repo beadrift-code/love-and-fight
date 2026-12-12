@@ -59,7 +59,6 @@ func begin(source: CaveEnemy, sprite: Sprite2D, destination: Vector2) -> void:
 	_old.scale = _body_scale
 	_old.position = _old_center
 	_old.modulate = sprite.modulate
-	_old.material = sprite.material
 	add_child(_old)
 	_play(0, _old_center, -3.0)
 
@@ -128,13 +127,13 @@ func _draw() -> void:
 
 
 func _silk(tension: float, entry: float, tail: float) -> void:
-	for i in 7:
-		var x := float(i - 3)
+	for i in 3:
+		var x := float((i - 1)*2)
 		var hook := Vector2(x * 51, _room_top)
 		var end := _old.position * (1.0 - entry) + Vector2(x * 19, -124) * entry
 		var elbow := hook.lerp(end, 0.65) + Vector2(x * 5 * (1.0 - tension), 12 * (1.0 - tension))
 		var thread := PackedVector2Array([hook.round(), elbow.round(), end.round()])
-		draw_polyline(thread, Color("#453251", tail * 0.85), 4)
+		draw_polyline(thread, Color(_ink, tail * 0.15), 3)
 		draw_polyline(thread, Color(_ink, tail * (0.33 + tension * 0.60)), 1 + i % 2)
 		_mote(elbow.lerp(end, clampf(_elapsed + i * 0.09, 0.0, 1.0)), 3, tail)
 	if entry > 0.0:
@@ -149,7 +148,7 @@ func _roots(entry: float, tail: float) -> void:
 			var tip := Vector2(side * (26 + fan * 23) * crawl, -3.0 - fan * 3.0)
 			var elbow := tip * 0.48 + Vector2(0, -17 - fan % 2 * 8)
 			var root := PackedVector2Array([Vector2(0, -1), elbow.round(), tip.round()])
-			draw_polyline(root, Color("#382332", tail), 8 - fan)
+			draw_polyline(root, Color(_ink, tail * 0.22), 7 - fan)
 			draw_polyline(root, Color(_ink, crawl * tail * 0.80), 3)
 			_mote(tip, 3 + fan % 2, crawl * tail)
 	if entry > 0.0:
@@ -167,7 +166,7 @@ func _blood(tension: float, entry: float, tail: float) -> void:
 		var travel := clampf(cut * 1.18 - i * 0.022, 0.0, 1.0)
 		var at := _old_center.lerp(Vector2(0, -142), travel) + Vector2(side * (4 - i) * 12, sin(i * 2.1 + cut * 5.0) * 26)
 		var streak := at - Vector2(side * (14 + i * 3), 12)
-		draw_line(streak.round(), at.round(), Color("#702440", tail * cut), 5)
+		draw_line(streak.round(), at.round(), Color(_ink, tail * cut * 0.24), 4)
 		draw_line(streak.round(), at.round(), Color(_ink, tail * cut), 2)
 		_mote(at, 4, tail * cut)
 	if entry > 0.0:
@@ -182,7 +181,7 @@ func _altar(tension: float, entry: float, tail: float) -> void:
 		for point in 9:
 			var turn := point * TAU / 8.0
 			line.append((Vector2(0, -3) + Vector2.from_angle(turn) * Vector2(reach, 4 + ring * 5)).round())
-		draw_polyline(line, Color("#534155", tension * tail), 5)
+		draw_polyline(line, Color(_ink, tension * tail * 0.21), 4)
 		draw_polyline(line, Color("#e9c279", tension * tail * 0.88), 2)
 		if ring == 2:
 			for point in 8: _mote(line[point], 4, entry * tail)
@@ -202,7 +201,7 @@ func _debris(at: Vector2, travel: float, fade: float) -> void:
 		var offset := direction * (24.0 + (i % 6) * 14.0) * sqrt(travel)
 		offset.y += travel * travel * (42 if _kind != SILK else 11)
 		var point := (at + offset).round()
-		draw_line(point, point - direction * (4 + i % 4), Color(_ink.darkened(0.45), fade), 3)
+		draw_line(point, point - direction * (4 + i % 4), Color(_ink, fade * 0.61), 2)
 		_mote(point, 2 + i % 3, fade)
 
 

@@ -380,13 +380,13 @@ static func draw_money(canvas: Control, pos: Vector2, copper: int, font_size: in
 		x += 6.0
 	for item in coins:
 		var col: Color = item["col"]
-		var ic_col: Color = MUTED if muted else col
+		var ic_col: Color = col.darkened(.24) if muted else col
 		var txt_col: Color = MUTED if muted else (DANGER if danger else col)
-		canvas.draw_texture_rect(tex, Rect2(x, pos.y+floorf((11.0-icon_size)/2), icon_size, icon_size), false, ic_col)
-		x += icon_size + 1.0
 		var num_s: String = str(int(item["n"]))
 		canvas.draw_string(FONT, Vector2(x, pos.y + 10.0), num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, txt_col)
-		x += FONT.get_string_size(num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + gap
+		x += FONT.get_string_size(num_s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 1.0
+		canvas.draw_texture_rect(tex, Rect2(x, pos.y+floorf((11.0-icon_size)/2), icon_size, icon_size), false, ic_col)
+		x += icon_size + gap
 	return x - pos.x - gap
 
 
@@ -410,10 +410,9 @@ static func set_money_box(box: HBoxContainer, copper: int, prefix: String = "") 
 	var tips: PackedStringArray = []
 	for item in split_coins(copper):
 		var col: Color = item["col"]
-		var ic := picture(box, tex, Vector2(11, 11))
-		ic.modulate = col
 		var lbl := label(box, str(int(item["n"])), col)
 		lbl.add_theme_constant_override("outline_size", 1)
+		picture(box, tex, Vector2(11, 11)).modulate = col
 		tips.append(str(item["tip"]))
-	box.tooltip_text = " ".join(tips)
-	box.accessibility_name = prefix + box.tooltip_text
+	box.tooltip_text = prefix + GameState.format_money(copper)
+	box.accessibility_name = prefix + " ".join(tips)

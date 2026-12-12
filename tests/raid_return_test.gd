@@ -119,6 +119,7 @@ static func _cart_and_camp(host: Node, check: Callable) -> void:
 	check.call(slip.visible and home.player.controls_locked and not slip._sell.disabled and GameState.handle_return_finds(true).coins == sell_price,
 		"The real return screen quotes only newly found loose ore and keeps the red eligible for the gallery")
 	slip._sell.pressed.emit()
+	slip.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(GameState.gold == estate_coins+sell_price and GameState.backpack.count_def("ore_iron")==1 and GameState.backpack.count_def("find_oldmoon_astrolabe")==1
 		and slip._sell.disabled and GameState.museum_collection.ore_iron == 2, "Selling a mixed stack retains the original unit, collection record and unsold treasure")
 	slip._store.pressed.emit()
@@ -269,8 +270,8 @@ static func _death_and_next_run(host: Node, check: Callable) -> void:
 	GameState.merchant_spent.alchemy = 3000
 	var parts_box := ItemInstance.create("case_parts")
 	GameState.stash.try_place_instance_auto(parts_box)
-	var gear := RaidLoadout.prepare("siege",false,true)
 	GameState.day = RaidRoutes.BOSS_OPEN_DAY.boss_warden
+	var gear := RaidLoadout.prepare("siege",false,true)
 	var entrance := GameState.begin_deployment("abyss",127)
 	var raid := TestRaid.new()
 	host.add_child(raid)
@@ -323,10 +324,9 @@ static func _museum_milestones(check: Callable) -> void:
 		correct = correct and is_equal_approx(GameState.get_accessory_modifiers().shop_discount,0.05 if n>=300 else 0.0)
 		for id in ["find_shift_tally","find_tide_clock","relic_painting"]:
 			var item := ItemInstance.create(id)
-			var base := ItemDB.calc_search_duration(item,false,false)
-			var seen := ItemDB.calc_search_duration(item,GameState.museum_collection.size()>=GameState.MUSEUM_SEARCH,false)
-			correct = correct and is_equal_approx(seen,base / (1.15 if n>=20 else 1.0))
-		check.call(correct,"At %d distinct returns, actual appraisal speed across common/gold/red goods, warehouse, safe and shop rewards match the unlocked milestones" % n)
+			var seconds := ItemDB.calc_search_duration(item)
+			correct = correct and is_equal_approx(seconds, ItemDB.get_rarity_info(item.display_grade()).search_sec)
+		check.call(correct,"At %d distinct returns, appraisal times stay fixed and warehouse, safe and shop rewards match their milestones" % n)
 
 
 static func _loss_appraisal(host: Node, check: Callable) -> void:
@@ -354,7 +354,7 @@ static func _loss_appraisal(host: Node, check: Callable) -> void:
 	var slip := RaidReportModal.new()
 	host.add_child(slip)
 	slip.open_modal()
-	check.call(slip._total.text=="0铜" and slip._stamp.modulate.a==0,"Live loss receipt begins with the number alone")
+	check.call(slip._total.text==GameState.format_money(0) and slip._stamp.modulate.a==0,"Live loss receipt begins with the number alone")
 	slip._reveal.custom_step(0.92)
 	check.call(slip._stamp.modulate.a==0 and slip._total.text==GameState.format_money(expected),"Loss amount settles before verdict is visible")
 	slip._reveal.custom_step(0.55)

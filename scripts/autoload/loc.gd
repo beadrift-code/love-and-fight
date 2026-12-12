@@ -32,6 +32,7 @@ var _tracked_set: Dictionary = {}
 
 
 func _ready() -> void:
+	preload("res://scripts/ui/coin_glyphs.gd").install()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 1000
 	_bbcode_rx = RegEx.new()

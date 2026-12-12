@@ -3,7 +3,6 @@ extends RefCounted
 ## 70+ 把独立武器库（不计品质色板变体）：
 ## - 远程/枪械 35 把：短弓(7) / 长弓(7) / 弩(7) / 火绳枪(7) / 短筒炮(7)，覆盖 T1~T6
 ## - 近战武器 35 把：刀(5) / 剑(5) / 匕首(5) / 钉头锤(4) / 连枷(4) / 斧(4) / 长枪(4) / 盾牌(4)，覆盖 T1~T6
-## - 保留原有 2 把秘法杖兼容旧存档与怪物娘赠礼
 
 const EQUIPMENT_ART := preload("res://scripts/data/equipment_art.json")
 
@@ -21,7 +20,6 @@ const SUBTYPE_LABELS: Dictionary = {
 	"axe": "斧",
 	"spear": "长枪",
 	"shield": "盾牌",
-	"magic": "法杖",
 }
 
 
@@ -74,10 +72,11 @@ static func _ranged(id: String, name: String, subtype: String, tier: int, w: int
 	for k in extra.keys():
 		d[k] = extra[k]
 	var tag: String = str(SUBTYPE_LABELS.get(subtype, "远程"))
+	var kind := "箭矢" if subtype in ["shortbow","longbow"] else ("弩矢" if subtype == "crossbow" else "弹匣")
 	var note: String = str(extra.get("note", ""))
 	var lore: String = str(TIER_LORE.get(clampi(tier, 1, 6), ""))
-	d["desc"] = "%s · 伤害 %d%s · 穿甲 %d · 弹匣 %d%s\n%s" % [
-		tag, norm_dmg, ("×%d" % pellets) if pellets > 1 else "", pen, mag,
+	d["desc"] = "%s · 伤害 %d%s · 穿甲 %d · %s %d%s\n%s" % [
+		tag, norm_dmg, ("×%d" % pellets) if pellets > 1 else "", pen, kind, mag,
 		(" · " + note) if note != "" else "", lore
 	]
 	return d

@@ -52,39 +52,16 @@ func set_leader(buyer: int, sold := false) -> void:
 
 
 func _draw() -> void:
-	var count := mini(entries.size(), LIMIT)
-	if count == 0: return
-	var top := size.y - count * ROW - HEADER
-	draw_rect(Rect2(0,top,size.x,size.y-top), Desk.INK)
-	var first := maxi(0, entries.size()-LIMIT-1)
-	var last_real := -1
-	for j in range(entries.size() - 1, -1, -1):
-		if not bool(entries[j].get("shill", false)):
-			last_real = j
-			break
-	for i in range(first, entries.size()):
-		var y := size.y - (entries.size()-i)*ROW + roundf(offset)
-		if y + ROW <= top + HEADER: continue
-		var entry := entries[i]
-		var is_shill := bool(entry.get("shill", false))
-		var best := not is_shill and leader == int(entry.buyer) and i == last_real
-		var newest := i == entries.size()-1
-		var color := CounterSkin.RUBRIC if is_shill or best else CounterSkin.INK
-		draw_style_box(CounterSkin.frame(CounterSkin.VELLUM),Rect2(0,y,size.x,ROW))
-		if newest: draw_rect(Rect2(3,y+3,2,ROW-6),CounterSkin.RUBRIC)
-		var status := ""
-		if is_shill:
-			status = "流拍" if (settled and leader < 0 and newest) else "抬价"
-		elif best:
-			status = "成交" if settled else "最高"
-		draw_string(FONT,Vector2(8,y+15),Loc.t(str(entry.name)),HORIZONTAL_ALIGNMENT_LEFT,66,12,color)
-		var price := GameState.format_money(entry.amount)
-		var price_size := 10 if FONT.get_string_size(price,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x>61 else 12
-		draw_string(FONT,Vector2(73,y+15),price,HORIZONTAL_ALIGNMENT_RIGHT,61,price_size,color)
-		if not status.is_empty():
-			draw_style_box(CounterSkin.frame(CounterSkin.WINE if is_shill else CounterSkin.MOSS),Rect2(136,y+2,32,18))
-			draw_string(FONT,Vector2(137,y+15),Loc.t(status),HORIZONTAL_ALIGNMENT_CENTER,30,12,CounterSkin.CREAM)
-	# Cover the departing row while it passes behind the fixed header.
-	draw_style_box(CounterSkin.frame(CounterSkin.WINE),Rect2(0,top,size.x,HEADER))
-	draw_texture_rect(InventorySkin.item_icon("find_auction_gavel"),Rect2(6,top+2,17,16),false)
-	draw_string(FONT,Vector2(28,top+14),Loc.t("报价记录"),HORIZONTAL_ALIGNMENT_LEFT,-1,12,CounterSkin.GOLD)
+	if entries.is_empty(): return
+	# The current high bid is already on the desk. Only show earlier offers here.
+	var count := mini(2,entries.size()-1)
+	for i in count:
+		var order := entries.size()-2-i
+		var entry: Dictionary = entries[order]
+		var pos := Vector2(8,12 + (1-i)*25 + roundf(offset*0.45))
+		var ink := CounterSkin.GOLD if i == 0 else Color("#bfad96")
+		draw_rect(Rect2(pos,Vector2(144,23)),Color("#1d1219da"))
+		draw_rect(Rect2(pos,Vector2(2,23)),ink)
+		var seat := "追价" if entry.shill else "%02d 席" % (int(entry.buyer)+1)
+		draw_string(FONT,pos+Vector2(9,16),seat,HORIZONTAL_ALIGNMENT_LEFT,44,11,ink)
+		draw_string(FONT,pos+Vector2(50,16),GameState.format_money(entry.amount),HORIZONTAL_ALIGNMENT_RIGHT,85,12,ink)

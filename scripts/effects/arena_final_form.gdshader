@@ -8,11 +8,13 @@ uniform vec4 accent : source_color = vec4(1.0);
 varying vec4 sprite_tint;
 
 void vertex() {
+	VERTEX = pose_vertex(VERTEX, UV);
+	UV = (cell + UV) / sheet;
 	sprite_tint = COLOR;
 }
 
 void fragment() {
-	vec2 sample_uv = joint_uv(UV, TEXTURE_PIXEL_SIZE);
+	vec2 sample_uv = UV;
 	vec4 body = texture(TEXTURE, sample_uv);
 	float bright = smoothstep(0.15, 0.82, max(body.r, max(body.g, body.b)));
 	vec4 above = texture(TEXTURE,sample_uv-vec2(0.,TEXTURE_PIXEL_SIZE.y));
@@ -21,5 +23,5 @@ void fragment() {
 	float sweep = pow(max(0.,sin(TIME*3.4+UV.y*11.+UV.x*4.)),6.);
 	body.rgb += hue * (ridge*(.23+.20*sweep)+.24*energy*bright);
 	body.rgb += accent.rgb*(1.-above.a)*(.39+.3*energy);
-	COLOR = body * sprite_tint;
+	COLOR = shed(body,UV,TEXTURE_PIXEL_SIZE) * sprite_tint;
 }

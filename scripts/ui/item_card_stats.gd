@@ -21,13 +21,13 @@ const SUBTYPE_SKILLS := {
 	"spear": "右键挑空 · 蓄力冲锋 · 龙骑贯刺",
 	"axe": "右键破防踢 · 裂地重劈 · 陨石坠击",
 	"mace": "右键铁壁 · 震地浮空 · 陨石坠击",
-	"flail": "右键远链 · 旋风连打 · 旋链钻坠",
-	"shield": "右键弹反 · 举盾减伤 · 攻城撞击",
+	"flail": "右键牵引 · 按住左键持续旋转",
+	"shield": "右键盾击 · 按住左键格挡",
 	"shortbow": "右键后跃射 · 蓄力三连 · 空中悬停",
-	"longbow": "蓄力满弦穿透 · 空中缓降狙击",
-	"crossbow": "右键钉墙重矢 · 空中微悬停",
-	"matchlock": "右键枪托引爆 · 空中缓降精瞄",
-	"handcannon": "右键爆跳 · 向下反冲跃升/缓冲炮",
+	"longbow": "右键后撤贯射 · 满弦穿透",
+	"crossbow": "按住右键蓄瞄 · 松开发射重矢",
+	"matchlock": "右键弹射标记 · 按住左键精瞄",
+	"handcannon": "右键扇射击退 · 向下射击缓降",
 }
 
 
@@ -57,7 +57,7 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 	var sub_lbl: String = ""
 	if cat == "weapon":
 		var sub: String = str(d.get("subtype", ""))
-		sub_lbl = str(WeaponsCatalog.SUBTYPE_LABELS.get(sub, "法杖" if str(d.get("wtype", "")) == "magic" else "武器"))
+		sub_lbl = str(WeaponsCatalog.SUBTYPE_LABELS.get(sub, "武器"))
 	else:
 		sub_lbl = str(CAT_LABELS.get(cat, "物品"))
 	_add_pill(tags, sub_lbl, InventorySkin.SILVER, InventorySkin.WELL)
@@ -79,6 +79,9 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 	var bar_w: int = maxi(58, max_w - 118)
 	if cat == "weapon":
 		var dmg: int = int(d.get("damage", 18))
+		var grade := int(d.get("rarity",1))
+		var hint := "盾牌须配刀、剑或钉锤" if d.get("subtype") == "shield" else "低一阶伤害减 15%"
+		InventorySkin.label(self,"武器 %d 阶　%s" % [grade,hint],InventorySkin.GOLD)
 		var pellets: int = maxi(1, int(d.get("pellets", 1)))
 		var eff_dmg: int = dmg * pellets
 		var eq_dmg: int = int(eq_def.get("damage", 0)) * maxi(1, int(eq_def.get("pellets", 1))) if not eq_def.is_empty() else -1
@@ -91,7 +94,8 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 
 		var crit_pct: int = int(round(float(d.get("crit_chance", 0.12)) * 100.0))
 		var cd: float = maxf(0.1, float(d.get("cooldown", 0.35)))
-		var second_stat: String = ("弹%d" % int(d.get("mag_size", 0))) if int(d.get("mag_size", 0)) > 0 else ("距%.0f" % float(d.get("reach", 42.0)))
+		var unit := "箭" if d.get("subtype") in ["shortbow","longbow"] else ("矢" if d.get("subtype") == "crossbow" else "弹")
+		var second_stat: String = (unit + "%d" % int(d.get("mag_size", 0))) if int(d.get("mag_size", 0)) > 0 else ("距%.0f" % PlayerSide.Moves.reach(d))
 		var meta_row := InventorySkin.row(self, 6)
 		meta_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		InventorySkin.label(meta_row, "暴%d%%" % crit_pct, InventorySkin.GOLD)
@@ -152,14 +156,15 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		var area := maxi(1,inst.get_size().x * inst.get_size().y)
 		var total := inst.unit_value() * inst.count
 		if total > 0:
-			var unit := GameState.format_money(roundi(float(total)/area)) if total >= area else "不足1铜"
+			var unit := GameState.format_money(roundi(float(total)/area)) if total >= area else "不足" + GameState.format_money(1)
 			InventorySkin.label(self,"每格估值约 " + unit,InventorySkin.GOLD)
 	elif cat == "ammo":
+		if d.has("family"): InventorySkin.label(self,d.family + "专用",InventorySkin.GOLD)
 		_add_tier_pips("穿甲", int(d.get("pen_level", 1)), 6, Color("#edc78b"), 0)
 		var arow := InventorySkin.row(self, 8)
 		arow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		InventorySkin.label(arow, "伤害 ×%.2f" % float(d.get("dmg_mult", 1.0)), InventorySkin.GOLD)
-		InventorySkin.label(arow, "每发 %.2f kg" % float(d.get("weight", 0.04)), InventorySkin.MUTED)
+		InventorySkin.label(arow, ("每支 %.2f kg" if d.has("family") else "每发 %.2f kg") % float(d.get("weight", 0.04)), InventorySkin.MUTED)
 	elif cat == "pickaxe":
 		_add_tier_pips("硬度", int(d.get("mine_power", rarity)), 6, Color("#8ce6eb"), 0)
 		InventorySkin.label(self, "掘进冷却 %.2fs" % float(d.get("cooldown", 0.35)), InventorySkin.SILVER)

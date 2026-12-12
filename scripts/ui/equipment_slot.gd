@@ -12,6 +12,7 @@ var stash_access := false
 var fittings_only := false
 var fitting_context := ""
 var open_weapon_page: Callable
+var _mouse_press := false
 var _mark: AtlasTexture
 
 
@@ -78,7 +79,8 @@ func _activate() -> void:
 		drop_held_item()
 		return
 	if item != null and not fittings_only:
-		if key in ["primary","secondary"] and open_weapon_page.is_valid(): open_weapon_page.call(item)
+		if key in ["primary","secondary"] and open_weapon_page.is_valid():
+			if not _mouse_press or Input.is_key_pressed(KEY_CTRL): open_weapon_page.call(item)
 		else: _open_actions(true)
 
 
@@ -109,6 +111,10 @@ func _open_actions(anchor_to_slot: bool) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed: _mouse_press = true
+		else: set_deferred("_mouse_press",false)
+	elif event is InputEventKey or event is InputEventJoypadButton: _mouse_press = false
 	if fittings_only: return
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT): return
 	if not TarkovGridView.drag_state.is_empty():

@@ -2,6 +2,12 @@ class_name ItemInstance
 extends RefCounted
 ## 塔科夫/暗区式多尺寸网格物品实例：支持 90° 旋转、堆叠、耐久度、投保标记与摸箱搜索鉴定状态
 
+# The replacements keep the same tier, 2×4 footprint and socket family.
+const RETIRED_IDS := {
+	"wpn_astral_staff": "wpn_mace_t4_inquisitor",
+	"wpn_void_scepter": "wpn_sword_t6_sovereign",
+}
+
 static var _next_uid: int = 1000
 
 var uid: int = 0
@@ -236,7 +242,8 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	elif inst.uid >= _next_uid:
 		_next_uid = inst.uid + 1
 	inst.cost_basis = maxi(0,int(d.get("cost_basis",0)))
-	inst.def_id = str(d.get("def_id", ""))
+	var saved_id := str(d.get("def_id", ""))
+	inst.def_id = RETIRED_IDS.get(saved_id, saved_id)
 	inst.count = maxi(1, int(d.get("count", 1)))
 	inst.rotated = bool(d.get("rotated", false)) and inst.can_rotate()
 	inst.raid_count = clampi(int(d.get("raid_count", 0)), 0, inst.count)

@@ -63,8 +63,46 @@ func _ready() -> void:
 		await _shot(kind+"-impact",0.44)
 		await _shot(kind+"-echo",0.52)
 		await _shot(kind+"-core",1.26 if kind=="mini_fungal_colossus" else 0.79)
+		if OS.get_environment("LAF_BOSS_VARIANTS") == "1":
+			await _variants(boss)
 		await raid._switch_boss_space()
 	raid.queue_free()
 	await get_tree().process_frame
 	SaveSystem.delete_save()
 	AudioManager.quit_game()
+
+
+# Direct only the setup. The production move planner, physics, camera and
+# artwork perform all windups, releases and follow-up locks.
+func _variants(boss: CaveEnemy) -> void:
+	var form := boss.arena_form
+	var kind := boss.kind
+	if kind in ["mini_spider_queen","mini_crimson_duke"]:
+		var setups := [Vector2(68,0)] if kind == "mini_spider_queen" else [Vector2(68,0),Vector2(-50,-90)]
+		for at: Vector2 in setups:
+			form._clear_shots()
+			form.cycle = 1
+			form._move_index = 1
+			hunter.position = boss.position + Vector2(form._body_x() + at.x,at.y)
+			hunter.velocity = Vector2.ZERO
+			form._arm_move()
+			form._pose_art()
+			var name_tag := str(form._regalia.rig.gesture)
+			print("Variant ",name_tag," ",form.caption())
+			await _shot(name_tag+"-ready",form._duration - .11)
+			await _shot(name_tag+"-strike",.20)
+			if name_tag == "pinch": await _shot(name_tag+"-echo",.80)
+	elif kind == "boss_warden":
+		for node: ShootableProp in boss._active_boss_nodes.duplicate():
+			while is_instance_valid(node) and not node.hit_once: node.on_shot_hit()
+		form._move_index = 1
+		form._arm_move()
+		await _shot("single-storm",form._duration + .055)
+		await _shot("broken-altar",.71)
+	elif kind == "mini_fungal_colossus":
+		form.clear_spores()
+		form._enter_beat(form.Beat.ROOT_WARNING)
+		await _shot("root-stamp",.79)
+	boss.hp = 1
+	boss.take_ballistic_hit(10000,0.0,6,Vector2.ZERO,false,false)
+	await _shot(kind+"-defeat",.38)

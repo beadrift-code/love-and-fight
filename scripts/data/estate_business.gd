@@ -4,8 +4,9 @@ extends RefCounted
 const Patrons := preload("res://scripts/data/counter_patrons.gd")
 const VISITS_PER_DAY := 10
 const LOTS_PER_SESSION := 5
+const MAX_RAISES := 4
 const AUCTION_VALUE_FLOOR := 100 # Copper per individual item, exclusive.
-const AUCTION_VALUE_NOTICE := "单件估值须高于 1 金币"
+const AUCTION_VALUE_NOTICE := "单件估值须高于 1\ued01"
 const BUYERS := ["旧贵族", "矿藏家", "教会密探", "退役军需官", "钟表匠", "古董贩"]
 const VISITORS := ["落魄矿工", "流浪古董贩", "走私掮客", "受伤逃兵", "炼金学徒", "债主信使"]
 # Every counter sample has authored marks, a mounted illustration and lookalikes.
@@ -110,7 +111,7 @@ static func auction() -> Dictionary:
 		if not winner.is_empty() and str(a.result).begins_with("成交 · "):
 			var receipt_text := str(a.result)
 			var seat := int(winner.buyer)
-			a.result = receipt_text.replace("成交 · "+BUYERS[seat], "成交 · "+str(a.patrons[seat].name))
+			a.result = receipt_text.replace("成交 · "+BUYERS[seat], "成交 · %02d号" % Patrons.paddle(seat))
 	return a
 
 
@@ -230,16 +231,32 @@ static func last_real_bid(a: Dictionary) -> Dictionary:
 
 
 static func next_bid(a: Dictionary) -> Dictionary:
-	var latest := last_real_bid(a)
-	var lead := -1 if latest.is_empty() else int(latest.buyer)
-	var price := int(a.opening)
-	if lead >= 0:
-		var high := int(latest.amount)
-		price = high + maxi(ceili(int(a.base)*0.12),ceili(high*0.08))
-	for offset in range(1,BUYERS.size()+1):
-		var buyer := posmod(lead+offset,BUYERS.size())
-		if buyer != lead and int(a.caps[buyer]) >= price: return {"buyer":buyer,"amount":price}
+	# Only the opening can be automatic. Resuming or waiting never spends a raise.
+	if not a.get("active",false) or not last_real_bid(a).is_empty(): return {}
+	for buyer in a.caps.size():
+		if int(a.caps[buyer]) >= int(a.opening):
+			return {"buyer":buyer,"amount":int(a.opening)}
 	return {}
+
+
+static func raises_left(a: Dictionary) -> int:
+	if a.get("last_call_declined",false): return 0
+	return maxi(0,MAX_RAISES - int(a.get("shills",0)))
+
+
+## A round ends at a real offer. The seller chooses whether to risk it.
+static func room_interest(a: Dictionary) -> String:
+	var bid := last_real_bid(a)
+	if bid.is_empty(): return "新一轮开价"
+	var bidders := 0
+	var hesitant := 0
+	for seat in a.caps.size():
+		if int(a.caps[seat]) < int(bid.amount): continue
+		bidders += 1
+		if int(a.caps[seat]) < int(bid.amount) * 1.15: hesitant += 1
+	if bidders <= 1 or hesitant == bidders: return "买家开始收牌"
+	if bidders >= 3 and hesitant * 2 < bidders: return "多席争抢"
+	return "仍有人观望"
 
 
 static func shill_target(a: Dictionary, rate: float) -> int:
@@ -251,12 +268,11 @@ static func shill_target(a: Dictionary, rate: float) -> int:
 
 static func shill_bid(rate: float) -> Dictionary:
 	var a := auction()
-	if a.get("first",false) and int(a.shills) > 0: return {"ok":false,"msg":"首拍只能暗托一次"}
-	if rate not in [0.10,0.25]: return {"ok":false,"msg":"无效的暗托档位"}
+	if rate not in [0.10,0.25]: return {"ok":false,"msg":"无效的追价档位"}
 	if not a.get("active", false): return {"ok":false,"accepted":false,"buyer":-1,"amount":0,"msg":"本件已结算"}
 	var latest := last_real_bid(a)
 	if latest.is_empty(): return {"ok":false,"accepted":false,"buyer":-1,"amount":0,"msg":"尚无真实买家出价"}
-	if not next_bid(a).is_empty(): return {"ok":false,"accepted":false,"buyer":-1,"amount":0,"msg":"仍有买家正在竞价"}
+	if raises_left(a) <= 0: return {"ok":false,"msg":"已到最后一轮"}
 	var target := shill_target(a, rate)
 	var lead := int(latest.buyer)
 	var responder := -1
@@ -264,25 +280,32 @@ static func shill_bid(rate: float) -> Dictionary:
 	for i in range(BUYERS.size()):
 		if i == lead: continue
 		var cap := int(a.caps[i])
-		if cap >= target and cap > best_cap:
+		if cap >= target and (best_cap < 0 or cap < best_cap):
 			best_cap = cap
 			responder = i
 	if responder < 0 and int(a.caps[lead]) >= target:
 		responder = lead
 	var before := GameState.to_save_dict()
-	a.bids.append({"buyer":-1,"shill":true,"amount":target})
+	a.bids.append({"buyer":-1,"shill":true,"amount":target,"call":true})
 	a.shills = int(a.get("shills", 0)) + 1
 	if responder >= 0:
 		a.bids.append({"buyer":responder,"amount":target,"after_shill":true})
 		var err := receipt(before, "")
 		if not err.is_empty(): return {"ok":false,"accepted":false,"buyer":-1,"amount":target,"msg":err}
 		return {"ok":true,"accepted":true,"buyer":responder,"amount":target,"msg":""}
+	if a.get("first",false):
+		# The tutorial collector honours the last real bid. Keep the item in
+		# escrow until the player accepts, even if the game is saved here.
+		a.last_call_declined = true
+		var err := receipt(before, "")
+		if not err.is_empty(): return {"ok":false,"msg":err}
+		return {"ok":true,"accepted":false,"protected":true,"amount":target}
 	a.shill_failed = true
 	a.active = false
 	var item := ItemInstance.from_dict(a.item)
 	var grid: GridInventory = auction_stores().get(a.source)
 	_return_unsold(a,item,grid)
-	a.result = "抬价流拍 · 原物已退回\n无人接价，扣流拍费 " + GameState.format_money(int(a.fee))
+	a.result = "追价流拍 · 原物已退回\n无人接价，扣流拍费 " + GameState.format_money(int(a.fee))
 	var save_err := receipt(before, "")
 	if not save_err.is_empty(): return {"ok":false,"accepted":false,"buyer":-1,"amount":target,"msg":save_err}
 	return {"ok":true,"accepted":false,"buyer":-1,"amount":target,"msg":""}
@@ -300,14 +323,13 @@ static func record_bid() -> String:
 
 static func settle_lot(finish_bidding := false, persist := true) -> String:
 	var a := auction()
-	if a.get("first",false) and (not persist or not next_bid(a).is_empty()): return "首拍请等报价结束后亲自落槌"
+	if a.get("first",false) and (not persist or last_real_bid(a).is_empty()): return "首拍请在买家出价后亲自落槌"
 	if not a.get("active",false): return ""
-	var next := next_bid(a)
-	if not finish_bidding and not next.is_empty(): return "仍有买家跟价"
+	var next := next_bid(a) if last_real_bid(a).is_empty() else {}
+	if not finish_bidding and not next.is_empty(): return "请先听取第一口报价"
 	var before := GameState.to_save_dict() if persist else {}
-	while not next.is_empty():
-		a.bids.append(next)
-		next = next_bid(a)
+	# Leaving for a raid can settle a pending opening, never silently raise an accepted offer.
+	if not next.is_empty(): a.bids.append(next)
 	a.active = false
 	var item := ItemInstance.from_dict(a.item)
 	var grid: GridInventory = auction_stores().get(a.source)
@@ -328,7 +350,7 @@ static func settle_lot(finish_bidding := false, persist := true) -> String:
 		ledger(-item.trade_basis(),"已售货成本")
 		_record_lot(a,item,price,commission,net-repay)
 		if a.get("first",false): FirstDay.advance("receipt")
-		a.result = "成交 · " + str(a.patrons[int(winning.buyer)].name) + "\n净收 " + GameState.format_money(net)
+		a.result = "成交 · %02d号" % Patrons.paddle(int(winning.buyer)) + "\n净收 " + GameState.format_money(net)
 		if repay>0: a.result += "　偿欠 " + GameState.format_money(repay)
 		if item.trade_basis()>0: a.result += "　盈亏 " + GameState.format_money(net-item.trade_basis())
 	return receipt(before,"") if persist else ""
@@ -372,7 +394,7 @@ static func auction_report() -> Dictionary:
 			var price := int(last_real_bid(lot).get("amount",0)) if sold else 0
 			row = {"id":lot.get("id",lot.get("item",{}).get("def_id","")),"qty":int(lot.get("item",{}).get("count",1)),
 				"sold":sold,"price":price,"fee":ceili(price*0.05) if sold else int(lot.get("fee",-1)),
-				"shill_failed":str(lot.get("result","")).begins_with("抬价流拍")}
+				"shill_failed":str(lot.get("result","")).left(4) in ["抬价流拍","追价流拍"]}
 			book.complete = false
 		book.rows.append(row)
 		if row.sold:
@@ -433,6 +455,8 @@ static func visitor() -> Dictionary:
 		if not GameState.business.get("visitor",{}).get("first",false):
 			GameState.business.visitor = FirstDay.first_seller()
 		var first: Dictionary = GameState.business.visitor
+		if not first.get("patron",{}).has("portrait"): first.patron = FirstDay.first_seller().patron
+		if not first.has("limit"): first.limit = 0.78
 		if not first.done: first.day = GameState.day
 		return first
 	var v: Dictionary = GameState.business.get("visitor",{})
@@ -444,10 +468,10 @@ static func visitor() -> Dictionary:
 			if replace:
 				var fresh := _make_visitor(int(v.get("number",1)),int(v.who))
 				fresh.welcomed = v.get("welcomed",false)
-				if v.has("patron"): fresh.patron = v.patron
+				if v.get("patron",{}).has("portrait"): fresh.patron = v.patron
 				return fresh
 			v.opinion_seed = ("%d/%d/%d" % [GameState.patron_seed,GameState.day,int(v.get("number",1))]).hash()
-		if not v.has("patron"): v.patron = Patrons.seller(GameState.day,int(v.who),int(v.get("number",1)))
+		if not v.get("patron",{}).has("portrait"): v.patron = Patrons.seller(GameState.day,int(v.who),int(v.get("number",1)))
 		return v
 	return _make_visitor(1, _visitor_who_for_day(GameState.day))
 
@@ -488,12 +512,17 @@ static func gatehouse_book() -> Dictionary:
 	return book if int(book.get("day",0)) == GameState.day else {}
 
 
+static func _new_gate_book(v: Dictionary) -> Dictionary:
+	var book := {"day":GameState.day,"first":int(v.get("number",1)),"bought":0,"sold":0,"passed":0,
+		"spent":0,"received":0,"stock_in":0,"stock_out":0,"gain":0,"loss":0}
+	GameState.business.gatehouse_book = book
+	return book
+
+
 static func _record_visit(v: Dictionary, goods_value: int) -> void:
 	var book := gatehouse_book()
 	if book.is_empty():
-		book = {"day":GameState.day,"first":int(v.get("number",1)),"bought":0,"sold":0,"passed":0,
-			"spent":0,"received":0,"stock_in":0,"stock_out":0,"gain":0,"loss":0}
-		GameState.business.gatehouse_book = book
+		book = _new_gate_book(v)
 	if not v.accepted:
 		book.passed += 1
 		return
@@ -523,7 +552,57 @@ static func gatehouse_verdict(book: Dictionary) -> String:
 	return "理财高手" if trades>=3 else "小赚一笔"
 
 
-static func visit_action(action: String) -> String:
+# A fact-backed concession never loses the guest. Pressing for a larger cut risks the sale.
+static func evidence_rate(v: Dictionary) -> int:
+	if v.get("first",false) or int(v.get("who",-1)) == 5: return 0
+	var unique := {}
+	for clue in v.get("found",[]):
+		if int(clue) in [0,1,2]: unique[int(clue)] = true
+	return [0,6,10,14][unique.size()]
+
+
+# The quote and appraisal are bound to this visit, including after reopening the desk.
+static func appraise_parcel(tier: int) -> String:
+	var v := visitor()
+	if v.is_empty() or v.done or int(v.who)==5: return "当前没有待鉴定的来货"
+	if tier not in [1,2] or int(v.get("expert",0)) > 0: return "这件已经看过了"
+	var fee_paid := 10 if tier == 1 else 100
+	if GameState.gold < fee_paid: return "钱币不足"
+	if v.get("first",false) and GameState.gold < fee_paid+int(v.offer): return "请先留足首单货款"
+	var before := GameState.to_save_dict()
+	v.expert = tier
+	v.expert_fee = fee_paid
+	GameState.gold -= fee_paid
+	ledger(-fee_paid,"来货鉴定")
+	var book := gatehouse_book()
+	if book.is_empty():
+		book = _new_gate_book(v)
+	book.spent += fee_paid
+	book.loss += fee_paid
+	book.expert_fees = int(book.get("expert_fees",0))+fee_paid
+	return receipt(before,"")
+
+
+static func parcel_bid(price: int) -> String:
+	var v := visitor()
+	if v.is_empty() or v.done or int(v.who)==5: return "没有待收的包裹"
+	if price < 1 or price > int(v.offer) or price > GameState.gold: return "请检查出价和余额"
+	if price == int(v.offer): return visit_action("deal")
+	if v.haggled: return "这是最后的报价"
+	var floor_price := maxi(1,ceili(float(v.limit)*int(v.offer)))
+	if price >= floor_price: return visit_action("deal",price)
+	var before := GameState.to_save_dict()
+	v.haggled = true
+	if price*2 < floor_price and not v.get("first",false):
+		v.done = true
+		v.result = "出价太低，客人收回了包裹"
+		_record_visit(v,0)
+	else:
+		v.offer = floor_price
+	return receipt(before,"")
+
+
+static func visit_action(action: String, negotiated := -1) -> String:
 	var v := visitor()
 	if v.is_empty() or v.done: return "今日已结束"
 	var before := GameState.to_save_dict()
@@ -534,14 +613,18 @@ static func visit_action(action: String) -> String:
 			v.welcomed = false
 			return receipt(before,"")
 		if action == "deal":
-			if v.found.is_empty(): return "请先用放大镜查验物痕"
 			if not GameState.stash.has_space_for(FirstDay.EGG,1): return "仓库需要相邻两格，请先整理仓库"
 	var goods_value := 0
 	match action:
+		"evidence":
+			var rate := evidence_rate(v)
+			if v.haggled or rate <= 0: return "请先查验物痕，每位来客只能议价一次"
+			v.haggled = true
+			v.offer = maxi(1,roundi(int(v.offer)*(1-rate*0.01)))
 		"haggle":
 			if v.haggled: return "已经议过价"
 			v.haggled = true
-			if float(v.limit) <= 0.8:
+			if float(v.limit) <= 0.8 + evidence_rate(v)*0.004:
 				v.offer = maxi(1,roundi(int(v.offer)*(1.2 if buying else 0.8)))
 			else:
 				v.done = true
@@ -551,6 +634,9 @@ static func visit_action(action: String) -> String:
 			v.result = "已送客"
 		"deal":
 			var price := int(v.offer)
+			if negotiated >= 0:
+				if buying or v.haggled or negotiated < maxi(1,ceili(price*float(v.limit))) or negotiated > price: return "请重新出价"
+				price = negotiated
 			if buying:
 				var goods: ItemInstance
 				var grid: GridInventory
@@ -593,6 +679,7 @@ static func visit_action(action: String) -> String:
 				v.result = "已收货 · " + str(ItemDB.get_item(v.id).name)
 			if not buying and v.get("contents",[]).size()>1:
 				v.result += "\n另附 " + str(ItemDB.get_item(v.contents[1].id).name)
+			v.offer = price
 			v.accepted = true
 			v.done = true
 		_: return "无效操作"

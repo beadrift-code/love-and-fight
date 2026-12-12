@@ -2,7 +2,6 @@ class_name HudBar
 extends CanvasLayer
 ## 家园状态、矿井生命与破晓倒计时，以及六格装备快捷栏。
 
-signal menu_requested
 
 var is_raid_mode: bool = false
 var player_ref: PlayerSide = null
@@ -205,11 +204,14 @@ func _build_hud() -> void:
 	_help_panel.add_theme_stylebox_override("panel", _raid_frame(Color("#625966"), 2))
 	root.add_child(_help_panel)
 	var controls := InventorySkin.row(_help_panel)
-	var menu_btn := InventorySkin.action(controls, "≡", func(): menu_requested.emit())
-	menu_btn.tooltip_text = "系统菜单 · Esc"
-	var help := InventorySkin.action(controls, "?", _toggle_help)
-	help.tooltip_text = "操作说明 · F1"
+	# The whole playfield must accept aim and mining clicks. Esc / Start and F1
+	# still open the menu and help without a clickable corner overlay.
+	_help_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shortcuts := InventorySkin.label(controls, "Esc  ·  F1", InventorySkin.SILVER)
+	shortcuts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_lbl = InventorySkin.label(controls, "", InventorySkin.SILVER)
+	_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_lbl.visible = _help_open
 	_help_panel.visible = true
 
@@ -251,6 +253,7 @@ func set_field_controls_visible(shown: bool) -> void:
 func _toggle_help() -> void:
 	_help_open = not _help_open
 	_hint_lbl.visible = _help_open
+	_help_panel.reset_size()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -363,8 +366,11 @@ func _update_dynamic_labels() -> void:
 	if _hp_lbl != null:
 		_hp_lbl.text = "%d/%d" % [cur_hp, max_hp]
 	if _stam_bar != null:
-		_stam_bar.get_parent().visible = GameState.stamina < GameState.max_stamina - 0.1
-		_stam_bar.size.x = 90.0 * clampf(GameState.stamina / maxf(1.0, GameState.max_stamina), 0.0, 1.0)
+		var stamina_limit := GameState.get_max_stamina()
+		_stam_bar.get_parent().visible = GameState.stamina < stamina_limit - 0.1
+		_stam_bar.size.x = 90.0 * clampf(GameState.stamina / maxf(1.0, stamina_limit), 0.0, 1.0)
+		var roll_cost := 22.0 * float(GameState.get_accessory_modifiers().roll_stam_mult)
+		_stam_bar.color = Color("#df6966") if GameState.stamina < roll_cost else (Color("#f08b51") if GameState.stamina < roll_cost+8 else Color("#dba948"))
 	if _prompt_lbl != null:
 		_prompt_lbl.text = context_prompt
 		_prompt_bag.visible = context_bag
@@ -380,6 +386,10 @@ func _update_dynamic_labels() -> void:
 		if not context_prompt.is_empty() and is_instance_valid(narration):
 			floor_y = minf(floor_y, narration.visible_top() - _prompt_lbl.size.y - 5.0)
 		_prompt_lbl.position.y = floor_y
+		_help_panel.position.y = 333
+		if _help_open and is_instance_valid(narration):
+			var bottom := minf(narration.visible_top(), floor_y if not context_prompt.is_empty() else INF)
+			_help_panel.position.y = minf(333, bottom - _help_panel.size.y - 5)
 
 	if _gear_lbl != null:
 		var prot: Dictionary = GameState.get_armor_protection()
@@ -393,14 +403,15 @@ func _update_dynamic_labels() -> void:
 			var aid: String = str(GameState.primary_mag.get("ammo_id", "ammo_lead"))
 			var ammo := ItemDB.get_item(aid)
 			_ammo_mark.color = ItemDB.get_item_color(aid)
-			mag_txt = "%d/%d" % [int(GameState.primary_mag.get("count", 0)), msz]
+			var prefix := str({"ammo_arrow":"箭","ammo_bolt":"矢"}.get(aid,""))
+			mag_txt = prefix + "%d/%d" % [GameState.loaded_rounds(),msz]
 			ammo_detail = "\n%s · %s · 穿甲 %d" % [ammo.get("name", "弹药"), mag_txt, ammo.get("pen_level", 1)]
 		var st_tags: String = ""
 		if GameState.bleeding_time > 0.0: st_tags += " [流血]"
 		if GameState.fracture_time > 0.0: st_tags += " [骨折]"
 		if GameState.poison_time > 0.0: st_tags += " [中毒]"
-		_gear_lbl.tooltip_text = "防护 %d · 耐久 %d/%d · %.1f/%.0f kg%s%s" % [
-			int(prot["armor_class"]), int(prot["cur_dur"]), int(prot["max_dur"]),
+		_gear_lbl.tooltip_text = "防护 %.2f · 耐久 %d/%d · %.1f/%.0f kg%s%s" % [
+			float(prot.rating), int(prot["cur_dur"]), int(prot["max_dur"]),
 			GameState.get_total_weight_kg(), GameState.get_max_carry_kg(), ammo_detail, st_tags
 		]
 
@@ -481,7 +492,7 @@ func _update_conditions() -> void:
 
 
 func _update_control_hint() -> void:
-	_hint_lbl.text = "Tab 背包　M 地图与见闻　Shift 翻滚　R 换弹　X 切枪　F 钩索" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互"
+	_hint_lbl.text = "Tab 背包　M 地图　K 招式　空格 跳　Shift 翻滚　R 换弹　X 切换　F 钩索" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互"
 	if UiFeedback.active_pad >= 0:
 		_hint_lbl.text = "A 交互　X 跳　B 翻滚　Y 背包　肩键选工具　扳机攻击　Back 地图" if is_raid_mode else "左摇杆移动　X 跳　A 交互　Y 仓库　Back 地图"
 	var raid := get_parent() as AbyssRaidScene
@@ -518,7 +529,7 @@ func refresh_hud() -> void:
 		var wielded: ItemInstance = GameState.equip_slots.primary
 		_slot_marks[i].color = ItemDB.get_rarity_info(wielded.display_grade()).color if i == 0 and wielded != null else ItemDB.get_item_color(did)
 		_slot_counts[i].text = str(GameState.count_carried_item(did)) if i >= 2 else ""
-		_slot_panels[i].tooltip_text = "%d · %s" % [i + 1, d.get("name", did)]
+		_slot_panels[i].tooltip_text = "%d · %s" % [i + 1, d.get("name", "徒手" if i == 0 else did)]
 		_slot_panels[i].add_theme_stylebox_override("panel", _slot_active if i == active_idx else _slot_idle)
 		_slot_labels[i].add_theme_color_override("font_color", Color("#edc586") if i == active_idx else Color("#a99da8"))
 	_update_dynamic_labels()

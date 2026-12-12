@@ -8,11 +8,13 @@ uniform float phase_glow : hint_range(0.0, 1.0) = 0.0;
 varying vec4 tint;
 
 void vertex() {
+	VERTEX = pose_vertex(VERTEX, UV);
+	UV = (cell + UV) / sheet;
 	tint = COLOR;
 }
 
 void fragment() {
-	vec2 at = joint_uv(UV, TEXTURE_PIXEL_SIZE);
+	vec2 at = UV;
 	vec4 metal = texture(TEXTURE, at);
 	vec2 px = TEXTURE_PIXEL_SIZE;
 	float neighbors = min(min(texture(TEXTURE, at + vec2(px.x, 0.0)).a, texture(TEXTURE, at - vec2(px.x, 0.0)).a),

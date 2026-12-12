@@ -29,6 +29,8 @@ var vel: Vector2 = Vector2.RIGHT * 320.0
 var damage: int = 18
 var armor_dmg: float = 10.0
 var pen_level: int = 1
+var from_mob := false
+var attack_rank := 0
 var hit_cause := "怪物投射物"
 var _arena_shot := false
 var _arena_kind := ""
@@ -112,6 +114,7 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 func mark_arena_shot(source: CaveEnemy, heal_on_hit := 0) -> void:
 	shooter = source
 	_arena_shot = true
+	attack_rank = source.combat_rank()
 	_arena_kind = source.kind
 	_heal_shooter_on_hit = heal_on_hit
 	add_to_group("arena_projectile")
@@ -191,7 +194,6 @@ static func weapon_flight(subtype: String) -> Flight:
 		"shortbow", "longbow": return Flight.ARROW
 		"crossbow": return Flight.BOLT
 		"handcannon": return Flight.PELLET
-		"staff", "magic": return Flight.SPELL
 		_: return Flight.ROUND
 
 
@@ -287,9 +289,11 @@ func _draw_final_form_shot() -> void:
 	for i in range(_orb_wake.size() - 1, -1, -1):
 		var end := to_local(_orb_wake[i]).round()
 		var weight := float(i + 1) / _orb_wake.size()
-		var width := (2.0 if row == 0 else (7.0 if row == 1 else 4.0)) * weight
-		draw_line(start, end, Color(proj_color.darkened(0.45), 0.72 * weight), width + 2.0)
-		draw_line(start, end, Color(proj_color, 0.82 * weight), maxf(1.0, width * 0.45))
+		var ink := proj_color.lightened(0.32)
+		if row == 1:
+			draw_line(start,end,Color(ink,0.36*weight),maxf(1,3.0*weight))
+		else:
+			draw_rect(Rect2(end,Vector2.ONE*(2 if weight>.55 else 1)),Color(ink,0.67*weight))
 		start = end
 	var size := Vector2(20, 17) if row == 0 else (Vector2(22, 30) if row == 1 else Vector2(29, 17))
 	draw_texture_rect_region(FINAL_FORM_ART, Rect2(-size * 0.5, size),
@@ -302,8 +306,7 @@ func _draw_fungal_spore() -> void:
 	for i in range(_orb_wake.size() - 1, -1, -1):
 		var point := to_local(_orb_wake[i]).round()
 		var weight := float(i + 1) / _orb_wake.size()
-		draw_line(previous, point, Color("#3d2540", weight * 0.54), lerpf(2.0, 9.0, weight))
-		draw_line(previous, point, Color(proj_color, weight * 0.82), lerpf(1.0, 3.0, weight))
+		draw_line(previous,point,Color(proj_color.lightened(0.18),weight*0.5),lerpf(1,2,weight))
 		if orbital and i % 2 == 0:
 			draw_rect(Rect2(point - Vector2(1, 1), Vector2(2, 2)), Color("#f5aeca", weight * 0.75))
 		previous = point
@@ -345,7 +348,7 @@ func _physics_process(delta: float) -> void:
 		for en: Node in get_tree().get_nodes_in_group("enemy"):
 			if is_instance_valid(en) and en is Node2D and int(en.get("hp")) > 0:
 				var d2: float = ((en as Node2D).global_position + Vector2(0, -12)).distance_squared_to(global_position)
-				if d2 < best_dist_sq:
+				if d2 < best_dist_sq and (tile_world == null or tile_world.can_reach_enemy(global_position,en)):
 					best_dist_sq = d2
 					best_enemy = en as Node2D
 		if best_enemy != null:
@@ -360,7 +363,7 @@ func _physics_process(delta: float) -> void:
 		_wake_elapsed += delta
 		if _wake_elapsed >= interval:
 			_wake_elapsed = fmod(_wake_elapsed, interval)
-			if _orb_wake.size() == (8 if fungal_spore == FungalSpore.ORBIT else 6): _orb_wake.remove_at(0)
+			if _orb_wake.size() >= (4 if fungal_spore == FungalSpore.ORBIT else 3): _orb_wake.remove_at(0)
 			_orb_wake.append(global_position)
 		queue_redraw()
 	if tile_world != null:
@@ -373,8 +376,8 @@ func _physics_process(delta: float) -> void:
 					Fx.play_vfx(get_parent(), "bullet-impact", stop, 0.24, rotation)
 				queue_free()
 				return
-		var tc_next: Vector2i = tile_world.world_to_tile(next_pos)
-		if tile_world.is_solid(tc_next.x, tc_next.y):
+		var tc_next := tile_world.first_wall(global_position, global_position + vel * delta)
+		if tc_next != TileWorld.NO_WALL:
 			if bounces_left > 0:
 				bounces_left -= 1
 				if bounce_dmg_bonus > 0.0:
@@ -392,6 +395,7 @@ func _physics_process(delta: float) -> void:
 				Fx.play_vfx(get_parent(), "ricochet", position, 0.28, rotation)
 				PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, position, vel.normalized(), 5, proj_color)
 				next_pos = position + vel * delta
+				if not EnemyAttackPattern.clear_segment(tile_world,global_position,global_position + vel * delta): return
 			else:
 				if blast_radius > 0.0 and from_player:
 					_trigger_blast()
@@ -418,7 +422,7 @@ func _physics_process(delta: float) -> void:
 			if not is_instance_valid(st): continue
 			var s2d := st as Node2D
 			var prop_center := (st as ShootableProp).hit_position() if st is ShootableProp else s2d.global_position
-			if global_position.distance_to(prop_center) <= 15.0:
+			if global_position.distance_to(prop_center) <= 15.0 and EnemyAttackPattern.clear_segment(tile_world,global_position,prop_center):
 				if st.has_method("on_shot_hit"):
 					st.call("on_shot_hit")
 				if not (st is ShootableProp and st.kind in ["fungal_core", "shadow_totem"]):
@@ -437,7 +441,7 @@ func _physics_process(delta: float) -> void:
 			var padding := 8.0 if is_crescent_beam else 4.5
 			var contact := (e as CaveEnemy).projectile_reaches(global_position, padding) if e is CaveEnemy else (
 				global_position.distance_to(e2d.global_position + Vector2(0, -hit_r * 0.7)) <= hit_r + padding)
-			if contact:
+			if contact and (tile_world == null or tile_world.can_reach_enemy(global_position,e2d)):
 				_hit_uids[eid] = true
 				var is_crit: bool = randf() < crit_chance
 				var raw_d: float = float(damage)
@@ -497,7 +501,7 @@ func _physics_process(delta: float) -> void:
 					return
 				var landed := true
 				if p.has_method("take_ballistic_damage"):
-					landed = p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, hit_cause, null, PlayerSide.Impact.NORMAL, -vel.normalized(), strike, poison_seconds)
+					landed = p.call("take_ballistic_damage", damage, armor_dmg, pen_level, vel.normalized() * knockback, hit_cause, null, PlayerSide.Impact.NORMAL, -vel.normalized(), strike, poison_seconds, from_mob, attack_rank)
 				elif p.has_method("take_damage"):
 					p.call("take_damage", damage, vel.normalized() * knockback, hit_cause)
 				if landed:
@@ -521,6 +525,7 @@ func _trigger_blast(skip_eid: int = -1) -> void:
 			continue
 		var e2d := e as Node2D
 		if global_position.distance_to(e2d.global_position + Vector2(0, -14)) <= blast_radius:
+			if tile_world != null and not tile_world.can_reach_enemy(global_position,e2d): continue
 			if applies_powder and e.has_method("apply_powder_coat"):
 				e.call("apply_powder_coat", 5.5, gear.bonus("powder") if gear != null else 0)
 			var kb_v: Vector2 = (e2d.global_position - global_position).normalized() * knockback * 1.1

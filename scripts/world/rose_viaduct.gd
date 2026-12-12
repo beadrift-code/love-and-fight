@@ -26,7 +26,8 @@ func setup(camera: Camera2D) -> void:
 	z_index = -1
 	_distant.texture = VIEW
 	_distant.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_distant.scale = Vector2.ONE * 680.0 / VIEW.get_width()
+	var span := camera.get_viewport_rect().size / camera.zoom
+	_distant.scale = Vector2.ONE * maxf((span.x + 164.0) / VIEW.get_width(), (span.y + 32.0) / VIEW.get_height())
 	_distant.modulate = Color(0.54,0.63,0.77)
 	_distant.z_index = -3
 	add_child(_distant)
@@ -48,7 +49,7 @@ func _draw_air() -> void:
 	var center := _cam.get_screen_center_position()
 	for i in 86:
 		var p := Vector2(1180 + fposmod(131*i+_clock*5,1110),fposmod(53*i-_clock*(3+i%5),355)-70)
-		if absf(p.x-center.x)>285: continue
+		if absf(p.x-center.x) > _cam.get_viewport_rect().size.x / (2.0 * _cam.zoom.x): continue
 		p.x += sin(i+_clock*0.91)*4.0
 		var light := 0.45+0.38*sin(2.4*_clock+i*13)
 		var warm := Color(1,0.79,0.42,light)
@@ -64,8 +65,8 @@ func _draw_air() -> void:
 
 func _draw() -> void:
 	for x in [BYPASS.position.x*16+4,BYPASS.end.x*16-4]:
-		draw_rect(Rect2(x,-110,2,BYPASS.position.y*16+110),IRON)
-		for j in range(-110,BYPASS.position.y*16,5):
+		draw_rect(Rect2(x,-200,2,BYPASS.position.y*16+200),IRON)
+		for j in range(-200,BYPASS.position.y*16,5):
 			draw_rect(Rect2(x-1,j,4,3),IRON)
 			draw_rect(Rect2(x,j,1,2),BRASS)
 	# The first ledge is a single jump up from the deck.
@@ -77,7 +78,7 @@ func _draw() -> void:
 		var span := (int(BAYS[i+1])-int(BAYS[i]))*16
 		var y := level(BAYS[i])*16
 		for side in [0,span-13]:
-			draw_rect(Rect2(x+side,y+134,13,250),SHADE)
+			draw_rect(Rect2(x+side,y+134,13,300),SHADE)
 		draw_texture_rect_region(ARCH, Rect2(x-1,y+14,span+2,126),Rect2(6,11,1524,1002),Color(.94,.90,.93))
 		for j in range(0,span,8):
 			draw_rect(Rect2(x+j,y+22,5,3),Color("343047"))
@@ -115,7 +116,7 @@ func _draw() -> void:
 				if j%9==0: draw_rect(Rect2(a,Vector2(2,1)),BRASS)
 	# The mine ends at massive stone abutments.
 	for x in [76*16-160,139*16]:
-		draw_rect(Rect2(x,-100,160,580),SHADE)
-		for j in 26:
+		draw_rect(Rect2(x,-200,160,800),SHADE)
+		for j in 40:
 			for k in 5:
-				draw_rect(Rect2(x+k*32+1,j*20-100,30,18),Color("282339") if (k+j)%3 else IRON)
+				draw_rect(Rect2(x+k*32+1,j*20-200,30,18),Color("282339") if (k+j)%3 else IRON)

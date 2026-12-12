@@ -3,7 +3,7 @@ const BURST := preload("res://scripts/combat/arena_burst.gd")
 ## Transformed arena bosses share the timeline. Each move owns its attack geometry.
 
 enum Beat { MORPH, WINDUP, ACTIVE, OPEN }
-enum Move { WEB_RAIN, LEG_STAMPS, BLOOD_GATES, MOON_HEW, RUNE_CEILING, THUNDER_MARK }
+enum Move { WEB_RAIN, LEG_STAMPS, BLOOD_GATES, MOON_HEW, RUNE_CEILING, THUNDER_MARK, LOW_SWEEP, FALLING_ROSE, PINCER }
 
 const CORE_RADIUS := 16.0
 const ART := preload("res://scripts/combat/arena_spell_art.gd")
@@ -30,6 +30,9 @@ const PROFILES := {
 	},
 }
 const MOVES := {
+	Move.LOW_SWEEP: [0.64, 0.64, "大公爵 · 掠地回锋", "sfx_duke_draw", "sfx_duke_crescent"],
+	Move.FALLING_ROSE: [0.60, 0.86, "大公爵 · 坠月", "sfx_duke_draw", "sfx_heavy_hit"],
+	Move.PINCER: [0.63, 1.13, "蛛后 · 合爪", "sfx_beast_coil", "sfx_heavy_shatter"],
 	Move.WEB_RAIN: [0.60, 1.38, "蛛后 · 丝幕", "sfx_brood_call", "sfx_brood_web"],
 	Move.LEG_STAMPS: [0.47, 1.68, "蛛后 · 蛛足穿刺", "sfx_beast_coil", "sfx_heavy_shatter"],
 	Move.BLOOD_GATES: [0.55, 1.28, "大公爵 · 血门剑潮", "sfx_duke_draw", "sfx_duke_crescent"],
@@ -79,6 +82,11 @@ var move := Move.WEB_RAIN
 var elapsed := 0.0
 var cycle := 0
 var _move_index := 0
+var _last_finisher := -1
+var _last_claw_side := 1.0
+var _has_echo := true
+var _first_altar := -1.0
+var _calling_altar := 0.0
 var _duration := MORPH.DURATION
 var _room: Rect2
 var _profile: Dictionary
@@ -159,14 +167,22 @@ func _silk_lift() -> float:
 		return 102.0 * (1.0 - smoothstep(0.0, 0.17, elapsed))
 	if cycle > 0 and beat == Beat.WINDUP and _move_index == 0:
 		return 102.0 * smoothstep(0,.33,elapsed)
-	return 102.0 - (_action_pulse() * 18.0 if move == Move.LEG_STAMPS else 0.0)
+	return 102.0 - (_action_pulse() * 18.0 if beat == Beat.ACTIVE and move in [Move.LEG_STAMPS,Move.PINCER] else 0.0)
 
 
 func _blood_lift() -> float:
 	if beat == Beat.OPEN:
-		return 66.0 * (1.0 - smoothstep(0.0, 0.16, elapsed))
+		var height := 6.0 if move == Move.FALLING_ROSE else (17.0 if move == Move.LOW_SWEEP else 66.0)
+		return height * (1.0 - smoothstep(0.0, 0.16, elapsed))
 	var rise := smoothstep(0,.29,elapsed) if cycle > 0 and beat == Beat.WINDUP and _move_index == 0 else 1.0
-	return (66.0 + sin(elapsed * 8.0) * 5.0)*rise
+	var level := 66.0 + sin(_regalia.clock * 4.5) * 4.0
+	if move in [Move.FALLING_ROSE, Move.LOW_SWEEP]:
+		var landing := 60.0 if move == Move.FALLING_ROSE else 49.0
+		if beat == Beat.WINDUP:
+			level += (15.0 if move == Move.FALLING_ROSE else -landing) * smoothstep(.05,.48,elapsed)
+		elif beat == Beat.ACTIVE:
+			level -= landing if move == Move.LOW_SWEEP else (landing+15.0)*smoothstep(0.0,.06,elapsed)-15.0
+	return level*rise
 
 
 func _body_x() -> float:
@@ -196,22 +212,11 @@ func _clear_shots() -> void:
 
 func dissolve() -> void:
 	_clear_shots()
-	var remains := Sprite2D.new()
-	remains.texture = _sprite.texture
-	remains.centered = false
-	remains.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	remains.z_as_relative = false
-	remains.z_index = 7
-	boss.get_parent().add_child(remains)
-	remains.global_transform = _sprite.global_transform
-	var tween := remains.create_tween().set_parallel(true)
-	tween.tween_property(remains, "modulate", Color(_tint, 0.0), 0.69)
-	tween.tween_property(remains, "position:y", remains.position.y + (22.0 if boss.kind == STORM else -25.0), 0.69)
-	tween.chain().tween_callback(remains.queue_free)
+	_regalia.rig.dissolve(boss.get_parent(),_tint,boss.kind == STORM)
 
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(boss) or boss.hp <= 0: return
+	if not is_instance_valid(boss) or boss.hp <= 0 or boss._hitstop_t > 0.0: return
 	_glide(delta)
 	var previous := elapsed
 	elapsed += delta
@@ -228,11 +233,20 @@ func _physics_process(delta: float) -> void:
 				beat = Beat.ACTIVE
 				elapsed = 0.0
 				_duration = MOVES[move][1]
-				AudioManager.play_sfx_at(MOVES[move][4], to_global(_focus), -3.0, 0.045, 540.0)
-				Fx.directional_shake(get_tree(), _axis(), 4.8, 0.15)
+				# Resolve zero-delay marks on this tick. Delayed cuts keep their
+				# drawn pose until their own impact, including a second lock.
+				if move in [Move.WEB_RAIN,Move.BLOOD_GATES,Move.RUNE_CEILING]:
+					AudioManager.play_sfx_at(MOVES[move][4], to_global(_focus), -3.0, 0.045, 540.0)
+					Fx.directional_shake(get_tree(), _axis(), 3.0, 0.11)
+				_advance_attack()
 			Beat.ACTIVE:
 				_move_index += 1
-				if _move_index < _moves.size():
+				var chained := _move_index < _moves.size()
+				# A broken altar cancels the unannounced echo, never a strike already marked.
+				if boss.kind == STORM and _move_index == 2:
+					chained = _has_echo and boss._active_boss_nodes.size() == 2
+				if chained:
+					_clear_shots()
 					_arm_move()
 				else:
 					_expose_core()
@@ -241,6 +255,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _queue_followup(previous: float) -> void:
+	if move == Move.PINCER and previous < 0.30 and elapsed >= 0.30:
+		_plan_leg(_hunter_at(),elapsed + 0.55,elapsed)
+		AudioManager.play_sfx_at("sfx_beast_coil", to_global(_marks.back().box.get_center()), -5.0, 0.02)
 	if move == Move.LEG_STAMPS:
 		for lock_at: float in CLAW_RELOCKS:
 			if previous < lock_at and elapsed >= lock_at:
@@ -258,11 +275,11 @@ func _tick_charged_lane() -> void:
 	if hunter == null or not _charged_lane.has_point(to_local(hunter.global_position - Vector2(0, 14))): return
 	hunter.take_ballistic_damage(roundi(23.0 * boss._arena_damage), 9.0, boss.attack_pen,
 		Vector2(signf(hunter.global_position.x - to_global(_charged_lane.get_center()).x) * 145.0, -100),
-		"守坛骑士 · 雷柱余电", null, PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.STORM)
+		"守坛骑士 · 雷柱余电", null, PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.STORM,0.0,false,boss.combat_rank())
 
 
 func _axis() -> Vector2:
-	if move == Move.BLOOD_GATES or move == Move.MOON_HEW:
+	if move in [Move.BLOOD_GATES, Move.MOON_HEW, Move.LOW_SWEEP]:
 		return Vector2(_counter_side, 0.12)
 	return Vector2.DOWN
 
@@ -272,28 +289,71 @@ func _hunter_at() -> Vector2:
 	return to_local(hunter.global_position) if hunter != null else Vector2(-84, 0)
 
 
+## Only choose at a handoff. The opening cycle teaches the normal pattern, then
+## the hunter can bait a different finish by switching height or closing the gap.
+func _choose_finish(planned: int, target: Vector2) -> int:
+	if cycle == 0: return planned
+	var above := target.y < -47.0
+	var near := absf(target.x - _body_x()) < 103.0
+	if planned == Move.MOON_HEW:
+		if above and _last_finisher != Move.FALLING_ROSE: return Move.FALLING_ROSE
+		if near and not above and _last_finisher != Move.LOW_SWEEP: return Move.LOW_SWEEP
+	if planned == Move.LEG_STAMPS and (above or near or cycle % 2 == 1) and _last_finisher != Move.PINCER:
+		var hunter := get_tree().get_first_node_in_group("player") as PlayerSide
+		if hunter != null and absf(hunter.velocity.x) > 85.0: return Move.LEG_STAMPS
+		if not above and not near and _shelf_above(target-Vector2(0,14)).has_area(): return Move.LEG_STAMPS
+		return Move.PINCER
+	return planned
+
+
 func _arm_move() -> void:
-	move = _moves[_move_index]
+	_focus = _hunter_at()
+	move = _choose_finish(_moves[_move_index],_focus) as Move
+	if _move_index > 0: _last_finisher = move
 	beat = Beat.WINDUP
 	elapsed = 0.0
 	_duration = MOVES[move][0]
 	_shots.clear()
 	_marks.clear()
-	_focus = _hunter_at()
 	_counter_side = 1.0 if _focus.x >= 0.0 else -1.0
 	match move:
 		Move.WEB_RAIN:
 			_swoop(_counter_side * 58.0,1.45)
 			_plan_ceiling(true)
 			_plan_snare()
-		Move.LEG_STAMPS: _plan_leg(_focus, 0.08)
+		Move.LEG_STAMPS:
+			_last_claw_side = -_counter_side
+			_plan_leg(_focus, 0.08)
+		Move.PINCER:
+			var x := clampf(_focus.x,_room.position.x+103.0,_room.end.x-103.0)
+			_swoop(x,0.5)
+			var floor_y := clampf(_focus.y+8.0,_room.position.y+76.0,1.0)
+			for side: float in [-1.0,1.0]:
+				var cx := x + side*64.0
+				_add_box(Rect2(cx-34.0,floor_y-76.0,68.0,76.0),0.06,32)
+			# Both tips pinch around a safe pocket. A final stab has its own warning.
+		Move.LOW_SWEEP:
+			_swoop(clampf(_focus.x - _counter_side*76.0,-148.0,148.0),0.42)
+			var lane := Rect2(_focus.x-144.0,-34.0,288,35).intersection(_room.grow(1.0))
+			_add_box(lane,0.04,36)
+		Move.FALLING_ROSE:
+			_swoop(_focus.x,0.44)
+			var x := clampf(_focus.x,_room.position.x+36.0,_room.end.x-36.0)
+			_add_box(Rect2(x-36.0,_room.position.y,72.0,_room.size.y+1.0),0.06,38)
 		Move.BLOOD_GATES: _plan_gates()
 		Move.MOON_HEW: _plan_hew()
 		Move.RUNE_CEILING: _plan_ceiling(false)
 		Move.THUNDER_MARK:
 			var last := _move_index == _moves.size() - 1
+			_has_echo = boss._active_boss_nodes.size() == 2
+			if not last:
+				_first_altar = _counter_side
+				if boss._active_boss_nodes.size() == 1:
+					_first_altar = signf(to_local(boss._active_boss_nodes[0].hit_position()).x)
+			_calling_altar = -_first_altar if last else _first_altar
+			if not _has_echo: _duration += 0.10
 			if last and boss.hp <= boss.max_hp * 0.36: _duration = 0.45
-			var half_width := 34.0 if last else 30.0
+			var half_width := (34.0 if last else 30.0) - (2-boss._active_boss_nodes.size())*3.0
 			var x := clampf(_focus.x, _room.position.x + half_width, _room.end.x - half_width)
 			_add_box(Rect2(x - half_width, _room.position.y, half_width * 2.0, _room.size.y + 1.0),
 				0.0, 43 if last else 39)
@@ -305,6 +365,7 @@ func _expose_core() -> void:
 	cycle += 1
 	elapsed = 0.0
 	_duration = _profile.open_time
+	if boss.kind == STORM: _duration += 0.19 * (2 - boss._active_boss_nodes.size())
 	_charged_lane = Rect2()
 	_clear_shots()
 	_shots.clear()
@@ -321,7 +382,7 @@ func _plan_ceiling(silk: bool) -> void:
 	# Reverse the sweep on the next cycle. Keep one continuous break in the curtain.
 	var sweep := _counter_side if cycle%2 == 0 else -_counter_side
 	var gap := clampf(_focus.x - sweep * (78.0 if silk else 69.0),left+36,right-36)
-	for wave in (4 if silk else 3):
+	for wave in (3 if silk else 2):
 		var x := left + fposmod(cycle * 9.0 + wave * (13.0 if silk else 24.0), stride)
 		while x < right:
 			if absf(gap - x) > (31.0 if silk else 34.0):
@@ -330,26 +391,21 @@ func _plan_ceiling(silk: bool) -> void:
 				_add_shot(Vector2(x, _room.position.y + 6.0), Vector2(0, 305.0 + wave * 36.0),
 					wave * 0.17 + lag, 1.20, 19 if silk else 25, true)
 			x += stride
-	if not silk:
+	if not silk and not boss._active_boss_nodes.is_empty():
 		var side := _counter_side
 		var pitch := clampf(_focus.y - 14.0, _room.position.y + 30.0, -15.0)
 		for flank: float in [-side, side]:
+			if boss._active_boss_nodes.size() == 1 and signf(to_local(boss._active_boss_nodes[0].hit_position()).x) != flank: continue
 			var mouth := Vector2(flank * 59.0, -105.0)
 			var line := mouth.direction_to(Vector2(_focus.x + flank * 54.0, pitch))
-			for offset: float in [-0.39, -0.25, -0.12, 0.0, 0.14, 0.26, 0.40]:
+			for offset: float in [-0.36, -0.16, 0.0, 0.18, 0.38]:
 				var speed := line.rotated(offset) * 263.0
-				_add_shot(mouth, speed, 0.34 if flank == -side else 0.54, 0.96, 24, false)
+				_add_shot(mouth, speed, 0.31 if flank == -side else 0.58, 0.96, 24, false)
 
 
-func _plan_snare() -> void:
-	var body := _focus - Vector2(0, 14.0)
+func _shelf_above(body: Vector2) -> Rect2:
 	var world := boss.tile_world
 	var under := world.world_to_tile(to_global(body))
-	var left := body.x - 42.0
-	var right := body.x + 42.0
-	var low := minf(1.0, body.y + 14.0)
-	var high := maxf(_room.position.y, low - 31.0)
-	# Trace upwards to the nearest actual brick row the hunter is sheltering beneath.
 	for y in range(under.y - 1, 1, -1):
 		if world.get_tile(under.x, y) != TileWorld.T_BRICK_PLATFORM: continue
 		var first := under.x
@@ -358,19 +414,33 @@ func _plan_snare() -> void:
 		while world.get_tile(last, y) == TileWorld.T_BRICK_PLATFORM: last += 1
 		var size := float(TileWorld.TILE_SIZE)
 		var brick := to_local(world.tile_to_world_center(first, y)) - Vector2.ONE * (size * 0.5)
-		left = brick.x
-		right = brick.x + (last - first) * size
-		break
+		return Rect2(brick,Vector2((last-first)*size,size))
+	return Rect2()
+
+
+func _plan_snare() -> void:
+	var body := _focus - Vector2(0, 14.0)
+	var shelf := _shelf_above(body)
+	var left := shelf.position.x if shelf.has_area() else body.x - 42.0
+	var right := shelf.end.x if shelf.has_area() else body.x + 42.0
+	var low := minf(1.0, body.y + 14.0)
+	var high := maxf(_room.position.y, low - 31.0)
 	var area := Rect2(left, high, right - left, low - high).intersection(_room.grow_individual(0, 0, 0, 1))
 	_add_box(area, 0.58, 30)
 
 
 func _plan_leg(at: Vector2, impact_at: float, warned_at := 0.0) -> void:
+	_last_claw_side *= -1.0
 	var x := clampf(at.x, _room.position.x + 36.0, _room.end.x - 36.0)
 	var bottom := clampf(at.y + 16.0, _room.position.y + 49.0, 1.0)
+	var shelf := _shelf_above(at - Vector2(0,14)) if cycle > 0 and move == Move.LEG_STAMPS else Rect2()
+	if shelf.has_area():
+		var edge := shelf.position.x if x <= shelf.get_center().x else shelf.end.x
+		x = clampf(edge,_room.position.x+36.0,_room.end.x-36.0)
 	# Swing on the ceiling rig towards each committed strike. The mark stays fixed.
 	_swoop(clampf(x*.62,-124,124),.40)
 	_add_box(Rect2(x - 36.0, bottom - 56.0, 72.0, 56.0), impact_at, 33, warned_at)
+	if shelf.has_area(): return # leave the opposite exit free from scatter
 	for side: float in [-1.0, 1.0]:
 		var origin := Vector2(x + side * 17.0, bottom - 17.0)
 		_add_shot(origin, Vector2(side * 207, -130.0), impact_at + 0.05, 0.43, 19, false)
@@ -461,21 +531,22 @@ func _advance_attack() -> void:
 		if not shot.fired and elapsed >= shot.delay:
 			shot.fired = true
 			_fire_shot(shot)
+	var struck := false
 	for mark in _marks:
 		if mark.fired or elapsed < mark.delay: continue
 		mark.fired = true
-		if move == Move.THUNDER_MARK and _move_index == 1:
-			_charged_lane = mark.box
-		elif mark.warned_at > 0.0:
+		if move == Move.THUNDER_MARK and _move_index == 1 and _has_echo and not boss._active_boss_nodes.is_empty():
+			_charged_lane = Rect2(mark.box.position.x, -29.0, mark.box.size.x, 30.0)
+		if not struck:
 			var at := mark.box.get_center() if mark.axis.is_empty() else mark.axis[0].lerp(mark.axis[1], 0.5)
-			AudioManager.play_sfx_at(MOVES[move][4], to_global(at), -4.0, 0.045, 540.0)
-		if move != Move.THUNDER_MARK:
+			AudioManager.play_sfx_at(MOVES[move][4], to_global(at), -3.0, 0.045, 540.0)
 			Fx.directional_shake(get_tree(), _axis(), 5.0, 0.13)
+			struck = true
 		if hunter == null or not mark.contains(to_local(hunter.global_position - Vector2(0, 14))): continue
 		var center := mark.box.get_center().x if mark.axis.is_empty() else _focus.x
 		var push := signf(to_local(hunter.global_position).x - center)
 		var hit := hunter.take_ballistic_damage(roundi(mark.damage * boss._arena_damage), 14.0, boss.attack_pen,
-			Vector2(push * 145.0, -151.0), MOVES[move][2], null, PlayerSide.Impact.NORMAL, _axis(), _profile.strike)
+			Vector2(push * 145.0, -151.0), MOVES[move][2], null, PlayerSide.Impact.NORMAL, _axis(), _profile.strike,0.0,false,boss.combat_rank())
 		if hit: CombatFeedback.apply_local_hitstop(boss, [hunter], 0.052)
 
 
@@ -496,11 +567,13 @@ func _fire_shot(plan: Shot) -> void:
 func _action_pulse() -> float:
 	if beat == Beat.WINDUP: return smoothstep(0.18, 1.0, elapsed / _duration)
 	if beat != Beat.ACTIVE: return 0.0
-	var last := 0.0
+	var last := -1.0
 	for mark in _marks:
 		if mark.fired: last = maxf(last, mark.delay)
-	for shot in _shots:
-		if shot.fired: last = maxf(last, shot.delay)
+	if move in [Move.BLOOD_GATES, Move.WEB_RAIN, Move.RUNE_CEILING]:
+		for shot in _shots:
+			if shot.fired: last = maxf(last, shot.delay)
+	if last < 0.0: return 0.0
 	return 1.0 - smoothstep(0.03, 0.26, elapsed - last)
 
 
@@ -523,13 +596,36 @@ func _pose_art() -> void:
 	_regalia.resting = beat == Beat.OPEN
 	_regalia.power = kick if beat == Beat.WINDUP else 0.0
 	_regalia.recoil = kick if beat == Beat.ACTIVE else 0.0
+	var rig := _regalia.rig
+	rig.gesture = &""
+	rig.side = _counter_side
+	if beat in [Beat.WINDUP,Beat.ACTIVE]:
+		match move:
+			Move.WEB_RAIN: rig.gesture = &"curtain"
+			Move.LEG_STAMPS, Move.PINCER:
+				rig.gesture = &"pinch" if move == Move.PINCER and _marks.size() == 2 else &"claw"
+				rig.side = _last_claw_side
+			Move.BLOOD_GATES: rig.gesture = &"gates"
+			Move.MOON_HEW:
+				rig.gesture = &"diagonal"
+				if _marks.size() > 1: rig.side = -_counter_side
+			Move.FALLING_ROSE: rig.gesture = &"plunge"
+			Move.LOW_SWEEP: rig.gesture = &"sweep"
+			Move.THUNDER_MARK:
+				rig.gesture = &"thunder"
+				rig.side = _calling_altar
+		if beat == Beat.ACTIVE and move != Move.WEB_RAIN:
+			for mark in _marks:
+				if not mark.fired:
+					_regalia.power = 1.0 if mark.warned_at == 0.0 else smoothstep(mark.warned_at,mark.delay-.05,elapsed)
+					break
 	_pose.set_shader_parameter("energy", kick if beat != Beat.OPEN else 0.35)
 
 
 func _draw() -> void:
 	if not is_instance_valid(boss): return
 	if beat == Beat.MORPH: return
-	if boss.kind == SILK: _draw_silk_threads()
+	if boss.kind == SILK and beat != Beat.OPEN: _draw_claws()
 	if boss.kind == BLOOD and _glide_elapsed < _glide_length:
 		# The trail ends at the moving shoulders, well above the diagonal danger band.
 		var shoulder := Vector2(_body_x(),-_blood_lift()-114)
@@ -548,28 +644,72 @@ func _draw() -> void:
 	_draw_core()
 
 
-func _draw_silk_threads() -> void:
-	var lift := _silk_lift()
-	for i in 7:
-		var side := i - 3
-		var base := Vector2(_body_x() + float(side) * 32.0, -lift - 102.0 + absf(side) * 12.0)
-		var ceiling := Vector2(float(side) * 57.0, _room.position.y)
-		var knots := PackedVector2Array([ceiling, ceiling.lerp(base, 0.70) + Vector2(8, 0), base])
-		draw_polyline(knots, Color("#342340", 0.74), 4)
-		draw_polyline(knots, Color(_tint, 0.47), 1.5)
+func _draw_claws() -> void:
+	if move not in [Move.PINCER,Move.LEG_STAMPS]: return
+	for mark in _marks:
+		var remaining := _time_before_release(mark.delay)
+		if remaining < -0.24 or remaining > 0.66: continue
+		var point := mark.box.get_center()
+		var side := signf(point.x-_focus.x) if move == Move.PINCER and mark.warned_at == 0.0 else _last_claw_side
+		var joint := Vector2(_body_x() + side*48.0,-_silk_lift()-69.0)
+		var extension := (1.0-smoothstep(0.0,0.13,remaining))*smoothstep(-0.24,-0.06,remaining)
+		var tip := joint.lerp(point,extension)
+		if extension < 0.08:
+			var a := 0.45 + 0.25 * sin(remaining*24.0)
+			for i in 5:
+				var glint := joint.lerp(point,(i+0.5)*0.2)
+				draw_rect(Rect2(glint.round(),Vector2(2,2)),Color(_tint,a))
+			continue
+		var knee := joint.lerp(tip,0.41) + Vector2(side*32,-12)*extension
+		_talon(joint,knee,-side,extension)
+		_talon(knee,tip,side,extension)
+		if mark.fired: BURST.flare(self,tip,7.0*extension,Color("fff6d2"),extension)
+
+
+func _talon(start: Vector2, end: Vector2, side: float, a: float) -> void:
+	# Articulated spectral plates with a bright leading edge, tapering to a point.
+	var length := start.distance_to(end)
+	if length < 2.0: return
+	var axis := start.direction_to(end)
+	var edge := axis.orthogonal()*side
+	var width := minf(5.5,length*.13)
+	draw_circle(start,width,Color("905baf",a))
+	draw_circle(start,width*.54,Color("f6c3ff",a))
+	for i in 6:
+		var u := i / 6.0
+		var v := (i+1) / 6.0
+		var p := start.lerp(end,u)+edge*width*sin(u*PI)*1.6
+		var q := start.lerp(end,v)+edge*width*sin(v*PI)*1.6
+		var w := width * (1.0-u)
+		var z := width * (1.0-v)
+		draw_line(p,q,Color("c175e3",a*.75),w*1.8)
+		draw_line(p+edge*w*.6,q+edge*z*.6,Color("ffe7fc",a),1.6)
+		if i==1 or i==3:
+			draw_colored_polygon(PackedVector2Array([p,q,p-edge*(2.2*w)]),Color("de9bfb",a))
 
 
 func _draw_totem_links() -> void:
 	for node in boss._active_boss_nodes:
 		if not is_instance_valid(node): continue
 		var target := to_local((node as ShootableProp).hit_position())
-		var head := Vector2(signf(target.x) * 23.0, -54.0)
-		var bend := head.lerp(target, 0.52) + Vector2(0.0, -7.0)
-		var line := PackedVector2Array([head, bend, target])
-		draw_polyline(line, Color("#27344c", 0.82), 3.0)
-		draw_polyline(line, Color(_tint, 0.42), 1.5)
-		var at := head.lerp(target, 1.0 - fposmod(elapsed * 0.88, 1.0))
-		draw_circle(at, 2.0, Color("#eaf4ff", 0.8))
+		var side := signf(target.x)
+		var lead := _calling_altar
+		if move == Move.RUNE_CEILING:
+			lead = -_counter_side if elapsed < _duration*.5 else _counter_side
+		if side != lead: continue
+		# A single moving spark travels from the shield to the committed altar.
+		var charge := smoothstep(0.0,_duration,elapsed) if beat == Beat.WINDUP else 1.0
+		var alpha := (.46 + .5*charge) if beat == Beat.WINDUP else 1.0-smoothstep(0.,.24,elapsed)
+		if alpha <= 0.0: continue
+		for i in 5:
+			var light := Vector2(side*(31.0 + 7.0*sin(i*PI/4)), -59.0-i*7.0)
+			draw_circle(light,1.7,Color("ffdb83",alpha*smoothstep(i*.10,i*.10+.24,charge)))
+		var head := Vector2(side * 37.0, -77.0)
+		var at := head.lerp(target,charge) - Vector2(0,14*sin(PI*charge))
+		BURST.glow(self,at,Vector2(27,27),_tint,alpha)
+		BURST.flare(self,at,3.3,Color.WHITE,alpha)
+		BURST.glow(self,target,Vector2(44,44),_tint,alpha*charge)
+		if charge > .01: draw_arc(target,11.0,-PI*.5,TAU*charge-PI*.5,24,Color("e0faff",alpha),1.2)
 
 
 func _time_before_release(delay: float) -> float:
@@ -593,8 +733,15 @@ func _draw_shot_marks() -> void:
 
 func _draw_hazard(mark: Hazard) -> void:
 	if not mark.fired:
-		var pulse := WARNING.intensity(_time_before_release(mark.delay))
-		if mark.axis.is_empty():
+		var lead := _duration + mark.delay if beat == Beat.WINDUP else mark.delay - mark.warned_at
+		if mark.warned_at <= 0.0 and beat == Beat.ACTIVE: lead = MOVES[move][0] + mark.delay
+		var pulse := WARNING.intensity(_time_before_release(mark.delay),lead)
+		if move == Move.THUNDER_MARK:
+			draw_rect(mark.box,Color("94e4ff",pulse*.12))
+			draw_rect(mark.box,Color("f4eded",pulse),false,1.5)
+			var foot := Vector2(mark.box.get_center().x,-4.0)
+			draw_arc(foot,mark.box.size.x*.45,PI,TAU,20,Color("82e2ff",pulse),2)
+		elif mark.axis.is_empty():
 			WARNING.area(self, mark.box, pulse)
 		else:
 			WARNING.band(self, mark.axis[0], mark.axis[1], mark.width, pulse)
@@ -605,6 +752,15 @@ func _draw_hazard(mark: Hazard) -> void:
 		var a := mark.axis[0]
 		var b := mark.axis[1]
 		BURST.cut(self,a,b,mark.width,fade)
+		return
+	if move == Move.LOW_SWEEP:
+		var mid := mark.box.get_center().y
+		BURST.cut(self,Vector2(mark.box.position.x,mid),Vector2(mark.box.end.x,mid),mark.box.size.y,fade)
+		return
+	if move == Move.FALLING_ROSE:
+		var x := mark.box.get_center().x
+		BURST.cut(self,Vector2(x,mark.box.position.y),Vector2(x,mark.box.end.y),mark.box.size.x,fade)
+		ART.paint(self,boss.kind,3,Rect2(x-31,-39,62,39),fade*.73)
 		return
 	if move == Move.WEB_RAIN:
 		_draw_snare(mark.box, fade)
@@ -622,8 +778,7 @@ func _draw_snare(area: Rect2, energy: float) -> void:
 	for row in 3:
 		var y := area.position.y + (row + 1) * area.size.y / 4.0
 		var knots := PackedVector2Array([Vector2(area.position.x, y), Vector2(at.x, y + (row - 1) * 4.0), Vector2(area.end.x, y)])
-		draw_polyline(knots, Color("#38203d", energy), 4)
-		draw_polyline(knots, ink, 2)
+		draw_polyline(knots, Color(ink,energy*0.66), 1)
 		draw_circle(knots[1], 3.0, ink)
 	ART.paint(self, boss.kind, 1, area, energy * 0.84)
 
@@ -632,13 +787,15 @@ func _draw_charged_lane() -> void:
 	var ink := Color("#bdeaff")
 	var width := _charged_lane.size.x
 	var base := Vector2(_charged_lane.get_center().x, _charged_lane.end.y - 1.0)
+	# Residual charge sits on the floor. Its damage and arcs occupy the same
+	# low rectangle so jumping clears both.
 	for i in 3:
 		var pieces := PackedVector2Array()
-		for point in 10:
-			var x := base.x + (i - 1) * width * 0.28 + sin(elapsed * 31.0 + point * 7.0 + i) * 6.0
-			pieces.append(Vector2(x, lerpf(base.y, _charged_lane.position.y, point / 9.0)).round())
-		draw_polyline(pieces, Color("#476ea9", 0.68), 4)
-		draw_polyline(pieces, Color(ink, 0.42), 1)
+		for point in 6:
+			var x := _charged_lane.position.x + width*(i + .17*point)/3.0
+			var height := 2.0 + absf(sin(point*4.3+floorf(_regalia.clock*22)+i*7.0))*15.0
+			pieces.append(Vector2(x,base.y-height).round())
+		draw_polyline(pieces,Color(ink,0.81),1.5)
 	ART.paint(self, boss.kind, 3, Rect2(base - Vector2(width * 0.5, 24), Vector2(width, 24)), 0.72)
 
 
@@ -655,10 +812,12 @@ func _draw_cast() -> void:
 				ART.paint(self, boss.kind, 1, gate, pulse)
 		return
 	elif boss.kind == BLOOD:
-		at.y = -143.0
+		at = Vector2(_body_x()+_counter_side*51.0,-_blood_lift()-94.0)
+	elif boss.kind == STORM:
+		at = Vector2(_body_x()+71.0,-132.0)
 	BURST.gather(self,boss.kind,at,pulse if beat==Beat.WINDUP else 1.0-pulse,beat==Beat.ACTIVE)
-	var size := Vector2(55, 57) * (0.68 + pulse * 0.43)
-	ART.paint(self, boss.kind, 0 if beat == Beat.WINDUP else 1, Rect2(at - size * 0.5, size), pulse * 0.88)
+	var size := Vector2(43, 45) * (0.68 + pulse * 0.43)
+	ART.paint(self, boss.kind, 0 if beat == Beat.WINDUP else 1, Rect2(at - size * 0.5, size), pulse * 0.73)
 
 
 func _draw_core() -> void:

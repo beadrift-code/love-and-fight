@@ -6,6 +6,9 @@ signal closed
 const Pages := preload("res://scripts/ui/system_menu_pages.gd")
 var is_raid_mode := false
 var _pages: Pages
+var _moves: VBoxContainer
+var _direct_moves := false
+var _moves_focus: Button
 var _resume_btn: Button
 var _menu_btn: Button
 var _quit_btn: Button
@@ -48,10 +51,13 @@ func _ready() -> void:
 	body.add_child(_pages)
 	_pages.build("游戏")
 	_resume_btn = _action(_pages.actions,"继续游戏",close_modal,true)
+	_moves_focus = _action(_pages.actions,"武器招式表　K",_show_moves)
 	_menu_btn = _action(_pages.actions,"返回主菜单",_ask.bind("menu"))
 	_quit_btn = _action(_pages.actions,"退出游戏",_ask.bind("quit"))
 
 	_confirm = InventorySkin.column(body,8)
+	_moves = InventorySkin.column(body,4)
+	_moves.hide()
 	InventorySkin.rule(_confirm)
 	_question = InventorySkin.heading(_confirm,"sealed","")
 	InventorySkin.menu_caption(_question)
@@ -75,6 +81,8 @@ func _action(parent: Control, caption: String, callback: Callable, primary := fa
 func open_modal(raid_mode := false) -> void:
 	if visible: return
 	is_raid_mode = raid_mode
+	_direct_moves = false
+	_moves.hide()
 	_leaving = false
 	_confirm_action = ""
 	_confirm.hide()
@@ -87,6 +95,53 @@ func open_modal(raid_mode := false) -> void:
 	if DisplayServer.get_name() != "headless":
 		Input.set_custom_mouse_cursor(null,Input.CURSOR_ARROW)
 	get_tree().paused = true
+
+
+func open_moves(raid_mode: bool) -> void:
+	open_modal(raid_mode)
+	_direct_moves = true
+	_show_moves()
+
+
+func _show_moves(other := false) -> void:
+	for child in _moves.get_children():
+		_moves.remove_child(child)
+		child.queue_free()
+	_pages.hide()
+	_moves.show()
+	var current: ItemInstance = GameState.equip_slots.get("secondary" if other else "primary")
+	var data := current.combat_definition() if current != null else {}
+	var top := InventorySkin.row(_moves,8)
+	var title := InventorySkin.heading(top,"primary","招式表  ·  " + str(data.get("name","徒手")))
+	InventorySkin.menu_caption(title)
+	title.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if GameState.equip_slots.secondary != null:
+		InventorySkin.action(top,"查看主手" if other else "查看副手",_show_moves.bind(not other))
+	var back := InventorySkin.action(top,"返回",_back)
+	back.grab_focus()
+	InventorySkin.rule(_moves)
+	var table := GridContainer.new()
+	table.columns = 3
+	table.add_theme_constant_override("h_separation",14)
+	table.add_theme_constant_override("v_separation",3)
+	_moves.add_child(table)
+	var rows := PlayerSide.Moves.rows(data)
+	rows.push_front(["按键","招式","体力"])
+	for i in rows.size():
+		var info: Array = rows[i]
+		for col in 3:
+			var ink: Color = InventorySkin.GOLD if i == 0 else [InventorySkin.SILVER,InventorySkin.PAPER,InventorySkin.SAFE][col]
+			var words := str(info[col])
+			if i > 0 and col == 2 and not info[col] is String:
+				words = str(roundi(float(info[col])))
+				if i == rows.size()-1: words += " / %d" % (int(info[col])+8)
+			var label := InventorySkin.label(table,words,ink)
+			InventorySkin.menu_caption(label)
+			label.custom_minimum_size.x = [170,174,58][col]
+			if col == 2: label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	InventorySkin.rule(_moves)
+	InventorySkin.label(_moves,"空格跳跃　·　W / ↑ 攀绳　·　A / D 或 ← / → 移动　·　X 切换　·　F 钩爪消耗 6",InventorySkin.SILVER)
+	InventorySkin.label(_moves,PlayerSide.Moves.hint(data),InventorySkin.MUTED)
 
 
 func close_modal() -> void:
@@ -138,7 +193,13 @@ func _commit() -> void:
 
 func _back() -> void:
 	if _leaving: return
-	if _confirm.visible: _cancel()
+	if _moves.visible:
+		if _direct_moves: close_modal()
+		else:
+			_moves.hide()
+			_pages.show()
+			_moves_focus.grab_focus()
+	elif _confirm.visible: _cancel()
 	elif _pages.settings_open:
 		_pages.set_page(false)
 		_resume_btn.grab_focus()
@@ -151,6 +212,10 @@ func _on_backdrop_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
+	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_K and not _confirm.visible:
+		if _moves.visible: _back()
+		else: _show_moves()
+		get_viewport().set_input_as_handled()
+	elif visible and event.is_action_pressed("ui_cancel"):
 		_back()
 		get_viewport().set_input_as_handled()

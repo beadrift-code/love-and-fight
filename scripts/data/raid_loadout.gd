@@ -5,7 +5,7 @@ const PRESETS := {
 	"light": {"name":"轻装快搜", "gear":["wpn_shortsword","","pick_copper","","","legs_t1_cloth","rig_scout","bag_t1_satchel"],
 		"supplies":{"item_torch":8,"med_bandage":2}},
 	"patrol": {"name":"常规清矿", "gear":["wpn_crossbow","wpn_shortsword","pick_iron","helm_t2_steel","arm_hunter_coat","legs_t2_iron","rig_scout","bag_delver"],
-		"supplies":{"item_torch":12,"med_bandage":2,"pot_heal":1,"ammo_lead":30}},
+		"supplies":{"item_torch":12,"med_bandage":2,"pot_heal":1,"ammo_bolt":30}},
 	"siege": {"name":"重甲攻坚", "gear":["wpn_mlock_t5_dragoon","wpn_bloodsword","pick_mithril","helm_t4_inquisitor","arm_inquisitor_plate","legs_t4_plate","rig_t4_commando","bag_darkmoon"],
 		"supplies":{"item_torch":12,"med_bandage":4,"pot_heal":2,"ammo_silver_ap":36}},
 }
@@ -84,6 +84,7 @@ func _prepare(preset: Dictionary, insure: bool) -> Dictionary:
 			gear[slot] = ItemInstance.create(id)
 			gear[slot].cost_basis = _buy(id,1,"smith")
 		else: owned += 1
+	if not GameState.valid_hands(gear.primary,gear.secondary): return _failure("盾牌须与刀、剑或钉锤搭配")
 	# This source holds items in transit while the two hands, carriers and warehouse trade places.
 	var outgoing := GridInventory.new()
 	stock.push_front(outgoing)
@@ -98,7 +99,7 @@ func _prepare(preset: Dictionary, insure: bool) -> Dictionary:
 			magazines[slot] = mag
 			loaded.erase(uid)
 		else:
-			magazines[slot] = {"count":0, "ammo_id":"ammo_lead"}
+			magazines[slot] = {"count":0, "ammo_id":ItemDB.default_ammo(weapon)}
 	for mag: Dictionary in loaded.values():
 		if int(mag.count) > 0: outgoing.items.append(ItemInstance.create(mag.ammo_id,mag.count))
 	outgoing.items.append_array(available.values())
@@ -165,7 +166,11 @@ func _take_gear(id: String, available: Dictionary) -> ItemInstance:
 
 func _buy(id: String, count: int, merchant: String) -> int:
 	var data := ItemDB.get_item(id)
-	if int(data.get("req_rep",1)) > GameState.get_merchant_level(merchant) and locked.is_empty():
+	# Only purchases are gated. Reusing an owned or recovered piece is always legal.
+	var gate := GameState.merchant_gear_requirement(id)
+	if locked.is_empty() and not str(gate.get("reason","")).is_empty():
+		locked = "%s未解锁 · %s" % [data.name,gate.reason]
+	elif int(data.get("req_rep",1)) > GameState.get_merchant_level(merchant) and locked.is_empty():
 		locked = "%s需%s声望 %d" % [data.name,"巴林" if merchant == "smith" else "药商",int(data.req_rep)]
 	var cost := maxi(1,roundi(float(data.price)*count*(1.0-discount)))
 	purchases[merchant] += cost
@@ -182,7 +187,7 @@ func _supply(id: String, target: int) -> bool:
 		need = maxi(0,need)
 		for slot: String in ["primary","secondary"]:
 			var weapon: ItemInstance = gear[slot]
-			if weapon == null: continue
+			if weapon == null or id not in ItemDB.ammunition(weapon): continue
 			var mag: Dictionary = magazines[slot]
 			var room := maxi(0,weapon.magazine_capacity()-int(mag.count))
 			if room == 0: continue

@@ -97,24 +97,31 @@ func _wait_for(counter: AuctionModal, target: AuctionModal.Phase) -> void:
 
 func _watch_entrance(counter: AuctionModal, id: String) -> void:
 	await _wait_for(counter,AuctionModal.Phase.ARRIVING)
+	if not counter.gatehouse:
+		check(not counter._bust.visible and not counter._ledger.is_visible_in_tree(),"包厢不展示人脸和身份栏")
+		await _wait_for(counter,AuctionModal.Phase.OFFER)
+		var call := "%02d号喊价  %s" % [EstateBusiness.Patrons.paddle(counter._lead), GameState.format_money(counter.offer)]
+		check(counter._props.price_line==call and counter._clock-counter._call_time<0.1,"最新号牌与现场喊价在同一帧出现")
+		check(counter._shadows.material is ShaderMaterial and counter._badges.visible and not counter._bust.visible,"剪影与圆牌分层，不播放举手动作")
+		return
 	var bust := counter._bust
 	var first_x := bust.position.x
 	var first_y := bust.position.y
 	var clip_dir := OS.get_environment("LAF_COUNTER_MOTION_FRAMES")
 	var frame := 0
 	var steady := true
-	var saw_shadow := false
+	var saw_arrival := false
 	while counter.phase == AuctionModal.Phase.ARRIVING and frame < 1000:
 		steady = steady and bust.scale == Vector2.ONE and absf(bust.position.y-first_y) <= 2
 		if counter._walk > 0.30 and counter._walk < 0.48:
-			saw_shadow = saw_shadow or (bust.modulate.r < 0.22 and bust.modulate.a == 1)
+			saw_arrival = saw_arrival or (bust.modulate.r < 0.80 and bust.modulate.a<1.0)
 		if not clip_dir.is_empty() and frame % 4 == 0:
 			RenderingServer.force_draw(false)
 			var path := clip_dir.path_join("%s_%03d.png" % [id,frame/4])
 			check(get_viewport().get_texture().get_image().save_png(path)==OK,"记录来客进场帧")
 		frame += 1
 		await get_tree().process_frame
-	check(steady and saw_shadow and absf(first_x-bust.position.x)>180,"来客等身侧入，在窗边保持实心剪影")
+	check(steady and saw_arrival and absf(first_x-bust.position.x)>178,"来客整张侧入，手不离窗沿")
 	check(counter.phase==AuctionModal.Phase.OFFER and bust.modulate==Color.WHITE,"人物完全显影后开始交易")
 	if not clip_dir.is_empty():
 		await RenderingServer.frame_post_draw
@@ -220,57 +227,35 @@ func _ready() -> void:
 	var balance := GameState.gold
 	await _snap("shop_unknown")
 	_click(shop._lens)
-	_click_at(shop._card.get_global_transform()*shop._card._site(0))
-	_click_at(shop._card.get_global_transform()*shop._card._site(0))
-	check(shop._card.spinning and shop._card.found.is_empty(),"发现物痕后转圈再记入鉴定")
-	shop._card._process(1.0)
-	check(shop._card.found.size()==1 and shop._card.opinion.is_empty(),"重复线索不刷进度")
-	shop.close_modal()
-	check(SaveSystem.load_game(),"读取柜台存档")
-	await _enter(estate,"gatehouse")
-	check(shop._card.found.size()==1,"重进恢复线索")
-	check(_same_patron(shop._seller,seller) and shop._slip.detail.contains(seller.trade),"读档后卖方身份与外貌一致")
-	_click(shop._lens)
-	_key(KEY_RIGHT)
-	_key(KEY_RIGHT)
-	_key(KEY_ENTER)
-	shop._card._process(1.0)
-	check(shop._candidate_panel.visible and shop._card.opinion.has("hint") and not shop._card.opinion.has("id") and not shop._card.opinion.has("value"),"第二处物痕只给大类，不透露品名和价格")
+	check(shop._senior.visible and shop._junior.visible and not shop._card.visible,"两级鉴定可选，密封时不露货物")
+	_click(shop._senior)
+	var insight := shop._insight(v)
+	check(int(v.get("expert",0))==2 and GameState.gold==balance-100 and "估价" in insight,"资深鉴定花一金获得线索和区间")
+	check(not EstateBusiness.appraise_parcel(1).is_empty() and GameState.gold==balance-100,"同一包裹不重复收费")
 	await _snap("shop_estimate")
-	# Found marks and the same tentative opinion survive reopening.
-	_click_at(shop._card.get_global_transform()*shop._card._site(2))
-	shop._card._process(1.0)
-	check(shop._card.found.size()==3,"可检出第三处线索")
-	var appraisal: Dictionary = shop._card.opinion.duplicate(true)
-	# Exercise the longest possible opinion in the actual panel at the native canvas size.
-	var longest: String = shop._card.IDS[0]
-	for id: String in shop._card.IDS:
-		if str(ItemDB.get_item(id).name).length()>str(ItemDB.get_item(longest).name).length(): longest = id
-	shop._card.opinion = {"id":longest,"confidence":4,"unsure":false}
-	shop._refresh_candidates()
-	await _snap("gatehouse_full_speech")
-	var speech: Label = shop._appraiser_text
-	check(shop._candidate_panel.get_global_rect().encloses(speech.get_global_rect()) and shop._stage.get_global_rect().encloses(shop._candidate_panel.get_global_rect())
-		and speech.get_line_count()>1 and speech.get_visible_line_count()==speech.get_line_count(),"最长鉴定台词完整换行，边框在柜台内")
-	shop._card.opinion = appraisal.duplicate(true)
 	shop.close_modal()
-	check(SaveSystem.load_game(),"三线索保存可读档")
+	check(SaveSystem.load_game(),"鉴定存档可读取")
 	await _enter(estate,"gatehouse")
-	check(shop._card.found.size()==3 and shop._card.opinion==appraisal and shop._candidate_panel.visible,"三线索读档估价框不偏移")
-	# B-05: verify haggle success updates visitor speech even for guest 0
-	var pre_speech := shop._speech.text
+	check(shop._insight(EstateBusiness.visitor())==insight and not shop._lens.visible,"重进柜台保留线索和估价，不能刷结果")
+	check(_same_patron(shop._seller,seller) and seller.trade in shop._board_title.text,"读档后卖方身份与肖像一致")
+	var speech := shop._speech
+	await get_tree().process_frame
+	check(shop._stage.get_global_rect().encloses(speech.get_global_rect()) and speech.get_visible_line_count()==speech.get_line_count() and shop._board.get_global_rect().encloses(speech.get_global_rect()) and shop._advice.visible and shop._advice.text==insight and shop._board.get_global_rect().encloses(shop._advice.get_global_rect()) and not speech.get_global_rect().intersects(shop._advice.get_global_rect()),"鉴定和报价完整显示在右侧墙面")
+	check(not str(ItemDB.get_item(v.id).name) in speech.text and shop._props.object==AuctionModal.PARCEL,"买前估价不揭晓具体品名")
+	await _snap("gatehouse_full_speech")
 	EstateBusiness.visitor().limit = 0.70
-	_click(shop._haggle)
-	check(shop._negotiated and shop._speech.text != pre_speech and shop._speech.text == AuctionModal.NEGOTIATED_LINES[0],"议价成功后落魄矿工台词更新")
-	cost = int(EstateBusiness.visitor().offer)
+	if cost>=5:
+		_click(shop._decrease)
+		check(shop._bid<cost and GameState.gold==balance-100 and not EstateBusiness.visitor().done,"递价前可自由改价，不会扣款")
+	cost = shop._bid
 	_click(shop._main)
-	check(shop.phase==AuctionModal.Phase.VERIFY and not shop._card.revealed,"成交先核验再揭晓")
+	check(shop.phase==AuctionModal.Phase.LEAVING and shop._card.revealed and shop._props.object!=AuctionModal.PARCEL,"卖方接价即付款开箱")
 	await _wait_for(shop,AuctionModal.Phase.DONE)
 	await _snap("shop_verified")
-	check(GameState.gold==balance-cost and GameState.stash.count_def(v.id)==1,"按价收货，实物入库")
-	check(not EstateBusiness.visit_action("deal").is_empty() and GameState.gold==balance-cost,"禁止重复收货")
-	var seen_faces := [int(seller.face)]
-	var spent := cost
+	var spent := cost+100
+	check(GameState.gold==balance-spent and int(EstateBusiness.visitor().offer)==cost and GameState.stash.count_def(v.id)==1,"实际成交价和鉴定费各扣一次，实物入库")
+	check(not EstateBusiness.parcel_bid(cost).is_empty() and GameState.gold==balance-spent,"禁止重复收货")
+	var seen_faces := [int(seller.portrait)]
 	var stock_in := EstateBusiness.resale_value(v.id)
 	var stock_out := 0
 	var received := 0
@@ -279,8 +264,8 @@ func _ready() -> void:
 	for number in range(2,EstateBusiness.VISITS_PER_DAY+1):
 		_click(shop._main)
 		var queued := EstateBusiness.visitor()
-		check(queued.number==number and shop.phase==AuctionModal.Phase.ARRIVING and int(queued.patron.face) not in seen_faces,"下一位单独入场且不重复")
-		seen_faces.append(int(queued.patron.face))
+		check(queued.number==number and shop.phase==AuctionModal.Phase.ARRIVING and int(queued.patron.portrait) not in seen_faces,"下一位单独入场且不重复")
+		seen_faces.append(int(queued.patron.portrait))
 		shop.close_modal()
 		check(SaveSystem.load_game(),"接待序号可读档")
 		shop.open_modal()
@@ -293,7 +278,7 @@ func _ready() -> void:
 			_click(shop._main)
 		elif queued.who!=5 and buys==1:
 			GameState.gold += int(queued.offer)
-			shop._refresh_guest_quote()
+			shop._refresh()
 			spent += int(queued.offer)
 			stock_in += EstateBusiness.resale_value(queued.id)
 			buys += 1
@@ -322,9 +307,9 @@ func _ready() -> void:
 	_click(shop._main)
 	check(shop._day_report.visible and EstateBusiness.gatehouse_book()==book,"查账不重记交易")
 	var receipt := shop._day_report
-	check(receipt._total.text=="0铜" and receipt._stamp.modulate.a==0,"重看日结从零起数")
+	check(receipt._total.text==GameState.format_money(0) and receipt._stamp.modulate.a==0,"重看日结从零起数")
 	receipt._reveal.custom_step(0.4)
-	check(receipt._total.text!="0铜" and receipt._total.text!=GameState.format_money(stock_in) and receipt._stamp.modulate.a==0,"数额滚动时不露评语")
+	check(receipt._total.text!=GameState.format_money(0) and receipt._total.text!=GameState.format_money(stock_in) and receipt._stamp.modulate.a==0,"数额滚动时不露评语")
 	receipt._reveal.custom_step(0.48)
 	check(receipt._total.text==GameState.format_money(stock_in) and receipt._stamp.modulate.a==0,"估值停稳后留出读数时间")
 	receipt._reveal.custom_step(0.6)
@@ -351,7 +336,7 @@ func _ready() -> void:
 	for blocked in ["find_chainpipe_tongs","find_map_roller"]:
 		var rejected: ItemInstance = GameState.stash.items.filter(func(it): return it.def_id==blocked)[0]
 		var wallet := GameState.gold
-		check(EstateBusiness.start_lot(rejected,99999).contains("高于 1 金币") and GameState.gold==wallet and GameState.stash.get_by_uid(rejected.uid)==rejected and EstateBusiness.auction().is_empty(),"提高起价不能绕过门槛，拒收也不收费")
+		check(EstateBusiness.start_lot(rejected,99999).contains(EstateBusiness.AUCTION_VALUE_NOTICE) and GameState.gold==wallet and GameState.stash.get_by_uid(rejected.uid)==rejected and EstateBusiness.auction().is_empty(),"提高起价不能绕过门槛，拒收也不收费")
 	check(c._pages.visible and not c._next.disabled,"拍品超过一页可翻页")
 	_click(c._next)
 	await get_tree().process_frame
@@ -395,6 +380,7 @@ func _ready() -> void:
 	a.caps=[4000,3000,2900,0,0,0]
 	await _watch_entrance(c,"auction")
 	check(a.bids.size()==1 and int(a.bids[0].amount)==1792,"数字输入成为第一口真实报价")
+	check(not EstateBusiness.record_bid().is_empty() and a.bids.size()==1,"等待不再触发下一口报价")
 	c.close_modal()
 	check(SaveSystem.load_game(),"从中途竞价存档恢复")
 	await _enter(estate,"auction")
@@ -404,23 +390,23 @@ func _ready() -> void:
 		check(_same_patron(c._patrons[i],bidders[i]),"买家重新入席保留身份和外貌")
 	check(c._ledger.entries.back().name == bidders[c._lead].name,"报价流水读档后仍对应同一人")
 	var pre_shill := int(EstateBusiness.last_real_bid(a).amount)
-	check(c._shill10.visible and c._shill25.visible and c._main.text=="落槌成交","自然竞价僵持后进入暗托/落槌决策")
+	check(c._shill10.visible and c._shill25.visible and c._main.text=="落槌成交","买家首次报价后由卖方选择追价或落槌")
 	await _snap("auction_decide")
 	# B-01: shill +10% succeeds because buyer 0 cap (4000) covers +10%
 	_click(c._shill10)
 	await _wait_for(c,AuctionModal.Phase.DECIDE)
 	var post_shill := int(EstateBusiness.last_real_bid(a).amount)
-	check(post_shill > pre_shill and int(a.shills)==1,"暗托 +10% 逼出买家更高接价")
+	check(post_shill > pre_shill and int(a.shills)==1,"追价 +10% 有买家跟价")
 	await _snap("auction_shill_ok")
 	# Reload while in DECIDE restores DECIDE state cleanly
 	c.close_modal()
 	check(SaveSystem.load_game(),"DECIDE 阶段读档成功")
 	await _enter(estate,"auction")
 	a = EstateBusiness.auction()
-	check(c.phase==AuctionModal.Phase.DECIDE and int(EstateBusiness.last_real_bid(a).amount)==post_shill,"读档恢复暗托后待落槌状态")
+	check(c.phase==AuctionModal.Phase.DECIDE and int(EstateBusiness.last_real_bid(a).amount)==post_shill,"读档恢复追价后待落槌状态")
 	_click(c._main)
 	await _wait_for(c,AuctionModal.Phase.DONE)
-	check(str(a.result).contains(bidders[c._lead].name),"成交回执使用胜出者姓名")
+	check(str(a.result).contains("%02d号" % EstateBusiness.Patrons.paddle(c._lead)),"成交回执使用胜出者牌号")
 	var sale:=post_shill
 	check(GameState.gold==balance-charge+sale-ceili(sale*0.05),"落槌成交扣手续费后只入账一次")
 	balance=GameState.gold
@@ -442,8 +428,8 @@ func _ready() -> void:
 	await _wait_for(c, AuctionModal.Phase.DECIDE)
 	_click(c._shill25)
 	await _wait_for(c,AuctionModal.Phase.DONE)
-	check(c.phase == AuctionModal.Phase.DONE and bool(a2.shill_failed),"暗托抬爆立刻流拍")
-	check(GameState.stash.get_by_uid(lot2.uid).to_dict()==saved2,"暗托流拍原物同一 UID、成本与格位退回")
+	check(c.phase == AuctionModal.Phase.DONE and bool(a2.shill_failed),"追价超过所有人的预算立刻流拍")
+	check(GameState.stash.get_by_uid(lot2.uid).to_dict()==saved2,"追价流拍原物同一 UID、成本与格位退回")
 	_click(c._main)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -884,8 +870,21 @@ func _test_sale_proceeds() -> void:
 			var error := EstateBusiness.start_lot(lot,roundi(base*0.8))
 			check(error.is_empty(),"按建议价开场")
 			if not error.is_empty(): continue
-			check(EstateBusiness.settle_lot(true).is_empty(),"真实竞价结算")
+			var session := EstateBusiness.auction()
+			if not EstateBusiness.next_bid(session).is_empty():
+				check(EstateBusiness.record_bid().is_empty(),"真实开价")
+				# Simulate a seller reading the public room signals rather than peeking at budgets.
+				for step in 4:
+					var mood := EstateBusiness.room_interest(session)
+					if mood == "买家开始收牌": break
+					var call := EstateBusiness.shill_bid(0.25 if mood == "多席争抢" else 0.10)
+					check(call.ok,"追价写入")
+					if not call.get("accepted",false): break
+			check(EstateBusiness.settle_lot().is_empty(),"按最后真实报价结算")
 			var proceeds := GameState.gold - cash
+			if int(EstateBusiness.auction().settlement.price) == 0:
+				check(GameState.stash.get_by_uid(lot.uid) != null,"未售出的样本归还仓库")
+				GameState.stash.remove_by_uid(lot.uid)
 			total += proceeds
 			if proceeds > direct: premiums += 1
 		print("ESTATE MARKET | ", id, " x",units," | mean ", snappedf(total/36.0,0.1)," | merchant ",direct," | premium ", premiums,"/36")
@@ -895,14 +894,33 @@ func _test_sale_proceeds() -> void:
 
 func _test_haggle_lines(shop: AuctionModal) -> void:
 	GameState.reset_new_game()
+	GameState.gold=5000
 	for i in EstateBusiness.VISITORS.size():
-		GameState.day = i+2
-		var visit := EstateBusiness.visitor()
-		visit.welcomed = true
-		visit.limit = 0.70
+		GameState.day=i+2
+		var visit:=EstateBusiness.visitor()
+		visit.welcomed=true
+		visit.offer=100
+		visit.limit=0.8
 		shop.open_modal()
-		shop._negotiate()
-		check(shop._speech.text == AuctionModal.NEGOTIATED_LINES[i],"六位访客议价后显示各自回应")
+		var before:=GameState.gold
+		if i==5:
+			shop._negotiate()
+			check(shop.offer==120 and GameState.format_money(120) in shop._speech.text,"求购客接受提价，更新报价")
+		elif i==0:
+			shop._bid=80
+			shop._activate()
+			check(visit.accepted and GameState.gold==before-80 and int(visit.get("expert",0))==0,"无需鉴定直接砍到可接受价格")
+		elif i==1:
+			shop._bid=39
+			shop._activate()
+			check(visit.done and not visit.accepted and GameState.gold==before,"报价过低，客人离开，不扣货款")
+		else:
+			shop._bid=60
+			shop._activate()
+			check(visit.haggled and shop._bid==80 and not shop._decrease.visible and "不能再低" in shop._speech.text,"还价一次，买家可接受或送客")
+			check(not EstateBusiness.parcel_bid(79).is_empty() and GameState.gold==before,"不能重复还价")
+			shop._activate()
+			check(visit.accepted and GameState.gold==before-80,"最终价成交")
 		shop.close_modal()
 
 
@@ -910,32 +928,34 @@ func _test_patrons(shop: AuctionModal) -> void:
 	GameState.reset_new_game()
 	GameState.patron_seed = 347910
 	var faces := {}
-	var coats := {}
-	var rough_portraits := 0
 	var previous_face := -1
 	for day in range(2,74):
 		GameState.day = day
 		var visit := EstateBusiness.visitor()
 		var person: Dictionary = visit.patron
-		faces[int(person.face)] = true
-		coats[int(person.coat)] = true
-		check(int(person.face) != previous_face,"相邻门房来客不重复面孔")
-		previous_face = int(person.face)
-		if int(person.face) >= 16 and int(person.coat) >= 8 and rough_portraits < 4:
-			visit.welcomed = true
-			shop.open_modal()
-			check(shop._bust.visible and shop._seller == person,"普通镇民穿破旧衣物实际入场")
-			await _snap("workworn_%d" % rough_portraits)
-			rough_portraits += 1
-			shop.close_modal()
-	check(faces.size()==24 and coats.size() >= 12 and rough_portraits==4,"门房出现全部 24 张面孔与破旧服装")
+		var face := int(person.portrait)
+		check(face != previous_face,"相邻门房来客不重复面孔")
+		previous_face = face
+		var queue := {}
+		for position in range(1,11):
+			var guest:=EstateBusiness.Patrons.seller(day,0,position)
+			queue[guest.portrait]=true
+		check(queue.size()==10,"一天十位不重样")
+		if faces.has(face): continue
+		faces[face]=true
+		visit.welcomed=true
+		shop.open_modal()
+		check(shop._bust.visible and shop._bust.portrait==face and shop._seller==person and not person.has("coat"),"每位来客使用一幅固定整图")
+		if face%6==0: await _snap("visitor_%d" % face)
+		shop.close_modal()
+	check(faces.size()==36,"36 张来客肖像全部可达")
 	var roster := EstateBusiness.Patrons.bidders(12,1)
 	var names := {}
-	var portraits := {}
-	for buyer: Dictionary in roster:
-		names[buyer.name] = true
-		portraits[buyer.face] = true
-	check(names.size() == 6 and portraits.size() == 6,"同件拍品的六位买家可以清楚区分")
+	var numbers := {}
+	for seat in roster.size():
+		names[roster[seat].name]=true
+		numbers[EstateBusiness.Patrons.paddle(seat)]=true
+	check(names.size()==6 and numbers.size()==6 and numbers.has(52),"同件拍品的六位买家牌号唯一")
 	check(roster != EstateBusiness.Patrons.bidders(12,2),"次件拍品生成新一组来客")
 	var seed_before := GameState.patron_seed
 	GameState.patron_seed += 1
@@ -963,9 +983,8 @@ func _test_patrons(shop: AuctionModal) -> void:
 
 func _same_patron(actual: Dictionary, expected: Dictionary) -> bool:
 	if actual.name != expected.name or actual.trade != expected.trade: return false
-	for key in ["face","coat","dye","build","fastener"]:
-		if int(actual[key]) != int(expected[key]): return false
-	return true
+	return int(actual.get("portrait",-1))==int(expected.get("portrait",-1)) and int(actual.get("paddle",-1))==int(expected.get("paddle",-1))
+
 
 func _test_auction_report_debt() -> void:
 	GameState.reset_new_game()

@@ -54,7 +54,6 @@ const WEAPON_FEEL: Dictionary = {
 	"crossbow": {"weight": "medium", "poise_dmg": 16.0, "hitstop": 0.024, "shake": 1.8, "hit_sfx": "sfx_hit_arrow"},
 	"matchlock": {"weight": "heavy", "poise_dmg": 38.0, "hitstop": 0.052, "shake": 4.2, "hit_sfx": "sfx_hit"},
 	"handcannon": {"weight": "heavy", "poise_dmg": 44.0, "hitstop": 0.058, "shake": 4.8, "hit_sfx": "sfx_heavy_hit"},
-	"magic": {"weight": "medium", "poise_dmg": 18.0, "hitstop": 0.028, "shake": 2.0, "hit_sfx": "sfx_hit_magic"},
 }
 
 
@@ -87,6 +86,7 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 		armor_broken: bool, poise_broken: bool, is_kill: bool, shake_base: float = 2.8, target: Node2D = null, strike := WeaponVfx.Strike.PLAIN, heavy_contact := false) -> void:
 	if parent == null:
 		return
+	var strength := 0.40 if target is CaveEnemy and not target.is_boss() else 1.0
 	var impact := WeaponVfx.Contact.FLESH
 	var mark: StringName = &""
 	var tint := CombatMarks.PAPER
@@ -98,27 +98,27 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 		impact = WeaponVfx.Contact.EXECUTE
 		mark = &"execute"
 		tint = CombatMarks.ROSE
-		Fx.directional_shake(tree, hit_dir, maxf(5.4, shake_base * 1.45), 0.17)
-		Fx.camera_punch_zoom(tree, 1.055, 0.11)
+		Fx.directional_shake(tree, hit_dir, strength * (maxf(5.4, shake_base * 1.45)), 0.17)
+		Fx.camera_punch_zoom(tree, 1.0 + 0.055 * strength, 0.11)
 	# 2. Blocked by High-Tier Armor (清脆弹刀火花)
 	elif outcome == "block":
 		impact = WeaponVfx.Contact.BLOCK
 		mark = &"block"
-		Fx.directional_shake(tree, -hit_dir, 1.6, 0.08)
+		Fx.directional_shake(tree, -hit_dir, strength * (1.6), 0.08)
 	# 3. Partial Penetration (金属闷响 + 碎火花带血)
 	elif outcome == "partial":
 		impact = WeaponVfx.Contact.PARTIAL
 		if is_crit:
 			mark = &"crit"
 			tint = CombatMarks.GOLD
-		Fx.directional_shake(tree, hit_dir, shake_base * (1.15 if is_crit else 0.85), 0.11)
+		Fx.directional_shake(tree, hit_dir, strength * (shake_base * (1.15 if is_crit else 0.85)), 0.11)
 	# 4. Full Penetration or Unarmored Flesh (沉重肉响 + 血雾飞溅)
 	else:
 		if is_crit:
 			impact = WeaponVfx.Contact.CRITICAL
 			mark = &"crit"
 			tint = CombatMarks.GOLD
-		Fx.directional_shake(tree, hit_dir, shake_base * (1.30 if is_crit else 1.0), 0.12)
+		Fx.directional_shake(tree, hit_dir, strength * (shake_base * (1.30 if is_crit else 1.0)), 0.12)
 		if is_crit:
 			Fx.camera_punch_zoom(tree, 1.032, 0.08)
 
@@ -132,13 +132,13 @@ static func emit_hit_result(parent: Node, tree: SceneTree, hit_pos: Vector2, hit
 	if subject != null:
 		CombatReadout.pop(subject, mark, final_dmg, tint, hit_pos)
 	if is_kill:
-		Fx.directional_shake(tree, hit_dir, maxf(3.6, shake_base * 1.2), 0.13)
+		Fx.directional_shake(tree, hit_dir, strength * (maxf(3.6, shake_base * 1.2)), 0.13)
 	WeaponVfx.strike_contact(parent, hit_pos, hit_dir, strike, impact)
 
 
 static func _play_impact(outcome: String, crit: bool, execution: bool, broken: bool, stagger: bool, heavy: bool, target: Node2D = null) -> void:
 	var wdef: Dictionary = GameState.active_weapon_data()
-	var sub: String = "magic" if str(wdef.get("wtype", "")) == "magic" else str(wdef.get("subtype", "sword"))
+	var sub: String = str(wdef.get("subtype", "sword"))
 	var hit_cue: String = str(get_feel(sub).get("hit_sfx", "sfx_hit"))
 	if execution:
 		AudioManager.play_sfx("sfx_heavy_execute" if heavy else "sfx_execute", -1.5, 0.05)

@@ -12,6 +12,7 @@ static func _fund_estate() -> void:
 	GameState.gold = 30000
 	GameState.merchant_spent.smith = 3000
 	GameState.merchant_spent.alchemy = 3000
+	GameState.day = RaidRoutes.BOSS_OPEN_DAY.mini_crimson_duke
 
 
 static func _fill_cells(grid: GridInventory) -> void:
@@ -96,7 +97,7 @@ static func _lift(host: Node, check: Callable) -> void:
 	open_kit.pressed.emit()
 	shop._select_loadout("light")
 	preview = shop._kit_quote
-	check.call(preview.ok and preview.readiness < 450 and preview.routes.shallow.ok and not preview.routes.crypt.ok and preview.routes.crypt.msg == "维护费差 1铜" and not preview.routes.abyss.ok, "A light kit leaving 79 copper shows the exact one-copper shortfall for the crypt")
+	check.call(preview.ok and preview.readiness < 450 and preview.routes.shallow.ok and not preview.routes.crypt.ok and preview.routes.crypt.msg == "维护费差 " + GameState.format_money(1) and not preview.routes.abyss.ok, "A light kit leaving 79 copper shows the exact one-copper shortfall for the crypt")
 	GameState.gold += 1
 	shop.refresh_ui()
 	preview = shop._kit_quote
@@ -107,7 +108,7 @@ static func _lift(host: Node, check: Callable) -> void:
 	if confirm != null: confirm.pressed.emit()
 	check.call(confirm != null and GameState.gold == 80 and RaidRoutes.readiness(GameState.equip_slots) == preview.readiness and shop.visible,"One workshop confirmation equips the previewed kit without collecting the lift fare")
 	shop.close_modal()
-	check.call(lift.visible and not lift._buttons.crypt.disabled and lift._buttons.abyss.disabled and lift._buttons.crypt.text.contains("8银"), "Returning to the dispatch counter refreshes route access and the actual fare")
+	check.call(lift.visible and not lift._buttons.crypt.disabled and lift._buttons.abyss.disabled and lift._buttons.crypt.text.contains(GameState.format_money(80)), "Returning to the dispatch counter refreshes route access and the actual fare")
 	GameState.gold = 0
 	check.call(SaveSystem.load_game() and GameState.gold == 80 and GameState.equip_slots.primary.uid == uid, "The confirmed home loadout is already in the normal save before entering the mine")
 	lift.close_modal()

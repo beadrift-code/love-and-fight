@@ -7,6 +7,9 @@ enum Pose { IDLE, BREATH, STEP_A, STEP_B, STEP_C, STEP_D, RISE, FALL, TUCK, KNEE
 	LIFT, LUNGE, HANG, DIVE, AIR_AIM, KICK, LOAD, DRIVE, FOLLOW, OVERHEAD, BRACE, LOW_DRIVE, PIVOT, WIND_BACK, STAMP, SINK }
 enum Part { LEGS, SHIRT, COAT, HAT, HELMET, PLATE, GAITERS, BAG, RIG }
 
+signal footfall
+
+const STRIDE_PIXELS := 48.0
 const BODY := preload("res://assets/sprites/characters/hunter_layers.png")
 const SHIRT_UNDER_HELMET := 7
 const HEADLAMP_HELMETS := ["helm_t1_miner", "helm_iron_sallet"]
@@ -25,7 +28,6 @@ const WEAR := {
 }
 const LEGACY_WEAPONS := {
 	"wpn_bloodsword": "blade", "wpn_musket": "matchlock", "wpn_scattergun": "handcannon",
-	"wpn_astral_staff": "staff", "wpn_void_scepter": "staff",
 }
 const SHOULDERS := [
 	Vector2(0, -24), Vector2(0, -22), Vector2(2, -24), Vector2(0, -22),
@@ -61,6 +63,9 @@ var _layers: Array[Sprite2D] = []
 var _time := 0.0
 var _stride := 0.0
 var _pace := 0.0
+var _gait := preload("res://scripts/entities/hunter_gait.gd").new()
+var _shoulder := Vector2(0, -4)
+var _travel := 0.0
 var _offer_blend := 0.0
 var _roll_time := 0.0
 var _windup := 0.0
@@ -76,6 +81,7 @@ var _instant_side := 1
 var _charge_ratio := 0.0
 var _guard_stance := false
 var _spin_angle := 0.0
+var _swing_handle := Node2D.new()
 var _hurt_time := 0.0
 var _recoil := 0.0
 var _recoil_pitch := 0.0
@@ -124,6 +130,9 @@ func _ready() -> void:
 		piece.position = Vector2(-20, -28)
 		_body_art.add_child(piece)
 		_layers.append(piece)
+	_body_art.add_child(_gait)
+	_gait.hide()
+	_body_art.move_child(_gait, _layers[Part.LEGS].get_index())
 	_body_art.move_child(_layers[Part.BAG], 0)
 	_mantle.install(_body_art)
 	_detail.mount(_body_art)
@@ -147,6 +156,9 @@ func _ready() -> void:
 	hand_socket.add_child(_arm_sprite(1, Vector2(-4, -16)))
 	_detail.cuff(hand_socket)
 	held_spr.add_child(muzzle_socket)
+	held_spr.add_child(_swing_handle)
+	_swing_handle.draw.connect(_draw_chain_grip)
+	_swing_handle.hide()
 	_focus.texture = preload("res://assets/vfx/weapon_focus.png")
 	_focus.hframes = 5
 	_focus.vframes = 5
@@ -253,6 +265,7 @@ func set_held_item(def_id: String) -> void:
 	_held_base_rot = 0.0
 	_held_base_scale = Vector2.ONE
 	held_spr.modulate = Color.WHITE
+	_swing_handle.hide()
 	held_spr.self_modulate = Color("a3ccec") if def_id == "pick_relief_iron" else Color.WHITE
 	held_spr.material = null
 	held_spr.vframes = 1
@@ -287,6 +300,10 @@ func set_held_item(def_id: String) -> void:
 				held_spr.rotation = 0.0
 				held_spr.scale = Vector2.ONE
 				muzzle_socket.position = (tip - grip) * 2.0
+				if kind=="flail":
+					_held_base_rot = -muzzle_socket.position.angle()
+					held_spr.rotation = _held_base_rot
+					_swing_handle.queue_redraw()
 				held_spr.visible = true
 				return
 		var path: String = item.get("icon", "")
@@ -397,6 +414,21 @@ func set_combat_stance(charge_ratio: float, guard_active: bool = false, spin_ang
 	_spin_angle = spin_angle
 	if _held_kind == "flail" and held_spr.vframes == 2:
 		held_spr.frame_coords = Vector2i(held_spr.frame_coords.x, 1 if chain_out else 0)
+		# The alternate cells contain a second ball at a different scale. During a
+		# live swing, draw only this grip and let PlayerSide own the moving chain.
+		held_spr.self_modulate.a = 0.0 if chain_out else 1.0
+		_swing_handle.visible = chain_out
+
+
+func _draw_chain_grip() -> void:
+	var end := muzzle_socket.position
+	var axis := end.normalized()
+	var normal := axis.orthogonal()
+	_swing_handle.draw_line(-axis*4,end,Color("#1b1821"),4)
+	_swing_handle.draw_line(-axis*3,end,Color("#945837"),2)
+	_swing_handle.draw_line(normal,end+normal,Color("#d09961"),1)
+	_swing_handle.draw_circle(end,2.5,Color("#443140"))
+	_swing_handle.draw_circle(end,1.5,Color("#d7ac70"))
 
 
 func trigger_hurt() -> void:
@@ -426,9 +458,10 @@ func get_muzzle_global_pos() -> Vector2:
 
 func grip_hook(active: bool, anchor: Vector2) -> void:
 	_hook_arm.visible = active and not _searching and not _social
-	rear_arm.visible = not _hook_arm.visible
+	rear_arm.visible = not _hook_arm.visible and not (_gait.visible and _gait.swing_arm)
+	if _gait.visible and _hook_arm.visible: _gait.swing_arm = false
 	if _hook_arm.visible:
-		_hook_arm.position = SHOULDERS[rear_arm.frame] + Vector2(-5, 21)
+		_hook_arm.position = body_root.to_local(_body_art.to_global(_shoulder + Vector2(-5, 1)))
 		_hook_arm.rotation = _hook_arm.position.angle_to_point(body_root.to_local(anchor))
 
 
@@ -509,11 +542,54 @@ func adapt_to_torchlight(light: Color) -> void:
 	body_root.modulate = tint
 
 
-func update_rig(delta: float, state: int, side: int, world_angle: float, reloading: bool, hurt_flash: bool) -> void:
-	# Show the launch pose once before recoil pulls the weapon away from its flash.
-	if _hold_shot_pose:
-		_hold_shot_pose = false
-		return
+func _advance_gait(delta: float, running: bool, distance: float, side: int) -> void:
+	_pace = move_toward(_pace, float(running), delta * 12.0)
+	if not running or delta<=0.0: return
+	# Character previews have no physics body. In play, use signed post-collision travel.
+	var pixels := delta * 144.0 if is_nan(distance) else distance * side
+	var previous := _stride
+	_stride = fposmod(_stride + pixels * 4.0 / STRIDE_PIXELS, 4.0)
+	if not is_nan(distance) and int(previous / 2) != int(_stride / 2): footfall.emit()
+
+
+func _dress_pose(pose: int, walking: bool, delta: float) -> void:
+	_set_pose(pose)
+	_update_equipment()
+	var anchor: Vector2 = SHOULDERS[pose] + Vector2(0, 20)
+	var casual := (pose >= Pose.STEP_A and pose <= Pose.STEP_D) or pose in [Pose.IDLE, Pose.BREATH]
+	var target := anchor
+	if walking and casual:
+		target = Vector2(_pace, -4.0 - _pace * (1.4 - 0.8*cos(_stride * PI)))
+	elif walking:
+		target.y -= _pace * (1.2 - 0.5*cos(_stride * PI))
+	# All painted layers and the grip share one shoulder, including transitions into a strike.
+	_shoulder = _shoulder.move_toward(target, 190.0 * delta) if delta > 0 and anim_state in [AnimState.RUN,AnimState.IDLE] else target
+	var offset := _shoulder - anchor
+	for i in _layers.size():
+		if i != Part.LEGS and i != Part.GAITERS:
+			_layers[i].position = Vector2(-20,-28) + offset
+	rear_arm.position = Vector2(-20,-28) + offset
+	front_arm.position = body_root.to_local(_body_art.to_global(_shoulder))
+	_gait.visible = walking
+	_layers[Part.LEGS].visible = not walking
+	rear_arm.visible = not _hook_arm.visible and not (walking and casual)
+	if not walking: return
+	var boots := _layers[Part.GAITERS]
+	var row := boots.frame_coords.y if boots.visible else -1
+	_gait.modulate = boots.modulate if boots.visible else Color.WHITE
+	boots.hide()
+	_gait.position = Vector2(-_body_art.position.x * facing, -_body_art.position.y)
+	var pivot := _shoulder - _gait.position
+	var waist := Vector2(pivot.x * 0.50, pivot.y + 8.0)
+	_gait.drive(_stride * 0.25, _pace, row, waist, pivot, casual and not _hook_arm.visible)
+
+
+func update_rig(delta: float, state: int, side: int, world_angle: float, reloading: bool, hurt_flash: bool, ground_dx := NAN) -> void:
+	# Keep only the firing hand on the flash for its first frame. Legs never lose a tick.
+	var release := _hold_shot_pose
+	var released_arm := front_arm.global_transform
+	var released_weapon := held_spr.transform
+	_hold_shot_pose = false
 	# Short drops should not trigger a heavy landing. Attack and roll poses take priority.
 	if state == AnimState.FALL:
 		_airborne_time += delta
@@ -522,10 +598,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 			_landing = 0.13
 		_airborne_time = 0
 	_landing = maxf(0.0,_landing-delta)
-	if state==AnimState.RUN and anim_state!=AnimState.RUN: _stride = 0.0
-	var running := state==AnimState.RUN and not (_social or _searching)
-	_pace = lerpf(_pace,float(running),1.0-exp(-delta*(17.0 if running else 13.0)))
-	_stride = fposmod(_stride+delta*11*_pace,4.0)
+	_advance_gait(delta, state == AnimState.RUN and not (_social or _searching), ground_dx, side)
 	anim_state = state
 	if _swing > 0.0 and not _instant_aim.is_zero_approx():
 		world_angle = _instant_aim.angle()
@@ -555,7 +628,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		pose = Pose.TUCK
 		_roll_time += delta
 		body_y = -17.0
-		body_lean = snappedf(_roll_time * TAU / 0.30, PI / 8.0) * facing
+		body_lean = (_roll_time * TAU / 0.30) * facing
 	elif _hurt_time > 0.0 or state == AnimState.HURT:
 		pose = Pose.FLINCH
 	elif state == AnimState.TOW:
@@ -579,7 +652,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		pose = Pose.SINK if _landing > 0.065 else Pose.BRACE
 		body_lean = 0.13 * facing * _landing / 0.13
 	elif state == AnimState.RUN:
-		pose = Pose.STEP_A + int(_stride)
+		pose = Pose.STEP_A # The feet and free arm cycle separately. Keep all torso layers registered.
 	elif state == AnimState.JUMP:
 		pose = Pose.RISE
 	elif state == AnimState.FALL:
@@ -734,7 +807,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 			pose = Pose.LUNGE if _swing_style == "momentum_shot" else Pose.LIFT
 			if _swing_style == "release_flip":
 				pose = Pose.DIVE if flight < 0.7 else Pose.AIR_AIM
-				body_lean = -snappedf(TAU * flight, PI / 8.0) * facing
+				body_lean = -TAU * flight * facing
 			elif _swing_style in ["cushion", "air_snipe"]:
 				pose = Pose.AIR_AIM
 				body_lean = (-0.35 if _swing_style == "cushion" else -0.12) * (1.0 - flight) * facing
@@ -789,7 +862,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 				"dagger":
 					if _swing_finisher or _swing_style == "spin":
 						# 第四段终结：360° 刺客旋身双牙环斩！
-						body_lean = snappedf(t * TAU, PI / 6.0) * float(facing)
+						body_lean = t * TAU * float(facing)
 						angle += lerpf(-1.6, 1.5, whip) * (1.0 - settle)
 						reach += 11.0 * punch
 						weapon_scale *= (1.0 + 0.16 * punch)
@@ -967,7 +1040,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 				if heavy: pose = Pose.OVERHEAD
 				elif _held_kind in ["spear", "sword", "dagger"]: pose = Pose.LOAD
 				elif _held_kind in ["shortbow", "longbow", "matchlock"]: pose = Pose.BRACE
-		if _swing_finisher and _swing_style in ["", "slam", "iaido", "thrust", "rush_thrust"]:
+		if _swing_finisher and _swing_style in ["", "slam", "iaido", "thrust"]:
 			if _windup > 0.0 and _windup / _windup_max < 0.75:
 				pose = Pose.WIND_BACK
 				travel = -3.0
@@ -983,7 +1056,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 			if _windup > 0:
 				var load_ratio := smoothstep(0,1,1.0-_windup/_windup_max)
 				travel -= load_ratio*weight
-				if rising: body_y += roundf(2.0*load_ratio)
+				if rising: body_y += 2.0*load_ratio
 			elif _swing > 0:
 				var drive := clampf((0.84-_swing)/0.40,0,1)
 				var back := clampf((0.44-_swing)/0.44,0,1)
@@ -1010,20 +1083,21 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		if not (_searching or _social): keep_aim = true
 	body_root.scale = Vector2(float(facing) * body_squash.x, body_squash.y)
 	body_root.rotation = body_lean
-	body_root.position = Vector2(roundf(travel) * facing, body_y)
+	_travel = move_toward(_travel, travel, 155.0 * delta) if grounded and delta > 0.0 else travel
+	body_root.position = Vector2(_travel * facing, body_y)
 	# Clothing follows the painted keys. The weapon rig retains continuous aim, recoil and sockets.
-	_body_art.position = body_root.position.round()
+	_body_art.position = body_root.position
 	_body_art.scale = Vector2(float(facing), 1.0)
 	var full_turn := state == AnimState.ROLL or (_swing > 0.0 and (
 		_swing_style == "release_flip" or (_held_kind == "dagger" and (_swing_style == "spin" or _swing_finisher))))
-	_body_art.rotation = body_lean if full_turn else weight_shift
-	_set_pose(pose)
-	_update_equipment()
+	var walking := grounded and _pace > 0.0 and _landing <= 0.0 and not (full_turn or _searching or _social)
+	_body_art.rotation = body_lean if full_turn else (0.0 if walking else weight_shift)
+	_dress_pose(pose, walking, delta)
 	var stream := 1.0 if state in [AnimState.ROLL,AnimState.GLIDE,AnimState.TOW] else _pace
 	var lift := 1.0 if state in [AnimState.FALL,AnimState.DROP_HEAVY,AnimState.DROP_SPEAR] else 0.0
-	_mantle.pose(SHOULDERS[pose]+Vector2(0,20), _layers[Part.HAT].visible, _layers[Part.COAT].visible,
+	_mantle.pose(_shoulder, _layers[Part.HAT].visible, _layers[Part.COAT].visible,
 		maxf(stream,_swing), maxf(lift,0.62*sin(PI*clampf(_swing/0.84,0,1))), delta)
-	_detail.dress(SHOULDERS[pose]+Vector2(0,20),GameState.equip_slots.get("helmet"),GameState.equip_slots.get("armor"),
+	_detail.dress(_shoulder,GameState.equip_slots.get("helmet"),GameState.equip_slots.get("armor"),
 		GameState.equip_slots.get("bag"),GameState.equip_slots.get("rig"),maxf(stream,_swing),pose==Pose.FLINCH,delta)
 	front_arm.visible = pose != Pose.TUCK
 	held_spr.visible = not _searching and not _social and held_spr.texture != null
@@ -1060,7 +1134,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 	_upper_arm.rotation = front_arm.rotation
 	_upper_arm.visible = front_arm.visible and reach > 2.0
 	if _upper_arm.visible: _upper_arm.scale.x = (reach + 3.0) / 15.0
-	front_arm.position += (Vector2.RIGHT.rotated(front_arm.rotation) * reach).round()
+	front_arm.position += Vector2.RIGHT.rotated(front_arm.rotation) * reach
 	if grounded and _swing > 0.0 and _swing_style == "" and absf(_aim_local(world_angle)) < 0.48 and _held_kind in ["sword", "blade", "axe", "mace"]:
 		# Roll the wrist across the body before a long blade could pass through the floor.
 		var wrist := to_local(hand_socket.global_position)
@@ -1072,7 +1146,13 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		modulate = Color(1.85, 1.65, 1.50)
 	else:
 		modulate = Color(1.5, 0.55, 0.55, 0.85) if hurt_flash else Color.WHITE
-	_update_charge_focus(reloading)
+	if release:
+		front_arm.global_transform = released_arm
+		held_spr.transform = released_weapon
+		_upper_arm.hide()
+		_focus.hide()
+	else:
+		_update_charge_focus(reloading)
 
 
 func _update_charge_focus(reloading: bool) -> void:

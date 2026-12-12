@@ -5,7 +5,7 @@ extends RefCounted
 const ROLLABLE := ["weapon", "helmet", "armor", "legs"]
 const SOCKETS := {
 	"melee": ["grip", "edge", "guard"], "bow": ["string", "sight", "rail"],
-	"gun": ["muzzle", "breech", "stock"], "magic": ["grip", "edge", "guard"]
+	"gun": ["muzzle", "breech", "stock"]
 }
 const SLOT_NAMES := {"grip":"握柄", "edge":"铭文", "guard":"护手", "string":"弓弦", "sight":"瞄具", "rail":"箭槽",
 	"muzzle":"枪口", "breech":"膛室", "stock":"枪托"}
@@ -61,8 +61,7 @@ static func build_parts() -> Dictionary:
 static func sockets_for(data: Dictionary) -> Array:
 	if data.get("cat") != "weapon": return []
 	var family := "melee"
-	if data.get("wtype") == "magic": family = "magic"
-	elif data.get("wtype") == "ranged": family = "gun" if data.get("subtype") in ["matchlock","handcannon"] else "bow"
+	if data.get("wtype") == "ranged": family = "gun" if data.get("subtype") in ["matchlock","handcannon"] else "bow"
 	return SOCKETS[family].slice(0, ceili(clampi(int(data.get("rarity",1)),1,6) / 2.0))
 
 

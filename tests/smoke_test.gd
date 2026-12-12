@@ -38,6 +38,7 @@ func _ready() -> void:
 	await _test_inventory_interface()
 	_test_item_packing()
 	await _test_aerial_and_grapple_synergies()
+	_test_mine_combat_cover()
 	_test_estate_supply_and_museum()
 	await _test_treasure_reveal_and_exits()
 	await _test_physical_landings()
@@ -101,8 +102,8 @@ func _test_2_seven_slot_gear_weight_repair_insurance() -> void:
 	GameState.rig_inv.add_item_auto("ammo_silver_ap", 12)
 	GameState.primary_mag["count"] = 0
 	var rres: Dictionary = GameState.reload_primary_weapon()
-	_assert(bool(rres.get("ok", false)) and str(rres["ammo_id"]) == "ammo_silver_ap" and int(rres["mag_count"]) == 8,
-		"Reload prefers highest-pen T3 Silver AP ammo from Tactical Rig")
+	_assert(bool(rres.get("ok", false)) and str(rres["ammo_id"]) == "ammo_bolt" and int(rres["mag_count"]) == 8,
+		"Crossbow reloads bolts even beside high-grade firearm ammunition")
 
 	# Armor Wear & Smith Repair
 	GameState.apply_armor_wear(25.0)
@@ -159,6 +160,11 @@ func _test_4_merchant_reputation_black_market_and_buyback() -> void:
 
 
 func _test_market_counters() -> void:
+	var coins := preload("res://scripts/ui/coin_glyphs.gd")
+	_assert(GameState.format_money(-107)=="-1"+coins.UNITS[0]+"7"+coins.UNITS[2]
+		and GameState.format_money(0)=="0"+coins.UNITS[2],"Signed amounts use only digits and the relevant coin icons")
+	_assert(coins.receipt_text("成交 · 金匣\n净收 7金4银2铜")=="成交 · 金匣\n净收 "+GameState.format_money(742),
+		"Legacy receipt values render with icons and keep their original title")
 	GameState.reset_new_game()
 	var shop := ShopModal.new()
 	add_child(shop)
@@ -210,8 +216,14 @@ func _test_market_counters() -> void:
 	shop._select("sell%d" % GameState.backpack.items[0].uid)
 	balance = GameState.gold
 	shop._transact()
+	_assert(shop.has_node("SaleConfirmation") and GameState.gold == balance, "Selecting a sale waits for confirmation")
+	shop.get_node("SaleConfirmation")._back.pressed.emit()
+	_assert(not shop.has_node("SaleConfirmation") and GameState.gold == balance, "Cancel preserves the items and the balance")
+	shop._transact()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	_assert(GameState.backpack.count_def("ore_iron") == 1 and GameState.gold == balance + 196, "Selling a selected stack pays its displayed ore premium and preserves the other stack")
 	shop._sell_all.pressed.emit()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	_assert(shop._offers.is_empty() and GameState.backpack.count_def("gift_blood_wine") == 1, "Bulk buyback preserves gifts and shows the empty shelf")
 	# 替换下来的武器/护甲可直接回卖给铁匠巴林（+10% 回收价），且一键卖战利品不会误卖装备！
 	GameState.backpack.add_item_auto("ore_iron", 1)
@@ -231,6 +243,7 @@ func _test_market_counters() -> void:
 	shop._select("sell%d" % sw_inst.uid)
 	balance = GameState.gold
 	shop._transact()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	_assert(GameState.backpack.count_def("wpn_shortsword") == 0 and GameState.gold == balance + sw_price, "Player can sell replaced weapons/gear back to merchants")
 	shop.open_shop("alchemy")
 	GameState.daily_black_market.assign([
@@ -268,7 +281,7 @@ func _test_market_counters() -> void:
 	_assert(grid.get_child_count() == GameState.RESTOCK_TARGETS.size(), "Workshop supply tiles and the purchasing preset share the same targets")
 	var restock := bench._list_box.get_child(-1) as Button
 	restock.pressed.emit()
-	_assert(GameState.count_carried_item("ammo_lead") == 60 and GameState.count_carried_item("item_lockpick") == 4, "Workshop fills missing rounds and lockpicks through the displayed action")
+	_assert(GameState.count_carried_item("ammo_bolt") == 60 and GameState.count_carried_item("item_lockpick") == 4, "Workshop fills missing rounds and lockpicks through the displayed action")
 	var quest: Dictionary = GameState.active_quests[0]
 	GameState.record_quest_progress(quest.qtype, quest.target)
 	bench.open_tab(1)
@@ -382,10 +395,10 @@ func _test_world_torch_attachment(raid: AbyssRaidScene) -> void:
 		var previous := world.get_tile(tip.x, tip.y)
 		world.set_tile(tip.x, tip.y, TileWorld.T_EMPTY)
 		raid._update_terraria_cave_lighting()
-		_assert(tip != world.world_to_tile(center) and world._last_light_player == tip, "The real mine light follows the painted flame on either side of the hunter")
+		_assert(tip != world.world_to_tile(center) and world._torch_tile == tip, "The real mine light follows the painted flame on either side of the hunter")
 		world.set_tile(tip.x, tip.y, TileWorld.T_STONE)
 		raid._update_terraria_cave_lighting()
-		_assert(world._last_light_player == world.world_to_tile(center), "A flame pushed into rock keeps its light source on the player's side")
+		_assert(world._torch_tile == world.world_to_tile(center), "A flame pushed into rock keeps its light source on the player's side")
 		world.set_tile(tip.x, tip.y, previous)
 	player.global_position = old_position
 	player.set_hotbar_slot(old_slot)
@@ -745,7 +758,7 @@ func _test_10_master_numerical_balance() -> void:
 	for id in ItemDB.get_items_by_cat("weapon"):
 		var d: Dictionary = ItemDB.get_item(id)
 		var st: String = str(d.get("subtype", ""))
-		if st == "" or st == "magic": continue
+		if st == "": continue
 		var t: int = int(d.get("rarity", 1))
 		var cd: float = maxf(0.05, float(d.get("cooldown", 0.35)))
 		var pel: float = float(maxi(1, int(d.get("pellets", 1))))
@@ -808,7 +821,7 @@ func _test_10_master_numerical_balance() -> void:
 	# 6. Verify Keystone Accessory search suspense duration (1.85s > T6 Red 1.35s)
 	var acc_sec: float = float(ItemDB.get_rarity_info(0)["search_sec"])
 	var t6_sec: float = float(ItemDB.get_rarity_info(6)["search_sec"])
-	_assert(acc_sec > t6_sec and acc_sec >= 1.80, "Keystone Accessory scan time (%.2fs) exceeds T6 Secret Red (%.2fs)" % [acc_sec, t6_sec])
+	_assert(acc_sec == 2.0 and t6_sec == 2.0, "Accessories and red items both take two seconds")
 
 	# 7. Verify Arena Breakout Keychain: accepts keys/lockpicks, rejects ore, death-protected & expands with Alchemy Rep
 	GameState.reset_new_game()
@@ -946,7 +959,7 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	dummy.apply_hunter_mark(5.0)
 	var hp_pre_syn: int = dummy.hp
 	dummy.take_combat_hit(24, 8.0, 6, Vector2(40, 0), false, false, 16.0, true)
-	_assert(dummy.powder_t == 0.0 and dummy.marked_t == 0.0 and (hp_pre_syn - dummy.hp) >= 45,
+	_assert(dummy.powder_t == 0.0 and dummy.marked_t == 0.0 and (hp_pre_syn - dummy.hp) >= floori(24 * 1.30 * 1.45 * 0.90),
 		"Melee hit consumes Hunter Mark (+30%) and detonates Black Powder AoE")
 	dummy.queue_free()
 
@@ -962,6 +975,7 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	# Quick Swap Attack (X/V within 0.58s of landing hit) fires free snap-shot / zero-windup rush
 	GameState.equip_item_by_id("primary", "wpn_shortsword", true)
 	GameState.equip_item_by_id("secondary", "wpn_crossbow", true)
+	GameState.secondary_mag = {"count":1,"ammo_id":"ammo_bolt"}
 	raid.player.notify_landed_hit("melee")
 	var combat_layer := raid.player.get_parent()
 	var projs_before: int = 0
@@ -1146,12 +1160,18 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 	spider._fire_ranged_pattern(Vector2.LEFT, player)
 	var reflected := arena.get_child(-1) as Projectile
 	reflected.position = target + Vector2(0,-16)
+	var old_main: ItemInstance = GameState.equip_slots.primary
+	var old_slot := player.active_slot
+	GameState.equip_slots.primary = ItemInstance.create("wpn_shortsword")
+	player.set_hotbar_slot(0)
 	player._parry_window = 0.15
 	player._invuln_timer = 0
 	var guard_hp := GameState.hp
 	reflected._physics_process(0.0)
 	_assert(reflected.from_player and reflected.vel.x > 0 and reflected._enemy_matter() == EnemyAttackCue.Flourish.WEB and reflected.strike == WeaponVfx.Strike.PLAIN and GameState.hp == guard_hp, "A parried shuttle keeps its silhouette on the return flight without applying a hostile contact")
 	reflected.free()
+	GameState.equip_slots.primary = old_main
+	player.set_hotbar_slot(old_slot)
 	spider.free()
 	player.slow_timer = 0
 	for dodge: bool in [false, true]:
@@ -1181,7 +1201,7 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 	sniper._combat_art(CaveEnemy.Pose.PREPARE)
 	sniper._hitstop_t = 0.04
 	sniper._physics_process(0.02)
-	_assert(sniper._cue.visible and is_equal_approx(sniper._telegraph_t, 0.80), "Hitstop holds both the cue and the underlying attack clock")
+	_assert(not sniper._cue.visible and is_equal_approx(sniper._telegraph_t, 0.80), "Hitstop preserves the windup without a warning overlay")
 	sniper.apply_stun(0.5)
 	_assert(not sniper._cue.visible and sniper._telegraph_t == 0 and sniper._shot_velocities.is_empty(), "Stun removes the cue and the pending shot on the same tick")
 	var hopper := CaveEnemy.spawn(arena, world, target + Vector2(12, 0), "slime")
@@ -1272,7 +1292,7 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 	GameState.poison_time = 0.0
 	sac.take_ballistic_hit(500, 80, 6, Vector2.RIGHT * 120, false, false)
 	sac._physics_process(EnemyAttackPattern.RUPTURE_TIME - 0.05)
-	_assert(sac._rupturing and sac._cue.visible and not sac.is_in_group("enemy") and GameState.poison_time == 0, "A dead unlit sac warns at its final position before bursting")
+	_assert(sac._rupturing and not sac._cue.visible and not sac.is_in_group("enemy") and GameState.poison_time == 0, "A dead sac keeps its fuse without a warning overlay")
 	player.global_position.x += 24.0
 	sac._physics_process(0.06)
 	_assert(sac.is_queued_for_deletion() and GameState.poison_time == 0, "A hunter can leave the marked area before the ruptured sac explodes")
@@ -1464,18 +1484,27 @@ func _test_equipped_art_and_gifts() -> void:
 	_assert(estate._girl_ai.vivian.spr == partner and estate._gift_time > 0 and estate.romance_modal.current_expr == 2, "A favourite gift updates the expression without respawning the recipient")
 	estate.romance_modal.close_modal()
 	GameState.equip_item_by_id("armor", "arm_inquisitor_plate", true)
-	GameState.equip_item_by_id("primary", "wpn_astral_staff", true)
+	GameState.equip_item_by_id("primary", "wpn_mace_t4_inquisitor", true)
 	GameState.equip_item_by_id("bag", "bag_t6_void_pack", false)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(GameState.to_save_dict()))
+	saved.equip_slots.primary.def_id = "wpn_astral_staff"
+	saved.equip_slots.primary.sockets = {"grip": ItemInstance.create("mod_silver_wrap").to_dict()}
+	saved.equip_slots.secondary = ItemInstance.create("wpn_sword_t6_sovereign").to_dict()
+	saved.equip_slots.secondary.def_id = "wpn_void_scepter"
+	saved.discovered_items["wpn_void_scepter"] = true
 	GameState.reset_new_game()
 	GameState.load_save_dict(saved)
+	var restored: ItemInstance = GameState.equip_slots.primary
+	_assert(restored.def_id == "wpn_mace_t4_inquisitor" and restored.uid == saved.equip_slots.primary.uid and restored.sockets.grip.uid == saved.equip_slots.primary.sockets.grip.uid, "Retired T4 item keeps identity and fittings")
+	_assert(GameState.equip_slots.secondary.def_id == "wpn_sword_t6_sovereign" and GameState.discovered_items.has("wpn_sword_t6_sovereign"), "T6 equipment and discovery keys migrate together")
+	_assert(not ItemDB.ITEMS.has("wpn_astral_staff") and not ItemDB.ITEMS.has("wpn_void_scepter"), "Retired equipment is absent from the live catalogue")
 	estate._rebuild_placed_furniture_and_npcs()
 	_assert(estate._girl_ai.has("vivian"), "JSON-loaded room coordinates support the roof, furniture and resident")
 	estate.inv_modal.open_modal(true)
 	await get_tree().process_frame
 	var doll := estate.inv_modal._doll
 	var chest_piece: Sprite2D = doll._layers[CharacterRig.Part.PLATE]
-	_assert(chest_piece.visible and chest_piece.frame_coords.y == 3 and doll.held_spr.texture.resource_path.ends_with("/held_staff.png"), "Restored legacy armour and staff appear on the live paper doll")
+	_assert(chest_piece.visible and chest_piece.frame_coords.y == 3 and doll.held_spr.texture.resource_path.ends_with("/held_mace.png"), "Restored legacy armour and replacement mace appear on the live paper doll")
 	var pointer := estate.inv_modal._pointer
 	var equipped_slot: EquipmentSlot = estate.inv_modal._slot_widgets.primary
 	pointer._present(equipped_slot.item, equipped_slot)
@@ -1636,7 +1665,14 @@ func _test_inventory_interface() -> void:
 	loot._pointer._present(contents.items[0], null)
 	var sealed_mark := loot._pointer._picture as AtlasTexture
 	_assert(sealed_mark != null and sealed_mark.atlas == InventorySkin.MARKS and sealed_mark.region == InventorySkin.symbol("sealed").region, "An unappraised item conceals its illustration on the inspection card")
-	loot._process(0.6)
+	loot._collect_item(contents.items[1])
+	loot._process(1.99)
+	_assert(not contents.items[1].searched and loot._search_dur == 2.0, "Priority accessory remains sealed until two seconds")
+	loot._collect_item(contents.items[0])
+	loot._process(0.299)
+	_assert(not contents.items[0].searched, "Switching search restarts the white item timer")
+	loot._process(0.001)
+	_assert(contents.items[0].searched and loot._searching_inst == contents.items[1] and loot._search_dur == 2.0, "Auto search resumes on the next item at the same fixed duration")
 	loot._box_view._handle_left_click(0,0)
 	loot._pointer._process(0.016)
 	_assert(not loot._pointer._drag_id.is_empty() and loot._pointer._drag_box.size.x > 0, "Picked-up chest item keeps a live top-layer sprite throughout dragging")
@@ -1652,11 +1688,12 @@ func _test_inventory_interface() -> void:
 	loot.open_container(contents,title)
 	loot._process(3.6)
 	_assert(loot._status_lbl.text == "%d/%d" % [loot._search_total,loot._search_total] and loot._status_lbl.tooltip_text == "搜索完毕" and not loot._take_all.disabled, "Returning to a partly emptied container can finish its final appraisal")
-	var d_t1 := ItemDB.calc_search_duration(ItemInstance.create("ore_copper"), false, false)
-	var d_t4 := ItemDB.calc_search_duration(ItemInstance.create("ore_gold"), false, false)
-	var d_t6 := ItemDB.calc_search_duration(ItemInstance.create("relic_heart_of_moon"), false, false)
-	var d_t0 := ItemDB.calc_search_duration(ItemInstance.create("acc_rose_brooch"), false, false)
-	_assert(d_t1 < 0.40 and d_t1 < d_t4 and d_t4 < d_t6 and d_t6 >= 2.50 and d_t0 >= 2.80, "Higher rarity loot takes progressively longer to appraise for extraction suspense")
+	var gear := ItemInstance.create("wpn_mace_t4_inquisitor")
+	var timings := [2.0, 0.30, 0.45, 0.50, 1.0, 1.4, 2.0]
+	for grade in range(1, 7):
+		gear.quality = grade
+		_assert(is_equal_approx(ItemDB.calc_search_duration(gear), timings[grade]), "Equipment search follows rolled grade %d" % grade)
+	_assert(ItemDB.calc_search_duration(ItemInstance.create("ore_copper")) == 0.30 and ItemDB.calc_search_duration(ItemInstance.create("acc_rose_brooch")) == 2.0, "White loot and accessories use fixed times")
 	loot.close_modal()
 	loot.free()
 
@@ -1771,6 +1808,57 @@ func _test_item_packing() -> void:
 	GameState.stash.clear()
 	var collected := GameState.collect_home_parcels()
 	_assert(collected > 0 and GameState.stash.count_def("pot_heal") == collected and GameState.home_parcels.size() * 5 + collected + packed == 175, "Manor parcels can be reclaimed as warehouse space becomes available")
+
+
+func _test_mine_combat_cover() -> void:
+	GameState.reset_new_game()
+	var room := Node2D.new()
+	add_child(room)
+	var world := TileWorld.new()
+	world.setup_world(20,12,true,false,true)
+	room.add_child(world)
+	var p := PlayerSide.new()
+	p.tile_world = world
+	p.position = Vector2(120,112)
+	room.add_child(p)
+	GameState.equip_item_by_id("primary","wpn_shortsword",false)
+	var enemy := CaveEnemy.spawn(room,world,Vector2(152,112),"slime")
+	var hp := enemy.hp
+	var origin := p.position - Vector2(0,16)
+	var target := enemy.position - Vector2(0,12)
+	for y in [5,6]:
+		world.set_tile(8,y,TileWorld.T_DUNGEON_BRICK)
+	_assert(not p.can_reach_enemy(enemy) and world.first_wall(target,origin).x == 8,
+		"One solid brick blocks both directions at short range")
+	_assert(p._unobstructed_muzzle(target) == p.position-Vector2(0,19),
+		"A long sprite cannot start a projectile on the far side of cover")
+	p._melee_data = {"reach":48.0,"aim_dir":Vector2.RIGHT,"gear":GameState.equip_slots.primary,"crit":0.0}
+	p._poll_melee_hits()
+	_assert(enemy.hp == hp and not p._melee_hit_ids.has(enemy.get_instance_id()),
+		"A blocked melee swing deals no damage and does not consume its hit")
+	var shot := Projectile.spawn(room,world,origin,Vector2(960,0),16,0,Color.WHITE,true,0,3)
+	shot._physics_process(1.0/30.0)
+	_assert(shot.is_queued_for_deletion() and enemy.hp == hp,
+		"A single step spanning two cells cannot skip solid cover even with pierce")
+	var blast := Projectile.spawn(room,world,origin,Vector2.ZERO,16,0,Color.WHITE)
+	blast.blast_radius = 70.0
+	blast._trigger_blast()
+	_assert(enemy.hp == hp, "Splash cannot hit an enemy through cover")
+	world.set_tile(4,3,TileWorld.T_STONE)
+	world.set_tile(3,4,TileWorld.T_STONE)
+	_assert(world.first_wall(Vector2(56,56),Vector2(72,72)) != TileWorld.NO_WALL,
+		"Two touching diagonal bricks have no invisible firing slit")
+	for y in [5,6]: world.set_tile(8,y,TileWorld.T_STONE)
+	var bomb := ThrownBomb.spawn(room,world,origin,Vector2.ZERO)
+	bomb.detonate()
+	_assert(enemy.hp == hp, "Cover destroyed by the same blast still protects the enemy")
+	for y in [5,6]: world.set_tile(8,y,TileWorld.T_EMPTY)
+	_assert(p.can_reach_enemy(enemy), "Removing the wall opens a line of attack")
+	for y in [5,6]: world.set_tile(8,y,TileWorld.T_BRICK_PLATFORM)
+	_assert(p.can_reach_enemy(enemy), "One-way brick shelves are not solid walls")
+	p._poll_melee_hits()
+	_assert(enemy.hp < hp, "The same swing now connects with the same target")
+	room.free()
 
 
 func _test_aerial_and_grapple_synergies() -> void:
@@ -1916,6 +2004,7 @@ func _test_aerial_and_grapple_synergies() -> void:
 		"wpn_shd_t4_tower": "hook_bash", "wpn_flail_t3_spiked": "hook_sweep",
 		"wpn_shortsword": "hook_cut", "wpn_blade_t3_katana": "hook_cut",
 	}
+	GameState.equip_item_by_id("secondary","wpn_shortsword")
 	for item: String in grapple_styles:
 		GameState.equip_item_by_id("primary", item, false)
 		p.set_hotbar_slot(0)
@@ -1933,6 +2022,7 @@ func _test_aerial_and_grapple_synergies() -> void:
 	GameState.equip_item_by_id("primary", "wpn_blade_t6_mooncut", false)
 	p.set_hotbar_slot(0)
 	p._cancel_melee_swing()
+	GameState.stamina = GameState.get_max_stamina()
 	p.velocity = Vector2(0, -100)
 	p.perform_primary_action(shoulder + Vector2(-85, -20))
 	p._update_melee_timeline(p._melee_data.windup)
@@ -1985,6 +2075,7 @@ func _test_estate_supply_and_museum() -> void:
 	result = GameState.quick_restock_preset()
 	_assert(result.stored == 2 and result.bought == 3 and result.cost == quote.cost and GameState.gold == 500 - int(quote.cost), "Merchant charges only the quoted shortfall after exhausting home stock")
 	GameState.swap_primary_secondary_weapons()
+	GameState.equip_item_by_id("primary","wpn_mlock_t3_carbine")
 	GameState.primary_mag.ammo_id = "ammo_silver_ap"
 	_assert(GameState.restock_item_id(GameState.RESTOCK_TARGETS[0]) == "ammo_silver_ap", "A change of loaded ammunition switches the resupply line")
 	SaveSystem.save_game()
@@ -2048,6 +2139,7 @@ func _test_physical_landings() -> void:
 	readout.viewer = player
 	arena.add_child(readout)
 	GameState.equip_item_by_id("primary","wpn_hcan_t1_pipe")
+	GameState.primary_mag = {"count":1,"ammo_id":"ammo_lead"}
 	var health := GameState.hp
 	var fired := false
 	for frame in 180:

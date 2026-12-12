@@ -28,6 +28,8 @@ static func start() -> void:
 	GameState.equip_slots.primary = ItemInstance.create("wpn_mlock_t1_rust",1,true)
 	GameState.equip_slots.secondary = ItemInstance.create("wpn_shortsword",1,true)
 	GameState.primary_mag = {"count":2,"ammo_id":"ammo_lead"}
+	GameState.rig_inv.consume_def("ammo_bolt",30,true)
+	GameState.rig_inv.add_item_auto("ammo_lead",30)
 	GameState.secondary_mag = {"count":0,"ammo_id":"ammo_lead"}
 	GameState.backpack.add_item_auto("mod_brass_shroud",1)
 	GameState.hp = GameState.get_max_hp()
@@ -47,12 +49,12 @@ static func special_guest() -> bool:
 
 
 static func first_seller() -> Dictionary:
-	var patron := EstateBusiness.Patrons.seller(GameState.day,0)
+	var patron := EstateBusiness.Patrons.portrait(5)
 	patron.trade = "搬运工"
 	var worth := int(ItemDB.get_item(EGG).sell_value)
 	return {"day":GameState.day,"number":1,"who":0,"patron":patron,"id":EGG,"qty":1,
 		"contents":[{"id":EGG,"count":1,"worth":worth}],"offer":OFFER,"worth":worth,
-		"opinion_seed":SEED,"haggled":false,"done":false,"accepted":false,"found":[],"result":"","first":true}
+		"opinion_seed":SEED,"limit":0.78,"haggled":false,"done":false,"accepted":false,"found":[],"result":"","first":true}
 
 
 static func core_uid() -> int:
@@ -125,7 +127,7 @@ static func dialogue() -> Array[Dictionary]:
 		"briefing":
 			pages.append({"title":"数日后", "speaker":"鸦巢 · 第 1 日", "text":"雨夜借宿的薇薇安，三天前独自下了矿。"})
 			for words in ["领主，薇薇安女士从东边竖井下去，已经三天多没回来了。\n井底的人说，撤离闸那头还有灯亮着。",
-					"这身家伙先拿去。点开主手，把包里的铜罩拖进空槽。",
+					"这身家伙先拿去。按住 Ctrl，把包里的铜罩拖进空槽。",
 					"背包下面那只小箱是你随身带的。值钱的小件拖进去，\n就算没撤出来也能保住。东边的竖井还开着，快去吧。"]:
 				pages.append({"title":"东井的灯", "speaker":"巴林 · 老铁匠","portrait":"res://assets/sprites/portraits/market_merchants.png",
 					"square":true,"format":"dialogue","text":words})

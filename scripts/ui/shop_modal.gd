@@ -1,15 +1,17 @@
 class_name ShopModal
 extends CanvasLayer
 
+const SALE := preload("res://scripts/ui/sale_confirmation.gd")
+
 signal closed
 
 const STORES := {
-	"smith": ["巴林", "军械维修铺", 0, ["stock", "sell", "service", "barter"]],
-	"alchemy": ["鸦羽", "炼金黑市", 1, ["stock", "sell", "black", "barter"]],
-	"furniture": ["薇尔莉特", "木作行", 2, ["stock", "sell", "rooms", "barter"]],
+	"smith": ["巴林", "军械维修铺", 0, ["stock", "sell", "service", "barter", "contracts"]],
+	"alchemy": ["鸦羽", "炼金黑市", 1, ["stock", "sell", "black", "barter", "contracts"]],
+	"furniture": ["薇尔莉特", "木作行", 2, ["stock", "sell", "rooms", "barter", "contracts"]],
 }
-const PAGES := {"stock":"货架", "sell":"出售", "service":"整备", "black":"今日特价", "rooms":"扩建", "barter":"换物"}
-const FILTERS := {"ranged":"远程", "melee":"近战", "armor":"护甲", "bag_rig":"携行", "ammo_pick":"弹药与镐"}
+const PAGES := {"stock":"货架", "sell":"出售", "service":"整备", "black":"今日特价", "rooms":"扩建", "barter":"换物", "contracts":"委托"}
+const FILTERS := {"ranged":"远程", "melee":"近战", "armor":"护甲", "bag_rig":"携行", "ammo_pick":"弹药与镐", "parts":"配件"}
 const SUPPLIES := {"item_lockpick":3, "item_torch":15, "item_platform":15, "item_rope":15, "item_bomb":2,
 	"pot_heal":1, "pot_crimson_elixir":1, "pot_feather":1}
 
@@ -51,8 +53,11 @@ var _cost_items: VBoxContainer
 var _own_materials: CheckBox
 var _action: Button
 var _price: HBoxContainer
+var _columns: HBoxContainer
+var _board: VBoxContainer
 var _sell_all: Button
 var _status: Label
+var _notice_tween: Tween
 var _portrait_sheet: Texture2D
 var _bark := ""
 
@@ -97,9 +102,12 @@ func _ready() -> void:
 	InventorySkin.close_button(header,close_modal,"离开商店 · Esc")
 	InventorySkin.rule(body)
 
-	var columns := InventorySkin.row(body, 10)
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var shelf := InventorySkin.column(columns, 4)
+	_columns = InventorySkin.row(body, 10)
+	_board = InventorySkin.column(body,8)
+	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_board.hide()
+	_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var shelf := InventorySkin.column(_columns, 4)
 	shelf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_filters = InventorySkin.row(shelf, 3)
 	for key: String in FILTERS:
@@ -140,7 +148,7 @@ func _ready() -> void:
 	_detail_panel = PanelContainer.new()
 	_detail_panel.custom_minimum_size.x = 198
 	_detail_panel.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.WELL, InventorySkin.LINE, 7, 5))
-	columns.add_child(_detail_panel)
+	_columns.add_child(_detail_panel)
 	var detail := InventorySkin.column(_detail_panel, 2)
 	_inspect = Control.new()
 	_inspect.custom_minimum_size = Vector2(0, 74)
@@ -178,9 +186,36 @@ func _ready() -> void:
 	InventorySkin.menu_caption(_action)
 	_action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_price = InventorySkin.money_box(trade)
-	_status = InventorySkin.label(body, "", InventorySkin.SAFE)
-	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_status.mouse_filter = Control.MOUSE_FILTER_PASS
+	# A sibling of the shop panel cannot change the shelf's minimum size.
+	_status = InventorySkin.label(root,"",InventorySkin.SAFE)
+	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.clip_text = true
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_status.add_theme_stylebox_override("normal",InventorySkin.flat(Color("#16131cee"),Color.TRANSPARENT,9,5))
+	_status.hide()
+
+
+func _notify_trade(message: String, ok: bool) -> void:
+	if _notice_tween: _notice_tween.kill()
+	_status.text = message
+	_status.visible = not message.is_empty()
+	if message.is_empty(): return
+	_status.add_theme_color_override("font_color",InventorySkin.SAFE if ok else InventorySkin.DANGER)
+	var canvas := get_viewport().get_visible_rect().size
+	var font := _status.get_theme_font("font")
+	var px := _status.get_theme_font_size("font_size")
+	var width := minf(canvas.x-28,font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+30)
+	var height := font.get_multiline_string_size(message,HORIZONTAL_ALIGNMENT_CENTER,width-20,px).y + 14
+	_status.size = Vector2(width,height)
+	_status.position = Vector2(roundf((canvas.x-width)/2),canvas.y-40-height)
+	_status.modulate.a = 0
+	_notice_tween = create_tween()
+	_notice_tween.tween_property(_status,"modulate:a",1.0,0.11)
+	_notice_tween.parallel().tween_property(_status,"position:y",canvas.y-59-height,1.65)
+	_notice_tween.parallel().tween_property(_status,"modulate:a",0.0,0.36).set_delay(1.29)
+	_notice_tween.tween_callback(_status.hide)
 
 
 func open_shop(kind: String) -> void:
@@ -193,7 +228,7 @@ func open_shop(kind: String) -> void:
 	_inspect_button.button_pressed = false
 	_own_materials.set_pressed_no_signal(false)
 	_scroll.scroll_vertical = 0
-	_status.text = ""
+	_notify_trade("",true)
 	_bark = NarrativeDB.get_merchant_line(kind, "open_lv3" if GameState.get_merchant_level(kind) == 3 else "open")
 	for node in _tabs.get_children():
 		_tabs.remove_child(node)
@@ -214,6 +249,9 @@ func _focus_section() -> void:
 
 
 func close_modal() -> void:
+	if has_node("SaleConfirmation"):
+		$SaleConfirmation._finish(false)
+		return
 	hide()
 	closed.emit()
 
@@ -224,7 +262,7 @@ func _set_section(key: String) -> void:
 	_inspect_button.button_pressed = false
 	_own_materials.set_pressed_no_signal(false)
 	_scroll.scroll_vertical = 0
-	_status.text = ""
+	_notify_trade("",true)
 	refresh_shop()
 
 
@@ -237,7 +275,7 @@ func _choose_source(index: int) -> void:
 	_source = int(_source_picker.get_item_metadata(index))
 	_selection = ""
 	_scroll.scroll_vertical = 0
-	_status.text = ""
+	_notify_trade("",true)
 	refresh_shop()
 
 
@@ -271,7 +309,7 @@ func _header() -> void:
 	_merchant.text = "%s · %s" % [shop[0], shop[1]]
 	_rep.max_value = 1200 if lvl == 2 else 600
 	_rep.value = _rep.max_value if lvl == 3 else (spent - 600 if lvl == 2 else spent)
-	_rep.tooltip_text = "声望 %d · %s" % [lvl, "已满" if lvl == 3 else "%s / %s" % [GameState.format_money(spent), GameState.format_money(600 if lvl == 1 else 1800)]]
+	_rep.tooltip_text = "声望 %d · %s" % [lvl, "已满" if lvl == 3 else "%d / %d" % [spent, 600 if lvl == 1 else 1800]]
 	_rank.text = "%d 阶" % lvl
 	_merchant.tooltip_text = _rep.tooltip_text
 	_merchant.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -296,6 +334,14 @@ func _add(data: Dictionary) -> void:
 	data.get_or_add("color", InventorySkin.GOLD)
 	data.get_or_add("req", 1)
 	data["locked"] = int(data.req) > GameState.get_merchant_level(shop_kind)
+	if data.type in ["stock","black","barter"]:
+		var grade: int = data.instance.quality if data.has("instance") else 1
+		var gate := GameState.merchant_gear_requirement(data.item,grade)
+		if not gate.is_empty():
+			data.req = gate.rep
+			data.open_day = gate.day
+			data.unlock = gate.reason
+			data.locked = not str(gate.reason).is_empty()
 	_offers[data.key] = data
 
 
@@ -331,6 +377,8 @@ func _catalogue() -> void:
 						var f := ItemDB.get_furniture(id)
 						_add({"key":id, "type":"furniture", "name":f.name, "art":InventorySkin.furniture_preview(id), "price":f.price,
 							"req":f.get("req_rep",1), "desc":f.desc, "color":InventorySkin.SAFE})
+			if shop_kind != "smith":
+				for id: String in GameState.Contracts.SPECIALTIES[shop_kind]: _stock(id,1)
 		"black":
 			for i in GameState.daily_black_market.size():
 				var entry: Dictionary = GameState.daily_black_market[i]
@@ -370,19 +418,70 @@ func _catalogue() -> void:
 					"qty":it.count,"price":quote.gold,"quote":quote,"color":ItemDB.get_rarity_info(it.display_grade()).color,"desc":d.get("desc","")})
 
 
+func _show_contracts() -> void:
+	for child in _board.get_children():
+		_board.remove_child(child)
+		child.queue_free()
+	var level := GameState.get_merchant_level(shop_kind)
+	var total := int(GameState.merchant_spent.get(shop_kind,0))
+	var progress := "已满阶" if level >= 3 else "距下阶还差 %d" % ((600 if level == 1 else 1800) - total)
+	var title := InventorySkin.heading(_board,"scale","%s的委托　·　声望 %d　%s" % [STORES[shop_kind][0],total,progress])
+	InventorySkin.menu_caption(title)
+	InventorySkin.label(_board,"自动记录进度，未完成的委托跨天保留。交付会扣除材料，带回只统计成功撤离的新收获。",InventorySkin.SILVER)
+	for key: String in GameState.contracts:
+		var q: Dictionary = GameState.contracts[key]
+		if q.merchant != shop_kind: continue
+		var amount := GameState.quest_progress(q)
+		var box := InventorySkin.panel()
+		_board.add_child(box)
+		var line := InventorySkin.row(box,8)
+		var icon := InventorySkin.item_icon(q.item) if q.item != "" else InventorySkin.symbol("primary" if str(q.qtype).begins_with("kill") else "bag")
+		InventorySkin.picture(line,icon,Vector2(26,26),q.title)
+		var name_label := InventorySkin.label(line,q.title)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		InventorySkin.menu_caption(name_label)
+		InventorySkin.label(line,"%d / %d" % [amount,q.target],InventorySkin.SILVER)
+		InventorySkin.label(line,"声望 +%d" % q.rep,InventorySkin.GOLD)
+		var label := "已完成" if q.claimed else ("交付" if q.qtype == "delivery" else "领取")
+		var button := InventorySkin.action(line,label,_claim_contract.bind(key,int(q.cycle)),true)
+		button.custom_minimum_size = Vector2(65,23)
+		button.disabled = q.claimed or amount < int(q.target)
+	InventorySkin.rule(_board)
+	var unlocks := InventorySkin.row(_board,12)
+	InventorySkin.heading(unlocks,"primary","专属供货")
+	for id: String in GameState.Contracts.SPECIALTIES[shop_kind]:
+		var gate := GameState.merchant_gear_requirement(id)
+		InventorySkin.picture(unlocks,InventorySkin.item_icon(id),Vector2(28,28),ItemDB.get_item(id).name)
+		var info := InventorySkin.column(unlocks,2)
+		InventorySkin.label(info,ItemDB.get_item(id).name,ItemDB.get_item_color(id))
+		InventorySkin.label(info,"已解锁" if gate.reason == "" else "第 %d 天 · 声望 %d 阶" % [gate.day,gate.rep],InventorySkin.SILVER)
+	InventorySkin.label(_board,"交付后次日更换委托。交易和工坊悬赏也能积累对应商人的声望。",InventorySkin.MUTED)
+
+
+func _claim_contract(key: String, cycle: int) -> void:
+	if not _board.is_visible_in_tree() or not key.begins_with(shop_kind): return
+	var result := GameState.claim_contract(key,cycle)
+	_notify_trade(result.msg,result.ok)
+	UiFeedback.result(_rank,result.ok,"sfx_bell")
+	refresh_shop()
+	_focus_section()
+
+
 func refresh_shop(select_first := true) -> void:
-	_status.visible = not _status.text.is_empty()
 	var focus := get_viewport().gui_get_focus_owner()
 	var focus_was_on_shelf := focus != null and _grid.is_ancestor_of(focus)
 	var sell := _section == "sell"
-	var half := Vector2(258,136) if sell else Vector2(300,163)
+	var half := Vector2(300,163)
 	_panel.offset_left = -half.x
 	_panel.offset_right = half.x
 	_panel.offset_top = -half.y
 	_panel.offset_bottom = half.y
-	_grid.columns = 4 if sell else 5
+	_grid.columns = 5
 	_header()
 	_catalogue()
+	_board.visible = _section == "contracts"
+	_columns.visible = not _board.visible
+	if _board.visible: _show_contracts()
 	for n in _grid.get_children():
 		_grid.remove_child(n)
 		n.queue_free()
@@ -393,7 +492,7 @@ func refresh_shop(select_first := true) -> void:
 		_grid.add_child(tile)
 		_tiles[key] = tile
 		if sell:
-			tile.pressed.connect(_settle_sale.bind(_offers[key].quote))
+			tile.pressed.connect(_ask_sale.bind(_offers[key].quote))
 			tile.mouse_entered.connect(_select.bind(key))
 		else:
 			tile.pressed.connect(_select.bind(key))
@@ -407,7 +506,7 @@ func refresh_shop(select_first := true) -> void:
 	_source_icon.visible = _section == "sell"
 	_source_picker.visible = _section == "sell"
 	_shelf_label.text = {"black":"每份限购一次",
-		"sell":"点物品即售出 · " + str({"furniture":"古董 +20%", "alchemy":"矿石 +20%", "smith":"装备 +10%"}.get(shop_kind,""))}.get(_section,"")
+		"sell":"点选后确认 · " + str({"furniture":"古董 +20%", "alchemy":"矿石 +20%", "smith":"装备 +10%"}.get(shop_kind,""))}.get(_section,"")
 	_shelf_head.visible = _source_picker.visible or not _shelf_label.text.is_empty()
 	_batch_quote = EstateBuyback.quote(shop_kind, _source) if _section == "sell" and _source == EstateBuyback.BACKPACK else {}
 	_sell_all.visible = int(_batch_quote.get("count", 0)) > 0
@@ -466,7 +565,10 @@ func _select(key: String) -> void:
 		if offer.has("instance"): weight_s = offer.instance.get_weight_kg()
 		var meta_s := "%d×%d 格 · %.2f kg" % [int(d_s.get("w", 1)), int(d_s.get("h", 1)), weight_s]
 		if str(d_s.get("cat", "")) == "ammo":
-			meta_s = "每盒 %d 发 · " % int(d_s.get("max_stack", 60)) + meta_s
+			var unit := "支" if d_s.has("family") else "发"
+			if offer.type != "sell":
+				_summary.text = "%s用 · 每份 %d %s" % [d_s.get("family","枪械"),int(offer.qty),unit]
+			meta_s = "可叠 %d %s · " % [int(d_s.max_stack),unit] + meta_s
 		if offer.type == "sell":
 			var line: Dictionary = offer.quote.stacks[offer.instance.uid]
 			_facts.tooltip_text = meta_s
@@ -495,7 +597,14 @@ func _select(key: String) -> void:
 		"room": verb = "扩建"
 	var unavailable := ""
 	if offer.get("sold", false): unavailable = "今日已售罄"
-	elif offer.locked: unavailable = "需商人声望 %d" % offer.req
+	elif offer.locked:
+		unavailable = "需商人声望 %d" % offer.req
+		if offer.has("unlock"):
+			unavailable = "尚未解锁"
+			_summary.text = "需 " + str(offer.unlock)
+			_inspect.tooltip_text = _summary.text
+			_facts.text = _summary.text + "\n" + _facts.text
+			_facts.tooltip_text = _facts.text
 	elif offer.type == "relief": unavailable = GameState.relief_status()
 	elif _section == "service" and offer.price == 0: unavailable = "装备已修复" if key == "repair" else "装备已投保"
 	elif _section != "sell" and GameState.gold < offer.price: unavailable = "钱币不足"
@@ -508,6 +617,7 @@ func _select(key: String) -> void:
 	_price.visible = amount > 0
 	if _price.visible: InventorySkin.set_money_box(_price,amount,"+" if _section == "sell" else "")
 	_action.tooltip_text = "%s · %s" % [_action.text,GameState.format_money(amount)] if _price.visible else _action.text
+	if offer.locked and offer.has("unlock"): _action.tooltip_text = _summary.text
 	_action.accessibility_name = _action.tooltip_text
 	_layout_inspection()
 
@@ -528,7 +638,8 @@ func _details(offer: Dictionary) -> String:
 		if offer.type == "sell":
 			lines.append("每件 %s　×%d" % [GameState.format_money(GameState.merchant_buyback_price(offer.item, shop_kind, offer.instance)), offer.qty])
 		elif d.cat == "ammo":
-			lines.append("穿甲 %d　每盒 %d 发" % [d.get("pen_level",1), d.max_stack])
+			if d.has("family"): lines.append("%s专用　每份 %d 支" % [d.family,offer.qty])
+			else: lines.append("穿甲 %d　每份 %d 发" % [d.get("pen_level",1), offer.qty])
 		elif d.has("damage"):
 			lines.append("伤害 %d　穿甲 %d" % [d.damage, d.get("pen_level", 1)])
 		elif d.has("armor_class"):
@@ -576,6 +687,8 @@ func _draw_inspect() -> void:
 
 
 func _buy_item(id: String, qty: int, cost: int) -> Dictionary:
+	var reason := str(GameState.merchant_gear_requirement(id).get("reason",""))
+	if not reason.is_empty(): return {"ok":false,"msg":"未解锁 · " + reason}
 	var d := ItemDB.get_item(id)
 	var slot := GameState.slot_for_item_def(str(d.get("id", "")))
 	var where := ""
@@ -611,7 +724,7 @@ func _buy_item(id: String, qty: int, cost: int) -> Dictionary:
 func _transact() -> void:
 	var key := _selection
 	if _section == "sell":
-		if _offers.has(key): _settle_sale(_offers[key].quote)
+		if _offers.has(key): _ask_sale(_offers[key].quote)
 		return
 	_catalogue()
 	if not _offers.has(key):
@@ -653,13 +766,16 @@ func _transact() -> void:
 	if res.get("ok",false):
 		_bark = NarrativeDB.get_merchant_line(shop_kind, "buy_red" if offer.get("item","") == "key_crimson_red" else bark)
 	UiFeedback.result(_gold_box, res.get("ok", false), "sfx_forge" if offer.type == "repair" else ("sfx_bell" if offer.type == "room" else "sfx_coin"))
-	_status.text = str(res.get("msg",""))
-	_status.tooltip_text = _status.text
+	_notify_trade(str(res.get("msg","")),res.get("ok",false))
 	refresh_shop()
 
 
 func _sell_everything() -> void:
-	if _section == "sell" and not _batch_quote.is_empty(): _settle_sale(_batch_quote)
+	if _section == "sell" and not _batch_quote.is_empty(): _ask_sale(_batch_quote)
+
+
+func _ask_sale(shown: Dictionary) -> void:
+	SALE.ask(self, shown, _settle_sale)
 
 
 func _settle_sale(shown: Dictionary) -> void:
@@ -668,8 +784,7 @@ func _settle_sale(shown: Dictionary) -> void:
 	if result.ok and result.count > 0:
 		_bark = NarrativeDB.get_merchant_line(shop_kind,"sell")
 		_selection = ""
-	_status.text = result.msg
-	_status.tooltip_text = _status.text
+	_notify_trade(result.msg,result.ok)
 	refresh_shop(false)
 
 

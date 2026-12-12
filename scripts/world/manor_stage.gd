@@ -287,8 +287,7 @@ func gallery_slots(p: Dictionary) -> Array[Dictionary]:
 	for i in ids.size():
 		var id: String = ids[i]
 		if not GameState.displayed_trophies.has(id): continue
-		var art_id := ItemDB.furnishing_for_relic(id)
-		var tex := texture_for(art_id,turn) as Texture2D if Layout.VIEWS.data.has(art_id) else InventorySkin.item_icon(id)
+		var tex := InventorySkin.item_preview(id)
 		var tier := floori(i/4.0)
 		var offset := Vector2(((i%4+0.5)/4.0-0.5)*3.0,(0.5-(tier+0.5)/3.0)*1.25)
 		var feet := project(Layout.point(p)+Layout.rotate_offset(offset,turn))-Vector2(0,11+tier*11)
@@ -343,6 +342,23 @@ func draw_seated(who: String, chair: Dictionary, ground_point: Vector2) -> void:
 	var section := Rect2(Vector2(128*turn,spec.overlay_y),rect.size)
 	draw_texture_rect_region(SEAT_FRONTS,rect,section)
 
+var _lamp_texture: Texture2D
+
+
+func _draw_lamp(piece: Dictionary, items: Array[Dictionary]) -> void:
+	var d := ItemDB.get_furniture(piece.furn_id)
+	if d.get("role","") != "light": return
+	if _lamp_texture == null: _lamp_texture = TileWorld.make_radial_light_texture(96)
+	var rect := furniture_rect(piece,items)
+	var center := rect.get_center()
+	if not d.get("ceiling",false): center.y -= rect.size.y*0.17
+	var warm := Color(1.0,0.72,0.36,0.22)
+	var light: Color = {"glow_alchemy":Color(0.39,0.94,0.99,0.22),"astral_mystic":Color(0.56,0.67,1.0,0.24),
+		"lava_hearth":Color(1.0,0.46,0.2,0.24)}.get(d.get("theme",""),warm)
+	draw_texture_rect(_lamp_texture,Rect2(center-Vector2(46,46),Vector2(92,92)),false,light)
+	draw_texture_rect(_lamp_texture,Rect2(center-Vector2(14,14),Vector2(28,28)),false,light.lightened(0.35))
+
+
 func _draw() -> void:
 	if wall == null: return
 	_shell()
@@ -374,6 +390,7 @@ func _draw() -> void:
 				draw_texture_rect(glass,Rect2(entry.feet+Vector2(17*signf(guest_face.x)-3,-33),Vector2(7,10)),false)
 		else:
 			draw_piece(entry.piece,items)
+			_draw_lamp(entry.piece,items)
 	if not ghost.is_empty() and ghost.has("mx"):
 		draw_polyline(outline(Layout.bounds(ghost)),Color("#98d6be") if ghost_ok else Color("#f99190"),1.0)
 		var tint := Color(0.72,1,0.8,0.8) if ghost_ok else Color(1,0.38,0.4,0.7)

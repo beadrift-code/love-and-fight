@@ -19,7 +19,10 @@ void fragment() {
 	float opening = (1.0 - smoothstep(0.024, 0.088, max(ink.r, max(ink.g, ink.b))))
 		* (1.0 - smoothstep(0.12, 0.18, abs(offset.x)))
 		* (1.0 - smoothstep(0.08, 0.17, offset.y));
-	float shade = mix(0.27, 0.10, smoothstep(-0.02, 0.13, offset.y));
-	vec3 lining = vec3(0.024, 0.021, 0.023) + dye.rgb * shade;
-	COLOR = vec4(mix(fabric, lining, opening * 0.83), ink.a) * light_tint;
+	// Use the stitched shirt in the first coat as an underlayer, inside the atlas opening only.
+	vec2 lining_uv = (vec2(128.0, 91.0) + clamp(offset, vec2(-0.18), vec2(0.18)) * 235.0) * TEXTURE_PIXEL_SIZE;
+	vec3 cloth_sample = texture(TEXTURE, lining_uv).rgb;
+	float shade = mix(0.48, 0.22, smoothstep(-0.025, 0.12, offset.y));
+	vec3 lining = cloth_sample * shade * (vec3(0.64) + dye.rgb);
+	COLOR = vec4(mix(fabric, lining, opening), ink.a) * light_tint;
 }

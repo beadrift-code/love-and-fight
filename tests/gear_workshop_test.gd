@@ -79,7 +79,17 @@ static func run(host: Node, check: Callable) -> void:
 	shop.open_shop("alchemy")
 	shop._set_section("black")
 	var offer: Dictionary = shop._offers.values()[0]
+	check.call(shop._summary.visible and "第 4 天" in shop._summary.text and "铁匠声望 2" in shop._summary.text,
+		"A new player sees both market unlock conditions without opening inspection")
 	check.call(offer.instance.uid == market_gear.uid and offer.color == ItemDB.get_rarity_info(3).color,"The black market previews the actual rolled copy by UID and quality")
+	shop._transact()
+	check.call(offer.locked and not GameState.daily_black_market[0].sold and GameState.backpack.get_by_uid(market_gear.uid)==null,"Fresh saves cannot bypass smith restrictions with rolled market stock")
+	GameState.merchant_spent.smith = 1800
+	shop._transact()
+	check.call(not GameState.daily_black_market[0].sold,"Reputation cannot bypass opening dates")
+	GameState.day = RaidRoutes.BOSS_OPEN_DAY.mini_spider_queen
+	check.call(not shop._buy_item("arm_inquisitor_plate",1,1).ok,"Purple armour still requires the second mine milestone")
+	shop.refresh_shop()
 	shop._transact()
 	var bought := GameState.backpack.get_by_uid(market_gear.uid)
 	check.call(bought != null and bought.affixes==market_gear.affixes and GameState.daily_black_market[0].sold,"The black market delivers exactly the gear shown on its card")
@@ -93,6 +103,7 @@ static func run(host: Node, check: Callable) -> void:
 	var cash := GameState.gold
 	check.call(shop._offers[shop._selection].price==quote and quote>GameState.merchant_buyback_price(bought.def_id,"smith"),"Smith inspection quotes the exact physical roll")
 	shop._transact()
+	shop.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(GameState.gold==cash+quote and GameState.backpack.get_by_uid(bought.uid)==null,"Selling pays the displayed gear quote exactly once")
 	shop.free()
 	GameState.reset_new_game()
@@ -137,7 +148,14 @@ static func run(host: Node, check: Callable) -> void:
 			var storage := GridInventory.new(6,4)
 			if raid._stock_enemy_equipment(storage,rng,kind,raid.player.position): drops += 1
 		kill_rates[kind] = drops
-	check.call(kill_rates.slime>0 and kill_rates.slime<kill_rates.shadow_assassin and kill_rates.shadow_assassin<kill_rates.mini_spider_queen and kill_rates.mini_spider_queen<kill_rates.boss_warden and kill_rates.boss_warden<370,"普通怪、精英、小首领与首领分别稀有掉装")
+	check.call(kill_rates.slime == 0 and kill_rates.shadow_assassin == 0 and kill_rates.mini_spider_queen in range(90,211) and kill_rates.boss_warden in range(220,370),"只有首领可以额外抽取装备")
+	for depth in range(1,4):
+		var frequencies := [0,0,0,0,0,0,0,0]
+		for roll in 100000:
+			frequencies[raid._mob_drop(roll,depth)+1] += 1
+		check.call(frequencies[1] >= 95000 and frequencies[0] > 0 and frequencies[2] > 0, "每层小怪总掉率不超过 5%")
+		for slot in range(3,8):
+			check.call(frequencies[slot] == 0 if depth == 1 else frequencies[slot] > 0 and frequencies[slot] < frequencies[slot-1], "中层起稀有战利品逐级递减")
 	print("EQUIPMENT PER 1000 | chests ",chest_rates," | enemies ",kill_rates)
 	raid._on_enemy_killed("boss_warden",raid.player.position)
 	var corpse: GridInventory = raid.chests.back().container
@@ -206,37 +224,39 @@ static func _skill_ballistics(host: Node, check: Callable) -> void:
 	var target := Vector2(120, -19)
 	var crossbow := ItemInstance.create("wpn_xbow_t3_repeat")
 	GameState.equip_slots.primary = crossbow
-	GameState.primary_mag = {"count":8, "ammo_id":"ammo_lead"}
+	GameState.primary_mag = {"count":8, "ammo_id":ItemDB.default_ammo(GameState.equip_slots.primary)}
 	WeaponBehaviors.perform_alt_skill(player, GameState.active_weapon_data(), target)
 	var bare := _last_shot(arena)
-	check.call(bare != null and roundi(bare.vel.length()) == 520 and is_equal_approx(bare.crit_chance, 0.25), "An unmodified pinning bolt keeps its native speed and critical chance")
+	check.call(bare != null and roundi(bare.vel.length()) == 700 and is_equal_approx(bare.crit_chance, 0.32), "An unmodified pinning bolt keeps its native speed and critical chance")
 	GameState.equip_slots.acc1 = ItemInstance.create("acc_ricochet_prism")
 	for weapon_id: String in ["wpn_xbow_t3_repeat", "wpn_sbow_t3_spider", "wpn_lbow_t3_silver"]:
 		var weapon := ItemInstance.create(weapon_id)
 		GameState.equip_slots.primary = weapon
-		GameState.primary_mag = {"count":8, "ammo_id":"ammo_lead"}
+		GameState.primary_mag = {"count":8, "ammo_id":ItemDB.default_ammo(GameState.equip_slots.primary)}
 		for part_id: String in ["mod_shadow_string","mod_amethyst_lens"]:
 			var part := ItemInstance.create(part_id)
 			GameState.stash.try_place_instance_auto(part)
 			GameState.fit_part(weapon, part, GameState.stash)
 		var data := GameState.active_weapon_data()
 		player._alt_skill_cd = 0.0
+		player._action_cd = 0.0
 		player.velocity = Vector2.ZERO
 		match data.subtype:
 			"crossbow":
 				player._attack_with_weapon(target)
 				var normal := _last_shot(arena)
+				player._action_cd = 0.0
 				WeaponBehaviors.perform_alt_skill(player, data, target)
 				var pin := _last_shot(arena)
 				check.call(normal != null and roundi(normal.vel.length()) == 600 and is_equal_approx(normal.crit_chance, 0.33), "Ordinary fitted bolts apply their two attachments once")
-				check.call(pin != null and roundi(pin.vel.length()) == 624 and is_equal_approx(pin.crit_chance, 0.40) and pin.applies_wall_pin and pin.bounces_left == 3 and is_equal_approx(pin.bounce_dmg_bonus, 0.25), "The same bowstring, lens and prism apply to the actual pinning bolt")
+				check.call(pin != null and roundi(pin.vel.length()) == 840 and is_equal_approx(pin.crit_chance, 0.47) and pin.applies_wall_pin and pin.bounces_left == 3 and is_equal_approx(pin.bounce_dmg_bonus, 0.25), "The same bowstring, lens and prism apply to the actual pinning bolt")
 				player._perform_swap_attack(data)
 				var swap := _last_shot(arena)
 				check.call(swap != null and roundi(swap.vel.length()) == 600 and is_equal_approx(swap.crit_chance, 0.60), "A swap shot uses its fitted speed exactly once and keeps its own critical baseline")
 			"shortbow":
 				WeaponBehaviors.perform_alt_skill(player, data, target)
 				var retreat := _last_shot(arena)
-				check.call(retreat != null and roundi(retreat.vel.length()) == 540 and is_equal_approx(retreat.crit_chance, 0.45), "Backstep arrows inherit the mounted string and lens")
+				check.call(retreat != null and roundi(retreat.vel.length()) == 552 and is_equal_approx(retreat.crit_chance, 0.37), "Backstep arrows inherit the mounted string and lens")
 				WeaponBehaviors.execute_charged_attack(player, data, target, 1.0)
 				var volley_ok := true
 				for i in range(1,4):

@@ -117,6 +117,7 @@ func open_facility(key: String) -> void:
 
 func open_gallery() -> void:
 	_show_pedestals = true
+	_museum_selected = ""
 	open_tab(2)
 
 
@@ -459,11 +460,15 @@ func _trophies() -> void:
 	var museum_title := InventorySkin.heading(header, "stash", heading)
 	museum_title.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	InventorySkin.action(header, "图鉴" if _show_pedestals else "陈列架", func():
+		_museum_selected = ""
+		_scroll.scroll_vertical = 0
 		_show_pedestals = not _show_pedestals
 		refresh_ui())
+	if not _museum_selected.is_empty():
+		_inspect_collectible(_museum_selected)
+		return
 	if not _show_pedestals:
-		if _museum_selected.is_empty(): _museum_cards(ids)
-		else: _inspect_collectible(_museum_selected)
+		_museum_cards(ids)
 		return
 	var ready := []
 	var others := []
@@ -476,9 +481,22 @@ func _trophies() -> void:
 		var owned := int(stock.get(id, {}).get("count", 0))
 		var mounted := GameState.displayed_trophies.has(id)
 		var row := InventorySkin.row(_card(_list_box), 8)
-		var display := ItemDB.furnishing_for_relic(id)
-		var art := InventorySkin.item_preview(id) if display.is_empty() else InventorySkin.furniture_preview(display)
-		InventorySkin.picture(row, art, Vector2(42,32), d.desc)
+		var view := Button.new()
+		view.name = "InspectExhibit"
+		view.flat = true
+		view.custom_minimum_size = Vector2(68,58)
+		view.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		view.tooltip_text = "检视%s" % d.name
+		view.accessibility_name = view.tooltip_text
+		view.clip_contents = true
+		view.pressed.connect(_museum_open.bind(id))
+		row.add_child(view)
+		var plate := _catalogue_plate(view,id,Vector2(62,54))
+		plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		plate.offset_left = 3
+		plate.offset_right = -3
+		plate.offset_top = 2
+		plate.offset_bottom = -2
 		var caption := InventorySkin.column(row, 1)
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		InventorySkin.label(caption, d.name, ItemDB.get_item_color(id))
@@ -486,11 +504,19 @@ func _trophies() -> void:
 			InventorySkin.label(caption, EstateCollection.AURAS[id].label, InventorySkin.SAFE if mounted else InventorySkin.SILVER)
 		InventorySkin.label(row, "×%d" % owned, InventorySkin.SILVER)
 		var button := InventorySkin.action(row, "已陈列" if mounted else "上架",func(): _result(GameState.mount_trophy_to_pedestal(id),"sfx_reveal_high"))
+		button.name = "MountExhibit"
 		button.tooltip_text = "将一件实物永久陈列于主宅" if not mounted else "已永久陈列"
 		button.disabled = mounted or owned <= 0
 	var counts := InventorySkin.row(_list_box)
 	InventorySkin.heading(counts,"search","已鉴定 %d/%d" % [GameState.discovered_items.size(),ItemDB.ITEMS.size()])
 	InventorySkin.label(counts,"已讨伐 %d 种" % GameState.discovered_mobs.size(),InventorySkin.SILVER)
+
+
+func _catalogue_plate(parent: Control, id: String, span: Vector2) -> TextureRect:
+	# Use the inspection artwork even for mounted pieces, never the small map sprite.
+	var art := InventorySkin.picture(parent,InventorySkin.item_preview(id),span)
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return art
 
 
 func _museum_cards(ids: Array[String]) -> void:
@@ -529,7 +555,7 @@ func _museum_cards(ids: Array[String]) -> void:
 	InventorySkin.action(browser, "‹", func(): _museum_page -= 1; refresh_ui()).disabled = _museum_page == 0
 	InventorySkin.label(browser, "%d / %d" % [_museum_page + 1, pages])
 	InventorySkin.action(browser, "›", func(): _museum_page += 1; refresh_ui()).disabled = _museum_page + 1 >= pages
-	var milestones := [[GameState.MUSEUM_SEARCH, "鉴定速度 +15%"], [GameState.MUSEUM_STASH, "仓库 +2 行"],
+	var milestones := [[GameState.MUSEUM_STASH, "仓库 +2 行"],
 		[GameState.MUSEUM_SAFE, "安全箱 +1 行"], [GameState.MUSEUM_DISCOUNT, "商店减价 5%"]]
 	var matches := InventorySkin.label(browser, "共 %d 种" % ids.size(), InventorySkin.MUTED)
 	matches.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -551,7 +577,7 @@ func _museum_cards(ids: Array[String]) -> void:
 		var panel := _card(grid)
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var row := InventorySkin.row(panel, 6)
-		var art := InventorySkin.picture(row, InventorySkin.item_icon(id), Vector2(52, 51), data.desc)
+		var art := _catalogue_plate(row,id,Vector2(52,51))
 		if owned == 0: art.modulate = Color("#78717a")
 		var info := InventorySkin.column(row, 1)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -599,10 +625,10 @@ func _museum_open(id: String) -> void:
 
 func _inspect_collectible(id: String) -> void:
 	var item := ItemDB.get_item(id)
-	InventorySkin.action(_list_box, "‹ 返回图鉴", _museum_open.bind("")).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	InventorySkin.action(_list_box, "‹ 返回陈列架" if _show_pedestals else "‹ 返回图鉴", _museum_open.bind("")).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var row := InventorySkin.row(_card(_list_box), 12)
 	var image_panel := _card(row)
-	InventorySkin.picture(image_panel, InventorySkin.item_preview(id), Vector2(117, 116))
+	_catalogue_plate(image_panel,id,Vector2(154,154))
 	var details := InventorySkin.column(row, 5)
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	InventorySkin.label(details, item.name, ItemDB.get_item_color(id))
@@ -719,9 +745,8 @@ func _restock() -> void:
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	_list_box.add_child(grid)
-	for entry in GameState.RESTOCK_TARGETS:
-		var id := GameState.restock_item_id(entry)
-		if id.is_empty(): continue
+	for entry in GameState.restock_entries():
+		var id := str(entry.id)
 		var have := GameState.restock_carried(id,GameState.rig_inv,GameState.backpack)
 		var row := InventorySkin.row(_card(grid), 6)
 		row.custom_minimum_size = Vector2(161,54)
@@ -831,7 +856,7 @@ func _accounts_page(account: Control) -> void:
 			Desk.label(account, "宽限期结束仍欠税，教会将查封庄园。", Desk.RED)
 		if overdue:
 			var notice := Desk.label(account,"拍卖暂停 · 每日滞纳金 5%",Desk.RED)
-			notice.tooltip_text = "每日 1 至 25 银，累计最多 15 金。补缴后恢复拍卖。"
+			notice.tooltip_text = "每日 %s 至 %s，累计最多 %s。补缴后恢复拍卖。" % [GameState.format_money(10),GameState.format_money(250),GameState.format_money(1500)]
 			notice.mouse_filter = Control.MOUSE_FILTER_PASS
 		if GameState.business.get("sealed","")=="stash":
 			Desk.label(account,"主仓底行暂停存入",Desk.RED)

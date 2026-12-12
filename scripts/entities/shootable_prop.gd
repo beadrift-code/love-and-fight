@@ -50,6 +50,9 @@ func _ready() -> void:
 	_spr.texture = load("res://assets/sprites/furniture/mechanism_%s.png" % kind)
 	_spr.hframes = 2
 	_spr.position = Vector2.ZERO if kind == "crystal_target" else Vector2(0, -16)
+	if kind == "barrel":
+		_spr.position.y = -15
+		TileWorld.seat_prop(_spr, 15, 14)
 	add_child(_spr)
 
 
@@ -60,7 +63,7 @@ func reset_crystal() -> void:
 
 
 func hit_position() -> Vector2:
-	if kind in ["fungal_core", "shadow_totem"] and is_instance_valid(_spr): return _spr.global_position
+	if kind in ["barrel", "fungal_core", "shadow_totem"] and is_instance_valid(_spr): return _spr.global_position
 	return global_position
 
 
