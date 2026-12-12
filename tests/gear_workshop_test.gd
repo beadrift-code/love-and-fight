@@ -152,6 +152,11 @@ static func run(host: Node, check: Callable) -> void:
 	check.call(boss_gear!=null and boss_gear.quality>=4 and not boss_gear.searched,"Defeating the guardian creates an appraisable rolled item in its corpse")
 	raid.loot_modal.open_container(corpse,"守坛骑士")
 	for i in 12: raid.loot_modal._process(2)
+	var card := raid.loot_modal.treasure_card
+	var trophy: String = raid.BOSS_RED_REWARDS["boss_warden"]
+	check.call(card.visible and card.item_id == trophy and not boss_gear.treasure_revealed,"The first kill reveals the collectible in the same chest as the rolled gear")
+	card.dismiss()
+	card.reveal(boss_gear)
 	var moved := corpse.transfer_to(boss_gear,GameState.stash)
 	check.call(moved==1 and GameState.stash.get_by_uid(boss_gear.uid).affixes==boss_gear.affixes and not raid.loot_modal.treasure_card.visible,"Appraisal and looting keep the original roll and reserve the treasure card for collectibles")
 	raid.loot_modal.close_modal()

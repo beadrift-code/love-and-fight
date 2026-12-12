@@ -46,12 +46,15 @@ const STEP_META := {
 }
 
 const ONE_TIME_HINTS := {
+	"gift":["薇薇安","送对心意的礼物，好感会增加得更多。","#eda2b3"],
+	"hook":["深渊手记","钩索挂住岩壁后可以借力腾跃，再按一次松开。","#edc586"],
+	"second_layer":["深渊手记","这里是第二矿层。打开矿图，先找一条能走的退路。","#edc586"],
 	"tab_stash": ["薇薇安", "宅邸仓库留在地面。随身背包和装备袋会带下矿，贵重小件可放入安全箱。", "#edc586"],
 	"auction": ["薇薇安", "选一件拍品，参考建议起拍价。起拍价过高容易流拍。", "#edc586"],
 	"build": ["薇薇安", "选择家具摆进客房可提升星级，住户越满意，赋予你的战斗契约越强。", "#edc586"],
 	"mine_loot": ["深渊手记", "靠近容器搜刮，留意撤离路线。", "#c8d6e8"],
-	"mine_combat": ["深渊手记", "[左键] 射击 · [Shift] 翻滚闪避 · [R] 换弹 · [X] 切枪。", "#e8b4a0"],
-	"mine_extract": ["深渊手记", "打开矿图选一个可用出口，跟随地图下的指向。", "#6ee08a"],
+	"mine_combat": ["深渊手记", "左键攻击 · Shift 翻滚 · R 换弹 · X 切换武器 · Z 近景", "#e8b4a0"],
+	"mine_extract": ["深渊手记", "贵重小件放安全箱，装不下先留每格价值高的。打开矿图选出口。", "#6ee08a"],
 	"church_debt": ["薇薇安", "教会的税单不等人，逾期未缴会加收滞纳金甚至查封门户。", "#e06c75"],
 }
 
@@ -70,6 +73,9 @@ var _expanded := false
 var _suppressed := false
 var _last_step := ""
 var _pulse_t := 0.0
+var _point := Vector2.INF
+var _diamond: Label
+var _objective := ""
 var _target_world_x := NAN
 var _target_label := ""
 var _in_mine := false
@@ -104,12 +110,26 @@ func set_suppressed(sup: bool) -> void:
 	_sync_visibility()
 
 
+func show_objective(words: String) -> void:
+	if _objective == words: return
+	_objective = words
+	_refresh()
+
+
+func point_to(pos: Vector2, caption: String, objective := "") -> void:
+	_point = pos
+	_target_label = caption
+	show_objective(objective)
+
+
 func set_world_target(world_x: float, label_text: String = "") -> void:
+	_point = Vector2.INF
 	_target_world_x = world_x
 	_target_label = label_text
 
 
 func clear_world_target() -> void:
+	_point = Vector2.INF
 	_target_world_x = NAN
 	_target_label = ""
 
@@ -121,18 +141,21 @@ func show_mine_cargo(has_cargo: bool) -> void:
 
 
 func _active_step() -> String:
+	if FirstDay.stage() != "": return GameState.current_guide_step_id() if not _in_mine or FirstDay.stage() == "rescue" else ""
 	if not _in_mine: return GameState.current_guide_step_id()
 	if GameState.guide_state.get("dismissed", false) or GameState.is_guide_step_done("extract_loot"): return ""
 	return "extract_loot"
 
 
 func _step_title(step: String) -> String:
+	if FirstDay.OBJECTIVES.has(step): return _objective if not _objective.is_empty() else FirstDay.OBJECTIVES[step]
 	if _in_mine and step == "extract_loot":
 		return "携带物资，前往撤离点" if _mine_has_cargo else "搜刮物资并撤离"
 	return STEP_META.get(step, {}).get("title", "")
 
 
 func trigger_hint(hint_id: String, urgent: bool = false) -> void:
+	if GameState.guide_state.dismissed or FirstDay.stage() not in ["","done"]: return
 	if _banner_ref == null or DisplayServer.get_name().contains("headless"):
 		return
 	if not ONE_TIME_HINTS.has(hint_id):
@@ -142,7 +165,7 @@ func trigger_hint(hint_id: String, urgent: bool = false) -> void:
 	var h: Array = ONE_TIME_HINTS[hint_id]
 	var message := str(h[1])
 	if hint_id == "mine_combat" and UiFeedback.active_pad >= 0:
-		message = "RT 攻击 · B 翻滚 · ↑ 换弹 · → 切枪"
+		message = "RT 攻击 · B 翻滚 · ↑ 换弹 · → 切枪 · 按右摇杆变焦"
 	_banner_ref.show_line(str(h[0]), message, str(h[2]), 4.8, "", urgent)
 
 
@@ -151,7 +174,7 @@ func complete_step(step_id: String, show_next_tip: bool = true) -> void:
 	if not changed:
 		return
 	_pulse_t = 1.0
-	if show_next_tip and _banner_ref != null and not DisplayServer.get_name().contains("headless"):
+	if FirstDay.stage().is_empty() and show_next_tip and _banner_ref != null and not DisplayServer.get_name().contains("headless"):
 		var next_id := _active_step()
 		if next_id != "" and STEP_META.has(next_id):
 			var tip: String = str(STEP_META[next_id].get("vivian_tip", ""))
@@ -167,6 +190,14 @@ func _build_ui() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	_diamond = Label.new()
+	_diamond.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_diamond.add_theme_font_size_override("font_size",13)
+	_diamond.add_theme_color_override("font_color",GOLD)
+	_diamond.add_theme_color_override("font_outline_color",Color("#180f15"))
+	_diamond.add_theme_constant_override("outline_size",3)
+	_diamond.hide()
+	_root.add_child(_diamond)
 
 	# 左上角极简单行契约目标条（严格避开顶部热键栏 0..38px）
 	_bar_panel = PanelContainer.new()
@@ -279,8 +310,15 @@ func _rebuild_list() -> void:
 		ch.queue_free()
 	var current := _active_step()
 	var steps: Array[String] = ["extract_loot"] if _in_mine else GameState.GUIDE_STEP_ORDER
+	if not FirstDay.stage().is_empty():
+		steps = []
+		for stage: String in ["briefing","rescue","reunion","tax","auction","visitor"]:
+			steps.append(stage)
+		if current == "receipt": current = "auction"
+		if current == "reveal": current = "visitor"
 	for step in steps:
 		var done := GameState.is_guide_step_done(step)
+		if not FirstDay.stage().is_empty(): done = steps.find(step) < steps.find(current)
 		var mark := "✓ " if done else ("✦ " if step == current else "· ")
 		var label := InventorySkin.label(_list_box, "")
 		label.text = mark + Loc.t(_step_title(step))
@@ -306,6 +344,21 @@ func _process(delta: float) -> void:
 	# 更新屏幕左右边缘方向标（190 格庄园防迷路）
 	_edge_left.visible = false
 	_edge_right.visible = false
+	_diamond.hide()
+	if _point.is_finite() and _cam_ref != null:
+		var screen := _cam_ref.get_canvas_transform() * _point
+		var right := screen.x >= VIEW_W
+		var on_screen := screen.x >= 0 and not right and screen.y >= 0 and screen.y < VIEW_H
+		var caption := Loc.t(_target_label)
+		if on_screen: _diamond.text = "◆"
+		elif right: _diamond.text = caption + " ▸"
+		elif screen.x < 0: _diamond.text = "◂ " + caption
+		else: _diamond.text = ("↑ " if screen.y < 0 else "↓ ") + caption
+		_diamond.reset_size()
+		var x := clampf(screen.x - _diamond.size.x/2,6,VIEW_W-_diamond.size.x-6)
+		_diamond.position = Vector2(x,clampf(screen.y - 54,68,VIEW_H-44)).round()
+		_diamond.show()
+		return
 	if is_nan(_target_world_x) or _cam_ref == null:
 		return
 	var cx := _cam_ref.get_screen_center_position().x

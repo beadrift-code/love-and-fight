@@ -38,6 +38,8 @@ var _caption: Label
 var combat_hud: CanvasLayer
 var _portals: Node2D
 var _time := 0.0
+var _arrival := -1.0
+var _summon_at := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -46,7 +48,7 @@ func _ready() -> void:
 	world = TileWorld.new()
 	add_child(world)
 	world.setup_world(room_tiles.x, room_tiles.y, false, true, true)
-	world.ambient_light_floor = Color(0.47, 0.48, 0.53)
+	world.ambient_light_floor = Color(0.57, 0.58, 0.64)
 	for y in room_tiles.y:
 		for x in room_tiles.x:
 			world.set_bg(x, y, background_tile)
@@ -78,6 +80,7 @@ func _ready() -> void:
 	_portals.z_index = 3
 	_portals.draw.connect(_draw_portals)
 	add_child(_portals)
+	if DisplayServer.get_name() != "headless": preload("res://scripts/world/arena_air.gd").new().install(self)
 	_build_hud()
 
 
@@ -117,6 +120,8 @@ func start() -> void:
 		"size":boss_size, "hp":base_hp, "contact":contact_damage, "damage":damage_scale,
 		"texture":boss_frames, "accent":light, "phase_two_texture":phase_two_art,
 	})
+	_summon_at = boss.position
+	_arrival = _time
 	boss.arena_recovery = recovery
 	boss.arena_bounds = Rect2(3 * TILE, 2 * TILE, (room_tiles.x - 6) * TILE, (floor_row() - 2) * TILE)
 	for spot in objective_tiles:
@@ -165,6 +170,22 @@ func _create_bar(column: VBoxContainer, tint: Color) -> ProgressBar:
 	return bar
 
 
+# Follow the rendered body, including airborne forms. Keep the floor markings readable.
+func light_actor() -> void:
+	var lamps := {}
+	if is_instance_valid(boss) and boss.hp > 0:
+		var body := boss._spr
+		if is_instance_valid(boss.arena_form):
+			body = boss.arena_form._tower if boss_kind == "mini_fungal_colossus" else boss.arena_form._sprite
+		if body.is_visible_in_tree() and body.modulate.a > 0.5:
+			var rect := body.get_rect()
+			var tint := light.lerp(Color.WHITE,0.67)
+			for offset in [Vector2(-0.27,-0.20),Vector2(0.27,-0.20),Vector2(0,0.24)]:
+				var point := body.to_global(rect.get_center()+rect.size*offset)
+				lamps[world.world_to_tile(point)] = tint
+	world.set_actor_lights(lamps)
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	_portals.queue_redraw()
@@ -188,6 +209,21 @@ func _process(delta: float) -> void:
 
 
 func _draw_portals() -> void:
+	var age := _time - _arrival
+	if _arrival >= 0 and age < 1.25 and is_instance_valid(boss):
+		var t := age/1.25
+		var ink := light
+		ink.a = (1.0-t)*0.76
+		_portals.draw_set_transform(_summon_at,0,Vector2(1,0.31))
+		for radius in [36,44]:
+			_portals.draw_arc(Vector2.ZERO,radius+24*t,0,TAU,48,ink,2)
+		for i in 16:
+			var v := Vector2.RIGHT.rotated(i*PI/8+t)
+			_portals.draw_line(v*(36+24*t),v*(44+24*t),ink,1)
+		_portals.draw_set_transform(Vector2.ZERO)
+		for i in 28:
+			var pos := _summon_at+Vector2(sin(i*71.4)*(38+14*t),-t*(32+i%6*15))
+			_portals.draw_line(pos,pos+Vector2(0,5),ink,1.5)
 	draw_gate(_portals, feet(4), stone, trim, light, cleared, _time)
 	if cleared and boss_kind != "boss_warden":
 		draw_gate(_portals, feet(room_tiles.x - 4), stone, trim, light, true, _time)

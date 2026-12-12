@@ -1,7 +1,7 @@
 shader_type canvas_item;
 
-uniform float tension : hint_range(-1.0, 1.0) = 0.0;
-uniform float direction : hint_range(-1.0, 1.0) = 1.0;
+#include "res://scripts/effects/arena_joints.gdshaderinc"
+
 uniform float energy : hint_range(0.0, 1.0) = 0.0;
 uniform float style : hint_range(0.0, 2.0) = 0.0;
 uniform vec4 accent : source_color = vec4(1.0);
@@ -12,24 +12,14 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 sample_uv = UV;
-	float upper = 1.0 - smoothstep(0.12, 0.78, UV.y);
-	float edge = clamp(abs(UV.x - 0.5) * 2.0, 0.0, 1.0);
-	if (style < 0.5) {
-		sample_uv.y += tension * upper * (0.025 + edge * 0.052);
-		sample_uv.x -= tension * (UV.x - 0.5) * 0.11;
-	} else if (style < 1.5) {
-		sample_uv.x += direction * tension * (0.022 + UV.y * edge * 0.10);
-		sample_uv.y -= tension * upper * 0.031;
-	} else {
-		sample_uv.x -= tension * (UV.x - 0.5) * (0.17 - UV.y * 0.11);
-		sample_uv.y += tension * (1.0 - UV.y) * 0.036;
-	}
-	vec4 body = texture(TEXTURE, clamp(sample_uv, vec2(0.0), vec2(1.0)));
-	if (sample_uv.x < 0.0 || sample_uv.x > 1.0 || sample_uv.y < 0.0 || sample_uv.y > 1.0) {
-		body.a = 0.0;
-	}
+	vec2 sample_uv = joint_uv(UV, TEXTURE_PIXEL_SIZE);
+	vec4 body = texture(TEXTURE, sample_uv);
 	float bright = smoothstep(0.15, 0.82, max(body.r, max(body.g, body.b)));
-	body.rgb += accent.rgb * bright * energy * (0.16 + upper * 0.33);
+	vec4 above = texture(TEXTURE,sample_uv-vec2(0.,TEXTURE_PIXEL_SIZE.y));
+	float ridge = clamp(bright - dot(above.rgb,vec3(.26,.57,.17)),0.,1.);
+	vec3 hue = style < .5 ? vec3(.74,.39,1.) : (style < 1.5 ? vec3(1.,.15,.32) : vec3(.18,.72,1.));
+	float sweep = pow(max(0.,sin(TIME*3.4+UV.y*11.+UV.x*4.)),6.);
+	body.rgb += hue * (ridge*(.23+.20*sweep)+.24*energy*bright);
+	body.rgb += accent.rgb*(1.-above.a)*(.39+.3*energy);
 	COLOR = body * sprite_tint;
 }

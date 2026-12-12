@@ -293,6 +293,7 @@ func _ready() -> void:
 			_click(shop._main)
 		elif queued.who!=5 and buys==1:
 			GameState.gold += int(queued.offer)
+			shop._refresh_guest_quote()
 			spent += int(queued.offer)
 			stock_in += EstateBusiness.resale_value(queued.id)
 			buys += 1

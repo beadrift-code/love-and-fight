@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+signal furniture_placed
 signal closed
 signal station_requested(kind: String)
 signal talk_requested(resident: String)
@@ -292,6 +293,7 @@ func commit(point: Vector2) -> bool:
 	var soft_piece := Layout.floor_cover(piece_id) or Layout.tabletop(piece_id)
 	AudioManager.play_sfx("sfx_pack" if soft_piece else "sfx_place_wood", -9, 0.06)
 	record(before)
+	furniture_placed.emit()
 	return true
 
 func store_selection() -> void:

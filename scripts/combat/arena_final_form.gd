@@ -1,4 +1,5 @@
 extends Node2D
+const BURST := preload("res://scripts/combat/arena_burst.gd")
 ## Transformed arena bosses share the timeline. Each move owns its attack geometry.
 
 enum Beat { MORPH, WINDUP, ACTIVE, OPEN }
@@ -71,6 +72,7 @@ class Hazard:
 			and absf(relative.cross(along)) <= width * 0.5
 
 
+var _regalia := preload("res://scripts/combat/boss_regalia.gd").new()
 var boss: CaveEnemy
 var beat := Beat.MORPH
 var move := Move.WEB_RAIN
@@ -89,6 +91,10 @@ var _marks: Array[Hazard] = []
 var _live: Array[Projectile] = []
 var _focus := Vector2.ZERO
 var _counter_x := 0.0
+var _glide_from := 0.0
+var _glide_to := 0.0
+var _glide_length := 0.0
+var _glide_elapsed := 0.0
 var _counter_side := 1.0
 var _charged_lane := Rect2()
 
@@ -113,6 +119,7 @@ func awaken(source: CaveEnemy, texture: Texture2D) -> void:
 	_pose.set_shader_parameter("accent", _tint)
 	_sprite.material = _pose
 	add_child(_sprite)
+	_regalia.mount(_sprite,boss.kind,true)
 	_pose_art()
 
 
@@ -121,7 +128,9 @@ func opening_left() -> float:
 
 
 func caption() -> String:
-	return _profile.opening if opening_left() > 0.0 else _profile.title
+	if opening_left() > 0.0: return _profile.opening
+	if beat in [Beat.WINDUP,Beat.ACTIVE]: return str(MOVES[move][2]).get_slice(" · ",1)
+	return _profile.title
 
 
 func can_take_damage() -> bool:
@@ -148,17 +157,33 @@ func projectile_reaches(at: Vector2, padding: float) -> bool:
 func _silk_lift() -> float:
 	if beat == Beat.OPEN:
 		return 102.0 * (1.0 - smoothstep(0.0, 0.17, elapsed))
+	if cycle > 0 and beat == Beat.WINDUP and _move_index == 0:
+		return 102.0 * smoothstep(0,.33,elapsed)
 	return 102.0 - (_action_pulse() * 18.0 if move == Move.LEG_STAMPS else 0.0)
 
 
 func _blood_lift() -> float:
 	if beat == Beat.OPEN:
 		return 66.0 * (1.0 - smoothstep(0.0, 0.16, elapsed))
-	return 66.0 + sin(elapsed * 8.0) * 5.0
+	var rise := smoothstep(0,.29,elapsed) if cycle > 0 and beat == Beat.WINDUP and _move_index == 0 else 1.0
+	return (66.0 + sin(elapsed * 8.0) * 5.0)*rise
 
 
 func _body_x() -> float:
-	return _counter_x if boss.kind == BLOOD else 0.0
+	return _counter_x
+
+
+func _swoop(destination: float, duration: float) -> void:
+	_glide_from = _counter_x
+	_glide_to = clampf(destination,_room.position.x+114.0,_room.end.x-114.0)
+	_glide_elapsed = 0.0
+	_glide_length = duration
+
+
+func _glide(delta: float) -> void:
+	if _glide_elapsed >= _glide_length: return
+	_glide_elapsed = minf(_glide_length,_glide_elapsed+delta)
+	_counter_x = lerpf(_glide_from,_glide_to,smoothstep(0.0,_glide_length,_glide_elapsed))
 
 
 func _clear_shots() -> void:
@@ -187,6 +212,7 @@ func dissolve() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(boss) or boss.hp <= 0: return
+	_glide(delta)
 	var previous := elapsed
 	elapsed += delta
 	if beat == Beat.ACTIVE:
@@ -257,6 +283,7 @@ func _arm_move() -> void:
 	_counter_side = 1.0 if _focus.x >= 0.0 else -1.0
 	match move:
 		Move.WEB_RAIN:
+			_swoop(_counter_side * 58.0,1.45)
 			_plan_ceiling(true)
 			_plan_snare()
 		Move.LEG_STAMPS: _plan_leg(_focus, 0.08)
@@ -291,13 +318,17 @@ func _plan_ceiling(silk: bool) -> void:
 	var stride := 29.0 if silk else 37.0
 	var left := maxf(_room.position.x + 9.0, _focus.x - 270.0)
 	var right := minf(_room.end.x - 8.0, _focus.x + 270.0)
-	var gap := _focus.x - _counter_side * (78.0 if silk else 69.0)
+	# Reverse the sweep on the next cycle. Keep one continuous break in the curtain.
+	var sweep := _counter_side if cycle%2 == 0 else -_counter_side
+	var gap := clampf(_focus.x - sweep * (78.0 if silk else 69.0),left+36,right-36)
 	for wave in (4 if silk else 3):
 		var x := left + fposmod(cycle * 9.0 + wave * (13.0 if silk else 24.0), stride)
 		while x < right:
 			if absf(gap - x) > (31.0 if silk else 34.0):
+				var across := inverse_lerp(left,right,x)
+				var lag := (across if sweep>0 else 1.0-across)*0.18 if silk else absf(across-.5)*0.36
 				_add_shot(Vector2(x, _room.position.y + 6.0), Vector2(0, 305.0 + wave * 36.0),
-					wave * 0.17, 1.20, 19 if silk else 25, true)
+					wave * 0.17 + lag, 1.20, 19 if silk else 25, true)
 			x += stride
 	if not silk:
 		var side := _counter_side
@@ -337,6 +368,8 @@ func _plan_snare() -> void:
 func _plan_leg(at: Vector2, impact_at: float, warned_at := 0.0) -> void:
 	var x := clampf(at.x, _room.position.x + 36.0, _room.end.x - 36.0)
 	var bottom := clampf(at.y + 16.0, _room.position.y + 49.0, 1.0)
+	# Swing on the ceiling rig towards each committed strike. The mark stays fixed.
+	_swoop(clampf(x*.62,-124,124),.40)
 	_add_box(Rect2(x - 36.0, bottom - 56.0, 72.0, 56.0), impact_at, 33, warned_at)
 	for side: float in [-1.0, 1.0]:
 		var origin := Vector2(x + side * 17.0, bottom - 17.0)
@@ -356,7 +389,7 @@ func _plan_gates() -> void:
 			var height := clampf(base - i * 22.0, _room.position.y + 7.0, -10.0)
 			if i > 0 and is_equal_approx(height, _room.position.y + 7.0): break
 			_add_shot(Vector2(origin, height), Vector2(-side * (315.0 + gate * 22.0), drift),
-				gate * 0.20, 1.04, 25, false)
+				gate * 0.20 + (i if gate%2==cycle%2 else 4-i)*0.026, 1.04, 25, false)
 
 
 func _plan_hew() -> void:
@@ -364,11 +397,13 @@ func _plan_hew() -> void:
 	if absf(destination - _counter_x) > 14.0:
 		EnemyAttackCue.arena_burst(get_parent(), to_global(Vector2(_counter_x, -69)), EnemyAttackCue.ArenaBurst.BLOOD_GATE)
 		EnemyAttackCue.arena_burst(get_parent(), to_global(Vector2(destination, -69)), EnemyAttackCue.ArenaBurst.BLOOD_GATE)
-	_counter_x = destination
+	_swoop(destination,0.29)
 	_add_hew(_focus, -_counter_side * 0.55, 0.08)
 
 
 func _add_hew(at: Vector2, slope: float, impact_at: float, warned_at := 0.0) -> void:
+	if warned_at > 0.0:
+		_swoop(clampf(at.x+signf(slope)*48,-152,152),.34)
 	var y := clampf(at.y - 14.0, _room.position.y + 9.0, -5.0)
 	var ceiling := at.x + (_room.position.y + 4.0 - y) / slope
 	var floor := at.x + (4.0 - y) / slope
@@ -485,8 +520,9 @@ func _pose_art() -> void:
 	_sprite.position = (Vector2(_body_x(), -entry_lift) - size * _sprite.scale * Vector2(0.5, 1.0)).round()
 	var flare := 1.13 + minf(boss._hurt_flash * 5.0, 0.28)
 	_sprite.modulate = Color(flare, flare, flare, life)
-	_pose.set_shader_parameter("tension", -kick if beat == Beat.WINDUP else kick)
-	_pose.set_shader_parameter("direction", _counter_side)
+	_regalia.resting = beat == Beat.OPEN
+	_regalia.power = kick if beat == Beat.WINDUP else 0.0
+	_regalia.recoil = kick if beat == Beat.ACTIVE else 0.0
 	_pose.set_shader_parameter("energy", kick if beat != Beat.OPEN else 0.35)
 
 
@@ -494,6 +530,15 @@ func _draw() -> void:
 	if not is_instance_valid(boss): return
 	if beat == Beat.MORPH: return
 	if boss.kind == SILK: _draw_silk_threads()
+	if boss.kind == BLOOD and _glide_elapsed < _glide_length:
+		# The trail ends at the moving shoulders, well above the diagonal danger band.
+		var shoulder := Vector2(_body_x(),-_blood_lift()-114)
+		var progress := _glide_elapsed/_glide_length
+		for i in 5:
+			var wing := shoulder + Vector2(0,12*i)
+			var tail := wing + Vector2((_glide_from-_glide_to)*.40,(i-2)*12)
+			var bend := wing.lerp(tail,.42)+Vector2(0,12*sin(i+progress*PI))
+			draw_polyline(PackedVector2Array([tail,bend,wing]),Color(_tint,sin(progress*PI)*.63),2)
 	if boss.kind == STORM and beat != Beat.OPEN: _draw_totem_links()
 	if _charged_lane.has_area(): _draw_charged_lane()
 	if beat == Beat.WINDUP or beat == Beat.ACTIVE:
@@ -507,7 +552,7 @@ func _draw_silk_threads() -> void:
 	var lift := _silk_lift()
 	for i in 7:
 		var side := i - 3
-		var base := Vector2(float(side) * 32.0, -lift - 102.0 + absf(side) * 12.0)
+		var base := Vector2(_body_x() + float(side) * 32.0, -lift - 102.0 + absf(side) * 12.0)
 		var ceiling := Vector2(float(side) * 57.0, _room.position.y)
 		var knots := PackedVector2Array([ceiling, ceiling.lerp(base, 0.70) + Vector2(8, 0), base])
 		draw_polyline(knots, Color("#342340", 0.74), 4)
@@ -538,6 +583,8 @@ func _draw_shot_marks() -> void:
 		if pulse <= 0.0: continue
 		var from := shot.path[0]
 		var to := shot.path[-1]
+		if move == Move.BLOOD_GATES:
+			glow_gate(from,pulse)
 		var head := from.move_toward(to, 20.0)
 		WARNING.band(self, from, head, 10.0, pulse * 0.86)
 		if shot.cover:
@@ -557,19 +604,13 @@ func _draw_hazard(mark: Hazard) -> void:
 	if not mark.axis.is_empty():
 		var a := mark.axis[0]
 		var b := mark.axis[1]
-		var axis := b - a
-		var direction := axis.normalized()
-		var count := maxi(1, ceili(axis.length() / 72.0))
-		var step := axis.length() / count
-		for i in count:
-			var center := a + direction * step * (i + 0.5)
-			var size := Vector2(step, mark.width)
-			ART.paint(self, boss.kind, 2, Rect2(center - size * 0.5, size), fade, false, direction.angle())
+		BURST.cut(self,a,b,mark.width,fade)
 		return
 	if move == Move.WEB_RAIN:
 		_draw_snare(mark.box, fade)
 		return
-	ART.paint(self, boss.kind, 2 if move == Move.THUNDER_MARK else 1, mark.box, fade)
+	ART.paint(self, boss.kind, 2 if move == Move.THUNDER_MARK else 1, mark.box, fade*.65)
+	BURST.impact(self,boss.kind,mark.box,fade)
 	if move == Move.THUNDER_MARK:
 		var shock := Rect2(mark.box.position.x, -30.0, mark.box.size.x, 30.0)
 		ART.paint(self, boss.kind, 3, shock, fade)
@@ -615,6 +656,7 @@ func _draw_cast() -> void:
 		return
 	elif boss.kind == BLOOD:
 		at.y = -143.0
+	BURST.gather(self,boss.kind,at,pulse if beat==Beat.WINDUP else 1.0-pulse,beat==Beat.ACTIVE)
 	var size := Vector2(55, 57) * (0.68 + pulse * 0.43)
 	ART.paint(self, boss.kind, 0 if beat == Beat.WINDUP else 1, Rect2(at - size * 0.5, size), pulse * 0.88)
 
@@ -632,3 +674,8 @@ func _draw_core() -> void:
 			draw_line(corner - Vector2(0, 5), corner + Vector2(0, 5), Color(_tint, light), 2.0)
 	else:
 		draw_arc(at, CORE_RADIUS - 3.0, 0.24, PI - 0.24, 12, Color(_tint, 0.33), 1.0)
+
+
+func glow_gate(at: Vector2, pulse: float) -> void:
+	BURST.glow(self,at,Vector2(38,36),_tint,pulse)
+	draw_arc(at,9,0,TAU,12,Color("ffb284",pulse),2)

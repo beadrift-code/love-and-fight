@@ -149,6 +149,9 @@ func open_modal(message := "") -> void:
 		var button: Button = _buttons[id]
 		button.text = "选择 · %s" % GameState.format_money(fare.fee) if fare.fee > 0 and fare.ok else fare.msg
 		button.disabled = not fare.ok
+		if FirstDay.stage() == "rescue" and id != "shallow":
+			button.disabled = true
+			button.text = "先完成救援"
 		button.set_pressed_no_signal(false)
 		_cards[id].add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE,5,5))
 	show()
@@ -169,6 +172,11 @@ func _select_route(id: String) -> void:
 		_buttons[key].set_pressed_no_signal(active)
 		_cards[key].add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.TILE if active else InventorySkin.WELL,route.color if active else InventorySkin.LINE,5,5))
 	_destination.text = "%s　·　%s" % [route.name,GameState.format_money(fee) + " 入井" if fee else "免入井费"]
+	if id == "crypt" and fee > 0:
+		var gap := int(route.requirement) - RaidRoutes.readiness(GameState.equip_slots)
+		_destination.text = "维护费 %s · 再添 %s 战备可免" % [GameState.format_money(fee),GameState.format_money(gap)]
+	elif FirstDay.stage() == "rescue" and EstateBusiness.tax_due_today():
+		_destination.text = "先核对税单，再下浅层救援"
 	_launch.disabled = false
 	_lever.armed = true
 	_lever.queue_redraw()

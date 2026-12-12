@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+#include "res://scripts/effects/arena_joints.gdshaderinc"
+
 uniform vec4 accent : source_color = vec4(1.0, 0.75, 0.4, 1.0);
 uniform float phase_glow : hint_range(0.0, 1.0) = 0.0;
 varying vec4 tint;
@@ -10,10 +12,11 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 metal = texture(TEXTURE, UV);
+	vec2 at = joint_uv(UV, TEXTURE_PIXEL_SIZE);
+	vec4 metal = texture(TEXTURE, at);
 	vec2 px = TEXTURE_PIXEL_SIZE;
-	float neighbors = min(min(texture(TEXTURE, UV + vec2(px.x, 0.0)).a, texture(TEXTURE, UV - vec2(px.x, 0.0)).a),
-		min(texture(TEXTURE, UV + vec2(0.0, px.y)).a, texture(TEXTURE, UV - vec2(0.0, px.y)).a));
+	float neighbors = min(min(texture(TEXTURE, at + vec2(px.x, 0.0)).a, texture(TEXTURE, at - vec2(px.x, 0.0)).a),
+		min(texture(TEXTURE, at + vec2(0.0, px.y)).a, texture(TEXTURE, at - vec2(0.0, px.y)).a));
 	float rim = 1.0 - neighbors;
 	float spec = smoothstep(0.44, 0.90, max(metal.r, max(metal.g, metal.b)));
 	float pulse = 0.55 + 0.45 * sin(TIME * 3.5 + UV.y * 76.0);

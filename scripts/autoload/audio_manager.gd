@@ -5,18 +5,27 @@ const MAX_VOICES := 20
 const MAX_VOICES_2D := 10
 # 普通声部最多 17 个，给危险预警、受伤和稀有发现留空间。
 const RESERVED_VOICES := 3
-const PRIORITY_CUES := ["sfx_boss_roar", "sfx_player_hurt", "sfx_parry_perfect", "sfx_execute", "sfx_heavy_execute", "sfx_heavy_shatter", "sfx_reveal_high", "sfx_armor_break", "sfx_storm_warning", "sfx_brood_call", "sfx_colossus_draw", "sfx_duke_draw", "sfx_warden_draw", "sfx_treasure"]
-const DUCK_CUES := ["sfx_hit_crit", "sfx_heavy_hit", "sfx_execute", "sfx_heavy_execute", "sfx_heavy_shatter", "sfx_parry_perfect", "sfx_armor_break", "sfx_explosion", "sfx_boss_roar", "sfx_treasure", "sfx_reveal_high", "sfx_sold", "sfx_auction_open", "sfx_extract_done", "sfx_bond_up"]
+const PRIORITY_CUES := ["sfx_safe_lock", "sfx_curio", "sfx_sold", "sfx_extract_done", "sfx_boss_roar", "sfx_player_hurt", "sfx_parry_perfect", "sfx_execute", "sfx_heavy_execute", "sfx_heavy_shatter", "sfx_reveal_high", "sfx_armor_break", "sfx_storm_warning", "sfx_brood_call", "sfx_colossus_draw", "sfx_duke_draw", "sfx_warden_draw", "sfx_treasure"]
+const DUCK_CUES := ["sfx_curio", "sfx_safe_lock", "sfx_hit_crit", "sfx_heavy_hit", "sfx_execute", "sfx_heavy_execute", "sfx_heavy_shatter", "sfx_parry_perfect", "sfx_armor_break", "sfx_explosion", "sfx_boss_roar", "sfx_treasure", "sfx_reveal_high", "sfx_sold", "sfx_auction_open", "sfx_extract_done", "sfx_bond_up"]
 # 泰拉瑞亚式纯干声 UI/经营/拾取总线（0 混响，脆亮不发闷）
 const UI_DRY_PREFIXES := ["sfx_ui_", "sfx_menu_", "sfx_page_", "sfx_pack_", "sfx_counter_", "sfx_reveal"]
-const UI_DRY_CUES := ["sfx_coin", "sfx_bid", "sfx_sold", "sfx_unsold", "sfx_auction_open", "sfx_clue", "sfx_appraised", "sfx_affection", "sfx_bond_up", "sfx_treasure", "sfx_haul_return", "sfx_extract_tick", "sfx_extract_done", "sfx_fit", "sfx_reject", "sfx_chest_open", "sfx_rummage", "sfx_unlock", "sfx_lift_selector"]
+const UI_DRY_CUES := ["sfx_page", "sfx_pack", "sfx_lens", "sfx_safe_lock", "sfx_curio", "sfx_coin", "sfx_bid", "sfx_sold", "sfx_unsold", "sfx_auction_open", "sfx_clue", "sfx_appraised", "sfx_affection", "sfx_bond_up", "sfx_treasure", "sfx_haul_return", "sfx_extract_tick", "sfx_extract_done", "sfx_fit", "sfx_reject", "sfx_chest_open", "sfx_rummage", "sfx_unlock", "sfx_lift_selector"]
 # 死亡细胞式连击音高阶梯递增（短时间连打轻微升调增加爽感）
 const COMBO_PITCH_CUES := ["sfx_hit", "sfx_hit_pierce", "sfx_hit_blunt", "sfx_hit_arrow", "sfx_hit_magic", "sfx_heavy_hit"]
+# Relative trims from the captured master. Call sites still control distance and emphasis.
+const CUE_TRIM_DB := {
+	"sfx_bid": 5.0, "sfx_clue": 4.0, "sfx_counter_price": 2.0,
+	"sfx_counter_seal": -7.5, "sfx_unsold": -3.0, "sfx_treasure": -1.5,
+	"sfx_rivet_set": -5.0, "sfx_bomb_toss": -3.0, "sfx_boss_roar": -3.5,
+	"sfx_heavy_execute": -3.0, "sfx_execute": -2.0, "sfx_heavy_hit": -2.0,
+}
+const RESERVED_2D := 2
+var _duck_db := 0.0
 var _sfx_reverb: AudioEffectReverb = null
 var _music_lpf: AudioEffectLowPassFilter = null
 var _duck_tween: Tween = null
 var _bgm_fade_tween: Tween = null
-var _last_combo_hit_ms: int = 0
+var _last_combo_hit_ms: int = -2000
 var _combo_pitch_step: int = 0
 var _space_preset: String = "estate"
 var _menu_muffle: bool = false
@@ -68,6 +77,8 @@ func _ready() -> void:
 	_bgm_player_alt.bus = &"Music"
 	_bgm_player_alt.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_bgm_player_alt)
+	for player in [_bgm_player, _bgm_player_alt]:
+		player.finished.connect(_on_bgm_finished.bind(player))
 	_amb_player = AudioStreamPlayer.new()
 	_amb_player.bus = &"Music"
 	_amb_player.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -142,14 +153,20 @@ func set_low_hp_tension(active: bool) -> void:
 	_low_hp_tension = active
 
 
-func _duck_bgm(drop_db: float = -4.5, recover_sec: float = 0.34) -> void:
-	if muted or _bgm_player == null or not _bgm_player.playing:
-		return
-	if _duck_tween != null and _duck_tween.is_valid():
-		_duck_tween.kill()
-	_bgm_player.volume_db = _bgm_base_db + drop_db
+# Lower the music bus independently of the two track fades. Repeated
+# impacts extend the envelope without stacking reductions or resetting a fade.
+func _set_duck(db: float) -> void:
+	_duck_db = db
+	_set_bus_level(&"Music", bgm_vol)
+
+
+func _duck_bgm(drop_db := -4.5, recover_sec := 0.34) -> void:
+	if muted or _bgm_player == null or not _bgm_player.playing: return
+	if _duck_tween != null and _duck_tween.is_valid(): _duck_tween.kill()
 	_duck_tween = create_tween()
-	_duck_tween.tween_property(_bgm_player, "volume_db", _bgm_base_db, recover_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_duck_tween.tween_method(_set_duck, _duck_db, drop_db, 0.025)
+	_duck_tween.tween_interval(0.06)
+	_duck_tween.tween_method(_set_duck, drop_db, 0.0, recover_sec).set_trans(Tween.TRANS_SINE)
 
 
 func _notification(what: int) -> void:
@@ -160,16 +177,23 @@ func _notification(what: int) -> void:
 func quit_game(exit_code := 0) -> void:
 	if _quitting: return
 	_quitting = true
+	var drain := false
 	muted = true
 	for child in get_children():
 		if child is AudioStreamPlayer or child is AudioStreamPlayer2D:
+			drain = drain or child.stream != null
 			child.stop()
 			child.stream = null
 	_variant_cache.clear()
 	var tree := get_tree()
-	if DisplayServer.get_name() != "headless":
-		# The mixer releases stopped playbacks on its next audio buffers.
-		await tree.create_timer(maxf(0.12,AudioServer.get_output_latency()*2),true,false,true).timeout
+	if drain:
+		# Mixer buffers advance in real time, even in accelerated fixed-FPS scenes.
+		var headless := DisplayServer.get_name() == "headless"
+		var wait_ms := maxi(400 if headless else 150, ceili(AudioServer.get_output_latency() * 2000))
+		var deadline := Time.get_ticks_msec() + wait_ms
+		while Time.get_ticks_msec() < deadline:
+			if headless: OS.delay_msec(10)
+			await tree.process_frame
 	tree.quit(exit_code)
 
 
@@ -192,16 +216,12 @@ func _apply_channel_volumes() -> void:
 	if AudioServer.get_bus_index(&"UI") >= 0:
 		_set_bus_level(&"UI", sfx_vol)
 	_set_bus_level(&"Music", bgm_vol)
-	if _bgm_player != null:
-		_bgm_player.volume_db = _bgm_base_db
-	if _amb_player != null:
-		_amb_player.volume_db = _amb_base_db
 
 
 func _set_bus_level(bus_name: StringName, level: float) -> void:
 	var bus := AudioServer.get_bus_index(bus_name)
 	var gain := master_vol * level
-	AudioServer.set_bus_volume_db(bus, _vol_to_db(gain))
+	AudioServer.set_bus_volume_db(bus, _vol_to_db(gain) + (_duck_db if bus_name == &"Music" else 0.0))
 	AudioServer.set_bus_mute(bus, muted or gain <= 0.001)
 
 
@@ -234,8 +254,6 @@ func play_bgm(track_name: String, vol_db: float = -9.0, fade_sec: float = 1.15) 
 	_bgm_base_db = vol_db
 	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
 		_bgm_fade_tween.kill()
-	if _duck_tween != null and _duck_tween.is_valid():
-		_duck_tween.kill()
 	if had_prev and fade_sec > 0.05 and _bgm_player_alt != null:
 		var old_p := _bgm_player
 		_bgm_player = _bgm_player_alt
@@ -243,26 +261,26 @@ func play_bgm(track_name: String, vol_db: float = -9.0, fade_sec: float = 1.15) 
 		_bgm_player.stream = stream
 		_bgm_player.volume_db = -42.0
 		_bgm_player.play()
-		if not _bgm_player.finished.is_connected(_on_bgm_finished):
-			_bgm_player.finished.connect(_on_bgm_finished)
 		_bgm_fade_tween = create_tween().set_parallel(true)
 		_bgm_fade_tween.tween_property(_bgm_player, "volume_db", vol_db, fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		_bgm_fade_tween.tween_property(old_p, "volume_db", -48.0, fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		_bgm_fade_tween.chain().tween_callback(old_p.stop)
 	else:
+		_bgm_player_alt.stop()
 		_bgm_player.stream = stream
-		_apply_channel_volumes()
+		_bgm_player.volume_db = vol_db
 		_bgm_player.play()
-		if not _bgm_player.finished.is_connected(_on_bgm_finished):
-			_bgm_player.finished.connect(_on_bgm_finished)
 
 
-func _on_bgm_finished() -> void:
+func _on_bgm_finished(source: AudioStreamPlayer) -> void:
+	if source != _bgm_player: return
 	if not muted and _bgm_player != null and _bgm_player.stream != null and _current_bgm != "":
 		_bgm_player.play()
 
 
 func stop_bgm(fade_sec: float = 0.0) -> void:
+	if _duck_tween != null and _duck_tween.is_valid(): _duck_tween.kill()
+	_set_duck(0.0)
 	_current_bgm = ""
 	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
 		_bgm_fade_tween.kill()
@@ -288,7 +306,7 @@ func play_ambience(track_name: String, vol_db: float = -16.0) -> void:
 	_current_amb = track_name
 	_amb_base_db = vol_db
 	_amb_player.stream = stream
-	_apply_channel_volumes()
+	_amb_player.volume_db = vol_db
 	_amb_player.play()
 	if not _amb_player.finished.is_connected(_on_amb_finished):
 		_amb_player.finished.connect(_on_amb_finished)
@@ -388,7 +406,7 @@ func play_sfx(sfx_name: String, vol_db: float = -4.0, pitch_jitter: float = 0.08
 		_last_combo_hit_ms = now_ms
 		eff_pitch *= (1.0 + float(_combo_pitch_step) * 0.032)
 	player.stream = variants[idx]
-	player.volume_db = vol_db
+	player.volume_db = vol_db + float(CUE_TRIM_DB.get(resolved_name, 0.0))
 	player.pitch_scale = _rng.randf_range(maxf(0.5, eff_pitch - pitch_jitter), eff_pitch + pitch_jitter)
 	player.play()
 	if resolved_name in DUCK_CUES:
@@ -410,11 +428,12 @@ func _acquire_voice(priority: bool) -> AudioStreamPlayer:
 	return player
 
 
-func _acquire_voice_2d() -> AudioStreamPlayer2D:
-	for p in _voices_2d:
-		if not p.playing:
-			return p
-	if _voices_2d.size() >= MAX_VOICES_2D:
+func _acquire_voice_2d(priority: bool) -> AudioStreamPlayer2D:
+	var limit := MAX_VOICES_2D if priority else MAX_VOICES_2D - RESERVED_2D
+	for i in mini(_voices_2d.size(), limit):
+		if not _voices_2d[i].playing:
+			return _voices_2d[i]
+	if _voices_2d.size() >= limit:
 		return null
 	var p := AudioStreamPlayer2D.new()
 	p.bus = &"SFX"
@@ -442,7 +461,7 @@ func play_sfx_at(sfx_name: String, world_pos: Vector2, vol_db: float = -4.0, pit
 		var variants := _resolve_variants(sfx_name)
 		if variants.is_empty():
 			return
-		var p2d := _acquire_voice_2d()
+		var p2d := _acquire_voice_2d(sfx_name in PRIORITY_CUES)
 		if p2d != null:
 			var idx := 0
 			if variants.size() > 1:
@@ -453,10 +472,11 @@ func play_sfx_at(sfx_name: String, world_pos: Vector2, vol_db: float = -4.0, pit
 			p2d.global_position = world_pos
 			p2d.max_distance = maxf(180.0, max_dist)
 			p2d.stream = variants[idx]
-			p2d.volume_db = vol_db
+			p2d.volume_db = vol_db + float(CUE_TRIM_DB.get(sfx_name, 0.0))
 			p2d.pitch_scale = _rng.randf_range(maxf(0.5, 1.0 - pitch_jitter), 1.0 + pitch_jitter)
 			p2d.play()
 			if sfx_name in DUCK_CUES:
 				_duck_bgm(-4.5, 0.34)
-			return
+		# A full positional pool must not replay a distant sound at center.
+		return
 	play_sfx(sfx_name, vol_db, pitch_jitter)

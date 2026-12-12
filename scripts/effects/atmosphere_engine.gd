@@ -377,6 +377,20 @@ func _seed_ambient_particles() -> void:
 		})
 
 
+# Cosmetic sunset only. The estate calendar advances through actual expeditions.
+func _estate_sunset() -> void:
+	var dusk := smoothstep(28.0,148.0,_time)
+	var overcast := 0.55 if GameState.day%5 == 0 else 0.0
+	var cool := maxf(dusk,overcast)
+	_sky_mat.set_shader_parameter("light_pos",Vector2(0.24+0.11*dusk,0.30+0.32*dusk))
+	_sky_mat.set_shader_parameter("zenith_col",Color(0.14,0.10,0.24).lerp(Color("#161633"),cool))
+	_sky_mat.set_shader_parameter("mid_col",Color(0.42,0.24,0.42).lerp(Color("#303565"),cool))
+	_sky_mat.set_shader_parameter("horizon_col",Color(0.88,0.52,0.44).lerp(Color("#945469"),cool))
+	_sky_mat.set_shader_parameter("sun_col",Color(1,0.86,0.62).lerp(Color("#be6461"),cool))
+	_sky_mat.set_shader_parameter("cloud_lit",Color(0.98,0.74,0.58).lerp(Color("#726086"),cool))
+	_sky_ray_mat.set_shader_parameter("intensity",0.46*(1.0-cool))
+
+
 func _process(delta: float) -> void:
 	if DisplayServer.get_name().contains("headless"):
 		return
@@ -399,6 +413,8 @@ func _process(delta: float) -> void:
 	if mode == "victorian_estate":
 		if _sky_ray_mat != null:
 			_sky_ray_mat.set_shader_parameter("cam_parallax", c.x * 0.00012)
+			if (_time < 1.0 or (_time >= 28.0 and _time < 149.0)) and _sky_mat != null:
+				_estate_sunset()
 		if _fg_ray_mat != null:
 			_fg_ray_mat.set_shader_parameter("cam_parallax", c.x * 0.00024)
 		# 更新真实 PointLight2D 柔和火光摇曳

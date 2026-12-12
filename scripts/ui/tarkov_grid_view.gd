@@ -269,6 +269,12 @@ func rotate_hovered_item_in_place() -> bool:
 	return true
 
 
+func _reserved_at_home(item: ItemInstance) -> bool:
+	if not FirstDay.reserved(item) or (not stash_access and FirstDay.stage() == "rescue"): return false
+	operation_denied.emit("封渊晶核已为救援和首拍留存")
+	return true
+
+
 func discard_hovered_item() -> bool:
 	if inventory == null: return false
 	if inventory == GameState.stash:
@@ -279,6 +285,7 @@ func discard_hovered_item() -> bool:
 		if drag_state.get("source_view") == self:
 			var held: ItemInstance = drag_state.get("inst")
 			if held != null and held.searched and inventory.get_by_uid(held.uid) == held:
+				if _reserved_at_home(held): return false
 				cancel_drag_restore()
 				inventory.remove_by_uid(held.uid)
 				item_discarded.emit(held)
@@ -288,6 +295,7 @@ func discard_hovered_item() -> bool:
 	if get_viewport().gui_get_hovered_control() != self and not is_mouse_over(): return false
 	var it := pointed_item()
 	if it == null or not it.searched: return false
+	if _reserved_at_home(it): return false
 	inventory.remove_by_uid(it.uid)
 	item_discarded.emit(it)
 	AudioManager.play_sfx("sfx_pack",-6.0,0.1)
@@ -317,6 +325,7 @@ static func install_held_part(weapon: ItemInstance, include_stash: bool) -> Dict
 
 func _handle_left_click(cx: int, cy: int) -> void:
 	var target := inventory.get_at(cx,cy)
+	if _reserved_at_home(target): return
 	if not matches_category(target): return
 	if drag_state.is_empty():
 		if target == null or not target.searched: return
@@ -360,7 +369,7 @@ func _handle_left_click(cx: int, cy: int) -> void:
 			else:
 				source.changed.emit()
 			inventory.changed.emit()
-			AudioManager.play_sfx("sfx_pack",-8.0,0.1)
+			_play_transfer_sound(target,source,inventory,-8.0)
 		elif not inventory.accepts_def(item.def_id):
 			operation_denied.emit(_rejection(item.def_id))
 			AudioManager.play_sfx("sfx_reject",-9.0,0.1)
@@ -368,7 +377,7 @@ func _handle_left_click(cx: int, cy: int) -> void:
 			if source != inventory: source.remove_by_uid(item.uid)
 			inventory.place_instance(item,origin.x,origin.y,rot)
 			cancel_drag_restore()
-			AudioManager.play_sfx("sfx_pack",-6.0,0.12)
+			_play_transfer_sound(item,source,inventory,-6.0)
 		else:
 			AudioManager.play_sfx("sfx_reject",-9.0,0.1)
 	queue_redraw()
@@ -407,6 +416,7 @@ func equip_instance(hit: ItemInstance, slot: String) -> void:
 
 func _handle_right_click(cx: int, cy: int) -> void:
 	var hit := inventory.get_at(cx,cy)
+	if _reserved_at_home(hit): return
 	if hit == null or not hit.searched: return
 	if inventory == GameState.stash and StashCases.TYPES.has(hit.def_id):
 		case_open_requested.emit(hit)
@@ -449,8 +459,17 @@ func _rejection(id: String) -> String:
 	return "此箱不能收纳这种物品"
 
 
+func _play_transfer_sound(item: ItemInstance, source: GridInventory, target: GridInventory, volume: float) -> void:
+	if target == GameState.safe_box and source != target:
+		if inventory == target: flash_revealed_item(item)
+		AudioManager.play_sfx("sfx_safe_lock",-5.0,0.02,300)
+	else:
+		AudioManager.play_sfx("sfx_pack",volume,0.12)
+
+
 func _quick_transfer_at(cx: int, cy: int) -> void:
 	var hit := inventory.get_at(cx,cy)
+	if _reserved_at_home(hit): return
 	if hit == null or not hit.searched:
 		return
 	if quick_transfer_override.is_valid():
@@ -461,7 +480,7 @@ func _quick_transfer_at(cx: int, cy: int) -> void:
 			AudioManager.play_sfx("sfx_pack",-7.0,0.15)
 			return
 	if inventory.transfer_to(hit,quick_target_inv)>0:
-		AudioManager.play_sfx("sfx_pack",-7.0,0.15)
+		_play_transfer_sound(hit,inventory,quick_target_inv,-7.0)
 	elif storage_mode:
 		if quick_target_inv == null: operation_denied.emit("请先打开收纳箱")
 		elif not quick_target_inv.accepts_def(hit.def_id): operation_denied.emit(_rejection(hit.def_id))
@@ -472,13 +491,36 @@ func _rect_at(cell: Vector2i, cells := Vector2i.ONE) -> Rect2:
 	return Rect2(Vector2.ONE+Vector2(cell*cell_px), Vector2(cells*cell_px)-Vector2.ONE)
 
 
+var guide_cells := Rect2i()
+var guide_blocked := false
+
+
+func highlight_core(core: ItemInstance) -> bool:
+	guide_cells = Rect2i()
+	guide_blocked = false
+	if core != null and core.searched and inventory != null:
+		var spot := inventory.find_spot_for(core)
+		guide_blocked = not spot.ok
+		if not guide_blocked:
+			guide_cells = Rect2i(Vector2i(spot.x,spot.y),core.get_size_for_rot(spot.rot))
+	queue_redraw()
+	return guide_blocked
+
+
 func _draw() -> void:
 	if inventory == null: return
 	draw_rect(Rect2(Vector2.ZERO,custom_minimum_size),InventorySkin.INK)
 	for y in inventory.rows:
 		for x in inventory.cols:
 			var cell := _rect_at(Vector2i(x,y))
-			InventorySkin.slot(self,cell,InventorySkin.WELL,InventorySkin.LINE)
+			if inventory == GameState.safe_box:
+				InventorySkin.slot(self,cell,Color("#17282b"),Color("#54716b"))
+				draw_texture_rect(InventorySkin.symbol("safe"),Rect2(cell.get_center().floor()-Vector2(5,5),Vector2(10,10)),false,Color("#86ac9870"))
+			else:
+				InventorySkin.slot(self,cell,InventorySkin.WELL,InventorySkin.LINE)
+			if guide_cells.has_point(Vector2i(x,y)):
+				InventorySkin.slot(self,cell,Color("#315247"),InventorySkin.SAFE)
+			elif guide_blocked: InventorySkin.corners(self,cell,InventorySkin.DANGER)
 			if y >= inventory.rows-inventory.closed_rows or inventory.reserved_return.has_point(Vector2i(x,y)):
 				draw_line(cell.position+Vector2(2,2),cell.end-Vector2(2,2),InventorySkin.MUTED)
 	var picked: ItemInstance = drag_state.get("inst")
@@ -512,7 +554,26 @@ func _draw() -> void:
 			if it.uid == opened_case_uid: InventorySkin.corners(self,box.grow(-1),InventorySkin.GOLD)
 			if it.insured: draw_rect(Rect2(box.end.x-4,box.position.y+2,2,2),InventorySkin.SAFE)
 			if it.uid == _reveal_uid and _reveal_time > 0.0:
-				var accent := InventorySkin.GOLD if it.def_id == "relic_painting" else Color("#f397a0")
+				var accent: Color = ItemDB.get_rarity_info(it.display_grade()).color
+				if inventory == GameState.safe_box:
+					accent = InventorySkin.SAFE
+					var latch := box.get_center().floor()
+					var lift := roundf(3 * smoothstep(0.28,0.46,_reveal_time))
+					draw_rect(Rect2(latch-Vector2(6,7),Vector2(12,14)),InventorySkin.INK)
+					draw_rect(Rect2(latch-Vector2(3,4+lift),Vector2(6,6)),accent,false,1)
+					draw_rect(Rect2(latch-Vector2(4,1),Vector2(8,6)),accent)
+					draw_rect(Rect2(latch,Vector2(1,3)),InventorySkin.INK)
+				elif it.display_grade() >= 5:
+					var progress := 1.0 - _reveal_time/0.46
+					var glint := sin(PI*progress)
+					var shine := accent.lerp(Color.WHITE,0.64)
+					draw_rect(box.grow(-1),Color(accent,0.22*glint))
+					for i in 8:
+						var axis := Vector2.from_angle(i*PI/4)
+						var ray := axis / maxf(absf(axis.x),absf(axis.y))
+						var point := (box.get_center()+ray*(box.size*0.5-Vector2.ONE*6)*progress).round()
+						draw_rect(Rect2(point-Vector2(1,0),Vector2(3,1)),Color(shine,glint))
+						draw_rect(Rect2(point-Vector2(0,2),Vector2(1,5)),Color(shine,glint))
 				accent.a = clampf(_reveal_time / 0.22, 0.0, 1.0)
 				InventorySkin.corners(self, box.grow(-1.0), accent)
 		else:

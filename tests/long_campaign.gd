@@ -112,8 +112,14 @@ func _run() -> void:
 	var menu := await _wait_scene(MENU)
 	var fresh := not FileAccess.file_exists(journal_path)
 	seed(460541)
-	if not fresh: journal = JSON.parse_string(FileAccess.get_file_as_string(journal_path))
-	if not _press(menu,"新的领地" if fresh else "继续游戏"): return get_tree().quit(1)
+	if fresh:
+		# Model 60 ordinary expeditions from day one, without a first-day
+		# story or an extra save/reload. first_day_flow tests the new game button.
+		GameState.reset_new_game()
+		get_tree().change_scene_to_file(HOME)
+	else:
+		journal = JSON.parse_string(FileAccess.get_file_as_string(journal_path))
+		if not _press(menu,"继续游戏"): return get_tree().quit(1)
 	home = await _wait_scene(HOME)
 	if fresh:
 		for sample in [[350,4,49],[351,4,50],[600,5,102],[601,5,103]]:

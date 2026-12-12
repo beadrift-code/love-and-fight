@@ -2,11 +2,12 @@ class_name HomesteadScene
 extends Node2D
 ## 白昼横版领地大地图 v2（4 间可扩展怪物窝点 + 5 主题墙纸切换 + 怪物娘自主散步生活 AI + 商人声望集市 + 深渊竖井）
 
+const Reaction := preload("res://scripts/world/resident_reaction.gd")
 const MAP_W: int = 190
 const MAP_H: int = 44
 const GROUND_Y: int = 33
 const STREET := preload("res://scripts/world/estate_street.gd")
-const CAMERA_RISE := 120.0
+const CAMERA_RISE := 156.0
 
 
 var tile_world: TileWorld = null
@@ -43,6 +44,14 @@ var _hotspots: Array[Dictionary] = []
 var _nearest_hotspot: Dictionary = {}
 var _girl_ai: Dictionary = {}
 var _npc_anim_t: float = 0.0
+var _pennant: Sprite2D
+const WORK_CYCLES := {
+	"smith": [0,1,1,2,3,3,0,0,0,0],
+	"alchemy": [0,0,1,2,2,3,3,2,1,0,0,0],
+	"furniture": [0,1,2,3,3,3,2,1,0,0,0,0,0]
+}
+var _steward: EstateSteward
+var _porch_scene := false
 var _gift_time := 0.0
 
 
@@ -76,13 +85,14 @@ func _ready() -> void:
 	below_estate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	below_estate.z_index = -6
 	add_child(below_estate)
-	_rebuild_placed_furniture_and_npcs()
 
 	player = PlayerSide.new()
 	player.carry_weapon_low = true
 	player.tile_world = tile_world
-	player.position = Vector2(89.0 * 16.0, float(GROUND_Y * 16))
+	var spawn_x := 94.75 if FirstDay.stage() in ["reunion","tax"] else 89.0
+	player.position = Vector2(spawn_x * 16.0, float(GROUND_Y * 16))
 	add_child(player)
+	_rebuild_placed_furniture_and_npcs()
 
 	cam = Camera2D.new()
 	cam.add_to_group("main_cam")
@@ -118,7 +128,12 @@ func _ready() -> void:
 	add_child(shop_modal)
 
 	auction_modal = AuctionModal.new()
-	auction_modal.closed.connect(_sync_player_lock)
+	auction_modal.closed.connect(func():
+		_sync_player_lock()
+		if FirstDay.stage() == "visitor" and not GameState.has_guide_hint("first_sale"):
+			GameState.mark_guide_hint("first_sale")
+			_rebuild_placed_furniture_and_npcs()
+			story_banner.show_line("庄园管家","楼下已经有几位客人了。去见驻店鉴定师，他会教您收货。","#edc586",5.0))
 	add_child(auction_modal)
 	gatehouse_modal = AuctionModal.new()
 	gatehouse_modal.gatehouse = true
@@ -137,6 +152,8 @@ func _ready() -> void:
 	manor.station_requested.connect(func(kind: String): _activate_hotspot({"kind":kind}))
 	manor.talk_requested.connect(romance_modal.open_for_girl)
 	manor.closed.connect(_sync_player_lock)
+	manor.furniture_placed.connect(func():
+		if FirstDay.stage() == "done": guide_tracker.trigger_hint("build"))
 
 	workbench_modal = WorkbenchModal.new()
 	workbench_modal.closed.connect(_close_workbench)
@@ -166,6 +183,7 @@ func _ready() -> void:
 
 	prologue_cinematic = PrologueCinematic.new()
 	prologue_cinematic.finished.connect(func():
+		if FirstDay.stage() == "briefing": _play_first_day()
 		_sync_player_lock()
 		_show_day_pacing_banner())
 	add_child(prologue_cinematic)
@@ -239,6 +257,7 @@ func _end_conversation() -> void:
 
 func _present_gift(gid: String, item: String) -> void:
 	if guide_tracker != null:
+		if FirstDay.stage() == "done": guide_tracker.trigger_hint("gift")
 		guide_tracker.complete_step("home_bond")
 	if not _girl_ai.has(gid):
 		return
@@ -257,6 +276,9 @@ func _present_gift(gid: String, item: String) -> void:
 	var tween := create_tween()
 	tween.tween_property(present, "position", present.position.lerp(to, 0.5) + Vector2(0,-5), 0.22)
 	tween.tween_property(present, "position", to, 0.24)
+	var reaction := recipient.get_node("Reaction") as Reaction
+	var favorite := str(ItemDB.get_item(item).get("fav_girl","")) == gid
+	tween.tween_callback(reaction.respond.bind(Reaction.Mood.DELIGHT if favorite else Reaction.Mood.THANKS))
 	tween.tween_interval(0.28)
 	tween.tween_property(present, "modulate:a", 0.0, 0.14)
 	tween.tween_callback(present.queue_free)
@@ -295,7 +317,7 @@ func _build_domain_terrain() -> void:
 				material = TileWorld.T_MANOR_BRICK
 			tile_world.set_tile(x, y, material)
 
-	var ridge := [21, 21, 20, 18, 16, 14, 12, 11, 9, 8, 6, 5, 4, 3, 2, 1]
+	var ridge := STREET.RIDGE
 	for step in ridge.size():
 		for x: int in [step, MAP_W - 1 - step]:
 			var top := GROUND_Y - int(ridge[step])
@@ -377,6 +399,10 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 	_add_auction_flag()
 	_add_facilities()
 
+	var legacy_estate := FirstDay.stage().is_empty() and GameState.day >= 2
+	if legacy_estate or FirstDay.stage() in ["auction","receipt","visitor","reveal","done"]:
+		_add_steward(false)
+
 	# Merchants stand in front of their corresponding street facades.
 	for sh: Dictionary in STREET.SHOPS:
 		var wx: float = float(int(sh.x) * TileWorld.TILE_SIZE)
@@ -388,7 +414,9 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		nspr.material = STREET.ACTOR_MATERIAL
 		nspr.position = Vector2(wx + 12.0, wy - 24.0)
 		nspr.add_to_group("market_vendor")
+		nspr.set_meta("shop_id",sh.id)
 		_npc_layer.add_child(nspr)
+		Reaction.new().mount(nspr)
 
 		_hotspots.append({"pos": Vector2(wx, wy - 16.0), "kind": "shop", "param": sh.id, "name": sh.map_name, "label": "E  交易 · %s" % sh.map_name})
 
@@ -410,6 +438,7 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 		gspr.material = STREET.ACTOR_MATERIAL
 		gspr.position = gpos - Vector2(0, gspr.texture.get_height() * 0.5)
 		_npc_layer.add_child(gspr)
+		Reaction.new().mount(gspr)
 
 		var hs_idx: int = _hotspots.size()
 		_hotspots.append({"pos": gpos + Vector2(0, -16.0), "kind": "girl", "param": gid, "label": "E  与%s交谈" % str(gdef.get("name", ""))})
@@ -425,9 +454,16 @@ func _rebuild_placed_furniture_and_npcs() -> void:
 
 func _add_auction_flag() -> void:
 	var foot := STREET.door_feet(STREET.AUCTION_DOOR, GROUND_Y)
-	var auction_day := GameState.day % 3 == 0
+	var auction_day := EstateBusiness.next_auction_day() == GameState.day or FirstDay.stage() in ["reunion","tax"]
+	var promenade := preload("res://scripts/world/estate_promenade.gd").new()
+	promenade.position.y = GROUND_Y*16
+	promenade.auction_open = auction_day
+	promenade.map_width = MAP_W*16
+	_furn_layer.add_child(promenade)
+	_pennant = null
 	if auction_day:
 		var pennant := Sprite2D.new()
+		_pennant = pennant
 		pennant.texture = preload("res://assets/sprites/furniture/estate_livery.png")
 		pennant.hframes = 6
 		pennant.position = foot + Vector2(30, -29)
@@ -447,6 +483,10 @@ func _after_raid_report() -> void:
 
 
 func _show_day_pacing_banner() -> void:
+	if FirstDay.stage() == "done":
+		if EstateBusiness.tax_days_left() <= 3: guide_tracker.trigger_hint("church_debt")
+		return
+	if not FirstDay.stage().is_empty(): return
 	if DisplayServer.get_name().contains("headless") or story_banner == null or _any_modal_open():
 		return
 	var seen: Array = GameState.guide_state.get("seen_hints", [])
@@ -493,7 +533,7 @@ func _on_hud_menu_requested() -> void:
 
 
 func _any_modal_open() -> bool:
-	return (tax_foreclosure != null and tax_foreclosure.visible) or (manor != null and manor.visible) or _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or auction_modal.visible or gatehouse_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
+	return _porch_scene or (tax_foreclosure != null and tax_foreclosure.visible) or (manor != null and manor.visible) or _departing or (departure_modal != null and departure_modal.visible) or (map_overlay != null and map_overlay.full_map_open) or inv_modal.visible or shop_modal.visible or auction_modal.visible or gatehouse_modal.visible or romance_modal.visible or workbench_modal.visible or (report_modal != null and report_modal.visible) or (story_modal != null and story_modal.visible) or (prologue_cinematic != null and prologue_cinematic.visible) or (pause_modal != null and pause_modal.visible)
 
 
 func _sync_player_lock() -> void:
@@ -518,7 +558,7 @@ func _reveal_estate() -> void:
 
 
 func _process(delta: float) -> void:
-	if not romance_modal.visible:
+	if not romance_modal.visible and not _porch_scene:
 		var height_up := clampf(GROUND_Y*16-player.position.y,0,STREET.STOREY*32)
 		var on_market := player.position.x >= 15*16 and player.position.x <= 64*16
 		var rise := maxf(16.0,CAMERA_RISE-height_up) if on_market else CAMERA_RISE
@@ -530,23 +570,38 @@ func _process(delta: float) -> void:
 		_update_guide_target()
 	_gift_time = maxf(0.0, _gift_time - delta)
 	_npc_anim_t += delta * 2.4
-	var market_frame := int(_npc_anim_t) % 4
+	if is_instance_valid(_pennant): _pennant.frame = int(_npc_anim_t*2.5)%6
 	for n in get_tree().get_nodes_in_group("market_vendor"):
-		if n is Sprite2D: (n as Sprite2D).frame = market_frame
+		if n is Sprite2D:
+			var cycle: Array = WORK_CYCLES[n.get_meta("shop_id")]
+			var reaction := n.get_node("Reaction") as Reaction
+			var attentive := reaction.approach(n,player)
+			n.frame = 0 if attentive else cycle[int(_npc_anim_t*2.6)%cycle.size()]
+			if not attentive: n.flip_h = false
+			var nod := sin(PI*reaction.remaining/.83) if attentive else 0.0
+			n.rotation = .087*nod*(-1 if n.flip_h else 1)
+			n.offset = Vector2(n.rotation*22,roundf(nod))
 
 	# Update Monster-Girl Living AI inside Lairs / Carriage Station!
 	for gid in _girl_ai.keys():
 		var ai: Dictionary = _girl_ai[gid]
 		var spr: Sprite2D = ai["spr"]
 		if not is_instance_valid(spr): continue
+		if _porch_scene and gid == "vivian": continue
 		if romance_modal.visible and romance_modal.girl_id == gid:
 			spr.flip_h = player.position.x < spr.position.x
 			spr.frame = 5 if _gift_time > 0.0 else 0
 			continue
+		var reaction := spr.get_node("Reaction") as Reaction
+		if reaction.approach(spr,player):
+			spr.frame = 5 if reaction.remaining > 0.16 else 0
+			continue
 		var pause_t: float = float(ai["pause_t"])
 		if pause_t > 0.0:
 			ai["pause_t"] = pause_t - delta
-			spr.frame = 0
+			var near := absf(player.position.x-spr.position.x) < 88
+			if near: spr.flip_h = player.position.x < spr.position.x
+			spr.frame = 5 if near and pause_t > 0.45 and pause_t < 1.25 else 0
 			if float(ai["pause_t"]) <= 0.0:
 				ai["target_x"] = randf_range(float(ai["min_x"]), float(ai["max_x"]))
 		else:
@@ -631,11 +686,17 @@ func _activate_hotspot(hs: Dictionary) -> void:
 	var param: String = str(hs.get("param", ""))
 	if kind == "shop":
 		shop_modal.open_shop(param)
+	elif kind == "steward":
+		_frame_porch(_steward)
+		story_modal.play_sequence("",[EstateSteward.ledger(false)],_leave_porch)
 	elif kind == "auction":
 		auction_modal.open_modal()
 		if guide_tracker != null:
 			guide_tracker.trigger_hint("auction")
 	elif kind == "gatehouse":
+		if FirstDay.stage() in ["rescue","auction","receipt"]:
+			story_banner.show_line("庄园管家","先把薇薇安接回来。" if FirstDay.stage() == "rescue" else "楼上客人还在等您的晶核。","#edc586",3.0)
+			return
 		gatehouse_modal.open_modal()
 	elif kind == "manor": manor.open()
 	elif kind == "stash":
@@ -653,6 +714,21 @@ func _activate_hotspot(hs: Dictionary) -> void:
 	_sync_player_lock()
 
 
+# The western gallery has two switchbacks. Route to the foot before the landing.
+func _guide_auction_stairs() -> bool:
+	var floor_y := GROUND_Y * 16
+	for stair: Vector3i in [STREET.STAIRS[0], STREET.STAIRS[1]]:
+		var top := Vector2(stair.x * 16, floor_y - stair.y * STREET.STOREY * 16)
+		if player.position.y <= top.y + 5: continue
+		var foot := top + Vector2(stair.z * 128, STREET.STOREY * 16)
+		var approaching := player.position.y > foot.y - 6 and absf(player.position.x - foot.x) > 14
+		var text := "去西街楼梯，上楼拍卖" if stair.y == 1 else "到二楼左端，向右折返上楼"
+		if not approaching: text = "沿楼梯向左走" if stair.z > 0 else "沿楼梯向右走"
+		guide_tracker.point_to(foot if approaching else top, "楼梯", text)
+		return true
+	return false
+
+
 func _update_guide_target() -> void:
 	if guide_tracker == null:
 		return
@@ -662,6 +738,13 @@ func _update_guide_target() -> void:
 	if cur == "":
 		guide_tracker.clear_world_target()
 		return
+	if cur in ["rescue","auction","receipt","visitor","reveal"]:
+		if cur == "auction" and _guide_auction_stairs(): return
+		var destination := "raid_elevator" if cur == "rescue" else ("auction" if cur in ["auction","receipt"] else "gatehouse")
+		for hs in _hotspots:
+			if hs.kind == destination:
+				guide_tracker.point_to(hs.pos,{"raid_elevator":"东边竖井","auction":"拍卖行","gatehouse":"回收小屋"}[destination])
+				return
 	if cur == "talk_vivian" and not _girl_ai.has("vivian"):
 		guide_tracker.set_world_target(101*16,"领主宅 / 客房")
 		return
@@ -696,7 +779,10 @@ func _check_story_cutscenes() -> void:
 		tax_foreclosure.open_modal()
 		_sync_player_lock()
 		return
-	if DisplayServer.get_name() == "headless":
+	if FirstDay.stage() in ["reunion","tax"] or (FirstDay.stage() == "briefing" and GameState.prologue_seen):
+		_play_first_day()
+		return
+	if DisplayServer.get_name() == "headless" and FirstDay.stage() != "briefing":
 		return
 	if not GameState.prologue_seen and GameState.day == 1:
 		GameState.prologue_seen = true
@@ -720,6 +806,81 @@ func _check_story_cutscenes() -> void:
 		steps.assign(edata["steps"])
 		story_modal.play_sequence(str(edata["title"]), steps, _record_ending)
 		_sync_player_lock()
+
+
+func _add_steward(entering: bool) -> void:
+	_steward = EstateSteward.new()
+	_steward.material = STREET.ACTOR_MATERIAL
+	_steward.setup(Vector2(101*16,GROUND_Y*16),player,entering)
+	_npc_layer.add_child(_steward)
+	_hotspots.append(_steward.hotspot())
+
+
+func _frame_porch(speaker: Sprite2D) -> void:
+	_porch_scene = true
+	player.rig.set_social_pose(true,speaker.global_position)
+	cam.zoom = Vector2(2,2)
+	_frame_conversation(true)
+	cam.position.y = 10
+	cam.reset_smoothing()
+	cam.force_update_scroll()
+	_sync_player_lock()
+
+
+func _leave_porch() -> void:
+	_porch_scene = false
+	cam.zoom = TileWorld.WORLD_ZOOM
+	_end_conversation()
+
+
+func _enter_steward() -> void:
+	_add_steward(true)
+	_frame_porch(_steward)
+	_steward.arrived.connect(_deliver_tax_bill,CONNECT_ONE_SHOT)
+
+
+func _deliver_tax_bill(retry := false) -> void:
+	if not retry: AudioManager.play_sfx("sfx_counter_unfold",-6.0,0.025)
+	var page := EstateSteward.ledger(true)
+	if retry:
+		page.text = "税单进度未保存。检查存储空间后重试。"
+		page.next = "重试保存"
+	story_modal.play_sequence("",[page],func():
+		if not FirstDay.finish_dialogue("tax"):
+			_deliver_tax_bill(true)
+			return
+		_steward.stand_at_post()
+		_leave_porch())
+
+
+func _play_first_day(retry := false) -> void:
+	var stage := FirstDay.stage()
+	var pages := FirstDay.dialogue()
+	if stage in ["reunion","tax"] and not _porch_scene and _girl_ai.has("vivian"):
+		var guest: Dictionary = _girl_ai.vivian
+		guest.min_x = 90.0 * 16
+		guest.max_x = 93.0 * 16
+		guest.target_x = player.position.x - 48
+		guest.spr.position.x = guest.target_x
+		guest.spr.flip_h = false
+		guest.spr.frame = 0
+		_hotspots[guest.hs_idx].pos.x = guest.target_x
+		_frame_porch(guest.spr)
+	if pages.is_empty(): return
+	if retry:
+		pages = [{"speaker":"进度未保存","text":"检查存储空间后重试。","next":"重试保存"}]
+	story_modal.play_sequence("",pages,func():
+		if stage == "tax":
+			_enter_steward()
+		elif not FirstDay.finish_dialogue(stage):
+			_play_first_day(true)
+		elif stage == "briefing" and not GameState.guide_state.dismissed:
+			inv_modal.open_modal(true)
+		elif stage == "reunion":
+			AudioManager.play_sfx("sfx_affection",-8.0,0.025)
+			_play_first_day()
+		_sync_player_lock())
+	_sync_player_lock()
 
 
 func _record_ending() -> void:
@@ -746,6 +907,10 @@ func _confirm_and_launch_raid() -> void:
 	if EstateBusiness.is_foreclosed():
 		_check_story_cutscenes()
 		return
+	if FirstDay.stage() == "rescue" and not EstateBusiness.tax_due_today():
+		_departing = true
+		launch_night_raid(FirstDay.SEED)
+		return
 	departure_modal.open_modal()
 	_sync_player_lock()
 
@@ -753,7 +918,7 @@ func _confirm_and_launch_raid() -> void:
 func _depart_on_route(route: String, custom_seed := -1) -> void:
 	if _departing: return
 	_departing = true
-	if DisplayServer.get_name() == "headless" or story_modal == null or GameState.day >= 3:
+	if FirstDay.stage() == "rescue" or DisplayServer.get_name() == "headless" or story_modal == null or GameState.day >= 3:
 		launch_night_raid(custom_seed,route)
 		return
 	var pid: String = GameState.active_partner_id

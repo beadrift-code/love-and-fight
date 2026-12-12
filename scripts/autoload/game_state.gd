@@ -207,7 +207,7 @@ func reset_new_game() -> void:
 	home_parcels.clear()
 	# The half box and lockpick roll leave two cells in the starter rig.
 	rig_inv.add_item_auto("ammo_lead", 30)
-	rig_inv.add_item_auto("item_lockpick", 3, true)
+	rig_inv.issue_lockpicks(3)
 	# Pack the kit against the left edge so a long weapon can use the full height.
 	backpack.place_instance(ItemInstance.create("item_platform", 15), 0, 0, false)
 	backpack.place_instance(ItemInstance.create("item_rope", 12), 2, 0, false)
@@ -760,7 +760,7 @@ func consume_any_owned(def_id: String, amount: int) -> int:
 	var got: int = consume_carried_item(def_id, amount)
 	for grid in StashCases.storage_grids(stash,false):
 		if got >= amount: break
-		got += grid.consume_def(def_id, amount - got,true)
+		got += grid.consume_def(def_id, amount - got,true,{},FirstDay.protected_uid(def_id))
 	return got
 
 
@@ -1025,7 +1025,7 @@ func exhibit_stock() -> Dictionary:
 	var exhibits := EstateCollection.exhibit_ids()
 	for grid in owned_grids(true, false):
 		for item in grid.items:
-			if not item.searched or item.count <= 0 or item.def_id not in exhibits: continue
+			if FirstDay.reserved(item) or not item.searched or item.count <= 0 or item.def_id not in exhibits: continue
 			var entry: Dictionary = stock.get_or_add(item.def_id, {"count":0, "item":item, "grid":grid})
 			entry.count += item.count
 			if entry.item.insured and not item.insured:
@@ -1361,38 +1361,41 @@ func get_armor_protection() -> Dictionary:
 	return {"armor_class": ac, "cur_dur": cur_d, "max_dur": max_d}
 
 
-func apply_armor_wear(wear: float) -> void:
+const WEAR_FACTORS := {"armor":0.65,"helmet":0.25,"legs":0.30}
+const ARMOR_LABELS := {"armor":"身甲","helmet":"头盔","legs":"腿甲"}
+
+
+func apply_armor_wear(wear: float) -> PackedStringArray:
+	var warnings := PackedStringArray()
 	if wear <= 0.0:
-		return
-	var arm: ItemInstance = equip_slots.get("armor")
-	if arm != null and arm.durability > 0.0:
-		arm.durability = maxf(0.0, arm.durability - wear * 0.65 * (1 - arm.bonus("tempered") * 0.01))
-	var helm: ItemInstance = equip_slots.get("helmet")
-	if helm != null and helm.durability > 0.0:
-		helm.durability = maxf(0.0, helm.durability - wear * 0.25 * (1 - helm.bonus("tempered") * 0.01))
-	var legs: ItemInstance = equip_slots.get("legs")
-	if legs != null and legs.durability > 0.0:
-		legs.durability = maxf(0.0, legs.durability - wear * 0.30 * (1 - legs.bonus("tempered") * 0.01))
+		return warnings
+	for slot in WEAR_FACTORS:
+		var part: ItemInstance = equip_slots.get(slot)
+		if part == null or part.durability <= 0.0: continue
+		var previous := part.durability
+		var threshold := part.get_max_durability() * 0.2
+		part.durability = maxf(0.0, previous - wear * WEAR_FACTORS[slot] * (1 - part.bonus("tempered") * 0.01))
+		if part.durability <= 0:
+			warnings.append(ARMOR_LABELS[slot] + "破损")
+		elif previous > threshold and part.durability <= threshold:
+			warnings.append(ARMOR_LABELS[slot] + "耐久低于两成")
 	state_changed.emit()
+	return warnings
 
 
 ## 统计玩家钥匙串+胸挂+背包+安全箱中的某物品总量，并优先从钥匙串与胸挂消耗
 func count_carried_item(def_id: String) -> int:
-	return keychain.count_def(def_id,true) + rig_inv.count_def(def_id,true) + backpack.count_def(def_id,true) + safe_box.count_def(def_id,true)
+	var total := keychain.count_def(def_id,true) + rig_inv.count_def(def_id,true) + backpack.count_def(def_id,true) + safe_box.count_def(def_id,true)
+	if def_id == FirstDay.CORE and FirstDay.secured() and FirstDay.stage() == "auction": total -= 1
+	return total
 
 
 func consume_carried_item(def_id: String, amount: int = 1) -> int:
-	var need: int = amount
-	var got: int = keychain.consume_def(def_id, need,true)
-	need -= got
-	if need > 0:
-		got += rig_inv.consume_def(def_id, need,true)
-		need = amount - got
-	if need > 0:
-		got += backpack.consume_def(def_id, need,true)
-		need = amount - got
-	if need > 0:
-		got += safe_box.consume_def(def_id, need,true)
+	var got := 0
+	var protected_uid := FirstDay.protected_uid(def_id)
+	for grid: GridInventory in [keychain,rig_inv,backpack,safe_box]:
+		if got >= amount: break
+		got += grid.consume_def(def_id,amount-got,true,{},protected_uid)
 	return got
 
 
@@ -1903,13 +1906,14 @@ func get_affection(girl_id: String) -> int:
 	return int(girls_state.get(girl_id, {}).get("affection", 0))
 
 
+const BOND_THRESHOLDS := [100,250,500,800]
+
+
 func get_affection_tier(girl_id: String) -> int:
 	var aff: int = get_affection(girl_id)
-	if aff >= 800: return 4
-	elif aff >= 500: return 3
-	elif aff >= 250: return 2
-	elif aff >= 100: return 1
-	return 0
+	for i in BOND_THRESHOLDS.size():
+		if aff < BOND_THRESHOLDS[i]: return i
+	return BOND_THRESHOLDS.size()
 
 
 func get_relationship_label(girl_id: String) -> String:
@@ -1992,6 +1996,13 @@ func owned_gifts() -> Dictionary:
 	return options
 
 
+func gift_affection_gain(girl_id: String, idef: Dictionary) -> int:
+	var base := int(idef.get("gift_affection",0))
+	if base <= 0: return 0
+	if idef.get("fav_girl","any") == girl_id: base += 8
+	return roundi(base * (1.0 + float(get_accessory_modifiers()["gift_affection_bonus"])))
+
+
 func gift_item_to_girl(girl_id: String, item_def_id: String) -> Dictionary:
 	if not girls_state.has(girl_id):
 		return {"ok": false, "msg": "目标不存在"}
@@ -2006,8 +2017,7 @@ func gift_item_to_girl(girl_id: String, item_def_id: String) -> Dictionary:
 	if consumed == 0:
 		return {"ok": false, "msg": "背包或仓库中没有该礼物"}
 	var fav: String = str(idef.get("fav_girl", "any"))
-	var raw_gain: int = base_aff + (8 if fav == girl_id else 0)
-	var final_gain: int = int(round(float(raw_gain) * (1.0 + float(get_accessory_modifiers()["gift_affection_bonus"]))))
+	var final_gain := gift_affection_gain(girl_id,idef)
 	gs["gifted_today"] = true
 	gs["affection"] = int(gs.get("affection", 0)) + final_gain
 	var reward_msg: String = _check_tier_reward(girl_id)
@@ -2143,6 +2153,7 @@ func _move_return_finds(sell: bool, grids: Dictionary, warehouse: GridInventory,
 			var grid: GridInventory = grids[source]
 			var item := grid.get_by_uid(int(entry.uid))
 			if item == null or not item.searched or item.def_id != entry.id: continue
+			if FirstDay.reserved(item): break
 			amount = mini(amount,item.count)
 			pending += amount
 			var moved := 0
@@ -2177,12 +2188,15 @@ func departure_quote(route: String) -> Dictionary:
 
 
 func begin_deployment(route: String, custom_seed := -1, accept_tax := false, pledges: Array = []) -> Dictionary:
+	if FirstDay.stage() == "rescue":
+		route = "shallow"
+		custom_seed = FirstDay.SEED
 	if EstateBusiness.is_foreclosed(): return {"ok": false, "msg": "庄园已被查封"}
 	var fare := departure_quote(route)
 	if not fare.ok: return fare
 	if EstateBusiness.tax_due_today() and not accept_tax: return {"ok":false,"msg":"请先核对本季税单"}
 	var prior := to_save_dict()
-	var has_lot := bool(EstateBusiness.auction().get("active",false))
+	var has_lot := bool(EstateBusiness.auction().get("active",false)) and FirstDay.stage() != "auction"
 	if has_lot:
 		var error := EstateBusiness.settle_lot(true,false)
 		if not error.is_empty(): return {"ok":false,"msg":error}
@@ -2228,9 +2242,9 @@ func prepare_night_raid(custom_seed: int = -1, route := "shallow") -> int:
 	var have_lp: int = count_carried_item("item_lockpick")
 	if have_lp < 3:
 		var need_lp: int = 3 - have_lp
-		var rem_lp: int = rig_inv.add_item_auto("item_lockpick", need_lp, true)
+		var rem_lp: int = rig_inv.issue_lockpicks(need_lp)
 		if rem_lp > 0:
-			backpack.add_item_auto("item_lockpick", rem_lp, true)
+			backpack.issue_lockpicks(rem_lp)
 	_roll_raid_modifiers(current_raid_seed)
 	_refresh_container_capacities()
 	return current_raid_seed
@@ -2261,9 +2275,13 @@ func has_raid_modifier(mod_id: String) -> bool:
 	return false
 
 
-func complete_raid_extraction(extract_name: String, kills: int, blocks_mined: int, max_depth_m: int, exit_fee := 0) -> Dictionary:
+func complete_raid_extraction(extract_name: String, kills: int, blocks_mined: int, max_depth_m: int, exit_fee := 0, escorted := false) -> Dictionary:
 	if not pending_raid_settlement.is_empty(): return retry_raid_settlement()
 	var prior := to_save_dict()
+	var rescue := FirstDay.stage() == "rescue"
+	if rescue and (not escorted or not FirstDay.secured()): return {}
+	if rescue:
+		safe_box.get_by_uid(FirstDay.core_uid()).raid_count = 1
 	var loot_val: int = backpack.total_sell_value() + rig_inv.total_sell_value() + safe_box.total_sell_value()
 	pending_return_chime = true
 	last_raid_report = _raid_receipt(true,exit_fee)
@@ -2275,6 +2293,9 @@ func complete_raid_extraction(extract_name: String, kills: int, blocks_mined: in
 	})
 	_refresh_container_capacities()
 	_advance_to_next_day()
+	if rescue:
+		FirstDay.rescue_return()
+		last_raid_report.rescue_core = FirstDay.core_uid()
 	return _commit_raid_settlement(prior)
 
 
@@ -2398,7 +2419,7 @@ func loot_buyback_price(def_id: String, merchant_kind: String, individual := fal
 
 func merchant_buyback_price(def_id: String, merchant_kind: String, instance: ItemInstance = null) -> int:
 	var d := ItemDB.get_item(def_id)
-	if d.is_empty() or (instance != null and not instance.searched): return -1
+	if d.is_empty() or (instance != null and (instance.issued or not instance.searched)): return -1
 	var cat: String = str(d.get("cat", ""))
 	if cat == "loot":
 		return loot_buyback_price(def_id, merchant_kind, true)
@@ -2453,7 +2474,7 @@ func _advance_to_next_day() -> void:
 			var ev: Dictionary = evaluate_room(int(gs.get("lair_idx", -1)))
 			gs["affection"] = int(gs.get("affection", 0)) + maxi(1, int(ev.get("daily_aff", 1)))
 
-	if get_day_in_month() == 1:
+	if get_day_in_month() == 1 and FirstDay.stage() != "rescue":
 		if current_visitor_id != "" and girls_state.has(current_visitor_id):
 			if str(girls_state[current_visitor_id].get("status", "")) == "visiting":
 				girls_state[current_visitor_id]["status"] = "away"
@@ -2547,6 +2568,7 @@ func load_save_dict(d: Dictionary) -> void:
 	for offer in saved_market:
 		if offer is Dictionary and offer.get("gear") is Dictionary: saved_instances.append(offer.gear)
 	var lot: Dictionary = business.get("auction", {})
+	if business.get("first_auction",{}).get("active",false): lot = business.first_auction
 	if lot.get("item") is Dictionary: saved_instances.append(lot.item)
 	for raw in saved_instances:
 		if raw is Dictionary: ItemInstance.reserve_saved_ids(raw)
@@ -2652,6 +2674,8 @@ func load_save_dict(d: Dictionary) -> void:
 			"completed_steps": (gs.get("completed_steps", []) as Array).duplicate(),
 			"seen_hints": (gs.get("seen_hints", []) as Array).duplicate(),
 		}
+		if gs.get("story") is Dictionary and gs.story.get("stage","") in FirstDay.STAGES:
+			guide_state.story = gs.story.duplicate(true)
 	else:
 		guide_state = {
 			"dismissed": day >= 3,
@@ -2691,6 +2715,7 @@ func is_guide_step_done(step_id: String) -> bool:
 
 
 func complete_guide_step(step_id: String) -> bool:
+	if not FirstDay.stage().is_empty(): return false
 	var arr: Array = guide_state.get("completed_steps", [])
 	if arr.has(step_id):
 		return false
@@ -2705,6 +2730,8 @@ func complete_guide_step(step_id: String) -> bool:
 func current_guide_step_id() -> String:
 	if bool(guide_state.get("dismissed", false)):
 		return ""
+	if not FirstDay.stage().is_empty():
+		return "" if FirstDay.stage() == "done" else FirstDay.stage()
 	var arr: Array = guide_state.get("completed_steps", [])
 	for sid in GUIDE_STEP_ORDER:
 		if not arr.has(sid):

@@ -23,6 +23,7 @@ var _stash_box: PanelContainer
 var _bp_view: LootContentsView
 var _rig_view: LootContentsView
 var _sb_view: LootContentsView
+var _safe_label: Label
 var _kc_view: LootContentsView
 var _stash_view: LootContentsView
 var _slot_widgets: Dictionary = {}
@@ -121,6 +122,7 @@ func _build_pack() -> void:
 	_rig_view = _grid(kit, "装备袋")
 	var vault := InventorySkin.column(lower,2)
 	var safe := InventorySkin.heading(vault,"safe","安全箱",InventorySkin.SAFE)
+	_safe_label = safe
 	safe.mouse_filter = Control.MOUSE_FILTER_PASS
 	safe.tooltip_text = "阵亡时保留箱内物品"
 	_sb_view = _grid(vault, "安全箱")
@@ -153,7 +155,7 @@ func _build_pack() -> void:
 func _build_stash() -> void:
 	var content := InventorySkin.column(_stash_box,4)
 	var head := InventorySkin.row(content)
-	InventorySkin.heading(head,"stash","宅邸仓库").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	InventorySkin.heading(head,"stash","地面仓库").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stash_dims = InventorySkin.label(head,"",InventorySkin.MUTED)
 	InventorySkin.rule(content)
 	var toolbar := InventorySkin.row(content, 3)
@@ -326,8 +328,11 @@ func _open_weapon_page(weapon: ItemInstance, anchor: Control) -> void:
 	_weapon_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_weapon_notice.custom_minimum_size.x = 150
 	_weapon_notice.text = "拖入安装 · 拖回背包卸下"
+	if FirstDay.stage() == "rescue" and not GameState.guide_state.dismissed and weapon.def_id == "wpn_mlock_t1_rust":
+		_weapon_notice.text = "把行囊里的哑铜消声罩拖进空槽"
 	_refresh_weapon_page()
 	_weapon_page.show()
+	_refresh_guide()
 	_position_panels.call_deferred()
 	if UiFeedback.navigating: _socket_widgets[0].grab_focus()
 
@@ -341,6 +346,8 @@ func _refresh_weapon_page() -> void:
 		_weapon_mag.text = "弹仓容量 %d" % capacity if mag.is_empty() else "装弹 %d / %d" % [mag.count,capacity]
 	for socket in _socket_widgets:
 		socket.refresh()
+		if socket.item != null and socket.item.def_id == "mod_brass_shroud":
+			_weapon_notice.text = str(GearCraft.PARTS[socket.item.def_id][5]) + " · 拖回背包可取下"
 		var name_label: Label = socket.get_meta("caption_label")
 		name_label.text = "空槽" if socket.item == null else ItemDB.get_item(socket.item.def_id).name
 		name_label.tooltip_text = name_label.text
@@ -350,6 +357,7 @@ func _refresh_weapon_page() -> void:
 func _close_weapon_page() -> void:
 	_page_weapon = null
 	_weapon_page.hide()
+	_refresh_guide()
 	_equipment_overview.show()
 	TarkovGridView.cancel_drag_restore()
 	_pointer.dismiss()
@@ -424,7 +432,8 @@ func open_modal(include_stash: bool) -> void:
 	refresh_ui()
 	_bp_view.focus_neighbor_right = _bp_view.get_path_to(_stash_view if show_stash else _slot_widgets.primary)
 	_stash_view.focus_neighbor_left = _stash_view.get_path_to(_bp_view)
-	if is_instance_valid(_last_grid) and _last_grid.selected_item() != null: _restore_focus(_last_grid)
+	if FirstDay.stage() == "rescue" and show_stash and not GameState.guide_state.dismissed: _slot_widgets.primary.grab_focus()
+	elif is_instance_valid(_last_grid) and _last_grid.selected_item() != null: _restore_focus(_last_grid)
 	else: _restore_focus()
 	for inv: GridInventory in [GameState.backpack,GameState.rig_inv,GameState.safe_box,GameState.keychain,GameState.stash]:
 		if not inv.changed.is_connected(_refresh_totals):
@@ -491,8 +500,25 @@ func refresh_ui() -> void:
 	_position_panels.call_deferred()
 
 
+func _refresh_guide() -> void:
+	if FirstDay.stage() == "rescue" and not GameState.guide_state.dismissed and _notice_left <= 0:
+		var core := GameState.backpack.get_by_uid(FirstDay.core_uid())
+		if core == null: core = GameState.rig_inv.get_by_uid(FirstDay.core_uid())
+		var blocked := _sb_view.highlight_core(core)
+		_safe_label.text = "随身安全箱"
+		if core != null:
+			_info_lbl.text = "请腾出相邻两格" if blocked else "晶核拖入安全箱"
+		elif FirstDay.secured(): _info_lbl.text = "晶核已保全"
+		elif show_stash:
+			_info_lbl.text = "点主手查看详情" if _page_weapon == null else "安全箱 · 阵亡保留"
+			_sb_view.guide_cells = Rect2i(0,0,2,2)
+		else: _info_lbl.text = ""
+		_info_lbl.add_theme_color_override("font_color", InventorySkin.GOLD)
+
+
 func _refresh_totals() -> void:
 	if not visible: return
+	_refresh_guide()
 	if show_stash:
 		_sale_quote = EstateBuyback.quote("smith", EstateBuyback.BACKPACK)
 		_sell_btn.disabled = _sale_quote.count == 0
@@ -518,6 +544,7 @@ func _restore_hint() -> void:
 	_info_lbl.text = ""
 	_info_lbl.tooltip_text = CONTROLS
 	_info_lbl.add_theme_color_override("font_color",InventorySkin.MUTED)
+	_refresh_guide()
 
 
 func _show_notice(message: String) -> void:
@@ -533,6 +560,7 @@ func _on_direct_fit(message: String, ok: bool) -> void:
 	if ok: _info_lbl.add_theme_color_override("font_color",InventorySkin.SAFE)
 	if _page_weapon != null:
 		_weapon_notice.text = message
+		if ok: _refresh_weapon_page()
 		_weapon_notice.add_theme_color_override("font_color",InventorySkin.SAFE if ok else InventorySkin.GOLD)
 
 

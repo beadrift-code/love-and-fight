@@ -31,6 +31,7 @@ var armor_dmg: float = 10.0
 var pen_level: int = 1
 var hit_cause := "怪物投射物"
 var _arena_shot := false
+var _arena_kind := ""
 var blocked_by_arena_platform := false
 var fungal_spore := FungalSpore.NONE
 var curve_speed := 0.0
@@ -111,6 +112,7 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
 func mark_arena_shot(source: CaveEnemy, heal_on_hit := 0) -> void:
 	shooter = source
 	_arena_shot = true
+	_arena_kind = source.kind
 	_heal_shooter_on_hit = heal_on_hit
 	add_to_group("arena_projectile")
 	queue_redraw()
@@ -234,6 +236,16 @@ func _matter_scale() -> Vector2:
 
 
 func _draw() -> void:
+	if not from_player and _arena_kind in preload("res://scripts/combat/arena_burst.gd").COLORS:
+		if not _orb_wake.is_empty():
+			var last := Vector2.ZERO
+			for i in range(_orb_wake.size()-1,-1,-1):
+				var point := to_local(_orb_wake[i])
+				var w := (i+1.0)/_orb_wake.size()
+				draw_line(last,point,Color(proj_color,w*.56),1+w*3)
+				last = point
+		preload("res://scripts/combat/arena_burst.gd").missile(self,_arena_kind,_flight_frame,flight==Flight.WEB)
+		return
 	if final_form_trail and not from_player:
 		_draw_final_form_shot()
 		return

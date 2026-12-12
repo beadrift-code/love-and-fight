@@ -1,5 +1,5 @@
 extends RefCounted
-## A brief flash inside the dangerous footprint. The attack still owns its clock and geometry.
+## Bright onset, then a quieter outline until contact. The attack still owns its clock and geometry.
 
 const FLASH_TIME := 0.18
 const LEAD_TIME := 0.38
@@ -9,7 +9,9 @@ const RED := Color("#ff646c")
 static func intensity(seconds_left: float, lead := LEAD_TIME) -> float:
 	if seconds_left <= 0.0: return 0.0
 	var age := lead - seconds_left
-	return smoothstep(0.0, 0.035, age) * (1.0 - smoothstep(0.075, FLASH_TIME, age))
+	var initial := 1.0 - smoothstep(0.075, FLASH_TIME, age)
+	var held := 0.31 + 0.26 * (1.0 - smoothstep(0.0, 0.13, seconds_left))
+	return smoothstep(0.0, 0.035, age) * maxf(initial,held)
 
 
 static func area(canvas: CanvasItem, bounds: Rect2, strength: float) -> void:
@@ -83,6 +85,11 @@ static func _fill(canvas: CanvasItem, rim: PackedVector2Array, inside: PackedVec
 	var bright := Color(RED, minf(strength * 0.68, 0.75))
 	var clear := Color(RED, 0.0)
 	canvas.draw_colored_polygon(inside, bright)
+	# Together with the red wash, a warm contour stays legible against purple stone.
+	# Use the same inset and pulse so the highlight cannot outlive the real warning.
+	var edge := inside.duplicate()
+	edge.append(inside[0])
+	canvas.draw_polyline(edge,Color("ffdfa6",minf(strength*0.91,0.93)),1.25)
 	for i in rim.size():
 		var j := (i + 1) % rim.size()
 		_wash_triangle(canvas, rim[i], rim[j], inside[j], clear, clear, bright)

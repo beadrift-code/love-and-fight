@@ -184,6 +184,10 @@ static func spawn_hit_gore(parent: Node, world: TileWorld, pos: Vector2, hit_dir
 		col_a = Color("#e3dcd6")
 		col_b = Color("#a89f99")
 		bounce_v = 0.52
+	elif mob_kind in ["shadow_assassin","crimson_warlock"]:
+		col_a = Color("#c0a0f4") if mob_kind == "shadow_assassin" else Color("#ed476a")
+		col_b = Color("#624579")
+		bounce_v = 0.05
 	elif mob_kind == "lava_golem":
 		col_a = Color("#ff8a3d")
 		col_b = Color("#3b3342")
@@ -194,7 +198,7 @@ static func spawn_hit_gore(parent: Node, world: TileWorld, pos: Vector2, hit_dir
 		var a: float = base_a + randf_range(-0.68, 0.68)
 		var spd: float = randf_range(65.0, 175.0)
 		_add_body(mgr, {
-			"kind": PKind.GORE,
+			"kind": PKind.GORE, "body":mob_kind,
 			"pos": pos + Vector2(randf_range(-4.0, 4.0), randf_range(-6.0, 4.0)),
 			"vel": Vector2(cos(a), sin(a)) * spd + Vector2(0, -45.0),
 			"rot": randf() * TAU,
@@ -469,6 +473,9 @@ func _draw() -> void:
 			var prev_l: Vector2 = to_local(pt.get("prev_pos", pt["pos"]) as Vector2)
 			draw_line(prev_l, lpos, draw_c, 1.6)
 			draw_rect(Rect2(lpos - Vector2.ONE, Vector2(2.0, 2.0)), Color(1.0, 1.0, 1.0, alpha))
+		elif k == PKind.GORE:
+			draw_set_transform(lpos, float(pt["rot"]), Vector2.ONE)
+			_draw_fragment(pt.body,sz.x,draw_c,p_ratio)
 		elif k in [PKind.SMOKE, PKind.DUST]:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			var rad: float = sz.x * (0.8 + p_ratio * 0.95)
@@ -480,3 +487,22 @@ func _draw() -> void:
 			if bool(pt.get("glow", false)):
 				draw_rect(Rect2(-sz * 0.25, sz * 0.5), Color(1.0, 1.0, 1.0, alpha * 0.65))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_fragment(body: String, radius: float, tint: Color, age: float) -> void:
+	var white := Color(1,0.95,0.8,tint.a*0.75)
+	match body:
+		"slime", "spore_bomber", "mini_fungal_colossus":
+			draw_circle(Vector2.ZERO,radius*0.8,tint.darkened(0.32))
+			draw_circle(Vector2.ZERO,radius*0.61,tint)
+			draw_rect(Rect2(-1,-1,1,1),white)
+		"skeleton", "sniper_skeleton", "abyss_shieldbearer":
+			draw_line(Vector2(-radius,0),Vector2(radius,0),tint,1.6)
+			for x in [-radius,radius]:
+				draw_rect(Rect2(Vector2(x,-1.5),Vector2(2,3)),tint)
+		"shadow_assassin", "crimson_warlock", "lava_golem":
+			var r := radius*(1.0-age)
+			draw_colored_polygon(PackedVector2Array([Vector2(-r,0),Vector2(0,-2*r),Vector2(r,0),Vector2(0,r)]),tint)
+			draw_rect(Rect2(-0.5,-0.5,1,1),white)
+		_:
+			draw_rect(Rect2(-radius/2,-radius/2,radius,radius),tint)

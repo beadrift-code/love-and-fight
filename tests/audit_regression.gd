@@ -14,9 +14,37 @@ func _pad_tap(button: JoyButton) -> void:
 		get_viewport().push_input(event,true)
 
 
+func _verify_supply_and_gear() -> void:
+	var tools := GridInventory.new(6,4)
+	_check(tools.issue_lockpicks(3)==0 and tools.split_stack(tools.items[0].uid),"Split issued supplies")
+	var stash := GameState.stash
+	var piece: ItemInstance = tools.items.back()
+	_check(tools.transfer_to(piece,stash)==1,"Warehouse transfer preserves the issued stack")
+	var stored := stash.get_by_uid(piece.uid)
+	_check(stored.issued and EstateBuyback.quote("smith",0,stored.uid).is_empty(),"No warehouse buyback for issued supplies")
+	var restored := ItemInstance.from_dict(stored.to_dict())
+	_check(restored.issued and restored.unit_value()==0,"Save preserves supply origin")
+	tools.add_item_auto("item_lockpick",1,true)
+	var retail: ItemInstance = tools.items.back()
+	_check(not retail.issued and retail.count==1 and not retail.can_stack_with(restored),"Insured retail stock stays separate")
+	_check(GameState.merchant_buyback_price(retail.def_id,"smith",retail)>0,"Retail buyback remains available")
+	stash.remove_by_uid(stored.uid)
+	var gear := GameState.equip_slots
+	var coat: ItemInstance = gear.armor
+	var initial := coat.durability
+	coat.durability = coat.get_max_durability()*0.21
+	_check(not GameState.apply_armor_wear(coat.get_max_durability()*0.03).is_empty(),"Warn on low condition")
+	_check(GameState.apply_armor_wear(0.01).is_empty(),"Do not repeat the warning every hit")
+	_check("身甲破损" in GameState.apply_armor_wear(9999),"Name the damaged piece")
+	coat.durability = initial
+	_check(InventorySkin.item_icon("wpn_scattergun") != InventorySkin.item_icon("wpn_hcan_t4_mortar"),"Separate inventory art for tier four variants")
+
+
 func _run() -> void:
 	reparent(get_tree().root)
 	SaveSystem.save_path = "user://audit_regression_%d.json" % OS.get_process_id()
+	GameState.reset_new_game()
+	_verify_supply_and_gear()
 	GameState.reset_new_game()
 	GameState.prologue_seen = true
 	GameState.day = 12

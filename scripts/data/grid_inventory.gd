@@ -265,7 +265,11 @@ func _find_empty_rectangle(occupied: PackedByteArray, span: Vector2i) -> Vector2
 	return Vector2i(-1, -1)
 
 
-func add_item_auto(def_id: String, count: int = 1, insured: bool = false, searched: bool = true, found_in_raid := false, notify := true) -> int:
+func issue_lockpicks(amount: int) -> int:
+	return add_item_auto("item_lockpick", amount, true, true, false, true, true)
+
+
+func add_item_auto(def_id: String, count: int = 1, insured: bool = false, searched: bool = true, found_in_raid := false, notify := true, issued := false) -> int:
 	var rem: int = maxi(0, count)
 	if rem == 0 or not accepts_def(def_id):
 		return rem
@@ -273,7 +277,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 	var modified: bool = false
 	if max_st > 1 and searched:
 		for existing in items:
-			if accepts_stack(existing) and existing.def_id == def_id and existing.count < max_st and existing.searched and existing.insured == insured:
+			if accepts_stack(existing) and existing.def_id == def_id and existing.count < max_st and existing.searched and existing.insured == insured and existing.issued == issued:
 				var take: int = mini(max_st - existing.count, rem)
 				existing.count += take
 				if found_in_raid: existing.raid_count += take
@@ -285,6 +289,7 @@ func add_item_auto(def_id: String, count: int = 1, insured: bool = false, search
 	while rem > 0:
 		var chunk: int = mini(max_st, rem)
 		var inst: ItemInstance = ItemInstance.create(def_id, chunk, insured, searched)
+		inst.issued = issued
 		if found_in_raid: inst.raid_count = chunk
 		var spot: Dictionary = find_spot_for(inst)
 		if not bool(spot.get("ok", false)):
@@ -359,7 +364,7 @@ func stack_space(def_id: String, count: int, insured := false, physical: ItemIns
 	var room := 0
 	if limit > 1:
 		for item in items:
-			if accepts_stack(item) and item.def_id == def_id and (item.can_stack_with(physical) if physical != null else item.searched and item.insured == insured):
+			if accepts_stack(item) and item.def_id == def_id and (item.can_stack_with(physical) if physical != null else item.searched and not item.issued and item.insured == insured):
 				room += maxi(0, limit - item.count)
 				if room >= count: return count
 	return room
@@ -413,14 +418,14 @@ func count_def(def_id: String, identified_only := false) -> int:
 	return total
 
 
-func consume_def(def_id: String, amount: int = 1, identified_only := false, provenance := {}) -> int:
+func consume_def(def_id: String, amount: int = 1, identified_only := false, provenance := {}, excluded_uid := -1) -> int:
 	var need: int = maxi(0, amount)
 	var taken: int = 0
 	for i in range(items.size() - 1, -1, -1):
 		if need <= 0:
 			break
 		var it: ItemInstance = items[i]
-		if it.def_id == def_id and (it.searched or not identified_only):
+		if it.def_id == def_id and (it.searched or not identified_only) and it.uid != excluded_uid:
 			var take: int = mini(it.count, need)
 			var found := it.take_units(take)
 			if provenance.has("found"): provenance.found += found

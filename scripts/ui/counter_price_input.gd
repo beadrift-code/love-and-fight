@@ -58,6 +58,13 @@ func _ready() -> void:
 	_update_keys()
 
 
+func set_disabled(locked: bool) -> void:
+	for field in fields:
+		field.editable = not locked
+		field.focus_mode = Control.FOCUS_NONE if locked else Control.FOCUS_ALL
+	_update_keys()
+
+
 func _step_key(caption: String, direction: int) -> Button:
 	var button := CounterSkin.action(self, caption, _step.bind(direction), CounterSkin.OAK)
 	button.custom_minimum_size = Vector2(18, 24)
@@ -72,8 +79,8 @@ func _choose_unit(index: int) -> void:
 func _update_keys() -> void:
 	if _more == null: return
 	var total := value()
-	_less.disabled = total <= 0
-	_more.disabled = total < 0 or total == MAX_COPPER
+	_less.disabled = not fields[0].editable or total <= 0
+	_more.disabled = not fields[0].editable or total < 0 or total == MAX_COPPER
 	_paint_fields()
 	for button: Button in [_less, _more]:
 		button.accessibility_name = ("减少" if button == _less else "增加") + "一" + UNITS[active_unit]
@@ -113,6 +120,7 @@ func _edited(_text: String, index: int) -> void:
 
 
 func _step(direction: int) -> void:
+	if not fields[0].editable: return
 	var current := value()
 	if current < 0: return
 	var next := clampi(current + direction * int(FACTORS[active_unit]), 0, MAX_COPPER)

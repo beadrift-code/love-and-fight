@@ -4,6 +4,12 @@ extends CanvasLayer
 
 signal finished
 
+const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
+var _rose: TextureRect
+var _letter: TextureRect
+var _standard: StyleBox
+var _panel: PanelContainer
+var _dimmer: ColorRect
 var _title_lbl: Label = null
 var _speaker_lbl: Label = null
 var _body_lbl: Label = null
@@ -29,12 +35,14 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(root)
 
-	var dimmer := ColorRect.new()
+	_dimmer = ColorRect.new()
+	var dimmer := _dimmer
 	dimmer.color = Color(0.03, 0.025, 0.05, 0.84)
 	dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dimmer)
 
 	var panel := PanelContainer.new()
+	_panel = panel
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	panel.offset_left = -265
 	panel.offset_right = 265
@@ -49,6 +57,7 @@ func _build_ui() -> void:
 	sb.content_margin_right = 14
 	sb.content_margin_top = 12
 	sb.content_margin_bottom = 10
+	_standard = sb
 	panel.add_theme_stylebox_override("panel", sb)
 	root.add_child(panel)
 
@@ -90,9 +99,12 @@ func _build_ui() -> void:
 	text_vb.add_theme_constant_override("separation", 6)
 	content_row.add_child(text_vb)
 
+	var name_row := InventorySkin.row(text_vb,5)
+	_rose = InventorySkin.picture(name_row,InventorySkin.item_icon("acc_rose_brooch"),Vector2(15,15))
+	_letter = InventorySkin.picture(name_row,InventorySkin.item_icon("find_pay_envelope"),Vector2(15,15))
 	_speaker_lbl = Label.new()
 	_speaker_lbl.add_theme_font_size_override("font_size", 11)
-	text_vb.add_child(_speaker_lbl)
+	name_row.add_child(_speaker_lbl)
 
 	_body_lbl = Label.new()
 	_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -134,23 +146,42 @@ func _render_step() -> void:
 		_finish_now()
 		return
 	var st: Dictionary = _steps[_idx]
+	var dialogue: bool = st.get("format","") == "dialogue"
+	var letter: bool = st.get("format","") == "letter"
+	var campaign := letter or FirstDay.stage() in ["briefing","reunion","tax"]
+	_rose.visible = st.get("rose",false)
+	_letter.visible = letter
+	_panel.add_theme_stylebox_override("panel",CounterSkin.frame(CounterSkin.OAK,14,9) if campaign else _standard)
+	_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_panel.offset_top = 8 if letter else (33 if dialogue else -115)
+	_panel.offset_bottom = 170 if letter else (163 if dialogue else 115)
+	_dimmer.color.a = 0.16 if letter else (0.32 if dialogue else 0.84)
+	_portrait_rect.custom_minimum_size = Vector2(96,96) if letter else (Vector2(64,64) if dialogue else Vector2(78,98))
+	_body_lbl.add_theme_font_size_override("font_size", 12 if campaign else 9)
+	_title_lbl.text = str(st.get("title", _title_lbl.text))
 	_speaker_lbl.text = str(st.get("speaker", ""))
 	_speaker_lbl.add_theme_color_override("font_color", Color(str(st.get("color", "#edc586"))))
 	_body_lbl.text = str(st.get("text", ""))
 	var ppath: String = str(st.get("portrait", ""))
 	if ppath != "" and ResourceLoader.exists(ppath):
 		_portrait_atlas.atlas = load(ppath) as Texture2D
-		_portrait_atlas.region = Rect2(0.0, 0.0, 128.0, 160.0)
+		var cell := _portrait_atlas.atlas.get_height()
+		_portrait_atlas.region = Rect2(0,0,cell,cell) if st.get("square",false) else Rect2(0,0,128,160)
+		_portrait_atlas.filter_clip = true
 		_portrait_rect.visible = true
 	else:
 		_portrait_rect.visible = false
 	var is_last: bool = (_idx >= _steps.size() - 1)
 	_hint_lbl.text = "%d / %d" % [_idx + 1, _steps.size()]
-	_next_btn.text = "启程 [Space]" if is_last else "继续 [Space]"
+	var action := "继续" if not is_last else "启程"
+	_next_btn.text = str(st.get("next",action)) + ("  [A]" if UiFeedback.active_pad >= 0 else "  [E]")
 
 
 func _advance() -> void:
-	AudioManager.play_sfx("sfx_rummage", -8.0, 0.12)
+	if FirstDay.stage() in ["briefing","reunion","tax"]:
+		if _idx + 1 < _steps.size(): AudioManager.play_sfx("sfx_page",-11.0,0.04,120)
+	else:
+		AudioManager.play_sfx("sfx_rummage", -8.0, 0.12)
 	_idx += 1
 	_render_step()
 

@@ -42,6 +42,11 @@ var facing: int = 1
 var aim_angle: float = 0.0
 var body_root := Node2D.new()
 var _body_art := Node2D.new()
+var _detail := preload("res://scripts/entities/hunter_detail.gd").new()
+var _mantle := preload("res://scripts/entities/hunter_mantle.gd").new()
+var _foot_dust := 0.0
+var _landing := 0.0
+var _airborne_time := 0.0
 var rear_arm := Sprite2D.new()
 var _hook_arm := Node2D.new()
 var front_arm := Node2D.new()
@@ -54,6 +59,9 @@ var muzzle_socket := Marker2D.new()
 var _focus := Sprite2D.new()
 var _layers: Array[Sprite2D] = []
 var _time := 0.0
+var _stride := 0.0
+var _pace := 0.0
+var _offer_blend := 0.0
 var _roll_time := 0.0
 var _windup := 0.0
 var _windup_max := 0.08
@@ -73,6 +81,8 @@ var _recoil := 0.0
 var _recoil_pitch := 0.0
 var _hold_shot_pose := false
 var _held_id := ""
+var _held_tier := 0
+var _relic_grade := 0
 var _held_kind := ""
 var _held_base_rot := 0.0
 var _held_base_scale := Vector2.ONE
@@ -115,6 +125,10 @@ func _ready() -> void:
 		_body_art.add_child(piece)
 		_layers.append(piece)
 	_body_art.move_child(_layers[Part.BAG], 0)
+	_mantle.install(_body_art)
+	_detail.mount(_body_art)
+	for part in [Part.LEGS,Part.COAT,Part.HAT,Part.HELMET,Part.PLATE,Part.BAG,Part.RIG,Part.GAITERS]:
+		_layers[part].material = _fabric(part in [Part.HELMET,Part.PLATE,Part.GAITERS])
 	body_root.add_child(_upper_arm)
 	_upper_arm.add_child(_arm_sprite(0, Vector2(-2, -16)))
 	_upper_arm.hide()
@@ -125,11 +139,13 @@ func _ready() -> void:
 	_sleeve.hframes = _sleeve.texture.get_width() / 20
 	_sleeve.centered = false
 	_sleeve.position = Vector2(-2, -6)
+	_sleeve.material = _fabric(true,Vector2(20,14))
 	front_arm.add_child(_sleeve)
 	front_arm.add_child(hand_socket)
 	hand_socket.position = Vector2(12, 0)
 	hand_socket.add_child(held_spr)
 	hand_socket.add_child(_arm_sprite(1, Vector2(-4, -16)))
+	_detail.cuff(hand_socket)
 	held_spr.add_child(muzzle_socket)
 	_focus.texture = preload("res://assets/vfx/weapon_focus.png")
 	_focus.hframes = 5
@@ -178,13 +194,45 @@ func _update_equipment() -> void:
 	_sleeve.frame = _layers[Part.PLATE].frame_coords.y
 
 
+func _fabric(metal: bool, pixels := Vector2(40,48)) -> ShaderMaterial:
+	var fabric := ShaderMaterial.new()
+	fabric.shader = preload("res://scripts/effects/hunter_weave.gdshader")
+	fabric.set_shader_parameter("metal",0.84 if metal else 0.0)
+	fabric.set_shader_parameter("highlight",Color("c6e3f3") if metal else Color("ffd29d"))
+	fabric.set_shader_parameter("cell_size",pixels)
+	return fabric
+
+
 func _wear(part: int, item: ItemInstance, base_item := "") -> void:
 	var piece := _layers[part]
 	piece.visible = item != null and item.def_id != base_item
 	if piece.visible:
 		var def := ItemDB.get_item(item.def_id)
 		var row := int(def.get("wear_row", clampi(int(def.get("rarity", 1)), 1, 6) - 1))
+		# High-grade gear catches the light without recolouring the entire outfit.
+		var glint := pow(maxf(0.0,sin(_time*3.4 + part*.7)),6.0)
+		piece.modulate = Color.WHITE
+		if item.quality >= 5:
+			var reflected := Color(1.6,1.28,1.06) if item.quality == 5 else Color(1.62,1.10,1.26)
+			piece.modulate = Color.WHITE.lerp(reflected,glint)
+		var rank := item.quality if item.searched else 0
+		if piece.get_meta("rank",0) != rank:
+			piece.set_meta("rank",rank)
+			piece.material.set_shader_parameter("grade",float(rank))
+			if part==Part.PLATE: _sleeve.material.set_shader_parameter("grade",float(rank))
+		if piece.frame_coords.y != row or piece.get_meta("fabric_id","") != item.def_id:
+			piece.set_meta("fabric_id",item.def_id)
+			var soft := part in [Part.RIG,Part.BAG] or item.def_id in ["helm_t2_hood","arm_t1_leather","arm_t1_padded","arm_t3_spider","arm_t4_bloodcoat","legs_t1_cloth","legs_t1_leather","legs_t2_scout","legs_t3_spider","legs_t4_wind"]
+			var tint := Color("ffbf7f") if soft else (Color("ffd099") if int(def.get("rarity",1))>=5 else Color("b9e6ff"))
+			piece.material.set_shader_parameter("metal",0.08 if soft else 0.9)
+			piece.material.set_shader_parameter("highlight",tint)
+			if part == Part.PLATE:
+				_sleeve.material.set_shader_parameter("metal",0.08 if soft else 0.9)
+				_sleeve.material.set_shader_parameter("highlight",tint)
 		piece.frame_coords = Vector2i(piece.frame_coords.x, row)
+		if part == Part.RIG:
+			# Two pairs share the same silhouettes in worn_rig.
+			piece.self_modulate = {2:Color("8fffea"),5:Color("ffa8d5")}.get(row, Color.WHITE)
 
 
 func set_held_item(def_id: String) -> void:
@@ -192,6 +240,7 @@ func set_held_item(def_id: String) -> void:
 		return
 	_held_id = def_id
 	var item := ItemDB.get_item(def_id)
+	_held_tier = int(item.get("rarity",1)) if item.get("cat") == "weapon" else 0
 	_held_kind = str(item.get("subtype", LEGACY_WEAPONS.get(def_id, "")))
 	if item.get("cat") == "pickaxe": _held_kind = "pick"
 	_follows_melee = false
@@ -204,6 +253,7 @@ func set_held_item(def_id: String) -> void:
 	_held_base_rot = 0.0
 	_held_base_scale = Vector2.ONE
 	held_spr.modulate = Color.WHITE
+	held_spr.self_modulate = Color("a3ccec") if def_id == "pick_relief_iron" else Color.WHITE
 	held_spr.material = null
 	held_spr.vframes = 1
 	held_spr.visible = false
@@ -280,6 +330,8 @@ func trigger_windup(dur: float, combo_step: int = 0, is_finisher: bool = false, 
 
 
 func cancel_swing() -> void:
+	_foot_dust = 0.0
+	queue_redraw()
 	_follows_melee = false
 	_instant_aim = Vector2.ZERO
 	_windup = 0.0
@@ -446,7 +498,7 @@ func adapt_to_torchlight(light: Color) -> void:
 	if rear_arm.material == null:
 		rear_arm.material = CAVE_ACTOR_MATERIAL
 		for layer in _layers:
-			layer.material = CAVE_ACTOR_MATERIAL
+			if layer.material == null: layer.material = CAVE_ACTOR_MATERIAL
 	# Lift the cloth in low torchlight. Very dark and well-lit tiles retain their full range.
 	var value := maxf(light.r, maxf(light.g, light.b))
 	var low_light := smoothstep(0.06, 0.22, value) * (1.0 - smoothstep(0.48, 0.92, value))
@@ -462,6 +514,18 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 	if _hold_shot_pose:
 		_hold_shot_pose = false
 		return
+	# Short drops should not trigger a heavy landing. Attack and roll poses take priority.
+	if state == AnimState.FALL:
+		_airborne_time += delta
+	else:
+		if anim_state == AnimState.FALL and _airborne_time > 0.09:
+			_landing = 0.13
+		_airborne_time = 0
+	_landing = maxf(0.0,_landing-delta)
+	if state==AnimState.RUN and anim_state!=AnimState.RUN: _stride = 0.0
+	var running := state==AnimState.RUN and not (_social or _searching)
+	_pace = lerpf(_pace,float(running),1.0-exp(-delta*(17.0 if running else 13.0)))
+	_stride = fposmod(_stride+delta*11*_pace,4.0)
 	anim_state = state
 	if _swing > 0.0 and not _instant_aim.is_zero_approx():
 		world_angle = _instant_aim.angle()
@@ -511,8 +575,11 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		pose = Pose.LIFT if state == AnimState.HOVER else Pose.AIR_AIM
 		body_lean = -0.10 * facing
 		keep_aim = true
+	elif _landing > 0.0 and state in [AnimState.RUN,AnimState.IDLE]:
+		pose = Pose.SINK if _landing > 0.065 else Pose.BRACE
+		body_lean = 0.13 * facing * _landing / 0.13
 	elif state == AnimState.RUN:
-		pose = Pose.STEP_A + int(_time * 11.0) % 4
+		pose = Pose.STEP_A + int(_stride)
 	elif state == AnimState.JUMP:
 		pose = Pose.RISE
 	elif state == AnimState.FALL:
@@ -528,10 +595,13 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 	if absf(_recoil_pitch) > 0.04 and state != AnimState.ROLL:
 		body_lean += _recoil_pitch * 0.28 * float(facing)
 
+	_offer_blend = lerpf(_offer_blend,float(_offer_time>0.0),1.0-exp(-delta*16))
 	if _social:
-		angle = -0.12 if _offer_time > 0.0 else 1.1
+		angle = lerpf(1.1,-0.12,_offer_blend) + sin(_time*3.2)*0.04
+		reach += 2.0*_offer_blend
 	elif _searching:
-		angle = 0.27 if int(_time * 3.0) % 2 == 0 else 0.52
+		angle = 0.41 + sin(_time*8.1)*0.19
+		reach += 1.6 + 1.6*cos(_time*8.1)
 	elif state in [AnimState.DROP_HEAVY, AnimState.DROP_SPEAR, AnimState.DROP_CHAIN] and (_instant_aim.is_zero_approx() or _swing <= 0.0):
 		pose = Pose.DIVE
 		if state == AnimState.DROP_CHAIN:
@@ -866,6 +936,9 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		weapon_rot = 0.60 - angle
 
 	# The boots, far arm and coat share the same weight transfer as the weapon clock.
+	if _foot_dust > 0.0:
+		_foot_dust = 0.0
+		queue_redraw()
 	var travel := 0.0
 	var grounded := state in [AnimState.IDLE, AnimState.RUN] and _hurt_time <= 0.0
 	if grounded and not (_searching or _social or reloading):
@@ -902,6 +975,39 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 				pose = Pose.SINK if heavy else Pose.STAMP
 				travel = 4.0
 
+		# Transfer weight onto the lead foot, then recoil a little before standing.
+		# Use the swing clock so a frozen hit cannot advance the clothes or footwork.
+		if _swing_style in ["","slam","thrust"] and _held_kind in ["sword","blade","axe","mace","spear","dagger"]:
+			var weight := 1.38 if heavy or _swing_finisher else 1.0
+			var rising := _swing_step%2 == 1 and not _swing_finisher and _held_kind in ["blade","sword"]
+			if _windup > 0:
+				var load_ratio := smoothstep(0,1,1.0-_windup/_windup_max)
+				travel -= load_ratio*weight
+				if rising: body_y += roundf(2.0*load_ratio)
+			elif _swing > 0:
+				var drive := clampf((0.84-_swing)/0.40,0,1)
+				var back := clampf((0.44-_swing)/0.44,0,1)
+				var stride := 4.0+1.6*smoothstep(0,.65,drive)
+				travel = weight*(stride*(1.0-smoothstep(0,.86,back))-1.1*sin(back*PI))
+				if rising and drive > 0.54 and back < 0.12: pose = Pose.LIFT
+				elif heavy and drive > 0.68 and back < 0.21: pose = Pose.SINK
+				elif back > 0.55 and back < 0.83: pose = Pose.BRACE
+				if heavy or _swing_finisher:
+					_foot_dust = clampf((0.84-_swing)/0.68,0,1)
+					queue_redraw()
+	# Tilt around the boot line. The pose still owns the grip, aiming and hit frames.
+	var weight_shift := 0.0
+	if grounded and _landing<=0 and _windup<=0 and _swing<=0 and not (reloading or _guard_stance or _charge_ratio>0):
+		if _searching:
+			weight_shift = 0.055 + sin(_time*8.1)*0.024
+		elif _social:
+			weight_shift = 0.052*_offer_blend+0.014*sin(_time*3)
+		else:
+			weight_shift = _pace*(.065-.019*cos(_stride*PI)) + (1.0-_pace)*.013*sin(_time*2.6)
+		weight_shift *= facing
+		body_lean += weight_shift
+		travel += weight_shift*facing*20.0
+		if not (_searching or _social): keep_aim = true
 	body_root.scale = Vector2(float(facing) * body_squash.x, body_squash.y)
 	body_root.rotation = body_lean
 	body_root.position = Vector2(roundf(travel) * facing, body_y)
@@ -910,9 +1016,15 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 	_body_art.scale = Vector2(float(facing), 1.0)
 	var full_turn := state == AnimState.ROLL or (_swing > 0.0 and (
 		_swing_style == "release_flip" or (_held_kind == "dagger" and (_swing_style == "spin" or _swing_finisher))))
-	_body_art.rotation = body_lean if full_turn else 0.0
+	_body_art.rotation = body_lean if full_turn else weight_shift
 	_set_pose(pose)
 	_update_equipment()
+	var stream := 1.0 if state in [AnimState.ROLL,AnimState.GLIDE,AnimState.TOW] else _pace
+	var lift := 1.0 if state in [AnimState.FALL,AnimState.DROP_HEAVY,AnimState.DROP_SPEAR] else 0.0
+	_mantle.pose(SHOULDERS[pose]+Vector2(0,20), _layers[Part.HAT].visible, _layers[Part.COAT].visible,
+		maxf(stream,_swing), maxf(lift,0.62*sin(PI*clampf(_swing/0.84,0,1))), delta)
+	_detail.dress(SHOULDERS[pose]+Vector2(0,20),GameState.equip_slots.get("helmet"),GameState.equip_slots.get("armor"),
+		GameState.equip_slots.get("bag"),GameState.equip_slots.get("rig"),maxf(stream,_swing),pose==Pose.FLINCH,delta)
 	front_arm.visible = pose != Pose.TUCK
 	held_spr.visible = not _searching and not _social and held_spr.texture != null
 	held_spr.rotation = weapon_rot
@@ -923,8 +1035,17 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		shine = 1.0 - _windup / _windup_max
 	elif _charge_ratio > 0.12 and not _guard_stance:
 		shine = clampf(_charge_ratio, 0.0, 1.0)
+	var equipped: ItemInstance = GameState.equip_slots.primary
+	_relic_grade = _held_tier
+	if _held_tier > 0 and equipped != null and equipped.def_id == _held_id:
+		_relic_grade = maxi(_held_tier,equipped.quality)
+	if _relic_grade >= 5 and shine < 0.0 and _swing <= 0.0 and not _social:
+		var sweep := fposmod(_time,2.60)
+		if sweep < 0.46: shine = sweep/0.46
 	held_spr.material = _edge_sheen if shine >= 0.0 else null
-	if shine >= 0.0: _edge_sheen.set_shader_parameter("travel", shine)
+	if shine >= 0.0:
+		_edge_sheen.set_shader_parameter("travel",shine)
+		_edge_sheen.set_shader_parameter("accent",Color("ff879e") if _relic_grade>=6 else (Color("ffd66a") if _relic_grade==5 else Color("fff5cc")))
 	if _held_kind in ["shortbow", "longbow"] and held_spr.vframes == 4:
 		var bow_row := 0
 		if _recoil < 0.0: bow_row = 1
@@ -982,3 +1103,13 @@ func _update_charge_focus(reloading: bool) -> void:
 	_focus.global_position = anchor.round()
 	_focus.flip_h = facing < 0
 	_focus.frame_coords = Vector2i(mini(4, floori(_charge_ratio * 4)), row)
+
+# A short, low spray from the rear heel, behind the paper doll. No particles survive cancellation.
+func _draw() -> void:
+	if _foot_dust <= 0.0 or _foot_dust >= 1.0: return
+	var t := _foot_dust
+	for i in 9:
+		var x := -facing*(6.0+(10+i*2)*sqrt(t))
+		var y := -1.0-(3+i%4*2)*4.0*t*(1.0-t)
+		var shade := Color("ffd289" if i%3==0 else "cda98f",0.75*(1.0-t))
+		draw_rect(Rect2(Vector2(x,y).round(),Vector2(1+i%3,1+i%2)),shade)

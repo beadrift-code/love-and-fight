@@ -1,5 +1,6 @@
 class_name EnemyAttackCue
 extends Node2D
+const BURST := preload("res://scripts/combat/arena_burst.gd")
 ## Small emissive details sit above the RGB darkness. The creature itself retains its mine lighting.
 
 enum Mark { SIGHT, SILK, SPORE, EMBER, KNIFE, CRESCENT, BLINK, STORM, RIVET, ORB, LEAP, HILT }
@@ -331,6 +332,7 @@ func _draw_arena_opener(progress: float, fired: bool) -> void:
 	var scale_for_boss := _enemy._arena_size
 	var charge := smoothstep(0.05, 0.94, progress)
 	var opacity := lerpf(0.62, 0.96, charge)
+	BURST.gather(self,kind,muzzle,progress if fired else charge,fired)
 	if fired:
 		var size := Vector2(38, 32) * (0.87 + progress * 0.65)
 		var angle := 0.0 if _flourish == Flourish.GILLS else axis.angle() * 0.26

@@ -76,6 +76,8 @@ var _closing := false
 var _audio_on := true
 var _prev_bgm_track := ""
 var _prev_bgm_db := -9.0
+var _prev_amb_track := ""
+var _prev_amb_db := -16.0
 var _fired: Dictionary = {}
 var _last_cd_sec := -1
 var _last_final_sec := -1
@@ -360,8 +362,10 @@ func _play_fx(sfx_name: String, db: float, pitch: float = 1.0) -> void:
 		if not p.playing:
 			p.stream = stream
 			p.pitch_scale = pitch
-			p.volume_db = db
-			p.play()
+			# Keep headroom for simultaneous rain, narration cues and score.
+			p.volume_db = minf(db - 3.0, -6.0)
+			# This recording has a 1.12 s lead-in. Align its strike with the numeral.
+			p.play(1.08 if sfx_name == "sfx_prologue_countdown" else 0.0)
 			return
 
 
@@ -380,6 +384,8 @@ func play_prologue(on_done: Callable = Callable()) -> void:
 	_prev_bgm_track = AudioManager._current_bgm
 	_prev_bgm_db = AudioManager._bgm_base_db
 	AudioManager.stop_bgm()
+	_prev_amb_track = AudioManager._current_amb
+	_prev_amb_db = AudioManager._amb_base_db
 	AudioManager.stop_ambience()
 
 	_audio_on = not AudioManager.muted
@@ -875,6 +881,9 @@ func _finish_immediately() -> void:
 		var db := _prev_bgm_db
 		_prev_bgm_track = ""
 		AudioManager.play_bgm(track, db)
+	if not _prev_amb_track.is_empty():
+		AudioManager.play_ambience(_prev_amb_track, _prev_amb_db)
+		_prev_amb_track = ""
 	finished.emit()
 	if _on_done.is_valid():
 		var cb := _on_done

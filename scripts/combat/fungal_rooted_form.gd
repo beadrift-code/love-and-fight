@@ -1,4 +1,5 @@
 extends Node2D
+const BURST := preload("res://scripts/combat/arena_burst.gd")
 ## Stationary second form. Every spawn and warning uses the same local coordinates.
 
 enum Beat { GROW, RAIN_WARNING, RAIN, ROOT_WARNING, ROOT_SWEEP, FAN_WARNING, FAN, OPEN }
@@ -30,6 +31,7 @@ class OrbitalShot:
 	var lifetime: float
 	var preview: PackedVector2Array
 
+var _regalia := preload("res://scripts/combat/boss_regalia.gd").new()
 var boss: CaveEnemy
 var beat := Beat.GROW
 var elapsed := 0.0
@@ -68,6 +70,7 @@ func awaken(source: CaveEnemy, texture: Texture2D) -> void:
 	_crown.shader = CROWN_SHADER
 	_tower.material = _crown
 	add_child(_tower)
+	_regalia.mount(_tower,boss.kind,true)
 	_pose_tower()
 
 
@@ -286,7 +289,7 @@ func _plan_fan() -> void:
 		var aim := target if row < 2 else Vector2(-target.x * 0.72, clampf(target.y - (row - 2) * 38.0, -145.0, -16.0))
 		var mouth := _mouth(side)
 		var speed := 262.0 + float(row) * 28.0
-		var orbit_rate := side * (0.80 if row % 2 == 0 else -0.92)
+		var orbit_rate := side * (0.80 if (row+cycle) % 2 == 0 else -0.92)
 		var base_angle := mouth.angle_to_point(aim) - orbit_rate * minf(0.48, mouth.distance_to(aim) / speed * 0.5)
 		var paths: Array[OrbitalShot] = []
 		for offset: float in ORBIT_FAN:
@@ -430,6 +433,9 @@ func _pose_tower() -> void:
 			side = _orbit_side if volley_count < 3 else -_orbit_side
 		Beat.OPEN:
 			motion = 3.0 * (1.0 - smoothstep(0.0, 0.28, t))
+	_regalia.resting = beat == Beat.OPEN
+	_regalia.power = clampf(light,0.0,1.0) if motion >= 0 else 0.0
+	_regalia.recoil = clampf(-motion/9.0,0.0,1.0)
 	_crown.set_shader_parameter("crown_motion", motion)
 	_crown.set_shader_parameter("crown_light", light)
 	_crown.set_shader_parameter("crown_side", side)
@@ -452,6 +458,7 @@ func _draw() -> void:
 		Beat.RAIN_WARNING:
 			_draw_rain_warning(DURATIONS[beat] - elapsed)
 			_draw_crown_charge(_mouth(_rain_side), progress, false)
+			BURST.gather(self,boss.kind,_mouth(_rain_side),progress,false)
 		Beat.RAIN:
 			_draw_rain_warning(-elapsed)
 			_draw_crown_charge(_mouth(_rain_side), maxf(0.0, 1.0 - elapsed * 2.6), false)
@@ -470,6 +477,7 @@ func _draw() -> void:
 			var kick := _fan_recoil()
 			var side := _orbit_side if volley_count < 3 else -_orbit_side
 			var mouth := _mouth(side)
+			BURST.gather(self,boss.kind,mouth,1-kick,true)
 			_atlas(3, int(elapsed * 32.0), Rect2(mouth - Vector2(27, 23), Vector2(54, 46)), Color(1, 1, 1, kick))
 	_draw_cores(progress)
 

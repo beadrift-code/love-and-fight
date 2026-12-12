@@ -30,7 +30,7 @@ static func quote(merchant: String, source: int, only_uid := 0) -> Dictionary:
 	var count := 0
 	var gold := 0
 	for item in candidates:
-		if not item.searched or item.count <= 0: continue
+		if FirstDay.reserved(item) or not item.searched or item.count <= 0: continue
 		var unit := GameState.loot_buyback_price(item.def_id, merchant) if only_uid == 0 else GameState.merchant_buyback_price(item.def_id, merchant, item)
 		if unit < 0: continue
 		stacks[item.uid] = {"item": item.to_dict(), "unit": unit}

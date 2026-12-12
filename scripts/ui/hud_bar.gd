@@ -277,6 +277,12 @@ func _build_raid_slot(slot: PanelContainer, index: int) -> void:
 	var icon := TextureRect.new()
 	icon.position = Vector2(6, 4)
 	icon.size = Vector2(22, 22)
+	if index == 0:
+		icon.position = Vector2(1,1)
+		icon.size = Vector2(28,28)
+		icon.pivot_offset = icon.size / 2
+		icon.rotation = -PI/4
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -421,12 +427,13 @@ func _update_dynamic_labels() -> void:
 			if is_instance_valid(_estate_marks):
 				var today := GameState.day
 				var visit: Dictionary = GameState.business.get("visitor",{})
-				_estate_marks.get_child(0).visible = today>=2 and not (int(visit.get("day",0))==today and visit.get("done",false) and int(visit.get("number",1)) >= EstateBusiness.VISITS_PER_DAY)
-				_estate_marks.get_child(1).visible = today%3==0
+				_estate_marks.get_child(0).visible = FirstDay.stage() not in ["rescue","reunion","tax","auction","receipt"] and today>=2 and not (int(visit.get("day",0))==today and visit.get("done",false) and int(visit.get("number",1)) >= EstateBusiness.VISITS_PER_DAY)
+				_estate_marks.get_child(1).visible = today%3==0 or FirstDay.special_auction()
 				_estate_marks.get_child(1).modulate = Color("#c87070") if EstateBusiness.is_overdue() else Color.WHITE
 				_estate_marks.get_child(1).tooltip_text = "税账逾期 · 教会暂禁拍卖" if EstateBusiness.is_overdue() else "灰鸦拍卖日"
-				_estate_marks.get_child(2).visible = not GameState.seen_ending
-				_tax_days.visible = not GameState.seen_ending
+				var knows_tax := not GameState.seen_ending and FirstDay.stage() not in ["briefing","rescue","reunion"]
+				_estate_marks.get_child(2).visible = knows_tax
+				_tax_days.visible = knows_tax
 				var debt := int(GameState.business.get("arrears", 0))
 				var gap := EstateBusiness.funding_gap()
 				var days := EstateBusiness.tax_days_left()
@@ -441,6 +448,8 @@ func _update_dynamic_labels() -> void:
 				else:
 					var time := "%d天到期" % days if days > 0 else "今日缴税"
 					_tax_days.text = time + (" · 差" + GameState.format_money(gap) if gap > 0 else " · 已备足")
+					_tax_days.tooltip_text = _tax_days.text
+					if not FirstDay.stage().is_empty(): _tax_days.text = time
 					if gap > 0 and days <= 10:
 						tint = InventorySkin.DANGER if days <= 3 else InventorySkin.GOLD
 				_tax_days.add_theme_color_override("font_color", tint)
@@ -475,6 +484,9 @@ func _update_control_hint() -> void:
 	_hint_lbl.text = "Tab 背包　M 地图与见闻　Shift 翻滚　R 换弹　X 切枪　F 钩索" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互"
 	if UiFeedback.active_pad >= 0:
 		_hint_lbl.text = "A 交互　X 跳　B 翻滚　Y 背包　肩键选工具　扳机攻击　Back 地图" if is_raid_mode else "左摇杆移动　X 跳　A 交互　Y 仓库　Back 地图"
+	var raid := get_parent() as AbyssRaidScene
+	if is_raid_mode and raid != null and raid.map_overlay != null and raid.can_zoom_mine():
+		_hint_lbl.text += "　按右摇杆变焦" if UiFeedback.active_pad >= 0 else "　Z 变焦"
 
 
 func refresh_hud() -> void:

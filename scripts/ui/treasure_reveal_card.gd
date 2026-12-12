@@ -1,6 +1,6 @@
 class_name TreasureRevealCard
 extends Control
-## A viewport overlay. The box and field drops share the same discovery presentation.
+## Discovery follows the appraisal of a container item.
 
 const FACE := preload("res://assets/sprites/ui/ui_treasure_folio.png")
 const HALO := preload("res://assets/sprites/ui/ui_treasure_glow.png")
@@ -40,7 +40,7 @@ func _ready() -> void:
 func reveal(item: ItemInstance, panel: Control = null, source := Vector2.INF) -> void:
 	if item == null or not item.searched or item.treasure_revealed: return
 	var data := ItemDB.get_item(item.def_id)
-	if data.get("cat") != "loot" or data.get("rarity") != 6: return
+	if data.get("cat") != "loot" or (data.get("rarity") != 6 and not FirstDay.reserved(item)): return
 	item.treasure_revealed = true
 	GameState.discover_item(item.def_id)
 	item_id = item.def_id

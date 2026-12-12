@@ -9,6 +9,7 @@ var detail := ""
 var amount := -1
 var gatehouse := false
 var _seal: AtlasTexture
+var _speaker: Texture2D
 var _stamp_time := 0.0
 
 
@@ -38,7 +39,8 @@ func _process(delta: float) -> void:
 	if _stamp_time == 0.0: set_process(false)
 
 
-func present(title: String, copper := -1, note := "") -> void:
+func present(title: String, copper := -1, note := "", speaker: Texture2D = null) -> void:
+	_speaker = speaker
 	caption = title
 	amount = copper
 	detail = note
@@ -57,7 +59,12 @@ func _draw() -> void:
 		impression.position.y += depth
 		impression.size.y -= depth
 		InventorySkin.corners(self, impression.grow(1), CounterSkin.RUBRIC)
-	draw_texture_rect(_seal,impression,false)
+	if _speaker:
+		var face := Rect2(10,10,34,34)
+		draw_rect(face.grow(1),CounterSkin.INK)
+		draw_texture_rect(_speaker,face,false)
+	else:
+		draw_texture_rect(_seal,impression,false)
 	if _stamp_time > 0:
 		var wax := Rect2(31, 33, 12, 9)
 		draw_rect(wax.grow(-1), CounterSkin.INK)

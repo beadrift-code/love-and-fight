@@ -1,0 +1,368 @@
+extends Node
+
+var failures := 0
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error("FIRST DAY: " + message)
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	SaveSystem.save_path = "user://first_day_%d.json" % OS.get_process_id()
+	var path := SaveSystem.save_path
+	GameState.reset_new_game()
+	var legacy := GameState.to_save_dict()
+	FirstDay.start()
+	GameState.load_save_dict(legacy)
+	check(FirstDay.stage() == "" and GameState.backpack.count_def("mod_brass_shroud") == 0,"legacy save")
+	GameState.day = 2
+	var old_home := preload("res://scenes/world/homestead.tscn").instantiate()
+	add_child(old_home)
+	check(old_home._steward != null and not old_home.story_modal.visible,"legacy steward without scripted handover")
+	old_home.player.position.x = 102*16
+	for i in 2: await get_tree().process_frame
+	check(not old_home._steward.flip_h,"steward turns to face the player")
+	GameState.day = 30
+	check("今日缴税" in EstateSteward.ledger(false).text,"tax day")
+	GameState.business.merge({"arrears":800,"deadline":35},true)
+	GameState.day = 34
+	var grace := EstateSteward.ledger(false)
+	check("宽限至第 35 天" in grace.text and GameState.format_money(800) in grace.text,"grace period")
+	GameState.day = 36
+	check("已逾期" in EstateSteward.ledger(false).text,"overdue debt")
+	GameState.load_save_dict(legacy)
+	old_home.queue_free()
+	await get_tree().process_frame
+	var tree := get_tree()
+	reparent(tree.root)
+	tree.change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	await tree.scene_changed
+	var menu := tree.current_scene
+	check(menu._first.text == "新的领地","fresh menu")
+	menu._first.pressed.emit()
+	await tree.scene_changed
+	var home := tree.current_scene as HomesteadScene
+	check(FirstDay.stage()=="briefing","new campaign from menu")
+	await tree.process_frame
+	if home.prologue_cinematic.visible: home.prologue_cinematic._finish_immediately()
+	home.story_modal._advance()
+	await capture("briefing")
+	check(home.story_modal.visible and not home._girl_ai.has("vivian"),"briefing precedes rescue")
+	home.story_modal._finish_now()
+	check(home.inv_modal.visible and FirstDay.stage() == "rescue","briefing opens inventory")
+	home.inv_modal._slot_widgets.primary._activate()
+	check(home.inv_modal._weapon_page.visible,"primary details")
+	await capture("gear")
+	var pack: LootContentsView = home.inv_modal._bp_view
+	var part: ItemInstance = GameState.backpack.items.back()
+	var cell := Vector2i(part.gx,part.gy)
+	pack._handle_left_click(cell.x,cell.y)
+	var socket: WeaponSocketSlot = home.inv_modal._socket_widgets[0]
+	socket.drop_held_item()
+	check(socket.item != null and socket.item.uid==part.uid and "55%" in home.inv_modal._weapon_notice.text,"drag fitting")
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	socket._gui_input(press)
+	pack._handle_left_click(cell.x,cell.y)
+	check(GameState.backpack.get_by_uid(part.uid)!=null and socket.item==null,"drag back")
+	home.inv_modal.close_modal()
+	home._update_guide_target()
+	home.guide_tracker._rebuild_list()
+	await capture("home")
+	check(SaveSystem.load_game() and GameState.backpack.count_def("mod_brass_shroud")==1,"kit persists once")
+	var walk := DisplayServer.get_name()=="headless"
+	if walk:
+		GameState.dismiss_guide()
+		await walk_east(home.player,home.STREET.SHAFT_X * TileWorld.TILE_SIZE)
+		check(home._nearest_hotspot.get("kind")=="raid_elevator","walk from house to shaft")
+		home._activate_hotspot(home._nearest_hotspot)
+	else:
+		home._activate_hotspot({"kind":"raid_elevator"})
+	check(not home.departure_modal.visible,"direct deployment")
+	await tree.scene_changed
+	var raid := tree.current_scene as AbyssRaidScene
+	await tree.process_frame
+	check(raid.chests.size()==1 and raid.extractions.size()==1,"station and gate")
+	var gate: Dictionary = raid.extractions[0]
+	var landing := raid.player.global_position
+	raid.player.global_position = gate.pos
+	raid._try_interact_in_raid()
+	check(not gate.active and not raid._escort,"gate needs protected core")
+	var station: Dictionary = raid.chests[0]
+	check(station.title=="旧测站遗物箱" and GameState.safe_box.cols==2 and GameState.safe_box.rows==2,"distinct station and four personal slots")
+	check(station.spr.texture == raid.ROSE_COFFER and station.spr.frame == 0,"closed rose coffer")
+	if walk:
+		raid.player.global_position = landing
+		await walk_east(raid.player,station.pos.x)
+	else:
+		raid.player.global_position = station.pos
+	raid._try_interact_in_raid()
+	var core: ItemInstance = station.container.items[0]
+	check(not core.searched and raid.loot_modal.visible,"unidentified core")
+	check(station.spr.frame == 1,"open rose coffer")
+	var uid := core.uid
+	for i in 360:
+		if core.searched: break
+		await get_tree().process_frame
+	check(core.searched,"search")
+	await capture("vault")
+	var modal: LootContainerModal = raid.loot_modal
+	for i in 4:
+		GameState.safe_box.place_instance(ItemInstance.create("med_bandage"),i%2,i/2,false)
+	check(modal._sb_view.highlight_core(core),"no space")
+	GameState.safe_box.clear()
+	check(not modal._sb_view.highlight_core(core),"space cleared")
+	var was_muted := AudioManager.muted
+	AudioManager.muted = false
+	modal._box_view._handle_left_click(core.gx,core.gy)
+	modal._sb_view._handle_left_click(0,0)
+	check(AudioManager._last_play_ms.has("sfx_safe_lock"),"safe lock cue")
+	AudioManager.muted = was_muted
+	check(FirstDay.secured() and station.container.items.is_empty(),"drag into safe")
+	await capture("secured")
+	check(station.spr.frame == 2,"empty rose coffer")
+	modal.close_modal()
+	var dropped := GridInventory.new(6,4)
+	var bag_pos := Vector2(1584,192)
+	raid._spawn_loot_bag(bag_pos,dropped,"怪物遗物")
+	check(GameState.safe_box.transfer_to(GameState.safe_box.get_by_uid(uid),dropped)==1,"move core out of safe")
+	raid._update_rescue_target()
+	check(raid.guide_tracker._point == bag_pos,"guide follows actual container")
+	check(dropped.transfer_to(dropped.get_by_uid(uid),GameState.safe_box)==1,"recover original core")
+	raid._update_rescue_target()
+	check(FirstDay.secured() and raid.guide_tracker._point==raid._vivian.position,"resume escort")
+	if walk:
+		raid._on_item_dropped(GameState.safe_box.remove_by_uid(uid))
+		for i in 90:
+			await get_tree().physics_frame
+			if GameState.backpack.get_by_uid(uid) != null: break
+		var recovered := GameState.backpack.get_by_uid(uid)
+		check(recovered != null,"recover core without walking away")
+		if recovered != null: GameState.backpack.transfer_to(recovered,GameState.safe_box)
+	if walk: await walk_east(raid.player,gate.pos.x)
+	else: raid.player.global_position = gate.pos
+	raid._try_interact_in_raid()
+	check(raid._escort and not gate.active,"escort before exit")
+	await capture("gate")
+	raid._try_interact_in_raid()
+	check(gate.active,"normal extraction")
+	raid.queue_free()
+	await get_tree().process_frame
+	var protected_state := GameState.to_save_dict()
+	SaveSystem.save_path = "user://missing_%d/no.json" % OS.get_process_id()
+	check(GameState.complete_raid_extraction("test",0,0,6,0,true).is_empty(),"failed write")
+	check(FirstDay.stage()=="rescue" and GameState.day==1,"rollback")
+	SaveSystem.save_path = path
+	check(not GameState.retry_raid_settlement().is_empty(),"retry")
+	check(FirstDay.stage()=="reunion" and GameState.day==2 and GameState.safe_box.get_by_uid(uid)!=null,"same core")
+	var rescue := GameState.to_save_dict()
+	GameState.load_save_dict(protected_state)
+	GameState.fail_raid_death("test",0,0,6)
+	var retry := GridInventory.new(4,3)
+	FirstDay.stock_station(retry)
+	check(retry.items.is_empty() and FirstDay.secured(),"no duplicate after death")
+	GameState.load_save_dict(protected_state)
+	GameState.safe_box.transfer_to(GameState.safe_box.get_by_uid(uid),GameState.backpack)
+	GameState.fail_raid_death("test",0,0,6)
+	FirstDay.stock_station(retry)
+	check(retry.items.size()==1 and GameState.backpack.count_def(FirstDay.CORE)==0,"replace lost core")
+	GameState.load_save_dict(rescue)
+	home = preload("res://scenes/world/homestead.tscn").instantiate()
+	add_child(home)
+	await get_tree().process_frame
+	check(not home.report_modal._tax_progress.visible and not home.report_modal._redeploy_btn.is_visible_in_tree(),"report waits for steward")
+	await capture("return")
+	home.report_modal.close_modal()
+	check(home.story_modal.visible and FirstDay.stage()=="reunion","reunion even without hints")
+	home.story_modal._finish_now()
+	check(FirstDay.stage()=="tax" and GameState.get_affection("vivian")==14,"affection")
+	await capture("affection")
+	home.story_modal._advance()
+	check(home.player.controls_locked and home._steward != null,"steward enters before tax")
+	for i in 24: await get_tree().process_frame
+	check(home._steward.frame in [1,2,3,4],"steward walking")
+	await capture("steward")
+	for i in 90:
+		if home.story_modal.visible: break
+		await get_tree().process_frame
+	check(home._steward.frame == 5 and home.story_modal.visible,"handover")
+	check(home._steward.texture.get_size()==Vector2(300,54) and home.story_modal._portrait_atlas.region.size==Vector2(104,104),"steward assets")
+	await capture("tax")
+	home.story_modal._finish_now()
+	check(FirstDay.stage()=="auction","tax before auction")
+	check(home._steward.frame == 0 and not home.player.controls_locked,"returns to idle")
+	check(SaveSystem.load_game() and FirstDay.stage()=="auction" and FirstDay.secured(),"reload after handover")
+	# Captures resume after drawing. Allow one complete process tick for proximity.
+	for i in 2: await get_tree().process_frame
+	check(home._nearest_hotspot.get("kind")=="steward","talk hotspot")
+	await capture("post")
+	home._activate_hotspot(home._nearest_hotspot)
+	check(home.story_modal.visible and GameState.format_money(EstateBusiness.funding_gap()) in home.story_modal._body_lbl.text,"repeat live tax lookup")
+	home.story_modal._finish_now()
+	check(FirstDay.stage()=="auction" and GameState.get_affection("vivian")==14,"no repeat rewards")
+	home._rebuild_placed_furniture_and_npcs()
+	check(home._hotspots.filter(func(spot): return spot.kind == "steward").size() == 1,"one steward after rebuild")
+	check(GameState.count_carried_item(FirstDay.CORE)==0,"protected from consumption")
+	check(GameState.consume_any_owned(FirstDay.CORE,1)==0,"reserved before sale")
+	check(GameState.handle_return_finds(false).count==0,"reserved on return")
+	var origin := home.player.position
+	var street_y := home.GROUND_Y*16
+	var height := home.STREET.STOREY*16
+	for point in [[Vector2(60*16,street_y),41],[Vector2(41*16,street_y),33],[Vector2(33*16,street_y-height),20],[Vector2(20*16,street_y-height),28]]:
+		home.player.position = point[0]
+		check(home._guide_auction_stairs() and home.guide_tracker._point.x==point[1]*16,"auction stair waypoint")
+	home.player.position = Vector2(28*16,street_y-2*height)
+	check(not home._guide_auction_stairs(),"on auction level")
+	home.player.position = origin
+	home.queue_free()
+	await get_tree().process_frame
+	await _business()
+	SaveSystem.delete_save()
+	print("FIRST DAY: %d failures" % failures)
+	AudioManager.quit_game(1 if failures else 0)
+
+
+func _business() -> void:
+	var checkpoint := GameState.to_save_dict()
+	for choice in [[0.0,528],[0.10,581],[0.25,661]]:
+		GameState.load_save_dict(checkpoint)
+		var starting := GameState.gold
+		var lots := EstateBusiness.lots()
+		check(lots.size()==1 and lots[0].uid==FirstDay.core_uid(),"preselect core")
+		check(EstateBusiness.start_lot(lots[0],384).is_empty(),"start special sale")
+		for expected in [384,442,500,558]:
+			check(EstateBusiness.record_bid().is_empty(),"bid")
+			check(SaveSystem.load_game() and int(EstateBusiness.last_real_bid(EstateBusiness.auction()).amount)==expected,"restore bid")
+		if choice[0]>0:
+			check(EstateBusiness.shill_bid(choice[0]).accepted,"collector")
+			check(not EstateBusiness.shill_bid(choice[0]).ok,"only one raise")
+		check(EstateBusiness.settle_lot().is_empty(),"hammer")
+		check(SaveSystem.load_game() and GameState.gold==starting+choice[1],"net price")
+		EstateBusiness.settle_lot()
+		check(GameState.gold==starting+choice[1] and not FirstDay.secured(),"no duplicate sale")
+	GameState.load_save_dict(checkpoint)
+	var hall := AuctionModal.new()
+	add_child(hall)
+	hall.open_modal()
+	check(hall._selected==0 and hall._price.value()==384,"selected special lot")
+	await capture("open")
+	var path := SaveSystem.save_path
+	SaveSystem.save_path = "user://missing_%d/no.json" % OS.get_process_id()
+	hall._activate()
+	check(hall.phase==AuctionModal.Phase.PREPARE and FirstDay.secured(),"failed auction write")
+	SaveSystem.save_path = path
+	hall._activate()
+	for i in 32:
+		hall._process(4)
+		if hall.phase==AuctionModal.Phase.DECIDE: break
+	check(hall.phase==AuctionModal.Phase.DECIDE and hall.offer==558,"hammer decision")
+	check(hall._slip._speaker == load(EstateSteward.PORTRAIT),"steward bid advice")
+	await capture("decision")
+	hall._shill(0.25)
+	hall._process(4)
+	check(hall.offer==698 and not hall._shill25.visible,"raise once")
+	hall._activate()
+	check(hall._props.hammer == 0 and not hall._props.sold and not hall._ledger.settled and hall._props.expression()==hall._props.HostPose.CALL,"hammer armed only on successful sale")
+	hall._process(0.36)
+	check(hall._props.sold and hall._ledger.settled and hall._props.expression()==hall._props.HostPose.NOD,"nod and ledger on impact")
+	await capture("hammer")
+	hall._process(4)
+	check(hall._day_report.visible and FirstDay.stage()=="receipt","receipt")
+	hall._day_report._settle_reveal()
+	await capture("receipt")
+	hall._close_day_report()
+	check(FirstDay.stage()=="visitor" and EstateBusiness.next_auction_day()==3,"normal calendar")
+	hall.queue_free()
+	var shop := AuctionModal.new()
+	shop.gatehouse = true
+	add_child(shop)
+	shop.open_modal()
+	shop._activate()
+	shop._process(4)
+	check(shop._card.unknown and shop._main.disabled and shop.offer==28,"hidden egg")
+	shop._decline()
+	shop._activate()
+	shop._process(4)
+	check(not EstateBusiness.visit_action("deal").is_empty(),"lens required")
+	shop._toggle_lens()
+	shop._card.examine(shop._card._site(0))
+	shop._card._process(1)
+	check(not shop._card.revealed and not shop._main.disabled,"appraisal")
+	check(shop._card.art_bounds().has_point(shop._card._site(0)),"dial covers first clue")
+	shop._process(0.016)
+	check(shop._props.advising and shop._props.examining,"appraiser examines with the player")
+	await capture("appraisal")
+	shop.close_modal()
+	check(SaveSystem.load_game() and EstateBusiness.visitor().found.size()==1,"restore marks")
+	var actual_path := SaveSystem.save_path
+	SaveSystem.save_path = "user://missing_%d/purchase.json" % OS.get_process_id()
+	var before_purchase := GameState.gold
+	check(not EstateBusiness.visit_action("deal").is_empty() and GameState.gold==before_purchase and GameState.stash.count_def(FirstDay.EGG)==0,"failed purchase rolls back")
+	SaveSystem.save_path = actual_path
+	shop.open_modal()
+	check(shop._card.found == [0],"clue ticket survives reopening the counter")
+	var was_muted := AudioManager.muted
+	AudioManager.muted = false
+	var balance := GameState.gold
+	shop._activate()
+	shop._card._process(2)
+	check(AudioManager._last_play_ms.has("sfx_curio"),"first appraisal cue")
+	AudioManager.muted = was_muted
+	# Vary only the displayed cost. The recorded purchase must remain intact.
+	var paid := shop.offer
+	var best := EstateBusiness.resale_value(shop._card.item_id)*shop._card.quantity
+	check(shop._props.advising and shop._props.glow and shop._props.bargain and shop._appraiser_text.text.contains(GameState.format_money(best-paid)), "favourable estimate uses the buyback margin")
+	shop.offer = best
+	shop._refresh_candidates()
+	check(not shop._props.bargain and shop._appraiser_text.text.contains("税前刚好回本"),"neutral on break-even")
+	shop.offer = best+1
+	shop._refresh_candidates()
+	check(not shop._props.bargain and shop._appraiser_text.text.contains("亏"),"no favourable reaction on a loss")
+	shop.offer = paid
+	shop._refresh_candidates()
+	shop._process(4)
+	check(shop._day_report.visible and FirstDay.stage()=="reveal","show card")
+	shop._day_report._settle_reveal()
+	check(GameState.gold==balance-28 and GameState.stash.count_def(FirstDay.EGG)==1,"paid once")
+	check(not EstateBusiness.visit_action("deal").is_empty(),"no duplicate purchase")
+	await capture("egg")
+	shop._close_day_report()
+	check(SaveSystem.load_game() and FirstDay.stage()=="done" and GameState.current_guide_step_id()=="","complete")
+	check(EstateBusiness.next_visitor().is_empty() and int(EstateBusiness.visitor().number)==2,"ordinary visitors")
+	var projected := GameState.gold + 882 - EstateBusiness.current_tax_target(882-28)
+	check(projected==238,"first resale includes incremental tax")
+	for item in GameState.stash.items.duplicate():
+		if item.def_id != FirstDay.EGG: continue
+		var quote := EstateBuyback.quote("furniture",0,item.uid)
+		check(EstateBuyback.settle(quote).ok and GameState.gold-EstateBusiness.current_tax_target()==projected,"projected cash matches settlement")
+		break
+	shop.queue_free()
+	await get_tree().process_frame
+
+
+# Exercise collision and proximity on the authored route. The screenshot
+# runner positions the camera directly to avoid hundreds of rendered frames.
+func walk_east(body: PlayerSide, destination: float) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_D
+	event.pressed = true
+	Input.parse_input_event(event)
+	for i in 600:
+		await get_tree().physics_frame
+		if body.position.x >= destination - 5: break
+	event.pressed = false
+	Input.parse_input_event(event)
+	for i in 8: await get_tree().physics_frame
+	check(absf(body.position.x - destination) < 32,"unobstructed eastbound route")
+
+
+func capture(label: String) -> void:
+	var folder := OS.get_environment("LAF_GUIDE_CAPTURE")
+	if DisplayServer.get_name() == "headless" or folder.is_empty(): return
+	for i in 14: await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(folder.path_join(label+".png"))

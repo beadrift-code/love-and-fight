@@ -1,4 +1,5 @@
 extends Node2D
+const BURST := preload("res://scripts/combat/arena_burst.gd")
 ## A local attack with a boss-specific footprint and a matching warning.
 
 const ART := preload("res://scripts/combat/arena_spell_art.gd")
@@ -122,7 +123,8 @@ func _draw() -> void:
 		return
 	var elapsed := -remaining - (SPORE_REPEAT if _second_spore else 0.0)
 	var fade := 1.0 - clampf(elapsed / BURST_TIME, 0.0, 1.0)
-	ART.paint(self, kind, 3 if _second_spore else 1, area, fade)
+	ART.paint(self, kind, 3 if _second_spore else 1, area, fade*.74)
+	BURST.impact(self,kind,area,fade)
 
 
 func _flash_warning(area: Rect2, time_left: float) -> void:

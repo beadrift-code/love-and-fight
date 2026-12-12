@@ -9,6 +9,7 @@ signal gift_presented(resident_id: String, item_id: String)
 var girl_id: String = "vivian"
 var current_expr: int = 0
 
+var _expression_tween: Tween
 var _portrait_rect: TextureRect = null
 var _portrait_atlas: AtlasTexture = null
 var _name_lbl: Label = null
@@ -151,6 +152,15 @@ func _set_expression(expr_idx: int) -> void:
 	current_expr = clampi(expr_idx, 0, 3)
 	if _portrait_atlas != null:
 		_portrait_atlas.region = Rect2(float(current_expr * 128), 0.0, 128.0, 160.0)
+		if _expression_tween: _expression_tween.kill()
+		_portrait_rect.pivot_offset = _portrait_rect.size * Vector2(.5,.92)
+		var tilt: float = [0.0,-.034,.056,-.064][current_expr]
+		var stretch: float = [1.0,.964,1.069,.943][current_expr]
+		_expression_tween = _portrait_rect.create_tween().set_trans(Tween.TRANS_SINE)
+		_expression_tween.tween_property(_portrait_rect,"rotation",tilt,.125)
+		_expression_tween.parallel().tween_property(_portrait_rect,"scale:y",stretch,.125)
+		_expression_tween.tween_property(_portrait_rect,"rotation",0.0,.32)
+		_expression_tween.parallel().tween_property(_portrait_rect,"scale:y",1.0,.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _greeting_line() -> String:
@@ -216,7 +226,10 @@ func _refresh_view(dialogue_text: String) -> void:
 	_name_lbl.text = str(gdef.get("name", ""))
 	_name_lbl.tooltip_text = str(gdef.get("title", ""))
 	var residence := "已定居" if settled else "到访还剩 %d 天" % GameState.get_days_left_in_month()
-	_tier_lbl.text = "%s  ·  羁绊 %d  ·  %s" % [GameState.get_relationship_label(girl_id), aff, residence]
+	var tier := GameState.get_affection_tier(girl_id)
+	var progress := str(aff)
+	if tier < GameState.BOND_THRESHOLDS.size(): progress += "/%d" % GameState.BOND_THRESHOLDS[tier]
+	_tier_lbl.text = "%s · 羁绊 %s · %s" % [GameState.get_relationship_label(girl_id), progress, residence]
 	_tier_lbl.tooltip_text = "%s · %s\n羁绊达到 500（绯夜恋人）可获定情回礼，800 解锁双契共鸣" % [gdef.get("blessing_name", ""), gdef.get("blessing_desc", "")]
 
 	var room_diag: Dictionary = {"can": false, "text": ""}
@@ -245,7 +258,7 @@ func _refresh_view(dialogue_text: String) -> void:
 	for id: String in gifts:
 		var idef := ItemDB.get_item(id)
 		var gbtn := Button.new()
-		gbtn.text = "%s ×%d" % [idef.name, gifts[id]]
+		gbtn.text = "%s ×%d  +%d♥" % [idef.name, gifts[id], GameState.gift_affection_gain(girl_id,idef)]
 		gbtn.icon = InventorySkin.item_icon(id)
 		gbtn.tooltip_text = str(idef.desc)
 		if idef.get("fav_girl") == girl_id:
@@ -301,7 +314,7 @@ func _refresh_view(dialogue_text: String) -> void:
 
 	if not settled:
 		var settle_btn := Button.new()
-		settle_btn.text = "邀入达标客房"
+		settle_btn.text = "邀请入住 +15♥"
 		settle_btn.disabled = not bool(room_diag["can"])
 		settle_btn.pressed.connect(_on_invite_settle)
 		_pacts_box.add_child(settle_btn)

@@ -52,12 +52,12 @@ static func ledger(amount: int, account: String, taxable := true) -> void:
 	post(GameState.business,account,amount,taxable)
 
 
-static func tax(bill_day := 0) -> int:
+static func tax(bill_day := 0, profit_delta := 0) -> int:
 	if GameState.seen_ending: return 0
 	var day := GameState.day if bill_day == 0 else bill_day
 	var season := (day - 1) / 30 + 1
 	var base := 1500 if season == 1 else 3500 + (season - 2) * 2500
-	var profit := maxi(0,int(GameState.business.get("profit",0)))
+	var profit := maxi(0,int(GameState.business.get("profit",0)) + profit_delta)
 	return base + (mini(profit,5000)*15 + clampi(profit-5000,0,10000)*22 + maxi(0,profit-15000)*28)/100
 
 
@@ -71,18 +71,22 @@ static func auction_stores() -> Dictionary:
 
 static func lots() -> Array[ItemInstance]:
 	var all: Array[ItemInstance] = []
+	if FirstDay.special_auction():
+		if FirstDay.secured(): all.append(GameState.safe_box.get_by_uid(FirstDay.core_uid()))
+		return all
 	for grid: GridInventory in auction_stores().values():
 		for item: ItemInstance in grid.items:
-			if is_auctionable(item): all.append(item)
+			if not FirstDay.reserved(item) and is_auctionable(item): all.append(item)
 	all.sort_custom(func(a,b): return valuation(a) > valuation(b))
 	return all
 
 
 static func is_auctionable(item: ItemInstance) -> bool:
-	return item.searched and ItemDB.get_item(item.def_id).cat in AUCTION_CATS and valuation(item,true) > AUCTION_VALUE_FLOOR
+	return item.searched and not item.issued and ItemDB.get_item(item.def_id).cat in AUCTION_CATS and valuation(item,true) > AUCTION_VALUE_FLOOR
 
 
 static func next_auction_day() -> int:
+	if FirstDay.special_auction(): return GameState.day
 	var day := GameState.day
 	var offset := posmod(-day,3)
 	if offset == 0 and int(auction().get("number",0)) >= LOTS_PER_SESSION: return day+3
@@ -97,6 +101,7 @@ static func valuation(item: ItemInstance, single := false) -> int:
 
 
 static func auction() -> Dictionary:
+	if FirstDay.special_auction(): return GameState.business.get("first_auction",{})
 	var a: Dictionary = GameState.business.get("auction",{})
 	if int(a.get("day",0)) != GameState.day: return {}
 	if not a.has("patrons"):
@@ -116,6 +121,7 @@ static func fee(base: int, grade: int) -> int:
 
 static func opening_cost() -> int:
 	if int(auction().get("number",0)) > 0: return 0
+	if FirstDay.special_auction(): return 2
 	var spectators := 4 + posmod(GameState.day*7,5)
 	var receipts := roundi(spectators * 3 * [1.0,1.20,1.45][level("cellar")])
 	return maxi(0,20-receipts)
@@ -154,7 +160,11 @@ static func on_new_day() -> void:
 static func start_lot(item: ItemInstance, opening: int) -> String:
 	var last := auction()
 	if is_overdue(): return "税账逾期未清 · 教会暂禁入席拍卖，请先到庄园账本补缴"
-	if GameState.day % 3 != 0 or last.get("active",false) or int(last.get("number",0)) >= LOTS_PER_SESSION: return "今日无法开拍"
+	var special := FirstDay.special_auction()
+	if not special and FirstDay.reserved(item): return "这件拍品留给首拍专场"
+	if special and (FirstDay.stage() != "auction" or not FirstDay.reserved(item) or not FirstDay.secured() or opening != FirstDay.OPENING):
+		return "首拍请用建议价拍卖随身安全箱里的封渊晶核"
+	if (not special and GameState.day % 3 != 0) or last.get("active",false) or int(last.get("number",0)) >= LOTS_PER_SESSION: return "今日无法开拍"
 	if item == null or opening < 1 or opening > 99999999: return "请选择有效拍品与价格"
 	if not is_auctionable(item): return "只收已鉴定拍品，" + AUCTION_VALUE_NOTICE
 	var stores := auction_stores()
@@ -188,10 +198,18 @@ static func start_lot(item: ItemInstance, opening: int) -> String:
 		if last.has("base"): previous.base = int(last.base)
 		if last.has("settlement"): previous.settlement = last.settlement
 		history.append(previous)
-	GameState.business.auction = {"day":GameState.day,"number":int(last.get("number",0))+1,"item":item.to_dict(),
+	var session := {"day":GameState.day,"number":int(last.get("number",0))+1,"item":item.to_dict(),
 		"source":source,"opening":opening,"base":base,"opening_charge":charge,"opening_debt":debt,
 		"patrons":Patrons.bidders(GameState.day,int(last.get("number",0))+1),
 		"fee":fee(base,item.display_grade()),"caps":caps,"bids":[],"shills":0,"shill_failed":false,"active":true,"result":"","history":history}
+	if special:
+		session.caps = FirstDay.BUDGETS.duplicate()
+		session.patrons[0].trade = "古董贩"
+		session.patrons[1].trade = "藏家"
+		session.first = true
+		GameState.business.first_auction = session
+	else:
+		GameState.business.auction = session
 	grid.reserved_return = Rect2i(Vector2i(item.gx,item.gy),item.get_size())
 	grid.remove_by_uid(item.uid)
 	GameState.gold -= charge + debt
@@ -233,6 +251,7 @@ static func shill_target(a: Dictionary, rate: float) -> int:
 
 static func shill_bid(rate: float) -> Dictionary:
 	var a := auction()
+	if a.get("first",false) and int(a.shills) > 0: return {"ok":false,"msg":"首拍只能暗托一次"}
 	if rate not in [0.10,0.25]: return {"ok":false,"msg":"无效的暗托档位"}
 	if not a.get("active", false): return {"ok":false,"accepted":false,"buyer":-1,"amount":0,"msg":"本件已结算"}
 	var latest := last_real_bid(a)
@@ -281,6 +300,7 @@ static func record_bid() -> String:
 
 static func settle_lot(finish_bidding := false, persist := true) -> String:
 	var a := auction()
+	if a.get("first",false) and (not persist or not next_bid(a).is_empty()): return "首拍请等报价结束后亲自落槌"
 	if not a.get("active",false): return ""
 	var next := next_bid(a)
 	if not finish_bidding and not next.is_empty(): return "仍有买家跟价"
@@ -307,6 +327,7 @@ static func settle_lot(finish_bidding := false, persist := true) -> String:
 		ledger(net,"拍卖净收")
 		ledger(-item.trade_basis(),"已售货成本")
 		_record_lot(a,item,price,commission,net-repay)
+		if a.get("first",false): FirstDay.advance("receipt")
 		a.result = "成交 · " + str(a.patrons[int(winning.buyer)].name) + "\n净收 " + GameState.format_money(net)
 		if repay>0: a.result += "　偿欠 " + GameState.format_money(repay)
 		if item.trade_basis()>0: a.result += "　盈亏 " + GameState.format_money(net-item.trade_basis())
@@ -408,6 +429,12 @@ static func resale_value(id: String) -> int:
 
 static func visitor() -> Dictionary:
 	if GameState.day < 2: return {}
+	if FirstDay.special_guest():
+		if not GameState.business.get("visitor",{}).get("first",false):
+			GameState.business.visitor = FirstDay.first_seller()
+		var first: Dictionary = GameState.business.visitor
+		if not first.done: first.day = GameState.day
+		return first
 	var v: Dictionary = GameState.business.get("visitor",{})
 	if int(v.get("day",0)) == GameState.day:
 		if not v.get("done",false) and not v.has("opinion_seed"):
@@ -426,6 +453,7 @@ static func visitor() -> Dictionary:
 
 
 static func next_visitor() -> String:
+	if FirstDay.special_guest(): return "请先收起首单藏品卡"
 	var current := visitor()
 	var number := int(current.get("number", 1))
 	if not current.get("done", false) or number >= VISITS_PER_DAY: return "今日暂无下一位"
@@ -500,6 +528,14 @@ static func visit_action(action: String) -> String:
 	if v.is_empty() or v.done: return "今日已结束"
 	var before := GameState.to_save_dict()
 	var buying: bool = int(v.who) == 5
+	if v.get("first",false):
+		if action == "haggle": return "首单按原价成交"
+		if action == "pass":
+			v.welcomed = false
+			return receipt(before,"")
+		if action == "deal":
+			if v.found.is_empty(): return "请先用放大镜查验物痕"
+			if not GameState.stash.has_space_for(FirstDay.EGG,1): return "仓库需要相邻两格，请先整理仓库"
 	var goods_value := 0
 	match action:
 		"haggle":
@@ -561,6 +597,7 @@ static func visit_action(action: String) -> String:
 			v.done = true
 		_: return "无效操作"
 	if v.done: _record_visit(v,goods_value)
+	if v.get("first",false) and v.accepted: FirstDay.advance("reveal")
 	return receipt(before,"")
 
 
@@ -604,10 +641,10 @@ static func tax_days_left() -> int:
 	return maxi(0, next_tax_day() - GameState.day)
 
 
-static func current_tax_target() -> int:
+static func current_tax_target(profit_delta := 0) -> int:
 	var debt := int(GameState.business.get("arrears", 0))
 	if debt > 0 and not tax_due_today(): return debt
-	return tax(next_tax_day()) + debt
+	return tax(next_tax_day(),profit_delta) + debt
 
 
 static func funding_gap(extra_cash := 0) -> int:

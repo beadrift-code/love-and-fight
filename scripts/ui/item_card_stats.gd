@@ -61,6 +61,8 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 	else:
 		sub_lbl = str(CAT_LABELS.get(cat, "物品"))
 	_add_pill(tags, sub_lbl, InventorySkin.SILVER, InventorySkin.WELL)
+	if inst != null and inst.issued:
+		_add_pill(tags, "配给 · 不可出售", InventorySkin.SAFE, Color(0.10, 0.24, 0.22, 0.95))
 	if inst != null and inst.insured:
 		_add_pill(tags, "已投保", InventorySkin.SAFE, Color(0.10, 0.24, 0.22, 0.95))
 
@@ -146,6 +148,12 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		rrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		InventorySkin.label(rrow, "换弹 +%d%%" % int(round(float(d.get("reload_bonus", 0.0)) * 100.0)), InventorySkin.SAFE)
 		InventorySkin.label(rrow, "用药 +%d%%" % int(round(float(d.get("med_speed_bonus", 0.0)) * 100.0)), Color("#8ce6eb"))
+	elif cat == "loot" and inst != null and inst.searched and not FirstDay.reserved(inst):
+		var area := maxi(1,inst.get_size().x * inst.get_size().y)
+		var total := inst.unit_value() * inst.count
+		if total > 0:
+			var unit := GameState.format_money(roundi(float(total)/area)) if total >= area else "不足1铜"
+			InventorySkin.label(self,"每格估值约 " + unit,InventorySkin.GOLD)
 	elif cat == "ammo":
 		_add_tier_pips("穿甲", int(d.get("pen_level", 1)), 6, Color("#edc78b"), 0)
 		var arow := InventorySkin.row(self, 8)

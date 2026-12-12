@@ -70,7 +70,7 @@ func _on_new_game() -> void:
 
 
 func _start_new_game() -> void:
-	GameState.reset_new_game()
+	FirstDay.start()
 	get_tree().change_scene_to_file("res://scenes/world/homestead.tscn")
 
 

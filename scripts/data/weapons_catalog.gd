@@ -221,4 +221,6 @@ static func build_all() -> Dictionary:
 			item["held_frame"] = 6 + i
 			item["held_tip"] = Vector2(art.tip[0], art.tip[1])
 			item["icon"] = "res://assets/sprites/items/%s.png" % art.id
+	# The generic tier-four thumbnail belongs to the other variant.
+	items["wpn_scattergun"]["icon"] = "res://assets/sprites/items/ico_scattergun.tres"
 	return items

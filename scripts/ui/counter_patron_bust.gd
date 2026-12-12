@@ -21,6 +21,8 @@ var _head := Sprite2D.new()
 var _pin := Sprite2D.new()
 var _fabric := ShaderMaterial.new()
 var _neck := ShaderMaterial.new()
+var _socket := Vector2.ZERO
+var _rest := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -47,10 +49,13 @@ func dress(person: Dictionary) -> void:
 	var collar: Vector2 = COAT_COLLARS[coat]
 	var neck := Vector2(128, FACE_NECK_ROWS[face])
 	var collar_anchor := _coat.position + (collar - Vector2.ONE * CELL / 2.0) * _coat.scale
+	_head.rotation = 0
 	_head.texture = FACES[face / 8]
 	_head.frame = face % 8
 	_head.scale = Vector2.ONE * HEAD_WIDTH / CELL
-	_head.position = (collar_anchor - (neck - Vector2.ONE * CELL / 2.0) * _head.scale).round()
+	_socket = (neck - Vector2.ONE * CELL / 2.0) * _head.scale
+	_rest = (collar_anchor - _socket).round()
+	_head.position = _rest
 	_neck.set_shader_parameter("neck_socket", neck / CELL)
 	_fabric.set_shader_parameter("collar_socket", collar / CELL)
 	_fabric.set_shader_parameter("dye", Patrons.DYES[int(person.dye)])
@@ -60,3 +65,12 @@ func dress(person: Dictionary) -> void:
 		_pin.frame = pin
 		_pin.scale = Vector2.ONE * (17.0 / 128.0)
 		_pin.position = (_coat.position + (Vector2(78, 69) - Vector2.ONE * CELL / 2.0) * _coat.scale).round()
+
+
+func react(clock: float, who: int, considering: bool, travel: float) -> void:
+	# Pivot at the neck socket so the head stays seated while the patron weighs an offer.
+	var t := clock*(1.4+0.12*(who%4))+who*1.3
+	var tilt := 0.014*sin(t) + (0.065*sin(t*0.67) if considering else 0.0)
+	_head.position = _rest + _socket - _socket.rotated(tilt*travel)
+	_head.rotation = tilt*travel
+	position.y += roundf(sin(t)*1.2)*smoothstep(0.98,1,travel)

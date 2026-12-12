@@ -8,6 +8,9 @@ enum Art { STEEL, BLADE, CLEAVE, THRUST, GROUND, SPIN, CUT, FLASH, AIR, GUARD, M
 enum Contact { BLOCK, PARTIAL, FLESH, CRITICAL, EXECUTE, SHATTER }
 enum Strike { PLAIN = -1, EDGE, DRAW, FANG, POINT, HEW, BELL, LINK, GUARD, FLETCH, SHOT, WEB, SPORE, ROSE, RUNE, STORM, SHELL, SHADOW_KNIFE, RIVET, HEX }
 # The last row of the contact atlas plays when a recipient actually recovers health.
+const LightStroke := preload("res://scripts/combat/stroke_light.gd")
+var _ink: LightStroke
+
 const MEND_ART := Strike.HEX + 1
 const CONTACT_SHEET := preload("res://assets/vfx/combat_contact.png")
 const STRIKE_CONTACTS := preload("res://assets/vfx/strike_contacts.png")
@@ -46,7 +49,52 @@ static func play_motion(parent: Node, origin: Vector2, direction: Vector2, art: 
 	motion._viewer = parent.get_tree().get_first_node_in_group(&"player") as PlayerSide
 	if is_instance_valid(motion._viewer) and is_instance_valid(motion._viewer.tile_world) and motion._viewer.tile_world.use_terraria_lighting:
 		motion._add_lit_edge()
+	motion._add_stroke(sheet,art)
 	return motion
+
+
+func _add_stroke(sheet: Texture2D, art: int) -> void:
+	var kind := -1
+	var tint := Color("64efe7")
+	var strong := sheet == FINISHERS
+	if (sheet == SHEET and art in [Art.STEEL,Art.BLADE,Art.CLEAVE,Art.MOON_EDGE,Art.RISE_CUT]) or (strong and art in [Strike.EDGE,Strike.DRAW,Strike.HEW]):
+		kind = LightStroke.Mode.ARC
+		if strong or art in [Art.MOON_EDGE,Art.CLEAVE]: tint = Color("ffc369")
+		elif art == Art.BLADE: tint = Color("ff7394")
+	elif sheet == SHEET and art in [Art.THRUST,Art.KNIFE,Art.AIR_STAB]:
+		kind = LightStroke.Mode.POINT
+	elif sheet == SHEET and art in [Art.FLASH,Art.SCATTER,Art.STAR_CAST,Art.BOW_SNAP,Art.AIR]:
+		kind = LightStroke.Mode.BURST
+		tint = Color("ffae47") if art != Art.STAR_CAST else Color("b198ff")
+		if art in [Art.BOW_SNAP,Art.AIR]:
+			kind = LightStroke.Mode.POINT
+			tint = Color("a8d7ef")
+	elif sheet == SHEET and art in [Art.GROUND,Art.LANDING]:
+		kind = LightStroke.Mode.GROUND
+		tint = Color("ffa448")
+	elif sheet == SHEET and art in [Art.SPIN,Art.CHAIN_RING,Art.HAMMER_WAVE]:
+		kind = LightStroke.Mode.WHIRL
+		tint = Color("ffbd74") if art==Art.HAMMER_WAVE else Color("8de1ff")
+	elif sheet == CHARGED:
+		match art+Strike.DRAW:
+			Strike.DRAW,Strike.POINT,Strike.FANG:
+				kind = LightStroke.Mode.POINT
+				tint = Color("ff92ac") if art==0 else Color("a2f7ff")
+			Strike.HEW,Strike.BELL,Strike.LINK:
+				kind = LightStroke.Mode.WHIRL
+				tint = Color("ffbf64")
+	elif sheet == CONTACT_SHEET or (sheet == STRIKE_CONTACTS and art < MEND_ART):
+		kind = LightStroke.Mode.CONTACT
+		strong = sheet == CONTACT_SHEET and art in [Contact.SHATTER,Contact.EXECUTE,Contact.CRITICAL]
+		tint = Color("ffbf56") if sheet != CONTACT_SHEET or art != Contact.BLOCK else Color("94dbff")
+	if kind == -1: return
+	_ink = LightStroke.new()
+	_ink.mode = kind
+	_ink.strong = strong
+	_ink.hue = tint
+	_ink.material = material
+	add_child(_ink)
+	_ink.sample(0.0,flip_v)
 
 
 func _add_lit_edge() -> void:
@@ -63,6 +111,7 @@ func _add_lit_edge() -> void:
 
 
 func _sync_lit_edge() -> void:
+	if _ink != null: _ink.scale.y = -1 if flip_v else 1
 	if _glint == null: return
 	_glint.flip_v = flip_v
 	_glint.frame = frame
@@ -178,6 +227,8 @@ static func spawn_muzzle_cone(parent: Node, pos: Vector2, dir: Vector2, reach: f
 	if motion != null:
 		motion.global_position = pos
 		motion.flip_v = dir.x < 0.0
+		if rig != null and motion._ink != null:
+			motion._ink.set_grade(rig._relic_grade)
 		if gun:
 			motion.scale.y = motion.scale.x * clampf(0.55 + spread, 0.6, 1.15)
 			if rig != null and pos.is_equal_approx(rig.get_muzzle_global_pos()):
@@ -219,12 +270,24 @@ static func spawn_afterimage(rig: CharacterRig, tint := Color(0.64, 0.81, 0.89, 
 func bind_swing(player: PlayerSide) -> void:
 	_attacker = player
 	_attack = player._melee_data
+	if _ink != null and player.rig != null:
+		_ink.set_grade(player.rig._relic_grade)
 	reparent(player, true)
 	var low_arc := (texture == SHEET and frame_coords.y in [Art.STEEL, Art.BLADE, Art.MOON_EDGE, Art.CLEAVE]) or (texture == FINISHERS and frame_coords.y in [Strike.EDGE, Strike.DRAW, Strike.HEW])
 	if player.is_on_floor() and absf(sin(global_rotation)) < 0.36 and low_arc:
 		var clearance := player.global_position.y - global_position.y
 		scale.y *= clampf(clearance * 1.25 / maxf(1.0,DRAWN_REACH*scale.y), 0.40, 0.74)
 	_sync_lit_edge()
+	_track_edge(0.0)
+
+
+func _track_edge(progress: float) -> void:
+	if _ink == null or _ink.mode != LightStroke.Mode.ARC or progress > 0.50: return
+	if not is_instance_valid(_attacker) or _attacker.rig == null: return
+	var rig := _attacker.rig
+	if rig._swing_style != "" or not rig.held_spr.visible: return
+	# Read the final rendered socket after both the wrist correction and horizontal mirror.
+	_ink.tip = _ink.to_local(rig.muzzle_socket.global_position)
 
 
 func _physics_process(delta: float) -> void:
@@ -250,5 +313,8 @@ func _physics_process(delta: float) -> void:
 	if progress < 0.5 and is_instance_valid(_muzzle_owner) and _muzzle_owner._held_id == _muzzle_item:
 		global_position = _muzzle_owner.get_muzzle_global_pos()
 		global_rotation = _muzzle_owner.held_spr.global_transform.x.angle()
+	if _ink != null:
+		_ink.sample(progress,flip_v)
+		_track_edge(progress)
 	frame_coords = Vector2i(clampi(int(progress * FRAME_COUNT), 0, FRAME_COUNT - 1), frame_coords.y)
 	_sync_lit_edge()

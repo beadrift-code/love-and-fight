@@ -9,6 +9,7 @@ const SHOPS := [
 const COACH_X := 135.0
 const SHAFT_X := 154.5
 const WEST_GATE_X := 21
+const RIDGE := [21,21,20,18,16,14,12,11,9,8,6,5,4,3,2,1]
 const STOREY := 4
 const AUCTION_DOOR := Vector2i(24, 2)
 const GATEHOUSE_DOOR := Vector2i(18, 0)

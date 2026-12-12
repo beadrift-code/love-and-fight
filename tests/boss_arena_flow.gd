@@ -165,6 +165,26 @@ func _practice_opening(raid: AbyssRaidScene, boss: CaveEnemy, kind: String) -> v
 				kind + " starts a full recovery after firing")
 
 
+func _check_footwork(boss: CaveEnemy) -> void:
+	var kind := boss.kind
+	var begins := await _wait_until(func(): return boss._step_time > 0.0, 130)
+	_expect(begins and boss._arena_recovery_left <= 0 and boss._telegraph_t <= 0,kind+" moves only between recovery and a new windup")
+	if not begins: return
+	var start := boss.position.x
+	var goal := boss._step_goal
+	var rig = boss._spr.get_child(0).rig
+	var angles: PackedFloat32Array = rig.angles.duplicate()
+	await _wait(0.15)
+	_expect(rig.angles != angles and rig.angles.size()==6,kind+" animates six joints through the step")
+	_expect(absf(boss.position.x-start)>4 and (goal-start)*(boss.position.x-start)>0,kind+" changes physical position toward the committed goal")
+	boss._hitstop_t = .09
+	angles = rig.angles.duplicate()
+	await _wait(0.04)
+	_expect(rig.angles == angles,kind+" freezes the joints during hit stop")
+	await _wait_until(func(): return boss._step_time <= 0.0,50)
+	_expect(boss.position.x>=boss.arena_bounds.position.x and boss.position.x<=boss.arena_bounds.end.x,kind+" finishes the step in bounds")
+
+
 func _strike_from_both_ranges(raid: AbyssRaidScene, boss: CaveEnemy, kind: String) -> void:
 	var hunter := raid.player
 	var side := -1.0 if hunter.position.x <= boss.position.x else 1.0
@@ -313,12 +333,15 @@ func _check_morph(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 	var form := boss.arena_form
 	var hp := boss.hp
 	var kind := boss.kind
+	_expect(not boss._spr.visible and form._regalia.awakened and form._regalia.species == kind,
+		kind + " switches the back layer with the body")
 	var live_hazards := get_tree().get_nodes_in_group("arena_boss_hazard").filter(
 		func(field: Node) -> bool: return field.caster == boss and not field.is_queued_for_deletion())
 	boss.take_ballistic_hit(10000, 0.0, 6, Vector2.ZERO, false, false)
 	_expect(boss.hp == hp and live_hazards.is_empty() and not raid.player.controls_locked,
 		kind + " sheds the first phase hazard, protects the new body and leaves movement available")
 	await _wait(0.70)
+	_expect(form._regalia.rig.profile==3 and form._regalia.rig.angles != PackedFloat32Array([0,0,0,0,0,0]),kind+" runs the second form rig on the original art")
 	_expect(not form.can_take_damage() and boss._arena_recovery_left == 0.0,
 		kind + " does not start combat during the transformation impact")
 
@@ -387,6 +410,8 @@ func _exercise_final_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 		_expect(await _wait_until(func(): return form._marks.size() >= 2, 100), kind + " re-locks after the hunter changes platforms")
 		if form._marks.size() >= 2:
 			var recheck = form._marks[1]
+			var world_center: Vector2 = form._sprite.to_global(form._sprite.get_rect().get_center())
+			_expect(absf(world_center.x-form.core_near(Vector2.ZERO).x)<1.1 and absf(form._body_x())>1.0,kind+" moving sprite and weak point stay aligned")
 			_expect(not recheck.fired and recheck.delay - form.elapsed >= 0.44
 				and recheck.contains(form.to_local(hunter.global_position - Vector2(0, 14))),
 				kind + " re-locks the new location with advance warning and matching geometry")
@@ -632,24 +657,18 @@ func _collect_and_leave(raid: AbyssRaidScene, kind: String, stages_completed: in
 		if not await _wait_until(func(): return stage.cleared, 40) and is_instance_valid(stage.boss):
 			stage.boss.take_ballistic_hit(20, 15.0, 6, Vector2.ZERO, false, false)
 	_expect(await _wait_until(func(): return stage.cleared and not is_instance_valid(stage.boss)), kind + " victory clears the room")
+	stage.light_actor()
+	_expect(stage.world._actor_lights.is_empty(),kind + " clears only the moving lights on defeat")
 	_expect(raid.kills_count == stages_completed and stage.chests.size() == 1, kind + " credits one kill and one searchable bag")
 	var bag := stage.chests[0]
 	var red_id: String = raid.BOSS_RED_REWARDS[kind]
-	var red: WorldDrop
-	for node in stage.fighters.get_children():
-		if node is WorldDrop and node.item_id == red_id:
-			red = node
-			break
-	_expect(is_instance_valid(red) and ItemDB.get_item_rarity(red_id) == 6 and GameState.discovered_mobs.has(kind),
-		kind + " first kill rolls an actual red world drop and records the defeat")
-	if is_instance_valid(red):
-		var before := GameState.count_carried_item(red_id)
-		for frame in 85:
-			if not is_instance_valid(red): break
-			raid.player.position = red.position + Vector2(0, 14)
-			raid.player.velocity = Vector2.ZERO
-			await get_tree().physics_frame
-		_expect(GameState.count_carried_item(red_id) == before + 1, kind + " red is collectible through the world drop")
+	var red: ItemInstance
+	for item: ItemInstance in bag.container.items:
+		if item.def_id == red_id: red = item
+	var before := GameState.count_carried_item(red_id)
+	_expect(not stage.fighters.get_children().any(func(n): return n is WorldDrop),kind+" no loose treasure")
+	_expect(red != null and not red.searched and not red.treasure_revealed and red.raid_count == 1 and GameState.discovered_mobs.has(kind),
+		kind + " first kill seals a red in the shared reward bag")
 	raid.player.position = bag.pos
 	raid.player.velocity = Vector2.ZERO
 	await _wait(0.08)
@@ -659,6 +678,10 @@ func _collect_and_leave(raid: AbyssRaidScene, kind: String, stages_completed: in
 		for item: ItemInstance in bag.container.items:
 			if not item.searched:
 				raid.loot_modal._process(raid.loot_modal._search_dur + 0.05)
+		_expect(red != null and red.treasure_revealed and raid.loot_modal.treasure_card.item_id == red_id and GameState.count_carried_item(red_id) == before,kind+" appraisal precedes collection")
+		if red != null:
+			raid.loot_modal._transfer_revealed(red)
+			_expect(GameState.count_carried_item(red_id) == before + 1,kind+" red transfers from bag")
 		raid.loot_modal._on_take_all_revealed()
 		await _wait(0.25)
 		raid.loot_modal.close_modal()
@@ -698,6 +721,13 @@ func _run() -> void:
 	var completed := 0
 	for kind: String in DUEL_GEAR:
 		if not _stage_limit.is_empty() and _stage_limit != kind: continue
+		var zoom_key := InputEventKey.new()
+		zoom_key.keycode = KEY_Z
+		zoom_key.pressed = true
+		var test_zoom := kind == "mini_fungal_colossus" and DisplayServer.get_name()=="headless"
+		if test_zoom:
+			raid._unhandled_input(zoom_key)
+			_expect(raid.cam.zoom == Vector2.ONE,"Near view before entering a boss room")
 		_equip_test_kit(kind)
 		_start_capture(kind)
 		var hp := GameState.hp
@@ -709,6 +739,9 @@ func _run() -> void:
 			_finish()
 			return
 		var stage := raid._arena
+		if test_zoom:
+			raid._unhandled_input(zoom_key)
+			_expect(not raid.can_zoom_mine() and raid.cam.zoom==Vector2.ONE,"Arena keeps its own framing")
 		_expect(raid.player == equipped and raid.tile_world != world and stage.world == equipped.tile_world and not world.is_inside_tree(),
 			kind + " has separate terrain and the same player")
 		_expect(GameState.hp == hp and GameState.backpack == pack and GameState.secondary_mag == secondary
@@ -724,6 +757,9 @@ func _run() -> void:
 			kind + " first kill guarantees red without a luck bonus")
 		_expect(raid.raid_time_left < remaining and raid._nearby_interaction(stage.feet(4)).kind != "boss_return", kind + " runs the clock and locks the door while alive")
 		var boss := stage.boss
+		stage.light_actor()
+		_expect(stage.world._actor_lights.size() == 3 and world._actor_lights.is_empty(),
+			kind + " mobile lighting stays in the arena")
 		_expect(stage.room_tiles.x >= 54 and stage.shelves.size() >= 2, kind + " has room and high routes for kiting")
 		_expect(boss.hp >= roundi(stage.base_hp * (0.40 if stage.phase_two_art != null else 1.0)) and boss.contact_dmg == stage.contact_damage and boss._arena_body_height > 40.0
 			and boss._spr.texture == stage.boss_frames and stage.illustration != null, kind + " uses the stronger custom body and stage art")
@@ -731,12 +767,19 @@ func _run() -> void:
 		# sequence intentionally waits inside. A separate case verifies lethal room damage.
 		raid.player._invuln_timer = 35.0
 		await _practice_opening(raid, boss, kind)
+		await _check_footwork(boss)
 		await _strike_from_both_ranges(raid, boss, kind)
 		await _exercise_area(raid, boss)
 		await _exercise_mechanic(raid, boss, kind)
 		await _exercise_grapple(raid, stage)
 		completed += 1
 		await _collect_and_leave(raid, kind, completed)
+		if test_zoom:
+			_expect(raid.cam.zoom==Vector2.ONE,"Restore near view on return")
+			var stick := InputEventJoypadButton.new()
+			stick.button_index = JOY_BUTTON_RIGHT_STICK
+			stick.pressed = true
+			raid._unhandled_input(stick)
 		_expect(raid.tile_world == world and raid.chests == original_chests and raid.cam.zoom == TileWorld.WORLD_ZOOM,
 			kind + " restores mine terrain, original chest inventory and exploration zoom")
 		_capture_folder = ""

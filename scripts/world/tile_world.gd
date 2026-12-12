@@ -92,6 +92,7 @@ var height: int = 180
 var destructible: bool = true
 var grapple_anchors: Dictionary[Vector2i, bool] = {}
 var ambient_light_floor := Color.BLACK
+var viaduct := false  # Solid backing beneath the bridge is drawn by the arcade instead.
 var enable_lighting: bool = false
 
 var _fg_grid := PackedByteArray()
@@ -121,6 +122,7 @@ var _light_map_tex: ImageTexture = null
 var _light_sprite: Sprite2D = null
 var _fixture_lights: Dictionary[Vector2i, Color] = {}
 var _dynamic_lights: Array[Dictionary] = []
+var _actor_lights := {}
 var _light_dirty := true
 var _last_light_camera := Vector2i.ZERO
 var _last_light_player := Vector2i.ZERO
@@ -201,6 +203,7 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 	grapple_anchors.clear()
 	_fixture_lights.clear()
 	_dynamic_lights.clear()
+	_actor_lights.clear()
 	_light_dirty = true
 	blocks_mined_count = 0
 
@@ -405,7 +408,7 @@ func finish_generation() -> void:
 
 
 func _draw_foreground(pos: Vector2i, tid: int) -> void:
-	if tid == T_EMPTY:
+	if tid == T_EMPTY or (viaduct and tid == T_BEDROCK):
 		fg_layer.erase_cell(pos)
 		return
 	var ac: Vector2i = TILE_META[tid]["atlas"]
@@ -616,6 +619,23 @@ func can_place_support_tile(tx: int, ty: int, player_rect_world: Rect2, is_solid
 	return false
 
 
+# Continuous emitters do not consume the limited pool of transient combat flashes.
+func set_actor_lights(sources: Dictionary) -> void:
+	if sources == _actor_lights: return
+	_actor_lights = sources
+	_light_dirty = true
+
+
+func _seed_lamps(lights: Dictionary, x0: int, x1: int, y0: int, y1: int) -> void:
+	for tile: Vector2i in lights:
+		if tile.x < x0 or tile.x > x1 or tile.y < y0 or tile.y > y1: continue
+		var lamp: Color = lights[tile]
+		var idx := tile.y * width + tile.x
+		_light_r[idx] = maxf(_light_r[idx], lamp.r)
+		_light_g[idx] = maxf(_light_g[idx], lamp.g)
+		_light_b[idx] = maxf(_light_b[idx], lamp.b)
+
+
 func set_fixture_light(tile: Vector2i, color: Color) -> void:
 	_fixture_lights[tile] = color
 	_light_dirty = true
@@ -682,13 +702,8 @@ func update_terraria_lighting(cam_tile: Vector2i, player_tile: Vector2i, player_
 			_light_g[idx] = g
 			_light_b[idx] = b
 
-	for tile: Vector2i in _fixture_lights:
-		if tile.x < x0 or tile.x > x1 or tile.y < y0 or tile.y > y1: continue
-		var lamp: Color = _fixture_lights[tile]
-		var idx := tile.y * width + tile.x
-		_light_r[idx] = maxf(_light_r[idx], lamp.r)
-		_light_g[idx] = maxf(_light_g[idx], lamp.g)
-		_light_b[idx] = maxf(_light_b[idx], lamp.b)
+	for lights: Dictionary in [_fixture_lights,_actor_lights]:
+		_seed_lamps(lights,x0,x1,y0,y1)
 
 	# 2. Seed player dynamic light (handheld torch or faint helmet/personal aura) & transient combat lights
 	if in_bounds(player_tile.x, player_tile.y):

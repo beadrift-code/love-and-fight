@@ -153,7 +153,7 @@ static func camera_punch_zoom(tree: SceneTree, zoom_mult: float = 1.045, duratio
 		cam.remove_meta(ZOOM_BASE))
 
 
-static func float_text(parent: Node, pos: Vector2, txt: String, col: Color = Color("#fae078"), pop_scale: float = 1.0) -> void:
+static func float_text(parent: Node, pos: Vector2, txt: String, col: Color = Color("#fae078"), pop_scale: float = 1.0, above_player := false) -> void:
 	if parent == null or DisplayServer.get_name().contains("headless"):
 		return
 	var lbl := Label.new()
@@ -166,6 +166,12 @@ static func float_text(parent: Node, pos: Vector2, txt: String, col: Color = Col
 	lbl.add_theme_constant_override("shadow_offset_x", 1)
 	lbl.add_theme_constant_override("shadow_offset_y", 1)
 	parent.add_child(lbl)
+	if above_player:
+		# Keep rare item names clear of the helmet even at the start of the rise.
+		lbl.position = (pos - Vector2(lbl.get_combined_minimum_size().x * 0.5, 62)).round()
+		lbl.add_theme_color_override("font_outline_color", Color("#1c1226"))
+		lbl.add_theme_constant_override("outline_size", 3)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tw := lbl.create_tween().set_parallel()
 	if pop_scale > 1.05:
 		tw.tween_property(lbl, "scale", Vector2.ONE * pop_scale, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

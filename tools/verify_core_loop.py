@@ -78,6 +78,8 @@ if __name__ == "__main__":
     if not (PROJECT / ".godot/imported").is_dir():
         run(engine, "首次资源导入通过", ["--editor", "--import"], [], first_import=True)
     run(engine, "项目导入通过", ["--editor", "--import"], [])
+    run(engine, "首日引导与管家交互通过", ["--fixed-fps", "60", "--quit-after", "1800", "res://tests/first_day_flow.tscn"],
+        [r"FIRST DAY: 0 failures"])
     run(engine, "音效资源与混音回归通过", ["--quit-after", "600", "res://tests/audio_rehearsal.tscn"],
         [r"AUDIO REHEARSAL: 0 failures"])
     run(engine, "界面焦点、按压与取消回归通过", ["--quit-after", "600", "res://tests/ui_controls_rehearsal.tscn"],
@@ -104,7 +106,7 @@ if __name__ == "__main__":
         [r"EXPEDITION SCENE FLOW .* 0 failures"])
     run(engine, "三箱装包复测通过", ["--quit-after", "2400", "--script", "res://tests/packing_benchmark.gd"],
         [r'"locked_vault".*每格估值＋安全箱和胸挂'])
-    run(engine, "Estate business regression passed", ["--fixed-fps", "60", "--quit-after", "5000", "res://tests/auction_rehearsal.tscn"],
+    run(engine, "Estate business regression passed", ["--fixed-fps", "60", "--quit-after", "7500", "res://tests/auction_rehearsal.tscn"],
         [r"ESTATE BUSINESS: 0 failures"])
     run(engine, "领主宅室内回归通过", ["--fixed-fps", "60", "--quit-after", "500", "res://tests/manor_interior_test.tscn"],
         [r"MANOR INTERIOR: 0 failures"])

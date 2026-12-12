@@ -883,7 +883,11 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 		rig.sync_melee_pose(PlayerSide.MeleePhase.RECOVERY, 0.17, {"recovery":0.18})
 		rig.update_rig(0.0, CharacterRig.AnimState.IDLE, side, PI if side < 0 else 0.0, false, false)
 		_assert(rig.to_local(rig.muzzle_socket.global_position).y < 0.0, "A horizontal finisher turns the blade above the planted boot on side %d" % side)
+		var spray := rig._foot_dust
+		rig.update_rig(0.04,CharacterRig.AnimState.IDLE,side,PI if side<0 else 0.0,false,false)
+		_assert(spray>0 and rig._foot_dust==spray,"Finisher footwork holds on hit-stop, side %d" % side)
 	raid.player.rig.cancel_swing()
+	_assert(rig._foot_dust==0,"Swing cancellation clears the heel spray")
 	raid.player.rig.set_combat_stance(1.0, false, 0.0)
 	raid.player.rig.update_rig(0.02, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
 	_assert(rig._focus.visible and rig._focus.frame_coords == Vector2i(4,0), "The iaido glint closes on the real charge threshold")
@@ -1025,9 +1029,27 @@ func _test_11_combat_feel_12_mobs_and_4_bosses() -> void:
 	for mk in mob_types:
 		var m := CaveEnemy.spawn(raid.entity_layer, raid.tile_world, Vector2(200, 200), mk, 2)
 		bodies[m._spr.texture.resource_path] = m._spr.hframes
+		if mk != "slime":
+			_assert(m._spr.texture == CaveEnemy.CAVERN_ART[mk], mk + " uses its dedicated cavern art")
+			var sheet := Image.new()
+			var decoded := sheet.load_png_from_buffer(FileAccess.get_file_as_bytes(m._spr.texture.resource_path))
+			var poses := CaveEnemy.Pose.size()
+			var width := floori(float(sheet.get_width()) / poses)
+			var filled := decoded == OK and width > 0 and width * poses == sheet.get_width()
+			var frames: Array[Image] = []
+			if filled:
+				for i in poses:
+					var frame := sheet.get_region(Rect2i(width * i, 0, width, sheet.get_height()))
+					filled = filled and frame.get_used_rect().has_area()
+					frames.append(frame)
+			_assert(filled, mk + " has a complete strip with no blank poses")
+			if filled:
+				var release := CaveEnemy.Pose.CHANNEL if mk == "spore_bomber" else CaveEnemy.Pose.STRIKE
+				_assert(frames[CaveEnemy.Pose.PREPARE].get_data() != frames[release].get_data(), mk + " visibly changes after warning")
 		if m.max_hp <= 0 or m._display_name() == "深渊怪物":
 			mob_ok = false
 		m.queue_free()
+	_assert(CaveEnemy.CAVERN_ART.size() == mob_types.size() - 1, "All non-slime mine enemies use authored strips")
 	_assert(bodies.size() == 12 and bodies.values().count(CaveEnemy.Pose.size()) == 12, "Every mine species has its own movement, wind-up, release and recovery poses")
 	_assert(mob_ok, "All 12 ecological enemies instantiate cleanly with unique stats & names")
 

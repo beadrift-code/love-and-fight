@@ -310,9 +310,17 @@ static func _restore_menu_focus(owner: Control) -> void:
 
 
 static func item_slot(canvas: Control, rect: Rect2, item: ItemInstance) -> void:
-	var color: Color = ItemDB.get_rarity_info(item.display_grade()).color
+	var grade := item.display_grade()
+	var color: Color = ItemDB.get_rarity_info(grade).color
 	slot(canvas, rect, TILE.lerp(color, 0.15), LINE.lerp(color, 0.35))
 	canvas.draw_rect(Rect2(rect.position + Vector2.ONE, Vector2(rect.size.x - 2, 2)), color)
+	if grade >= 4 and item.searched:
+		# Extra corner inlays keep rare finds distinct on small equipment slots.
+		var rim := color.lerp(PAPER,0.26)
+		var inner := rect.grow(-1)
+		if grade >= 5: corners(canvas,inner,rim)
+		for i in grade-3:
+			canvas.draw_rect(Rect2(inner.end.x-4-i*3,inner.position.y,2,2),rim)
 
 
 static func condition_bar(canvas: Control, rect: Rect2, item: ItemInstance) -> void:

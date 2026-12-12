@@ -1,6 +1,6 @@
 extends Node
 
-const CUES := ["pack", "fit", "reject", "page", "bid", "auction_open", "sold", "unsold", "lens", "clue", "appraised", "armor_break", "armor_block", "armor_graze", "forge", "reforge", "gate", "unlock", "storm_warning", "treasure", "affection", "mine_ore", "mine_rock", "mine_break", "parry_perfect"]
+const CUES := ["bell", "counter_unfold", "safe_lock", "curio", "pack", "fit", "reject", "page", "bid", "auction_open", "sold", "unsold", "lens", "clue", "appraised", "armor_break", "armor_block", "armor_graze", "forge", "reforge", "gate", "unlock", "storm_warning", "treasure", "affection", "mine_ore", "mine_rock", "mine_break", "parry_perfect"]
 var failures := 0
 
 
@@ -40,8 +40,32 @@ func _ready() -> void:
 	for voice in AudioManager._voices:
 		voice.stop()
 	AudioManager.play_sfx("sfx_pack", -12, 0, 0)
-	_check(AudioManager._voices[0].playing and AudioManager._voices[0].bus == &"SFX", "reuse")
+	_check(AudioManager._voices[0].playing and AudioManager._voices[0].bus == &"UI", "pack reuses a dry UI voice")
 	AudioManager._voices[0].stop()
+	for cue in ["sfx_page","sfx_lens","sfx_safe_lock","sfx_curio"]:
+		AudioManager.play_sfx(cue,-12,0,0)
+		_check(AudioManager._voices[0].bus == &"UI",cue+" bypasses cave reverb")
+		AudioManager._voices[0].stop()
+	AudioManager.play_sfx("sfx_hit",-12,0,0)
+	_check(AudioManager._voices[0].bus == &"SFX","reused world sound leaves UI bus")
+	AudioManager._voices[0].stop()
+	AudioManager.play_bgm("bgm_hub",-9.0,0.0)
+	AudioManager.play_bgm("bgm_auction",-8.5,1.0)
+	var fading := AudioManager._bgm_player.volume_db
+	AudioManager.play_ambience("amb_estate")
+	AudioManager.set_volumes(1.0,0.8,0.7,false)
+	_check(is_equal_approx(AudioManager._bgm_player.volume_db,fading),"mix changes preserve fades")
+	AudioManager._duck_bgm()
+	# Advance the tween directly so a slow first frame cannot skip its hold phase.
+	if AudioManager._duck_tween != null:
+		AudioManager._duck_tween.custom_step(0.06)
+	var music := AudioServer.get_bus_index(&"Music")
+	_check(AudioServer.get_bus_volume_db(music) < linear_to_db(0.8)-1.0,"duck during crossfade")
+	AudioManager.play_bgm("bgm_raid",-9.0,0.0)
+	_check(not AudioManager._bgm_player_alt.playing,"interrupted crossfade stops outgoing track")
+	AudioManager.stop_bgm()
+	AudioManager.stop_ambience()
+	_check(is_equal_approx(AudioServer.get_bus_volume_db(music),linear_to_db(0.8)),"duck cleared")
 	var preview := OS.get_environment("LAF_SFX_PREVIEW")
 	if not preview.is_empty():
 		await _record_preview(preview)

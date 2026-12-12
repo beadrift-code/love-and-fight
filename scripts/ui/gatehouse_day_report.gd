@@ -30,6 +30,35 @@ func _ready() -> void:
 	hide()
 
 
+func present_first_sale(a: Dictionary) -> void:
+	var slip: Dictionary = a.settlement
+	_begin("灰鸦拍卖行 · 封渊晶核",int(a.day))
+	_headline("落槌净入账",int(slip.cash),"慧眼识珍",false,"")
+	_result_line("成交价",GameState.format_money(slip.price),"佣金 " + GameState.format_money(slip.fee))
+	_result_line("钱袋净变化",_signed(int(slip.cash)-int(slip.opening)-int(slip.old_debt)),"开场净支 " + GameState.format_money(slip.opening))
+	_finish("")
+
+
+func present_first_purchase(v: Dictionary) -> void:
+	_begin("回收小屋 · 首单藏品",int(v.day))
+	var row := InventorySkin.row(_overview,12)
+	var mount := CounterSkin.panel(row,CounterSkin.OAK,8,6)
+	var art := InventorySkin.picture(mount,InventorySkin.item_preview(v.id),Vector2(76,96))
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var detail := InventorySkin.column(row,5)
+	CounterSkin.label(detail,ItemDB.get_item(v.id).name,CounterSkin.RUBRIC).add_theme_font_size_override("font_size",18)
+	CounterSkin.label(detail,"蛋壳里藏着旧冰窖的袖珍模型。",CounterSkin.INK)
+	var quote := GameState.merchant_buyback_price(v.id,"furniture")
+	CounterSkin.label(detail,"实付 %s　基础估值 %s" % [GameState.format_money(v.offer),GameState.format_money(v.worth)],CounterSkin.INK)
+	CounterSkin.label(detail,"家具商回收 %s · 日结按最高报价计" % GameState.format_money(quote),CounterSkin.RUBRIC)
+	var remaining := GameState.gold + quote - EstateBusiness.current_tax_target(quote - int(v.offer))
+	var outcome := "可余" if remaining >= 0 else "尚缺"
+	CounterSkin.label(detail,"若现在卖出，预留税款后%s %s" % [outcome,GameState.format_money(absi(remaining))],CounterSkin.INK)
+	_headline("基础差价（未变现）",int(v.worth)-int(v.offer),"捡漏",true,"")
+	_finish("")
+	_close.text = "收起藏品卡"
+
+
 func present(book: Dictionary) -> void:
 	_begin("回收小屋 · 日结",GameState.day)
 	var recorded := not book.is_empty()
@@ -47,7 +76,7 @@ func present(book: Dictionary) -> void:
 		_amount("供货收款",int(book.received))
 		_amount("收进货估值",int(book.stock_in))
 		_amount("交出货估值",int(book.stock_out))
-		CounterSkin.label(_details,"货值按交易当时的商人回收价计。",CounterSkin.FADED)
+		CounterSkin.label(_details,"货值按交易当时最高商人回收价估算。",CounterSkin.FADED)
 	_finish("收支明细" if recorded else "")
 
 

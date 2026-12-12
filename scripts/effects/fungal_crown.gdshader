@@ -1,5 +1,7 @@
 shader_type canvas_item;
 
+#include "res://scripts/effects/arena_joints.gdshaderinc"
+
 uniform float crown_motion : hint_range(-12.0, 12.0) = 0.0;
 uniform float crown_light : hint_range(0.0, 1.4) = 0.0;
 uniform float crown_side : hint_range(-1.0, 1.0) = 0.0;
@@ -11,7 +13,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 at = UV;
+	vec2 at = joint_uv(UV, TEXTURE_PIXEL_SIZE);
 	float upper = 1.0 - smoothstep(0.05, 0.61, UV.y);
 	float side_weight = 0.55 + 0.45 * (UV.x * 2.0 - 1.0) * crown_side;
 	at.y -= crown_motion * TEXTURE_PIXEL_SIZE.y * upper * side_weight;
@@ -26,5 +28,8 @@ void fragment() {
 	float kernel = smoothstep(0.56, 0.93, paint.g) * smoothstep(0.64, 0.83, at.y);
 	paint.rgb += vec3(1.0, 0.64, 0.20) * gills * lit_side * crown_light * 0.73;
 	paint.rgb += vec3(0.60, 0.91, 0.22) * kernel * open_core * 0.58;
+	vec4 upper_texel = texture(TEXTURE,at-vec2(0.,TEXTURE_PIXEL_SIZE.y));
+	float edge = max(1.-upper_texel.a, clamp(paint.g-upper_texel.g,0.,1.));
+	paint.rgb += vec3(.09,.74,.64)*(.35*edge+.07*crown_light);
 	COLOR = paint * sprite_tint;
 }

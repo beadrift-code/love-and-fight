@@ -124,6 +124,9 @@ func open_modal() -> void:
 		if success:
 			InventorySkin.label(fares,"撤离费",InventorySkin.MUTED)
 			InventorySkin.money_box(fares,int(report.exit_fee))
+	if report.has("rescue_core"):
+		InventorySkin.heading(overview,"safe","薇薇安已获救 · 随身安全箱保全封渊晶核",InventorySkin.SAFE)
+		InventorySkin.heading(paper,"safe","与薇薇安共同撤离 · 随身安全箱保全封渊晶核",InventorySkin.SAFE)
 	if int(report.get("home_recovered",0)) > 0:
 		InventorySkin.heading(overview,"safe","救回 %d 件" % int(report.home_recovered),InventorySkin.SAFE)
 		InventorySkin.heading(paper,"safe","救援已送回 %d 件 · 请查收仓库或待领包裹" % int(report.home_recovered),InventorySkin.SAFE)
@@ -410,7 +413,7 @@ func _refresh_actions() -> void:
 
 
 func _show_tax_progress(proceeds: int) -> void:
-	_tax_progress.visible = not GameState.seen_ending
+	_tax_progress.visible = not GameState.seen_ending and FirstDay.stage() not in ["rescue","reunion","tax"]
 	var gap := EstateBusiness.funding_gap()
 	if EstateBusiness.is_foreclosed():
 		_tax_progress.text = "教会已查封庄园"
@@ -445,7 +448,7 @@ func _return_auction_items() -> Dictionary:
 func _refresh_flow_shortcuts() -> void:
 	if _auction_btn != null:
 		_auction_items = _return_auction_items()
-		_auction_btn.visible = not EstateBusiness.is_foreclosed() and GameState.day >= 2 and not _auction_items.is_empty()
+		_auction_btn.visible = FirstDay.stage() not in ["rescue","reunion","tax"] and not EstateBusiness.is_foreclosed() and GameState.day >= 2 and not _auction_items.is_empty()
 		var count := 0
 		for qty: int in _auction_items.values(): count += qty
 		var heading := "本趟 %d 件可上拍" % count if GameState.last_raid_report.has("finds") else "%d 件可上拍" % count
@@ -456,7 +459,8 @@ func _refresh_flow_shortcuts() -> void:
 		_auction_btn.tooltip_text = "查看符合拍卖条件的物品"
 		_auction_btn.accessibility_name = _auction_btn.text
 	if _redeploy_btn != null:
-		_redeploy_btn.visible = not EstateBusiness.is_foreclosed()
+		_redeploy_btn.visible = FirstDay.stage() not in ["reunion","tax"] and not EstateBusiness.is_foreclosed()
+		_redeploy_btn.get_parent().visible = _redeploy_btn.visible or _auction_btn.visible
 
 
 func _handle(sell: bool) -> void:

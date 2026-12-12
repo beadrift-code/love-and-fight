@@ -1561,7 +1561,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 			apply_weapon_recoil(recoil_x * (115.0 if is_cannon else 68.0))
 			Fx.camera_punch_zoom(get_tree(), 1.036 if is_cannon else 1.024, 0.08)
 		elif subtype in ["shortbow", "longbow", "crossbow"]:
-			WeaponVfx.spawn_muzzle_cone(get_parent(), origin, aim_dir, 28.0, 0.0, subtype)
+			WeaponVfx.spawn_muzzle_cone(get_parent(), origin, aim_dir, 28.0, 0.0, subtype, rig)
 		var r_feel: Dictionary = CombatFeedback.get_feel(subtype)
 		Fx.directional_shake(get_tree(), -aim_dir, 3.8 if (is_cannon or is_gun) else 1.5, 0.10)
 		var pcol := Color(str(wdef.get("proj_color", "#fae078")))
@@ -1614,7 +1614,7 @@ func _attack_with_weapon(target_pos: Vector2) -> void:
 		var cast := begin_ranged_shot(target_pos, false)
 		var cast_origin := cast.origin
 		aim_dir = cast.x
-		WeaponVfx.spawn_muzzle_cone(get_parent(), cast_origin, aim_dir, 38.0, 0.0, "staff")
+		WeaponVfx.spawn_muzzle_cone(get_parent(), cast_origin, aim_dir, 38.0, 0.0, "staff", rig)
 		var mpr := Projectile.spawn(get_parent(), tile_world, cast_origin, aim_dir * float(wdef.get("proj_speed", 300.0)),
 			dmg, kb, mcol, true, int(wdef.get("bounces", 4)) + int(am["bounce_bonus"]),
 			int(wdef.get("pierce", 0)) + int(am["pierce_bonus"]), false, pen, armor_dmg, crit, 0.0, 0.0, crit_mult)
@@ -2058,7 +2058,12 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 	final_dmg = roundi(final_dmg * (1 - GameState.armor_bonus("padding") * 0.01))
 	final_dmg = maxi(1, maxi(final_dmg, int(floor(float(raw_dmg) * 0.18))))
 	var ward_time := _ward_duration()
-	GameState.apply_armor_wear(float(res["armor_wear"]))
+	var warnings := GameState.apply_armor_wear(float(res["armor_wear"]))
+	if not warnings.is_empty():
+		var after := int(GameState.get_armor_protection()["armor_class"])
+		if after < int(prot["armor_class"]):
+			warnings.append("防护 %d→%d" % [prot["armor_class"],after])
+		Fx.float_text(get_parent(),global_position+Vector2(0,-46)," · ".join(warnings),Color("ff9e64"))
 	GameState.hp = maxi(0, GameState.hp - final_dmg)
 	if poison_seconds > 0.0 and GameState.hp > 0:
 		GameState.poison_time = maxf(GameState.poison_time, poison_seconds)

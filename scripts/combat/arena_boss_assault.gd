@@ -1,4 +1,5 @@
 extends Node2D
+const BURST := preload("res://scripts/combat/arena_burst.gd")
 ## A short sequence of arena-wide strikes. Every wave publishes its own safe space.
 
 enum Pattern { CURTAIN, FLOOR, CANOPY, BLOOM, BLADE, JUDGMENT }
@@ -273,9 +274,11 @@ func _draw() -> void:
 	var energy := clampf(_release_left / RELEASE_TIME, 0.0, 1.0)
 	if pattern == Pattern.BLADE:
 		_draw_blade(energy)
+		if _blade_axis.size()==2: BURST.cut(self,_blade_axis[0],_blade_axis[1],_blade_width,energy)
 		return
 	for area in hazards:
 		_draw_release(area, energy)
+		BURST.impact(self,caster.kind,area,energy)
 
 
 func _draw_blade(energy: float) -> void:

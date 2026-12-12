@@ -19,6 +19,7 @@ var rotated: bool = false
 var gx: int = 0
 var gy: int = 0
 var insured: bool = false
+var issued := false  # Free expedition supplies keep their origin independently of insurance.
 var durability: float = -1.0  # -1 = 无耐久消耗；>=0 表示护甲/头盔当前耐久
 var searched: bool = true     # 摸箱容器中初始为 false，搜索读条完成后变为 true
 
@@ -101,6 +102,7 @@ func roll_gear(grade: int, rng: RandomNumberGenerator) -> void:
 
 
 func unit_value() -> int:
+	if issued: return 0
 	var d := _lookup_def(def_id)
 	var base := float(d.get("sell_value", d.get("price", 10)))
 	var total := base
@@ -148,6 +150,7 @@ func magazine_capacity(excluding_slots: Array = [], fitting_bonus := 0) -> int:
 func split_off(amount: int) -> ItemInstance:
 	var part := ItemInstance.create(def_id, amount, insured, searched)
 	part.durability = durability
+	part.issued = issued
 	part.rotated = rotated
 	part.treasure_revealed = treasure_revealed
 	part.cost_basis = cost_for(amount)
@@ -175,7 +178,7 @@ func take_units(amount: int) -> int:
 
 
 func can_stack_with(other: ItemInstance) -> bool:
-	return def_id == other.def_id and searched == other.searched and insured == other.insured and durability == other.durability
+	return def_id == other.def_id and searched == other.searched and issued == other.issued and insured == other.insured and durability == other.durability
 
 
 func get_max_durability() -> float:
@@ -209,6 +212,7 @@ func to_dict() -> Dictionary:
 		"raid_count": raid_count,
 		"treasure_revealed": treasure_revealed,
 	}
+	if issued: record["issued"] = true
 	if _case_grid != null: record["contents"] = _case_grid.to_array()
 	return record
 
@@ -240,6 +244,7 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	inst.gx = int(d.get("gx", 0))
 	inst.gy = int(d.get("gy", 0))
 	inst.insured = bool(d.get("insured", false))
+	inst.issued = bool(d.get("issued", false))
 	inst.durability = float(d.get("durability", -1.0))
 	inst.searched = bool(d.get("searched", true))
 	if StashCases.TYPES.has(inst.def_id) and d.get("contents") is Array:

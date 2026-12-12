@@ -5,10 +5,8 @@ const Desk := preload("res://scripts/ui/estate_desk.gd")
 const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
 const FONT := Desk.FONT
 
-const GOLD := InventorySkin.GOLD
 const PAPER := CounterSkin.INK
-const MUTED := CounterSkin.FADED
-const ART := Rect2(14,38,150,124)
+const ART := Rect2(19,12,118,118)
 const IDS := [
 	"find_porter_badge",
 	"find_tuition_medal",
@@ -99,8 +97,9 @@ signal verification_finished
 const SCAN_TIME := 0.75
 
 func art_bounds() -> Rect2:
-	return Rect2(11,30,128,91) if compact else ART
+	return Rect2(18,39,142,142) if compact else ART
 var stock := -1
+var _shine := 0.0
 var unknown := false
 var revealed := false
 var lens := false
@@ -135,13 +134,14 @@ func _ready() -> void:
 
 func display(id: String, sample := -1, units := 1, seed_value := 0) -> void:
 	quantity = units
+	_shine = 0.0
 	opinion_seed = seed_value
 	stop_scan()
 	stock = sample
 	item_id = id
 	caption = ""
 	note = ""
-	unknown = sample >= 0
+	unknown = sample >= 0 or (compact and id == FirstDay.EGG)
 	revealed = false
 	lens = false
 	found.clear()
@@ -155,6 +155,11 @@ func display(id: String, sample := -1, units := 1, seed_value := 0) -> void:
 	_art.position = (art_bounds().get_center()-_art.size/2).round()
 	lens_pos = art_bounds().get_center()
 	_sync_lens()
+
+
+func float_lot(clock: float) -> void:
+	if not compact:
+		_art.position.y = roundf(ART.get_center().y-_art.size.y/2 + 2*sin(clock*2.3))
 
 
 func toggle_lens() -> void:
@@ -177,8 +182,12 @@ func reveal() -> void:
 	_sync_lens()
 
 
+func _mark_uv(index: int) -> Vector2:
+	return FirstDay.EGG_SITES[index] if item_id == FirstDay.EGG else SITES[stock][index]
+
+
 func _site(index: int) -> Vector2:
-	return _art.position + _art.size * Vector2(SITES[stock][index])
+	return _art.position + _art.size * _mark_uv(index)
 
 
 func examine(at: Vector2) -> void:
@@ -249,7 +258,11 @@ func stop_scan() -> void:
 	_ring.queue_redraw()
 
 func _process(delta: float) -> void:
-	if not spinning or not is_visible_in_tree(): return
+	if not is_visible_in_tree(): return
+	if _shine > 0:
+		_shine = maxf(0,_shine-delta)
+		_ring.queue_redraw()
+	if not spinning: return
 	elapsed += delta
 	_ring.queue_redraw()
 	if elapsed < (1.15 if verifying else SCAN_TIME): return
@@ -258,7 +271,11 @@ func _process(delta: float) -> void:
 	stop_scan()
 	if final_check:
 		reveal()
-		AudioManager.play_sfx("sfx_appraised", -7, 0.02)
+		_shine = 1.05
+		if FirstDay.stage() == "reveal" and item_id == FirstDay.EGG:
+			AudioManager.play_sfx("sfx_curio", -5.0, 0.0)
+		else:
+			AudioManager.play_sfx("sfx_appraised", -7, 0.02)
 		verification_finished.emit()
 	elif index>=0 and index not in found:
 		found.append(index)
@@ -268,10 +285,30 @@ func _process(delta: float) -> void:
 		AudioManager.play_sfx("sfx_clue", -13, 0.04)
 
 func _draw_ring() -> void:
+	if _shine > 0:
+		var t := 1.0-_shine/1.05
+		for i in 12:
+			var pos := art_bounds().get_center()+Vector2.RIGHT.rotated(TAU*i/12+0.19*t)*(49+28*t)
+			var radius := sin(PI*t)*float(2+i%4)
+			var gold := Color(1.0,0.86,0.52,sin(PI*t))
+			_ring.draw_line(pos-Vector2(radius,0),pos+Vector2(radius,0),gold,1)
+			_ring.draw_line(pos-Vector2(0,radius),pos+Vector2(0,radius),gold,1)
 	if not spinning:
+		if compact and unknown and not revealed and lens:
+			for i in 3:
+				var point := _site(i).round()
+				if i in found:
+					_ring.draw_arc(point,4,0,TAU,16,Color("#8fdcb5"),1.0)
+				else:
+					_ring.draw_circle(point,5,Color("#271c1dd0"))
+					_ring.draw_rect(Rect2(point-Vector2(3,0),Vector2(7,1)),Color("#ffe9ad"))
+					_ring.draw_rect(Rect2(point-Vector2(0,3),Vector2(1,7)),Color("#ffe9ad"))
 		if lens or _armed:
 			var at := lens_pos.round()
-			var r := 15 if _armed else 18
+			var r := 20 if _armed else 24
+			_ring.draw_arc(at,r+1,0,TAU,64,CounterSkin.INK,4)
+			_ring.draw_arc(at,r,0,TAU,64,CounterSkin.GOLD,2)
+			_ring.draw_arc(at,r-4,3.6,4.65,12,Color("#fff7dbaf"),1)
 			var ink := CounterSkin.GOLD if _armed else CounterSkin.FADED
 			for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 				var point := at + direction * r
@@ -279,13 +316,17 @@ func _draw_ring() -> void:
 				_ring.draw_rect(Rect2(point, Vector2.ONE), ink)
 			var sign_x := -1 if at.x > art_bounds().end.x - 22 else 1
 			var sign_y := -1 if at.y > art_bounds().end.y - 22 else 1
-			for i in range(12, 21):
+			for i in range(17, 29):
 				var point := at + Vector2(sign_x, sign_y) * i
 				_ring.draw_rect(Rect2(point - Vector2.ONE, Vector2(4,4)), CounterSkin.INK)
 				_ring.draw_rect(Rect2(point, Vector2(2,2)), ink)
 		return
 	var at := art_bounds().get_center() if verifying else _site(pending_mark)
 	var angle := elapsed*TAU*1.6
+	if verifying:
+		var scan_y := art_bounds().position.y + art_bounds().size.y * clampf(elapsed/1.15,0,1)
+		for i in 8:
+			_ring.draw_rect(Rect2(18,scan_y-i,142,1),Color(1,0.84,0.49,0.68/(i+1)))
 	_ring.draw_circle(at,12,Color("#202226de"))
 	_ring.draw_arc(at,10,0,TAU,32,Desk.EDGE,1.0)
 	_ring.draw_arc(at,10,angle,angle+4.4,26,Desk.BRASS,2.0)
@@ -301,7 +342,7 @@ func _sync_lens() -> void:
 	_material.set_shader_parameter("art_size", _art.size)
 	if unknown:
 		for i in range(3):
-			var spot := Vector2(-5,-5) if i in found else Vector2(SITES[stock][i])
+			var spot := Vector2(-5,-5) if i in found else _mark_uv(i)
 			_material.set_shader_parameter("mark_%d" % i,spot)
 	queue_redraw()
 
@@ -369,40 +410,66 @@ func _line(words: String, y: int, color := PAPER, font_size := 12) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(CounterSkin.frame(CounterSkin.VELLUM),Rect2(Vector2.ZERO,size))
-	var mat := art_bounds().grow(3)
-	draw_style_box(CounterSkin.frame(CounterSkin.MOSS if compact else CounterSkin.WINE),mat)
-	if compact and unknown:
-		for i in 3:
-			var at := Vector2(size.x/2-15+i*15,size.y-10)
-			draw_circle(at,3,CounterSkin.FADED)
-			draw_circle(at,2,CounterSkin.RUBRIC if i in found else Color("#cfb78c"))
-	if has_focus() and lens: InventorySkin.corners(self,art_bounds().grow(1),GOLD)
-	var known := not unknown or revealed
-	var title := "来历待辨"
-	if known and not item_id.is_empty():
-		title = str(ItemDB.get_item(item_id).name)
-	var divider := 24 if compact else 30
-	draw_line(Vector2(12,divider),Vector2(size.x-12,divider),Desk.EDGE)
-	_line(title,18 if compact else 22,CounterSkin.INK,12 if compact else 14)
-	if compact:
-		if known:
-			_line("预估价值" if revealed else caption,142,MUTED)
-			_line(GameState.format_money(EstateBusiness.resale_value(item_id)*quantity),159,CounterSkin.RUBRIC,14)
-		elif not found.is_empty():
-			var mark := _key_site if lens and _key_site in found else int(found.back())
-			_line("物痕 · " + str(MARKS[stock][mark]),148,PAPER)
-		else:
-			_line("查验物痕",145,MUTED)
+	if item_id.is_empty(): return
+	if not compact:
+		_draw_plinth()
 		return
-	if not unknown:
-		_line(caption,188)
-		_line(note,211,MUTED)
-	elif revealed:
-		_line("收货后核验",191)
-	elif found.is_empty():
-		_line("尘封的旧物",182,MUTED)
-		_line("用放大镜查看细部",205)
+	var known := not unknown or revealed
+	var title := str(ItemDB.get_item(item_id).name) if known else "来历待辨"
+	draw_style_box(CounterSkin.frame(CounterSkin.OAK),Rect2(Vector2.ZERO,size))
+	draw_style_box(CounterSkin.frame(CounterSkin.MOSS),Rect2(5,5,168,232))
+	_line(title,22,CounterSkin.GOLD,14)
+	var center := art_bounds().get_center()
+	# Brass turntable. Keep every clue in item UV space, including long narrow items.
+	for band in [[81,"#201619"],[80,"#95623d"],[79,"#e3ba73"],[78,"#38261e"],[75,"#142329"],[72,"#233737"]]:
+		draw_circle(center,band[0],Color(band[1]))
+	for i in 60:
+		var v := Vector2.RIGHT.rotated(i*TAU/60)
+		draw_line((center+v*77).round(),(center+v*(72 if i%5==0 else 75)).round(),CounterSkin.GOLD)
+	for r in [67,54,35]:
+		draw_arc(center,r,0,TAU,96,Color("#aaad852a"))
+	for y in [12,229]:
+		for x in [12,166]:
+			draw_circle(Vector2(x,y),2,CounterSkin.FADED)
+			draw_circle(Vector2(x,y-1),1,CounterSkin.GOLD)
+	if known:
+		_line("基础估值" if revealed else caption,209,CounterSkin.CREAM)
+		var value := int(ItemDB.get_item(item_id).sell_value)*quantity if revealed else EstateBusiness.resale_value(item_id)*quantity
+		_line(GameState.format_money(value),229,CounterSkin.GOLD,14)
 	else:
-		_line(" · ".join(found.map(func(i): return MARKS[stock][i])),179,PAPER,10)
-		_line("已辨痕迹  %d / 3" % found.size(),205,MUTED)
+		var words := "用放大镜查验物痕" if not lens else "查验亮点"
+		if not found.is_empty():
+			var mark := _key_site if lens and _key_site in found else int(found.back())
+			words = "物痕 · " + str(FirstDay.EGG_MARKS[mark] if item_id == FirstDay.EGG else MARKS[stock][mark])
+		_line(words,211,CounterSkin.CREAM)
+		# Keep learned clues visible when the lens moves, including after reloading.
+		for i in 3:
+			var at := Vector2(71+i*18,225)
+			draw_circle(at,4,CounterSkin.INK)
+			draw_circle(at,3,CounterSkin.GOLD if i in found else Color("#556660"))
+			var rect := Rect2(60*i,248,58,28)
+			draw_style_box(CounterSkin.frame(CounterSkin.VELLUM if i in found else CounterSkin.OAK),rect)
+			var name_tag := str(i+1)
+			if i in found:
+				name_tag = FirstDay.EGG_MARKS[i] if item_id == FirstDay.EGG else MARKS[stock][i]
+			draw_string(FONT,rect.position+Vector2(0,18),Loc.t(name_tag),HORIZONTAL_ALIGNMENT_CENTER,58,9 if name_tag.length()>5 else 11,CounterSkin.INK if i in found else CounterSkin.GOLD)
+
+
+func _draw_plinth() -> void:
+	var center := Vector2(78,135)
+	for i in 14:
+		var width := 87.0 - i*4
+		draw_colored_polygon(PackedVector2Array([Vector2(60,-16),Vector2(96,-16),center+Vector2(width,0),center-Vector2(width,0)]),Color(1,0.79,0.51,0.024))
+	for i in 6:
+		draw_circle(Vector2(78,73),74-i*8,Color(1,0.67,0.35,0.042))
+	draw_style_box(CounterSkin.frame(CounterSkin.WINE),Rect2(12,134,132,34))
+	for y in [136,162]:
+		draw_style_box(CounterSkin.frame(CounterSkin.BRASS),Rect2(8,y,140,8))
+	for i in 11:
+		var x := 14+i*12
+		draw_arc(Vector2(x+4,143),6,0,PI,10,Color("#e2a965"))
+	draw_set_transform(center,0,Vector2(1,0.15))
+	for band in [[72,"#3b1524"],[71,"#fbd799"],[69,"#a46741"],[66,"#782138"],[60,"#9f3046"],[44,"#60152b"],[27,"#311020"]]:
+		draw_circle(Vector2.ZERO,band[0],Color(band[1]))
+	draw_set_transform(Vector2.ZERO)
+	draw_texture_rect(CounterSkin.seal(false),Rect2(66,140,24,27),false)

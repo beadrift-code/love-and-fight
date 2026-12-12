@@ -3,7 +3,7 @@ extends RefCounted
 ## Each entry represents a physical search point. The numbered atlas cells use this order.
 
 const ATLAS := preload("res://assets/sprites/furniture/mine_search_sites.png")
-const BACKDROPS := preload("res://assets/sprites/furniture/mine_site_backdrops.png")
+const BACKDROPS := preload("res://assets/sprites/furniture/hollows.png")
 const COLS := 7
 const CELL := Vector2i(44, 40)
 const BACKDROP_CELL := Vector2i(112, 64)

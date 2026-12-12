@@ -4,6 +4,8 @@ extends Node2D
 ## - 16 格出生安全区（绝不刷怪）+ 超出后随深度递增的静态重兵与动态巡逻猎杀压力波
 ## - 7 大类可搜索容器生态：普通容器 / 特殊容器 / 高级容器 / 上锁容器 / 上锁铁门密室 / 符文拉杆解谜密室 / Boss房
 
+const ROSE_COFFER := preload("res://assets/sprites/furniture/rose_coffer.png")
+const Viaduct := preload("res://scripts/world/rose_viaduct.gd")
 const MAP_W := 160
 const MAP_H := 180
 const SURFACE_Y := 8
@@ -64,6 +66,8 @@ var ui_overlay: Node2D = null
 var atmosphere: AtmosphereEngine = null
 
 var raid_seed: int = 104729
+var _canopy: Node2D
+var _site_light := ShaderMaterial.new()
 var _search_site_backdrops: Array[Sprite2D] = []
 var raid_time_left: float = NIGHT_SECONDS
 var kills_count: int = 0
@@ -105,6 +109,10 @@ var _active_lock_target: Dictionary = {}
 var _gate_segments: Dictionary = {}
 var _cave_details: Dictionary = {}
 var _open_chest: Dictionary = {}
+var _escort := false
+var _rescue_chest := {}
+var _core_drop: WorldDrop
+var _vivian: Sprite2D
 var _power_switch: Sprite2D
 var _power_pos := Vector2.ZERO
 var _power_left := 0.0
@@ -112,6 +120,9 @@ var _miasma_tick: float = 0.0
 var _map_refresh_t: float = 0.0
 var _pressure_timer: float = 16.0
 var _night_sky: TextureRect
+var _vista: ShaderMaterial
+var _exposure: ShaderMaterial
+var _explore_zoom := TileWorld.WORLD_ZOOM
 var _ambient: CanvasModulate
 var _visited_biomes: Dictionary = {}
 var _camp_greeted: bool = false
@@ -176,6 +187,24 @@ func _ready() -> void:
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 10.0
 	player.add_child(cam)
+	if not _rescue_chest.is_empty():
+		cam.zoom = Vector2.ONE * 1.25
+		cam.position.y = -52
+		cam.limit_top = -240
+		cam.limit_left = 74 * 16
+		cam.limit_right = 141 * 16
+		var viaduct := Viaduct.new()
+		_mine_space.add_child(viaduct)
+		viaduct.setup(cam)
+	else:
+		_vista = ShaderMaterial.new()
+		_vista.shader = preload("res://scripts/effects/vault_windows.gdshader")
+		_vista.set_shader_parameter("skyline",preload("res://assets/sprites/backgrounds/subterranean.png"))
+		tile_world.bg_layer.material = _vista
+		_exposure = ShaderMaterial.new()
+		_exposure.shader = preload("res://scripts/effects/mine_exposure.gdshader")
+		tile_world._light_sprite.material = _exposure
+		_set_depth_light(landing_tile().y - SURFACE_Y)
 
 	atmosphere = AtmosphereEngine.attach(self, "mine", tile_world, player, cam, float(SURFACE_Y * 16))
 	atmosphere.is_blood_moon = GameState.has_raid_modifier("blood_moon")
@@ -267,6 +296,16 @@ func _set_depth_light(depth: int) -> void:
 	_night_sky.modulate.a = 1.0 - smoothstep(0, 24, depth)
 	# Keep CanvasModulate neutral white so TileWorld's Terraria RGB lightmap drives true darkness & torchlight!
 	_ambient.color = Color.WHITE
+	if _vista == null or _arena != null: return
+	var center := cam.get_screen_center_position()
+	var y := player.position.y / TileWorld.TILE_SIZE
+	var crypt := smoothstep(CAVERN_Y-6,CAVERN_Y+6,y)
+	var abyss := smoothstep(ABYSS_Y-6,ABYSS_Y+6,y)
+	var bounce := Color("8abff7").lerp(Color("cc9cff"),crypt).lerp(Color("ff7851"),abyss)
+	_exposure.set_shader_parameter("bounce",bounce)
+	_vista.set_shader_parameter("layer",crypt+abyss)
+	_vista.set_shader_parameter("drift",Vector2(clampf((center.x-1280)/10240,-0.12,0.12),sin(center.y/320)*0.052))
+	_vista.set_shader_parameter("tint",Color.WHITE.lerp(bounce,0.22))
 
 
 func landing_tile() -> Vector2i:
@@ -291,9 +330,81 @@ func get_biome_at(tx: int, ty: int) -> String:
 	return str(biome_layout.get("l2_" + side, "fungal"))
 
 
+# One walkable gallery with shallow steps, a bypass above the encounter and
+# a solid return path. Use the normal scene's search, drag, drop and exit code.
+func _build_rescue_gallery(rng: RandomNumberGenerator) -> void:
+	tile_world.ambient_light_floor = Color.WHITE
+	tile_world.viaduct = true
+	for x in range(48,MAP_W):
+		var floor_y := Viaduct.level(x)
+		for y in range(0,36):
+			if x <= 75 or x >= 139 or y >= floor_y or y == 0:
+				tile_world.set_tile(x,y,TileWorld.T_BEDROCK)
+			if y == floor_y and x > 75 and x < 139:
+				tile_world.set_tile(x,y,TileWorld.T_MOSS_COBBLE)
+				tile_world.set_tile(x,y+1,TileWorld.T_BEDROCK)
+		if x in Viaduct.LAMPS:
+			var rose := Sprite2D.new()
+			rose.texture = preload("res://assets/sprites/items/acc_rose_brooch.png")
+			rose.scale = Vector2.ONE * 16.0 / rose.texture.get_width()
+			rose.position = Vector2(x*16,floor_y*16-33)
+			rose.material = CanvasItemMaterial.new()
+			rose.material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+			tile_world.set_fixture_light(Vector2i(x-1,floor_y-2),Color(0.95,0.54,0.4))
+			prop_layer.add_child(rose)
+	for x in range(Viaduct.BYPASS.position.x-2,Viaduct.BYPASS.position.x):
+		tile_world.set_tile(x,Viaduct.BYPASS.position.y+1,TileWorld.T_PLATFORM)
+	for x in range(Viaduct.BYPASS.position.x,Viaduct.BYPASS.end.x):
+		tile_world.set_tile(x,Viaduct.BYPASS.position.y,TileWorld.T_PLATFORM)
+	CaveEnemy.spawn(entity_layer,tile_world,Vector2(99*16,12*16),"slime",1)
+	var station := GridInventory.new(4,3)
+	FirstDay.stock_station(station)
+	_spawn_typed_container(rng,Vector2(115*16,14*16),"locked_safe",1,false,"旧测站遗物箱",-1,station)
+	_rescue_chest = chests.back()
+	var coffer: Sprite2D = _rescue_chest.spr
+	coffer.texture = ROSE_COFFER
+	coffer.self_modulate = Color("#deb8a4")
+	coffer.hframes = 3
+	coffer.vframes = 1
+	coffer.frame = 0 if not station.items.is_empty() else 2
+	coffer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	coffer.scale = Vector2.ONE * 40.0 / ROSE_COFFER.get_height()
+	coffer.position = _rescue_chest.pos - Vector2(0,19)
+	var gate := Vector2(134*16,16*16)
+	_register_extraction("rescue","旧测站撤离闸",gate,"free_hatch",3.0)
+	_vivian = Sprite2D.new()
+	_vivian.texture = preload("res://assets/sprites/characters/girl_vivian_sheet.png")
+	_vivian.hframes = 6
+	_vivian.flip_h = true
+	_vivian.position = gate - Vector2(34,_vivian.texture.get_height()/2)
+	prop_layer.add_child(_vivian)
+	tile_world.set_fixture_light(Vector2i(132,14),Color(1.3,0.86,0.6))
+	tile_world.set_fixture_light(Vector2i(115,12),Color(1.4,1.05,0.68))
+
+
+func _update_rescue_target() -> void:
+	var uid := FirstDay.core_uid()
+	if FirstDay.secured():
+		var pos: Vector2 = extractions[0].pos if _escort else _vivian.position
+		guide_tracker.point_to(pos,"撤离闸" if _escort else "薇薇安","开启撤离闸，带薇薇安回家" if _escort else "去撤离闸接应薇薇安")
+	elif GameState.backpack.get_by_uid(uid) != null or GameState.rig_inv.get_by_uid(uid) != null:
+		guide_tracker.clear_world_target()
+		guide_tracker.show_objective("打开行囊，把晶核拖进随身安全箱")
+	elif is_instance_valid(_core_drop):
+		guide_tracker.point_to(_core_drop.global_position,"晶核","捡回掉落的封渊晶核")
+	else:
+		for chest: Dictionary in chests:
+			if chest.container != _rescue_chest.container and chest.container.get_by_uid(uid) != null:
+				guide_tracker.point_to(chest.pos,"晶核","从%s取回晶核" % chest.title)
+				return
+		guide_tracker.point_to(_rescue_chest.pos,"旧测站","沿玫瑰记号找到旧测站遗物箱")
+
+
 func generate_underground(seed_val: int) -> void:
 	for backdrop in _search_site_backdrops: backdrop.queue_free()
 	_search_site_backdrops.clear()
+	if is_instance_valid(_canopy): _canopy.queue_free()
+	_site_light.shader = preload("res://scripts/effects/hollow_lanterns.gdshader")
 	tile_world.setup_world(MAP_W, MAP_H, true, true, true)
 	for node: Node in _gate_segments.values() + _cave_details.values(): node.queue_free()
 	_gate_segments.clear()
@@ -324,6 +435,11 @@ func generate_underground(seed_val: int) -> void:
 		"l2_right": "fungal" if swap_l2 else "catacombs",
 		"l3": "crimson_abyss",
 	}
+
+	if FirstDay.stage() == "rescue":
+		_build_rescue_gallery(rng)
+		tile_world.finish_generation()
+		return
 
 	var fnl := FastNoiseLite.new()
 	fnl.seed = seed_val
@@ -578,6 +694,8 @@ func generate_underground(seed_val: int) -> void:
 		tile_world.set_tile(landing.x + 2, landing.y - 3, TileWorld.T_LANTERN)
 	_populate_rich_containers_and_enemies(rng)
 	_place_cave_details(seed_val)
+	_canopy = preload("res://scripts/world/mine_canopy.gd").new()
+	_canopy.install(tile_world,seed_val,CAVERN_Y,ABYSS_Y)
 	_place_boss_gates()
 	tile_world.finish_generation()
 
@@ -691,7 +809,7 @@ func _place_hunter_in_zone(at: Vector2, in_arena: bool) -> void:
 	player.switch_battlefield(tile_world, at)
 	atmosphere.tile_world = tile_world
 	atmosphere.ground_y_px = float(_arena.floor_row() * TileWorld.TILE_SIZE if in_arena else SURFACE_Y * TileWorld.TILE_SIZE)
-	cam.zoom = Vector2.ONE if in_arena else TileWorld.WORLD_ZOOM
+	cam.zoom = Vector2.ONE if in_arena else _explore_zoom
 	cam.limit_left = 0 if in_arena else 2 * TileWorld.TILE_SIZE
 	cam.limit_right = (tile_world.width if in_arena else MAP_W - 2) * TileWorld.TILE_SIZE
 	cam.limit_bottom = tile_world.height * TileWorld.TILE_SIZE
@@ -1148,7 +1266,7 @@ func _dress_first_mine_bay() -> void:
 			tile_world.set_tile(cell.x, cell.y, TileWorld.T_ORE_COPPER)
 
 
-func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: String, d_tier: int, is_locked: bool, fixed_title := "", profile := -1) -> void:
+func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: String, d_tier: int, is_locked: bool, fixed_title := "", profile := -1, contents: GridInventory = null) -> void:
 	var frame_i := maxi(0, CHEST_KINDS.find(cat))
 	var title: String = "矿工木箱"
 	var grid_sz := Vector2i(5, 3)
@@ -1203,7 +1321,7 @@ func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: Strin
 	prop_layer.add_child(spr)
 
 	var lbl: Label = null
-	var cinv := GridInventory.new(grid_sz.x, grid_sz.y)
+	var cinv := contents if contents != null else GridInventory.new(grid_sz.x, grid_sz.y)
 	var finds_rng := RandomNumberGenerator.new()
 	var cell := tile_world.world_to_tile(pos - Vector2(0, 1))
 	var depth := _depth_tier_for_ty(cell.y)
@@ -1214,7 +1332,8 @@ func _spawn_typed_container(rng: RandomNumberGenerator, pos: Vector2, cat: Strin
 		title = "浅层更衣柜"
 	if profile >= 0 and fixed_title.is_empty():
 		title = str(MineContainerCatalog.PROFILES[profile][0])
-	_stock_container(cinv, rng, finds_rng, cat, title, d_tier, depth, fixed_title == "浅层更衣柜", profile)
+	if contents == null:
+		_stock_container(cinv, rng, finds_rng, cat, title, d_tier, depth, fixed_title == "浅层更衣柜", profile)
 
 	chests.append({
 		"pos": pos, "cat": cat, "tier": d_tier, "title": title,
@@ -1238,6 +1357,7 @@ func _dress_search_site(pos: Vector2, profile: int) -> void:
 	region.region = Rect2(Vector2(theme * size.x, 0), Vector2(size))
 	var backdrop := Sprite2D.new()
 	backdrop.texture = region
+	backdrop.material = _site_light
 	backdrop.position = pos - Vector2(0, size.y / 2.0)
 	backdrop.z_index = -2
 	backdrop.set_meta("theme", theme)
@@ -1544,11 +1664,6 @@ func _roll_boss_red(kind: String, rng: RandomNumberGenerator, luck: float) -> St
 	return ""
 
 
-func _drop_boss_treasure(pos: Vector2, id: String) -> void:
-	var drop := WorldDrop.spawn(entity_layer, tile_world, pos, id)
-	drop.treasure_landed.connect(_field_treasure.reveal)
-
-
 func _register_enemy(node: Node) -> void:
 	if node is CaveEnemy:
 		if not node.killed.is_connected(_on_enemy_killed):
@@ -1567,44 +1682,58 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 	if kind == "boss_warden":
 		boss_defeated = true
 		Fx.float_text(self, player.global_position, "深渊守坛骑士已讨伐！圣坛传送门解锁！", Color("#fae078"))
-	# 精英怪、区域Boss、宝箱怪与终极Boss击杀后生成【可摸索尸体战利品袋】！
-	if kind in ["skeleton", "sniper_skeleton", "mimic", "shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem", "mini_spider_queen", "mini_fungal_colossus", "mini_crimson_duke", "boss_warden"]:
-		var cinv := GridInventory.new(6, 4)
-		var luck: float = 1.0 + GameState.get_loot_luck_bonus()
-		var crng := RandomNumberGenerator.new()
-		crng.randomize()
-		if kind in ["skeleton", "sniper_skeleton", "shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"]:
-			cinv.stock_loot("ammo_abyss_tungsten" if kind in ["abyss_shieldbearer", "lava_golem"] else "ammo_silver_ap", 10)
-			cinv.stock_loot("relic_chalice" if randf() < 0.55 * luck else "ore_gold", 1)
-			if randf() < 0.25 * luck: cinv.stock_loot("key_dungeon_gold", 1)
-			if randf() < 0.008 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-		elif kind == "mimic":
-			cinv.stock_loot("gift_blood_wine", 1)
-			cinv.stock_loot("relic_idol", 1)
-			if randf() < 0.035 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-		elif kind == "mini_spider_queen":
-			cinv.stock_loot("key_dungeon_gold", 1)
-			cinv.stock_loot("gift_silk_amber", 2)
-			if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-		elif kind == "mini_fungal_colossus":
-			cinv.stock_loot("key_crimson_red", 1)
-			cinv.stock_loot("relic_idol", 1)
-			if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-		elif kind == "mini_crimson_duke":
-			cinv.stock_loot("key_crimson_red", 1)
-			if randf() < 0.12 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-		elif kind == "boss_warden":
-			cinv.stock_loot("relic_abyss_core", 1)
-			if randf() < 0.18 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-		_stock_enemy_equipment(cinv,crng,kind,pos)
-		var loot_at := _arena.loot_landing(pos) if _arena != null else pos
-		var red := _roll_boss_red(kind, crng, luck)
-		if not red.is_empty(): _drop_boss_treasure(loot_at - Vector2(0, 18), red)
-		_spawn_loot_bag(loot_at, cinv, "遇难猎人遗囊")
-	else:
-		var rng := RandomNumberGenerator.new()
-		var bag := GridInventory.new(6,4)
-		if _stock_enemy_equipment(bag,rng,kind,pos): _spawn_loot_bag(pos,bag,"怪物遗物")
+	# One defeat, one container. Only the search panel can identify its contents.
+	var cinv := GridInventory.new(6, 4)
+	var luck := 1.0 + GameState.get_loot_luck_bonus()
+	var crng := RandomNumberGenerator.new()
+	crng.randomize()
+	if kind == "bat":
+		cinv.stock_loot("ore_copper")
+		if randf() < 0.35: cinv.stock_loot("ammo_lead", 8)
+	elif kind == "slime":
+		cinv.stock_loot("item_torch", 4)
+		if randf() < 0.45: cinv.stock_loot("gift_silk_amber")
+	elif kind == "goblin_bomber":
+		cinv.stock_loot("item_bomb")
+	elif kind == "cave_spider":
+		cinv.stock_loot("gift_silk_amber")
+	elif kind == "spore_bomber":
+		cinv.stock_loot("ore_copper")
+	elif kind in ["skeleton", "sniper_skeleton", "shadow_assassin", "abyss_shieldbearer", "crimson_warlock", "lava_golem"]:
+		cinv.stock_loot("ammo_abyss_tungsten" if kind in ["abyss_shieldbearer", "lava_golem"] else "ammo_silver_ap", 10)
+		cinv.stock_loot("relic_chalice" if randf() < 0.55 * luck else "ore_gold", 1)
+		if randf() < 0.25 * luck: cinv.stock_loot("key_dungeon_gold", 1)
+		if randf() < 0.008 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+	elif kind == "mimic":
+		cinv.stock_loot("gift_blood_wine", 1)
+		cinv.stock_loot("relic_idol", 1)
+		if randf() < 0.035 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+	elif kind == "mini_spider_queen":
+		cinv.stock_loot("key_dungeon_gold", 1)
+		cinv.stock_loot("gift_silk_amber", 2)
+		if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+	elif kind == "mini_fungal_colossus":
+		cinv.stock_loot("key_crimson_red", 1)
+		cinv.stock_loot("relic_idol", 1)
+		if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+	elif kind == "mini_crimson_duke":
+		cinv.stock_loot("key_crimson_red", 1)
+		if randf() < 0.12 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+	elif kind == "boss_warden":
+		cinv.stock_loot("relic_abyss_core", 1)
+		if randf() < 0.18 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+	_stock_enemy_equipment(cinv,crng,kind,pos)
+	var red := _roll_boss_red(kind,crng,luck)
+	if not red.is_empty(): cinv.stock_loot(red)
+	var loot_at := _arena.loot_landing(pos) if _arena != null else pos
+	if _arena == null and kind == "bat":
+		var cell := tile_world.world_to_tile(pos)
+		for y in range(cell.y,tile_world.height):
+			if tile_world.is_solid(cell.x,y) or tile_world.is_platform(cell.x,y):
+				loot_at.y = y * TileWorld.TILE_SIZE
+				break
+	_spawn_loot_bag(loot_at,cinv,"首领遗匣" if BOSS_RED_REWARDS.has(kind) else "怪物遗囊")
+
 
 func _stock_enemy_equipment(bag: GridInventory, rng: RandomNumberGenerator, kind: String, pos: Vector2) -> bool:
 	var boss := kind=="boss_warden"
@@ -1625,9 +1754,11 @@ func _stock_enemy_equipment(bag: GridInventory, rng: RandomNumberGenerator, kind
 
 func _spawn_loot_bag(pos: Vector2, cinv: GridInventory, title: String) -> void:
 	var cspr := Sprite2D.new()
-	cspr.texture = load("res://assets/sprites/items/bag_delver.png") as Texture2D
-	cspr.scale = Vector2(0.75, 0.75)
-	cspr.position = pos + Vector2(0, -10)
+	cspr.texture = preload("res://assets/sprites/furniture/field_cache.png")
+	cspr.hframes = 3
+	cspr.vframes = 2
+	cspr.frame_coords = Vector2i(0,int(title == "首领遗匣"))
+	cspr.position = pos + Vector2(0, -14)
 	prop_layer.add_child(cspr)
 	chests.append({
 		"pos": pos, "cat": "corpse", "tier": 2, "title": title,
@@ -1653,7 +1784,8 @@ func _leave_backpack(pos: Vector2) -> void:
 
 func _on_item_dropped(inst: ItemInstance) -> void:
 	if inst != null and player != null:
-		WorldDrop.spawn(entity_layer, tile_world, player.global_position + Vector2(player.facing * 14.0, -14.0), inst.def_id, inst.count, inst)
+		var drop := WorldDrop.spawn(entity_layer, tile_world, player.global_position + Vector2(player.facing * 14.0, -14.0), inst.def_id, inst.count, inst)
+		if FirstDay.reserved(inst): _core_drop = drop
 
 
 func _on_player_died(cause: String) -> void:
@@ -1663,12 +1795,13 @@ func _on_player_died(cause: String) -> void:
 
 
 func trigger_extraction_success(ext_name: String) -> void:
+	if not _rescue_chest.is_empty() and (not _escort or not FirstDay.secured()): return
 	AudioManager.play_sfx("sfx_extract_done", -2.5, 0.02)
 	AudioManager.set_low_hp_tension(false)
 	if raid_finished: return
 	raid_finished = true
-	GameState.complete_guide_step("extract_loot")
-	_finish_settlement(GameState.complete_raid_extraction(ext_name, kills_count, _raid_mined_blocks(), max_depth_m, _exit_fare_paid))
+	if _rescue_chest.is_empty(): GameState.complete_guide_step("extract_loot")
+	_finish_settlement(GameState.complete_raid_extraction(ext_name, kills_count, _raid_mined_blocks(), max_depth_m, _exit_fare_paid, _escort))
 
 
 func _raid_mined_blocks() -> int:
@@ -1750,6 +1883,9 @@ func _process(delta: float) -> void:
 
 	var cur_depth: int = maxi(0, int((player.global_position.y / 16.0) - float(SURFACE_Y)))
 	_set_depth_light(cur_depth)
+	if FirstDay.stage() == "done":
+		if player.grapple_active: guide_tracker.trigger_hint("hook")
+		if _depth_tier_for_ty(cur_depth + SURFACE_Y) == 2: guide_tracker.trigger_hint("second_layer")
 	if cur_depth > max_depth_m:
 		max_depth_m = cur_depth
 		GameState.record_quest_progress("reach_depth", max_depth_m, true)
@@ -1782,7 +1918,7 @@ func _process(delta: float) -> void:
 		hud.raid_depth_m = cur_depth
 		hud.raid_depth_tier = _depth_tier_for_ty(cur_depth + SURFACE_Y)
 
-	_update_dynamic_pressure_spawner(delta, cur_depth)
+	if _rescue_chest.is_empty(): _update_dynamic_pressure_spawner(delta, cur_depth)
 	_update_active_lockpicking(delta)
 	_update_terraria_cave_lighting()
 
@@ -1812,6 +1948,7 @@ func _update_terraria_cave_lighting() -> void:
 		if torch_out: p_rgb = Color(1.05, 0.82, 0.42)
 	# If the hand extends into rock, the light stays on the hunter's side of the wall.
 	var light_tile := tile_world.world_to_tile(lamp) if EnemyAttackPattern.clear_segment(tile_world, chest, lamp) else p_tile
+	if _arena != null: _arena.light_actor()
 	tile_world.update_terraria_lighting(cam_tile, light_tile, p_rgb, SURFACE_Y)
 	if player.rig != null:
 		player.rig.adapt_to_torchlight(tile_world.get_tile_light_rgb(p_tile.x, p_tile.y))
@@ -1965,7 +2102,8 @@ func _refresh_survey(radius := -1) -> void:
 			power_gate_id = ext.id
 			if access in [ExitAccess.NEED_POWER, ExitAccess.POWER_EXPIRING]: site.via = "power_switch"
 		sites.append(site)
-	sites.append({"id":"power_switch", "kind":"power_switch", "pos":_power_pos, "name":"矿道总电闸",
+	if _power_switch != null:
+		sites.append({"id":"power_switch", "kind":"power_switch", "pos":_power_pos, "name":"矿道总电闸",
 		"short_name":"总电闸", "route":power_gate_id, "detail":"供电 %d 秒" % ceili(_power_left) if _power_left > 0 else "合闸供电 90 秒"})
 	if not underground_camp.is_empty():
 		var berth := "本趟货位可用 ×%d" % MineCamp.cargo_remaining() if MineCamp.cargo_remaining()>0 else "本趟货物已寄出"
@@ -2003,7 +2141,7 @@ func _nearby_interaction(at: Vector2) -> Dictionary:
 		return best
 	for gate: Dictionary in _boss_gates.values():
 		_consider_interaction(best,at,gate.pos - Vector2(0,14),42,"boss_gate",gate)
-	_consider_interaction(best,at,_power_pos-Vector2(0,14),32,"power")
+	if _power_switch != null: _consider_interaction(best,at,_power_pos-Vector2(0,14),32,"power")
 	for exit in extractions:
 		_consider_interaction(best,at,exit.pos-Vector2(0,14),48,"exit",exit)
 	if not underground_camp.is_empty():
@@ -2016,6 +2154,7 @@ func _nearby_interaction(at: Vector2) -> Dictionary:
 		if vault.solved: continue
 		for pillar in vault.pillars: _consider_interaction(best,at,pillar.pos,30,"pillar",pillar,vault)
 	for chest in chests:
+		if chest.cat == "corpse" and chest.container.items.is_empty(): continue
 		if MineContainerCatalog.is_concealed(tile_world, chest): continue
 		_consider_interaction(best,at,chest.pos,36,"chest",chest)
 	for altar in blessing_altars:
@@ -2036,6 +2175,9 @@ func _interaction_hint(target: Dictionary, speed_mult: float) -> String:
 		"camp": return "E  索道营地"
 		"red_door": return "E  刷红卡开门 · 持有 %d" % GameState.count_carried_item("key_crimson_red")
 		"door", "chest":
+			if target.kind == "chest" and (data.cat == "corpse" or not _rescue_chest.is_empty()):
+				if data.container.items.is_empty(): return "已搜空"
+				return "E  搜索%s" % data.title
 			if target.kind == "chest" and not data.locked: return "E  %s" % data.title if not data.container.items.is_empty() else "E  已搜空"
 			var name_tag := "矿道铁门" if target.kind == "door" else str(data.title)
 			if GameState.count_any_vault_keys() > 0: return "E  钥匙开启 · " + name_tag
@@ -2043,6 +2185,9 @@ func _interaction_hint(target: Dictionary, speed_mult: float) -> String:
 		"pillar": return "E  拨动符文柱 · " + str(data.sym)
 		"blessing": return "E  献祭 20 生命 · " + str(data.name)
 		"exit":
+			if not _rescue_chest.is_empty():
+				if not FirstDay.secured(): return "请先将封渊晶核放进随身安全箱"
+				if not _escort: return "E  接应薇薇安"
 			var access := _exit_access(data,speed_mult)
 			if access == ExitAccess.LEAVE_PACK:
 				var count := int(GameState.equip_slots.get("bag") != null)
@@ -2062,7 +2207,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 	var speed_mult := GameState.get_extract_speed_mult()
 	var powered_seconds := minf(delta,_power_left)
 	_power_left = maxf(0.0,_power_left-delta)
-	if _arena == null:
+	if _arena == null and _power_switch != null:
 		_power_switch.frame = 1 if _power_left > 0.0 else 0
 	var target := _nearby_interaction(ppos)
 	var prompt := ""
@@ -2097,6 +2242,10 @@ func _update_extractions_and_prompts(delta: float) -> void:
 			var finished := progress >= float(ext.duration) or is_equal_approx(progress, float(ext.duration))
 			var access := _exit_access(ext, speed_mult)
 			# The last powered fraction of a frame can finish a crossing before the relay cuts.
+			if not _rescue_chest.is_empty() and not FirstDay.secured():
+				ext.active = false
+				ext.progress = 0.0
+				continue
 			var crossed_at_cutoff := access == ExitAccess.NEED_POWER and finished
 			if d > 72.0 or (access != ExitAccess.READY and not crossed_at_cutoff):
 				ext.active = false
@@ -2129,7 +2278,9 @@ func _update_extractions_and_prompts(delta: float) -> void:
 		hud.context_bag = not hud.context_prompt.is_empty() and "按住卸包" in prompt
 		hud.context_hold = _vent_hold_elapsed / LEAVE_PACK_HOLD if hud.context_bag else 0.0
 
-	if _arena == null and guide_tracker != null and not GameState.is_guide_step_done("extract_loot"):
+	if not _rescue_chest.is_empty():
+		_update_rescue_target()
+	elif _arena == null and guide_tracker != null and not GameState.is_guide_step_done("extract_loot"):
 		var has_loot := _has_extraction_cargo()
 		guide_tracker.show_mine_cargo(has_loot)
 		var nearest := INF
@@ -2202,11 +2353,22 @@ func _draw_world_overlays() -> void:
 				ui_overlay.draw_arc(cpos, 11.0, 0.0, TAU, 16, Color(0.98, 0.88, 0.47, 0.65), 1.5)
 
 
+func can_zoom_mine() -> bool:
+	return _vista != null and _arena == null and not _arena_switching and not map_overlay.full_map_open
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _arena_switching:
 		get_viewport().set_input_as_handled()
 		return
 	if raid_finished or inv_modal.visible or loot_modal.visible or camp_modal.visible or (pause_modal != null and pause_modal.visible):
+		return
+	var zoom_key: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Z
+	var zoom_pad: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_RIGHT_STICK
+	if (zoom_key or zoom_pad) and can_zoom_mine():
+		_explore_zoom = Vector2.ONE if _explore_zoom == TileWorld.WORLD_ZOOM else TileWorld.WORLD_ZOOM
+		cam.zoom = _explore_zoom
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventJoypadButton and event.pressed:
 		if event.button_index == JOY_BUTTON_START and not map_overlay.full_map_open:
@@ -2302,7 +2464,7 @@ func _open_container(chest: Dictionary) -> void:
 	player.rig.set_search_pose(true, chest.pos)
 	var contents: GridInventory = chest.container
 	# 新手首箱福利：全档打开的第一个箱子必出 1 件小于 2×2 安全箱的传世金色珍宝（1×2 封渊晶核）
-	if not DisplayServer.get_name().contains("headless") and GameState.mark_guide_hint("first_chest_gold"):
+	if chest.cat != "corpse" and FirstDay.stage().is_empty() and not DisplayServer.get_name().contains("headless") and GameState.mark_guide_hint("first_chest_gold"):
 		var has_small_gold := false
 		for it in contents.items:
 			var def: Dictionary = ItemDB.get_item(it.def_id)
@@ -2323,17 +2485,31 @@ func _open_container(chest: Dictionary) -> void:
 				contents.try_place_instance_auto(gold_inst)
 	contents.changed.connect(_on_chest_contents_changed)
 	var icon := MineContainerCatalog.icon(profile) if profile >= 0 else null
+	if chest.cat == "corpse":
+		icon = AtlasTexture.new()
+		icon.atlas = chest.spr.texture
+		icon.region = Rect2(0,chest.spr.frame_coords.y*28,36,28)
+	if chest.spr.texture == ROSE_COFFER:
+		icon = AtlasTexture.new()
+		icon.atlas = ROSE_COFFER
+		icon.region = Rect2(0,0,ROSE_COFFER.get_height(),ROSE_COFFER.get_height())
 	var search_factor := float(feature[5]) if not feature.is_empty() else 1.0
 	loot_modal.open_container(contents, str(chest.title), CHEST_KINDS.find(chest.cat), icon, search_factor)
 	_sync_locks()
 
 
 func _update_chest_lid(is_open: bool) -> void:
-	if _open_chest.is_empty() or _open_chest.cat == "corpse": return
+	if _open_chest.is_empty(): return
 	var sprite: Sprite2D = _open_chest.spr
 	var inventory: GridInventory = _open_chest.container
 	var row := 2 if inventory.items.is_empty() else int(is_open)
 	var profile := int(_open_chest.get("profile", -1))
+	if _open_chest.cat == "corpse":
+		sprite.frame_coords = Vector2i(row,sprite.frame_coords.y)
+		return
+	if sprite.texture == ROSE_COFFER:
+		sprite.frame = row
+		return
 	sprite.frame_coords = MineContainerCatalog.frame(profile, row) if profile >= 0 else Vector2i(sprite.frame_coords.x, row)
 
 
@@ -2349,7 +2525,7 @@ func _on_loot_closed() -> void:
 	_update_chest_lid(false)
 	_open_chest = {}
 	_sync_locks()
-	if guide_tracker != null and _has_extraction_cargo():
+	if guide_tracker != null and _rescue_chest.is_empty() and _has_extraction_cargo():
 		guide_tracker.trigger_hint("mine_extract")
 
 
@@ -2476,6 +2652,13 @@ func _try_interact_in_raid(device := -1) -> void:
 			if is_instance_valid(s): s.modulate = Color(0.45, 0.45, 0.5, 0.7)
 			return
 		"exit":
+			if not _rescue_chest.is_empty():
+				if not FirstDay.secured(): return
+				if not _escort:
+					_escort = true
+					_vivian.frame = 5
+					story_banner.show_line("薇薇安","你来了……我拉不动了。帮我开闸。","#eda2b3",2.5,"",true)
+					return
 			var ext := data
 			if ext.active: return
 			var kind: String = str(ext["kind"])

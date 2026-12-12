@@ -16,6 +16,7 @@ var _guide_bar: PanelContainer
 var _guide_lbl: Label
 var _guide_pulse := 0.0
 var _guide_highlight_safe := false
+var _packing_tip := false
 var _status_lbl: Label
 var _notice: Label
 var _bp_view: TarkovGridView
@@ -201,6 +202,8 @@ func open_container(inv: GridInventory, title: String, kind_column := 0,
 	_pointer.dismiss()
 	container_inv = inv
 	container_title = title
+	_packing_tip = false
+	_safe_heading.text = "随身安全箱 %d×%d" % [GameState.safe_box.cols, GameState.safe_box.rows]
 	_search_total = inv.items.size()
 	_notice_left = 0
 	_notice.text = ""
@@ -323,6 +326,30 @@ func _update_loot_guide() -> void:
 		_guide_bar.visible = false
 		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
 		return
+	if FirstDay.stage() == "rescue":
+		var uid := FirstDay.core_uid()
+		var core := GameState.backpack.get_by_uid(uid)
+		if core == null and container_inv != null: core = container_inv.get_by_uid(uid)
+		var secured := FirstDay.secured()
+		var blocked := _sb_view.highlight_core(null if secured else core)
+		_guide_bar.show()
+		_guide_lbl.add_theme_color_override("font_color",InventorySkin.SAFE if secured else InventorySkin.GOLD)
+		if secured:
+			_guide_lbl.text = "已锁入 · 撤离失败仍保留"
+			GameState.mark_guide_hint("learned_safe_box")
+		elif GameState.rig_inv.get_by_uid(uid) != null: _guide_lbl.text = "打开行囊，从装备袋拖进随身安全箱"
+		elif core == null: _guide_lbl.text = "捡回封渊晶核"
+		elif not core.searched: _guide_lbl.text = "正在鉴定旧测站遗物箱里的藏品"
+		else:
+			_guide_highlight_safe = true
+			_guide_lbl.text = "随身安全箱需要相邻两格，请先腾出位置" if blocked else "把晶核拖进随身安全箱"
+		return
+	if _packing_tip and container_inv != null and not container_inv.items.is_empty():
+		_guide_lbl.text = "先把小件拖进安全箱。比较战利品的每格估值，再把想留下的换进行囊。"
+		_guide_lbl.add_theme_color_override("font_color",InventorySkin.GOLD)
+		_guide_bar.show()
+		if not was_vis: _fit_panel.call_deferred()
+		return
 	var gold_in_safe := _has_small_gold(GameState.safe_box, false)
 	if gold_in_safe and not GameState.has_guide_hint("learned_safe_box"):
 		GameState.mark_guide_hint("learned_safe_box")
@@ -396,7 +423,7 @@ func _process(delta: float) -> void:
 	GameState.discover_item(_searching_inst.def_id)
 	var data := ItemDB.get_item(_searching_inst.def_id)
 	var tier := _searching_inst.display_grade()
-	if tier == 6 and data.get("cat") == "loot":
+	if (tier == 6 or FirstDay.reserved(_searching_inst)) and data.get("cat") == "loot":
 		_notice_left = 0
 		_notice.text = ""
 		_notice.tooltip_text = ""
@@ -413,7 +440,7 @@ func _process(delta: float) -> void:
 
 
 func _update_weight_label() -> void:
-	_pack_heading.text = "余 %d 格" % GameState.backpack.free_cells()
+	_pack_heading.text = "随身背包" if FirstDay.stage() == "rescue" else "余 %d 格" % GameState.backpack.free_cells()
 	_pack_heading.accessibility_name = "背包 · " + _pack_heading.text
 	var wt := GameState.get_total_weight_kg()
 	var cap := GameState.get_max_carry_kg()
@@ -482,7 +509,7 @@ func _transfer_revealed(target: ItemInstance) -> int:
 		moved += container_inv.transfer_to(target, GameState.keychain)
 	if container_inv.get_by_uid(target.uid) != null:
 		moved += container_inv.transfer_to(target, GameState.backpack)
-	if container_inv.get_by_uid(target.uid) != null:
+	if container_inv.get_by_uid(target.uid) != null and not FirstDay.reserved(target):
 		moved += container_inv.transfer_to(target, GameState.rig_inv)
 	return moved
 
@@ -492,6 +519,8 @@ func _show_collection_result(moved: int, left: int) -> void:
 	UiFeedback.result(_pack_heading, moved > 0, "sfx_pack")
 	var detail := "已取 %d 件" % moved
 	if left > 0: detail += " · 剩 %d 件（空间不足）" % left
+	if left > 0 and FirstDay.stage() in ["","done"] and not GameState.guide_state.dismissed:
+		if GameState.mark_guide_hint("packing_full"): _packing_tip = true
 	_announce(detail, InventorySkin.GOLD if left > 0 else InventorySkin.SAFE)
 
 
