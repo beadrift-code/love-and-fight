@@ -28,7 +28,7 @@ const GUIDE := {
 	&"feather": "羽落疾行", &"core": "击破两侧菌核", &"totem": "击破守护图腾", &"blast": "火药引爆",
 	&"hemorrhage": "放血", &"combo": "连携出招", &"hook": "飞索牵引", &"swap": "瞬切连携",
 	&"fall": "跌伤", &"trap": "伏击", &"patrol": "巡逻队接近", &"landing": "缓冲着陆 · 化解高处坠落",
-	&"ammo_space": "退弹位不足 · 整理胸挂或背包",
+	&"ammo_space": "退弹位不足 · 整理装备袋或背包",
 }
 
 

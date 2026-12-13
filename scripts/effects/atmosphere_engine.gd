@@ -73,6 +73,9 @@ static func attach(parent: Node, p_mode: String, world: TileWorld, p_player: Pla
 
 ## 任意战斗/爆炸/法术脚本一键触发真实世界光闪（同步驱动加色柔光 + TileWorld 岩壁遮挡照明！）
 static func flash(parent: Node, world_pos: Vector2, col: Color, radius: float = 64.0, duration: float = 0.14) -> void:
+	if AudioManager.reduce_flash:
+		col = Color(col.r*0.48,col.g*0.48,col.b*0.48,col.a*0.62)
+		radius *= 0.78
 	var eng: AtmosphereEngine
 	var ancestor := parent
 	while ancestor != null and eng == null:
@@ -120,6 +123,15 @@ func _ready() -> void:
 
 		_point_lights_root = Node2D.new()
 		_point_lights_root.name = "EstatePointLights"
+		# A small occluder follows the torso. Only nearby lamps use a shadow atlas slot.
+		if is_instance_valid(player):
+			var silhouette := LightOccluder2D.new()
+			silhouette.name = "StreetSilhouette"
+			silhouette.occluder_light_mask = 2
+			silhouette.sdf_collision = false
+			silhouette.occluder = OccluderPolygon2D.new()
+			silhouette.occluder.polygon = PackedVector2Array([Vector2(-6,-1),Vector2(-6,-26),Vector2(-4,-35),Vector2(5,-35),Vector2(7,-25),Vector2(6,-1)])
+			player.add_child(silhouette)
 		add_child(_point_lights_root)
 
 		_world_fog_layer = Node2D.new()
@@ -292,6 +304,9 @@ func _rebuild_estate_point_lights() -> void:
 		pl.blend_mode = Light2D.BLEND_MODE_ADD
 		pl.range_z_min = -4
 		pl.range_z_max = 12
+		pl.shadow_item_cull_mask = 2
+		pl.shadow_color = Color(.16,.11,.21,.58)
+		pl.shadow_filter = Light2D.SHADOW_FILTER_NONE
 		_point_lights_root.add_child(pl)
 		_point_lights.append({
 			"node": pl,
@@ -422,6 +437,8 @@ func _process(delta: float) -> void:
 			var pl: PointLight2D = pld["node"]
 			if not is_instance_valid(pl):
 				continue
+			var casts := is_instance_valid(player) and player.is_visible_in_tree() and player.global_position.distance_squared_to(pl.global_position)<pow(pl.texture_scale*54.0,2)
+			if pl.shadow_enabled!=casts: pl.shadow_enabled = casts
 			var flk_amt: float = float(pld["flicker"])
 			var ph: float = float(pld["phase"])
 			var flick: float = 1.0 + (sin(_time * 6.5 + ph) * 0.55 + sin(_time * 13.7 + ph * 1.7) * 0.45) * flk_amt

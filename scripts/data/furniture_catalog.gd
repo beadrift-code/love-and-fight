@@ -71,6 +71,14 @@ static func build_extra(items: Dictionary) -> Dictionary:
 		_f("furn_relic_chalice", "礼拜金爵座", 1, 2, 260, 99, 44, "lava_hearth", "decor",
 			"res://assets/sprites/furniture/furn_relic_chalice.png", "熔岩暖巢 · 舒适 +44。擦拭一新的旧礼拜堂圣爵，留在暖光照得到的地方，不再埋没于井底尘灰。", {"from_relic_id": "relic_chalice", "luxury": true}),
 	]
+	# Salon pieces are one-off commissions, kept out of the ordinary merchant's stock.
+	var salon := preload("res://scripts/data/estate_salon.gd")
+	var titles := ["绯羽鸣笼","霜枝流泉","瓶中夜堡"]
+	for i in salon.RARE.size():
+		var key: String=salon.RARE[i]
+		list.append(_f(key,titles[i],2,3,salon.COSTS[key],99,45+i*5,
+			["gothic_crimson","glow_alchemy","astral_mystic"][i],"light",
+			"res://assets/sprites/furniture/%s.png"%key,"稀有家具",{"commission":true,"luxury":true}))
 	for d in list:
 		out[str(d["id"])] = d
 	var mounts := {"royal_orrery":"astral_mystic", "founder_watch":"gothic_crimson",

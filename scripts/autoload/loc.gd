@@ -27,6 +27,7 @@ var _static_patterns: Array[Dictionary] = []
 var _cache: Dictionary = {}
 var _bbcode_rx: RegEx
 var _cjk_span_rx: RegEx
+var _price_rx := RegEx.new()
 var _tracked_ids: Array[int] = []
 var _tracked_set: Dictionary = {}
 
@@ -35,6 +36,7 @@ func _ready() -> void:
 	preload("res://scripts/ui/coin_glyphs.gd").install()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 1000
+	_price_rx.compile("(-?(?:\\d+[\\x{ed01}-\\x{ed03}]){1,3})$")
 	_bbcode_rx = RegEx.new()
 	_bbcode_rx.compile("(\\[/?[a-zA-Z0-9_=# ,.-]+\\])")
 	_cjk_span_rx = RegEx.new()
@@ -129,9 +131,11 @@ func _compile_dyn_patterns(d: Dictionary) -> Array[Dictionary]:
 		var pos := 0
 		var arg_types: Array[String] = []
 		var lit_len := 0
+		var anchor := ""
 		for m in k_matches:
 			var lit := k.substr(pos, m.get_start() - pos)
 			lit_len += lit.length()
+			if lit.length() > anchor.length(): anchor = lit
 			rx_str += _regex_escape(lit)
 			var tok := m.get_string()
 			if tok == "%%":
@@ -143,12 +147,12 @@ func _compile_dyn_patterns(d: Dictionary) -> Array[Dictionary]:
 				rx_str += "([-+]?\\d+(?:\\.\\d+)?)"
 				arg_types.append("num")
 			else:
-				var is_last_and_end := (m.get_end() == k.length())
-				rx_str += "(.+)" if is_last_and_end else "(.+?)"
+				rx_str += "(.*?)"
 				arg_types.append("str")
 			pos = m.get_end()
 		var tail := k.substr(pos)
 		lit_len += tail.length()
+		if tail.length() > anchor.length(): anchor = tail
 		rx_str += _regex_escape(tail) + "$"
 
 		if arg_types.is_empty():
@@ -177,6 +181,7 @@ func _compile_dyn_patterns(d: Dictionary) -> Array[Dictionary]:
 		if rx.compile(rx_str) == OK:
 			compiled.append({
 				"rx": rx,
+				"anchor": anchor,
 				"arg_types": arg_types,
 				"out_parts": out_parts,
 				"out_args": out_args,
@@ -323,6 +328,31 @@ func _translate_uncached(src: String, depth: int) -> String:
 	if depth > 6:
 		return src
 
+	# Match complete captions before splitting their lines or stripping empty arguments.
+	for p in _dyn_patterns:
+		if not src.contains(p.anchor): continue
+		var rx: RegEx = p["rx"]
+		var m := rx.search(src)
+		if m != null:
+			var arg_types: Array = p["arg_types"]
+			var out_parts: Array = p["out_parts"]
+			var out_args: Array = p["out_args"]
+			var built := str(out_parts[0])
+			for i in out_args.size():
+				var aidx: int = out_args[i]
+				if aidx == -1:
+					built += "%"
+				else:
+					var cap := m.get_string(aidx + 1)
+					if str(arg_types[aidx]) == "str":
+						cap = _translate_uncached(cap, depth + 1)
+					built += cap
+				built += str(out_parts[i + 1])
+			return built
+
+	if src.begins_with(" · "):
+		return " · " + _translate_uncached(src.substr(3), depth + 1)
+
 	var trimmed := src.strip_edges()
 	if trimmed != src:
 		var lead_len := src.find(trimmed)
@@ -363,30 +393,18 @@ func _translate_uncached(src: String, depth: int) -> String:
 			if any_bb:
 				return out
 
-	for p in _dyn_patterns:
-		var rx: RegEx = p["rx"]
-		var m := rx.search(src)
-		if m != null:
-			var arg_types: Array = p["arg_types"]
-			var out_parts: Array = p["out_parts"]
-			var out_args: Array = p["out_args"]
-			var built := str(out_parts[0])
-			for i in out_args.size():
-				var aidx: int = out_args[i]
-				if aidx == -1:
-					built += "%"
-				else:
-					var cap := m.get_string(aidx + 1)
-					if str(arg_types[aidx]) == "str":
-						cap = _translate_uncached(cap, depth + 1)
-					built += cap
-				built += str(out_parts[i + 1])
-			return built
-
 	for sp in _static_patterns:
 		var srx: RegEx = sp["rx"]
 		if srx.search(src) != null:
 			return srx.sub(src, str(sp["rep"]), true)
+
+	# Money icons are appended to captions after formatting and have no text translation.
+	var price := _price_rx.search(src)
+	if price != null:
+		var label := src.left(price.get_start())
+		var translated := _translate_uncached(label, depth + 1)
+		if translated != label:
+			return translated + price.get_string()
 
 	var prefixes := ["✓ ", "○ ", "✗ ", "✦ ", "● ", "◆ ", "▪ ", "• ", "▸ ", "◂ ", "→ ", "← ", "▲ ", "▼ ", "★ ", "☆ "]
 	for pre in prefixes:
@@ -421,9 +439,20 @@ func _translate_uncached(src: String, depth: int) -> String:
 			if tr_i != inner:
 				return str(w[2]) + tr_i + str(w[3])
 
-	for sep in ["   ·   ", "  ·  ", " · ", " | ", " / ", " — ", " - ", "　", "；", "，"]:
+	for sep in ["   ·   ", "  ·  ", "　·　", " · ", " | ", " / ", " — ", " - ", "　", "、", "；", "，"]:
 		if sep in src:
 			var parts := src.split(sep)
+			# An effect, control hint or item name may itself contain the separator.
+			if parts.size() > 2:
+				var grouped := PackedStringArray()
+				var start := 0
+				while start < parts.size():
+					var stop := mini(parts.size(), start + 8)
+					while stop > start + 1 and not _dict.has(sep.join(parts.slice(start, stop))):
+						stop -= 1
+					grouped.append(sep.join(parts.slice(start, stop)))
+					start = stop
+				parts = grouped
 			var out_p := PackedStringArray()
 			var any_changed := false
 			for part in parts:
@@ -435,6 +464,7 @@ func _translate_uncached(src: String, depth: int) -> String:
 				var out_sep: String = sep
 				if lang == "en":
 					if sep == "　": out_sep = "  "
+					elif sep == "、": out_sep = ", "
 					elif sep == "，": out_sep = ", "
 					elif sep == "；": out_sep = "; "
 				elif lang == "ja":
@@ -564,22 +594,22 @@ func _walk_translate(node: Node, force_refresh: bool) -> void:
 	if _is_translatable_node(node):
 		_track_node(node)
 	_translate_node(node, force_refresh)
+	if force_refresh and node is CanvasItem: node.queue_redraw()
 	for child in node.get_children():
 		_walk_translate(child, force_refresh)
 
 
 func _translate_prop(node: Node, prop: StringName, zh_meta: StringName, out_meta: StringName, lang_meta: StringName, force_refresh: bool) -> void:
 	var cur := str(node.get(prop))
-	if lang == "zh":
+	var last_out := str(node.get_meta(out_meta, ""))
+	if lang == "zh" or cur.is_empty() or (cur != last_out and not _has_cjk(cur)):
 		if node.has_meta(zh_meta):
-			node.set(prop, str(node.get_meta(zh_meta)))
+			if cur == last_out and not cur.is_empty():
+				node.set(prop, str(node.get_meta(zh_meta)))
 			node.remove_meta(zh_meta)
 			node.remove_meta(out_meta)
 			node.remove_meta(lang_meta)
 		return
-	if cur.is_empty():
-		return
-	var last_out := str(node.get_meta(out_meta, ""))
 	var last_lang := str(node.get_meta(lang_meta, ""))
 	if not force_refresh and cur == last_out and last_lang == lang:
 		return
@@ -597,6 +627,29 @@ func _translate_prop(node: Node, prop: StringName, zh_meta: StringName, out_meta
 	node.set_meta(lang_meta, lang)
 
 
+func _translate_menu_tips(menu: PopupMenu, force_refresh: bool) -> void:
+	# Popup item tooltips belong to the menu, not to individual Control nodes.
+	var saved: Dictionary = menu.get_meta(&"_loc_item_tips", {})
+	if lang == "zh" and saved.is_empty(): return
+	for index in menu.item_count:
+		var current := menu.get_item_tooltip(index)
+		var prior: Array = saved.get(index, [])
+		if not prior.is_empty() and current == prior[1]:
+			if not force_refresh and lang == prior[2]: continue
+			current = prior[0]
+		elif current.is_empty() or not _has_cjk(current):
+			saved.erase(index)
+			continue
+		var localized := t(current)
+		if menu.get_item_tooltip(index) != localized:
+			menu.set_item_tooltip(index, localized)
+		saved[index] = [current, localized, lang]
+	if lang == "zh" or saved.is_empty():
+		if menu.has_meta(&"_loc_item_tips"): menu.remove_meta(&"_loc_item_tips")
+	else:
+		menu.set_meta(&"_loc_item_tips", saved)
+
+
 func _translate_node(node: Node, force_refresh := false) -> void:
 	if not is_instance_valid(node):
 		return
@@ -609,6 +662,7 @@ func _translate_node(node: Node, force_refresh := false) -> void:
 
 	if node is OptionButton:
 		var ob := node as OptionButton
+		_translate_menu_tips(ob.get_popup(), force_refresh)
 		var cnt := ob.item_count
 		if lang == "zh":
 			if ob.has_meta(&"_loc_zh_items"):
@@ -641,6 +695,7 @@ func _translate_node(node: Node, force_refresh := false) -> void:
 
 	if node is PopupMenu:
 		var pm := node as PopupMenu
+		_translate_menu_tips(pm, force_refresh)
 		var cnt := pm.item_count
 		if lang == "zh":
 			if pm.has_meta(&"_loc_zh_items"):
@@ -741,6 +796,10 @@ func _translate_node(node: Node, force_refresh := false) -> void:
 				tc.set_meta(&"_loc_lang_tabs", lang)
 
 	if node is Control:
+		if not node.accessibility_name.is_empty() or node.has_meta(&"_loc_zh_an"):
+			_translate_prop(node, &"accessibility_name", &"_loc_zh_an", &"_loc_out_an", &"_loc_lang_an", force_refresh)
+		if not node.accessibility_description.is_empty() or node.has_meta(&"_loc_zh_ad"):
+			_translate_prop(node, &"accessibility_description", &"_loc_zh_ad", &"_loc_out_ad", &"_loc_lang_ad", force_refresh)
 		_translate_prop(node, &"tooltip_text", &"_loc_zh_tip", &"_loc_out_tip", &"_loc_lang_tip", force_refresh)
 
 	if node is AcceptDialog:

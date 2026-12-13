@@ -114,9 +114,47 @@ func _draw() -> void:
 				var a := Vector2(16*x+j,lerpf(p.y,next_y,u)-78+53*u*(1-u)).round()
 				draw_rect(Rect2(a,Vector2(4,2)),IRON)
 				if j%9==0: draw_rect(Rect2(a,Vector2(2,1)),BRASS)
-	# The mine ends at massive stone abutments.
-	for x in [76*16-160,139*16]:
-		draw_rect(Rect2(x,-200,160,800),SHADE)
-		for j in 40:
-			for k in 5:
-				draw_rect(Rect2(x+k*32+1,j*20-200,30,18),Color("282339") if (k+j)%3 else IRON)
+	for edge in [BAYS.front(),BAYS.back()]:
+		_draw_abutment(edge, edge == BAYS.front())
+
+
+# Use the same stone, standard and capital as the span. Stagger the joints
+# away from the walkable lip. The masonry terminates at the collision edge.
+func _draw_abutment(edge: int, left: bool) -> void:
+	var floor_y := level(edge)*16
+	var x := edge*16
+	var width := 184
+	var origin := x-width if left else x
+	var rng := RandomNumberGenerator.new()
+	rng.seed = edge
+	draw_rect(Rect2(origin,-200,width,800),SHADE)
+	for j in range(-16,44):
+		var y := j*14
+		var offset := 0
+		while offset < width:
+			var span := mini(rng.randi_range(16,32),width-offset)
+			var brick := x-offset-span if left else x+offset
+			var tone := Color("191b30").lerp(Color("34354b"),rng.randf_range(.12,.85))
+			draw_rect(Rect2(brick,y,span-1,13),tone)
+			draw_rect(Rect2(brick,y,maxi(1,span-3),1),tone.lightened(.075))
+			if span>12:
+				draw_rect(Rect2(brick+rng.randi_range(2,span-7),y+1,4,2),tone.darkened(.13))
+			offset += span
+	# The standards hang above the approach, with recessed stonework below.
+	var pillar := x-40 if left else x
+	var tint := Color(.83,.84,.95)
+	draw_texture_rect_region(ARCH,Rect2(pillar,floor_y-204,40,204),Rect2(12,11,193,1004),tint)
+	for i in range(-3,5):
+		if i in [-2,-1]: continue
+		draw_texture_rect_region(ARCH,Rect2(pillar,floor_y+i*102,40,102),Rect2(18,539,180,475),tint)
+	for y in [floor_y-204,floor_y,floor_y+102]:
+		var ledge := x-width if left else x-4
+		draw_texture_rect_region(ARCH,Rect2(ledge,y-4,width+4,12),Rect2(202,11,380,130),tint)
+		draw_rect(Rect2(ledge,y+8,width+4,4),Color(.03,.04,.12,.59))
+	for i in range(6):
+		var reach := 3+i*2+rng.randi_range(0,3)
+		var bx := x if left else x-reach
+		var by := floor_y+16+i*7
+		draw_rect(Rect2(bx,by,reach,7),SHADE)
+		draw_rect(Rect2(bx,by,reach-1,5),Color("303147"))
+		draw_rect(Rect2(bx,by,reach-2,1),RIM)

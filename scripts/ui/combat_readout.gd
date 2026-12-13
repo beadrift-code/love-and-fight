@@ -26,6 +26,7 @@ var _arc_left := 0.0
 var _hints: Array[StringName] = []
 var _hint: StringName
 var _hint_left := 0.0
+var _boarding := false
 
 
 var _trait_id := ""
@@ -85,8 +86,18 @@ static func objective(actor: Node2D, mark: StringName) -> void:
 			display.teach(mark, true)
 
 
+func set_boarding(active: bool) -> void:
+	_boarding = active
+	if not active: return
+	# An interrupted lesson may be shown again on its next real trigger.
+	_hints.clear()
+	_hint = &""
+	_hint_left = 0.0
+	queue_redraw()
+
+
 func teach(mark: StringName, urgent := false) -> void:
-	if mark == &"" or GameState.known_combat_marks.has(mark) or mark == _hint or _hints.has(mark):
+	if _boarding or mark == &"" or GameState.known_combat_marks.has(mark) or mark == _hint or _hints.has(mark):
 		return
 	if urgent:
 		if _hint not in [&"core", &"totem"]:
@@ -132,6 +143,15 @@ func _add_impact(actor: Node2D, at: Vector2, mark: StringName, amount: int, colo
 	teach(hit.mark)
 
 
+func _hint_live(mark: StringName) -> bool:
+	if mark == &"reload": return viewer._active_reload_buff
+	if mark in [&"opening",&"powder",&"pin",&"airborne",&"hunt"]:
+		for states: Dictionary in _enemy_clocks.values():
+			if states.has(mark): return true
+		return false
+	return true
+
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(viewer):
 		return
@@ -143,15 +163,19 @@ func _process(delta: float) -> void:
 			_impacts.erase(key)
 	_arc_left = maxf(0.0, _arc_left - delta)
 	if not viewer.controls_locked and is_visible_in_tree():
+		if not _hint_live(_hint): _hint_left = 0.0
 		if _hint_left > 0.0:
 			_hint_left = maxf(0.0, _hint_left - delta)
 			if _hint_left <= HINT_TIME - HINT_READ_TIME and not GameState.known_combat_marks.has(_hint):
 				GameState.known_combat_marks[_hint] = true
 		if _hint_left == 0.0:
 			_hint = &""
-			if not _hints.is_empty():
-				_hint = _hints.pop_front()
+			while not _hints.is_empty():
+				var next: StringName = _hints.pop_front()
+				if not _hint_live(next): continue
+				_hint = next
 				_hint_left = HINT_TIME
+				break
 	queue_redraw()
 
 
@@ -164,16 +188,18 @@ func _draw() -> void:
 		return
 	var camera := viewer.get_canvas_transform()
 	_draw_conditions(camera)
+	if not viewer.controls_locked: _draw_timing(camera)
+	var occupied: Array[Rect2] = []
 	for hit: Impact in _impacts.values():
-		_draw_hit(hit, camera)
+		_draw_hit(hit, camera, occupied)
 	if _trait_time>0 and not viewer.controls_locked:
-		var title: String = GearCraft.AFFIX[_trait_id][0]
+		var title := Loc.t(GearCraft.AFFIX[_trait_id][0])
 		var width := ceili(TEXT.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x)+27
 		var at := Vector2(8,61)
 		draw_rect(Rect2(at,Vector2(width,19)),Color("#211e2bef"))
 		draw_rect(Rect2(at,Vector2(2,19)),_trait_color)
 		draw_texture_rect_region(CombatMarks.ATLAS,Rect2(at+Vector2(4,1),Vector2(16,16)),CombatMarks.region(GearCraft.TRAIT_MARK[_trait_id]))
-		draw_string(TEXT,at+Vector2(22,14),Loc.t(title),HORIZONTAL_ALIGNMENT_LEFT,-1,12,_trait_color)
+		draw_string(TEXT,at+Vector2(22,14),title,HORIZONTAL_ALIGNMENT_LEFT,-1,12,_trait_color)
 	if _arc_left > 0.0 and not _arc_direction.is_zero_approx():
 		var center := camera * (viewer.global_position + Vector2(0, -18))
 		var r := 17.0 + (1.0 - _arc_left / ARC_TIME) * 4.0
@@ -184,14 +210,76 @@ func _draw() -> void:
 		draw_polyline(arc, CombatMarks.INK, 3)
 		draw_polyline(arc, CombatMarks.ROSE, 1)
 	if _hint != &"" and not viewer.controls_locked:
-		var words: String = CombatMarks.GUIDE[_hint]
+		var words := Loc.t(CombatMarks.GUIDE[_hint])
 		var width := ceili(TEXT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
 		draw_rect(Rect2(8, 41, width + 19, 15), Color("#201c29ee"))
 		_symbol(_hint, Vector2(10, 43))
-		draw_string(TEXT, Vector2(23, 52), Loc.t(words), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
+		draw_string(TEXT, Vector2(23, 52), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
 
 
-func _draw_hit(hit: Impact, camera: Transform2D) -> void:
+# Project once onto the HUD. A mine camera at half scale must not halve the
+# timing band, or make the moving cursor cover the success interval.
+func _draw_timing(camera: Transform2D) -> void:
+	var loading := viewer.reload_timer > 0 and viewer.reload_total > 0
+	if not loading and not viewer.swap_followup_ready(): return
+	var anchor := (camera * (viewer.global_position - Vector2(0,19))).round()
+	var bounds := get_viewport_rect()
+	if not bounds.has_point(anchor): return
+	var span := 42 if loading else 16
+	var at := Vector2(anchor.x - (span+16)/2,anchor.y-46)
+	if not loading:
+		at.x -= viewer.facing * 11
+		at.y -= 6
+	if at.y < 40: at.y = (camera * viewer.global_position).y + 6
+	at = at.clamp(Vector2(3,3),bounds.end-Vector2(span+20,18)).round()
+	var ready := not loading or viewer.perfect_reload_ready()
+	var ink := CombatMarks.GOLD if ready else (CombatMarks.ROSE if viewer._reload_jammed else CombatMarks.PAPER)
+	var key := "R" if loading else "X"
+	if UiFeedback.active_pad >= 0: key = "↑" if loading else "→"
+	draw_rect(Rect2(at+Vector2(1,0),Vector2(13,14)),CombatMarks.INK)
+	draw_rect(Rect2(at+Vector2(0,1),Vector2(15,12)),CombatMarks.INK)
+	draw_rect(Rect2(at+Vector2(1,1),Vector2(13,11)),ink if ready else Color("#514c5a"))
+	draw_rect(Rect2(at+Vector2(2,12),Vector2(11,1)),ink.darkened(0.38))
+	if loading and viewer._reload_jammed:
+		_symbol(&"jam",at+Vector2(2,1))
+	else:
+		draw_string(TEXT,at+Vector2(1,11),key,HORIZONTAL_ALIGNMENT_CENTER,13,12,CombatMarks.INK if ready else ink)
+	var start := at + Vector2(15,0)
+	if not loading:
+		var ratio := clampf(viewer._swap_combo_t / PlayerSide.Moves.SWAP_WINDOW,0,1)
+		draw_rect(Rect2(start,Vector2(16,14)),CombatMarks.INK)
+		_symbol(&"swap",start+Vector2(3,0))
+		draw_rect(Rect2(start+Vector2(1,11),Vector2(maxf(1,ceilf(13*ratio)),2)),CombatMarks.GOLD)
+		return
+	var track := start + Vector2(0,4)
+	var passed := roundi(40 * viewer.reload_progress())
+	draw_rect(Rect2(track-Vector2(1,2),Vector2(43,10)),CombatMarks.INK)
+	draw_rect(Rect2(track,Vector2(40,6)),Color("#484154"))
+	if passed > 0:
+		draw_rect(Rect2(track+Vector2(0,1),Vector2(passed,4)),CombatMarks.ROSE if viewer._reload_jammed else Color("#7bb9ca"))
+	if not viewer._reload_jammed:
+		var start_px := roundi(40 * PlayerSide.Moves.RELOAD_BEGIN)
+		var band_width := roundi(40 * PlayerSide.Moves.RELOAD_END) - start_px
+		draw_rect(Rect2(track+Vector2(start_px,-1),Vector2(band_width,8)),Color("#ffe7a5") if ready else Color("#d5994e"))
+		draw_rect(Rect2(track+Vector2(start_px,0),Vector2(band_width,6)),Color("#d49741") if ready else Color("#926235"))
+	draw_rect(Rect2(track+Vector2(passed-1,-2),Vector2(3,10)),CombatMarks.INK)
+	draw_rect(Rect2(track+Vector2(passed,-1),Vector2(1,8)),Color.WHITE)
+
+
+# In the arena a contact may sit directly inside the 40 × 48 hunter frame.
+# Keep the original vertical drift, but put its numbers beside the silhouette.
+func _clear_hunter(label: Rect2, camera: Transform2D) -> Vector2:
+	var frame := camera * Rect2(viewer.global_position - Vector2(20,48),Vector2(40,50))
+	if not label.intersects(frame.grow(2)): return label.position
+	var left := frame.position.x - label.size.x - 3
+	var right := frame.end.x + 3
+	var prefer_left := label.get_center().x < frame.get_center().x
+	if right + label.size.x > get_viewport_rect().end.x - 2: prefer_left = true
+	return Vector2(left if prefer_left and left >= 2 else right, label.position.y)
+
+
+func _draw_hit(hit: Impact, camera: Transform2D, occupied: Array[Rect2]) -> void:
+	if hit.on_player and hit.mark == &"swap" and viewer.swap_followup_ready(): return
 	var value := str(hit.amount) if hit.amount > 0 else ""
 	if value != "" and hit.healing:
 		value = "+" + value
@@ -211,7 +299,17 @@ func _draw_hit(hit: Impact, camera: Transform2D) -> void:
 	if p.x < width + 8:
 		left = false
 	p += Vector2(-width - 6 if left else 7, -above)
-	p = p.round()
+	var label := Rect2(p,Vector2(width,12))
+	var edge := get_viewport_rect().end - label.size - Vector2(2,2)
+	# Keep one number per actor, with a small number of separate lanes on a crowded hit.
+	for offset: int in [0,-13,-26,13,26]:
+		label.position = (p+Vector2(0,offset)).clamp(Vector2(2,2),edge)
+		label.position = _clear_hunter(label,camera).round()
+		if not occupied.any(func(r: Rect2): return r.intersects(label)):
+			occupied.append(label)
+			break
+		if offset==26 and not hit.on_player: return
+	p = label.position
 	var opacity := clampf((HIT_TIME - hit.age) / 0.14, 0, 1)
 	if with_mark:
 		_symbol(hit.mark, p, Color(1, 1, 1, opacity))
@@ -231,17 +329,22 @@ func _draw_conditions(camera: Transform2D) -> void:
 		if not enemy._active_boss_nodes.is_empty():
 			_draw_objectives(enemy, camera)
 		var head := enemy.to_global(Vector2(0, enemy.combat_bar_height()))
+		if is_instance_valid(enemy.arena_form):
+			head = enemy.melee_target(viewer.global_position) - Vector2(0,24)
 		var p := camera * head
 		if not get_viewport_rect().has_point(p):
 			continue
 		var states := enemy.combat_conditions()
-		if states.is_empty() or not _in_sight(enemy.global_position + Vector2(0, enemy._rest_y)):
+		var target := enemy.melee_target(viewer.global_position,-enemy._rest_y)
+		if states.is_empty() or not _in_sight(target):
 			continue
 		var id := enemy.get_instance_id()
 		var clocks: Dictionary = _enemy_clocks.get(id, {})
 		var next_clocks := {}
-		var x := roundf(p.x - (mini(2, states.size()) * CombatMarks.BADGE_STEP - 2) * 0.5)
-		var y := roundf(p.y) - 16
+		var row_width := mini(2, states.size()) * CombatMarks.BADGE_STEP - 2
+		var margin := 15.0 if states.has(&"opening") else 2.0
+		var x := clampf(roundf(p.x - row_width * 0.5),margin,get_viewport_rect().end.x-row_width-margin)
+		var y := maxf(1.0,roundf(p.y) - (23 if states.has(&"opening") else 18))
 		var slot := 0
 		for mark: StringName in states:
 			var fraction := CombatMarks.remaining_fraction(clocks, mark, states[mark])
@@ -249,18 +352,29 @@ func _draw_conditions(camera: Transform2D) -> void:
 			if slot >= 2:
 				continue
 			_symbol(mark, Vector2(x, y))
-			if mark == &"bleed":
+			if mark == &"opening":
+				var left := Vector2(roundf(p.x)-14,y+14)
+				left.x = clampf(left.x,1,get_viewport_rect().end.x-29)
+				_draw_window(left,28,enemy.opening_fraction())
+			elif mark == &"bleed":
 				var start := x + 5 - (enemy.bleed_stacks * 3 - 1) * 0.5
 				for stack in enemy.bleed_stacks:
 					draw_rect(Rect2(roundf(start) + stack * 3, y + 11, 2, 1), CombatMarks.ROSE)
 			else:
 				draw_rect(Rect2(x, y + 11, 10, 2), CombatMarks.INK)
-				draw_rect(Rect2(x + 1, y + 11, maxi(1, roundi(8 * fraction)), 1), CombatMarks.GOLD if mark == &"opening" else CombatMarks.PAPER)
+				draw_rect(Rect2(x + 1, y + 11, maxi(1, roundi(8 * fraction)), 1), CombatMarks.PAPER)
 			teach(mark, mark == &"opening")
 			slot += 1
 			x += CombatMarks.BADGE_STEP
 		active_clocks[id] = next_clocks
 	_enemy_clocks = active_clocks
+
+
+func _draw_window(at: Vector2, width: int, fraction: float) -> void:
+	var fill := maxi(1,ceili((width-2)*fraction))
+	draw_rect(Rect2(at,Vector2(width,4)),CombatMarks.INK)
+	draw_rect(Rect2(at+Vector2.ONE,Vector2(fill,2)),CombatMarks.GOLD)
+	draw_rect(Rect2(at+Vector2(fill,0),Vector2(1,4)),Color("#fff4cf"))
 
 
 func _draw_objectives(enemy: CaveEnemy, camera: Transform2D) -> void:

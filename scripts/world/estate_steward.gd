@@ -94,31 +94,31 @@ static func briefing(first: bool) -> Array[Dictionary]:
 	var pages: Array[Dictionary] = []
 	var reply := ""
 	var question := "离缴税还有些日子。咱们手里的钱够吗？"
-	var answer := "还差一些。您先过目，账上缺的这笔，得在月底前备好。"
+	var answer := "还差些，领主。第 %d 天收税，那之前得凑齐。" % EstateBusiness.next_tax_day()
 	if first:
-		question = "我刚把薇薇安接回来，您就守在门口。出什么事了？"
-		reply = "领主，教会的税单到了，月底就要来收。\n要是过了宽限期还交不上，庄园就保不住了。"
-		answer = "楼上有位藏家，专程来收那枚封渊晶核。\n您先过目，咱们再商量开个什么价。"
+		question = "您一直在这儿等我？怎么了？"
+		reply = "领主，教会第 %d 天来收税。欠税会先封一处设施或仓位。\n再过五天还没补齐，庄园也可能被查封。" % EstateBusiness.next_tax_day()
+		answer = "楼上有位藏家，专程为那枚封渊晶核而来。\n按行里的建议价起拍，什么时候落槌，您定。"
 	elif GameState.seen_ending:
 		question = "管家，最近庄园的生意怎么样？"
-		answer = "这段日子的收支我都记下了。往后赚来的钱，咱们可以自己安排了。"
+		answer = "这段日子的账都在这儿。往后每一笔进项，您想怎么花都行了。"
 	elif EstateBusiness.is_overdue():
-		question = "怎么楼上一个客人也没有？"
-		answer = "税款过了宽限期，教会叫停了拍卖。咱们得先到账本那儿补缴欠款。"
+		question = "楼上这么静，今天没人出价？"
+		answer = "宽限期过了，教会叫停了拍卖。得去二楼账房，打开账本补缴欠税。"
 	elif int(GameState.business.get("arrears",0)) > 0:
 		question = "教会肯再宽限几天吗？"
-		answer = "还在宽限期内。现钱不够的话，账本上也能选些藏品抵税。"
+		answer = "还在宽限期内。现钱不够，可以去账房选藏品抵税。"
 	elif EstateBusiness.funding_gap() == 0:
 		question = "这次的税款，咱们备齐了吗？"
-		answer = "够了，领主。我已经把这笔钱单独记出来了，您看看还剩多少能用。"
+		answer = "够了，领主。税款还在钱袋里，花钱时记得留足这一笔。"
 	elif EstateBusiness.tax_due_today():
 		question = "收税的人今天就到，钱凑齐了吗？"
 		answer = "还差一点。您可以先卖些散货，或用仓库里合适的藏品抵税。"
 	elif FirstDay.stage()=="done" and GameState.count_all_owned(FirstDay.EGG)>0:
-		answer = "还没凑齐。家具商愿出 %s 收那枚珐琅卵。若您舍不得卖，就再想想别的法子。" % GameState.format_money(GameState.merchant_buyback_price(FirstDay.EGG,"furniture"))
+		answer = "还差些。家具商肯出 %s 收那枚珐琅卵。您若想留着，咱们另想办法。" % GameState.format_money(GameState.merchant_buyback_price(FirstDay.EGG,"furniture"))
 	pages.append({"title":"庄园门廊","format":"dialogue","speaker":"领主","text":question,"next":"听管家说"})
 	if first:
-		pages.append(_line(reply, "咱们还有办法吗？"))
+		pages.append(_line(reply, "手头什么能卖？"))
 	pages.append(_line(answer, "查看收支"))
 	pages.append(ledger(first))
 	return pages

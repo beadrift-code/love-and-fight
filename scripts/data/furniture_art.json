@@ -1,6 +1,7 @@
 {
   "columns": 8,
   "cell": 48,
+  "commissions": ["furn_lark_cage", "furn_glacier_tree", "furn_glass_keep"],
   "items": [
     "furn_coffin_bed", "furn_oak_bed", "furn_silk_hammock", "furn_jelly_bed",
     "furn_gold_hoard_bed", "furn_prayer_cot", "furn_candelabra", "furn_chandelier",

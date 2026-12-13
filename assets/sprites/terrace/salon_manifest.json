@@ -1,0 +1,100 @@
+{
+  "scene": "Great Hall",
+  "reference_canvas": [
+    640,
+    360
+  ],
+  "sampling": "nearest",
+  "renderer": "res://scripts/ui/salon_stage.gd",
+  "palette": "midnight stained glass, garnet, candle gold, glacial blue",
+  "shared": [
+    "res://assets/sprites/terrace/residents.png",
+    "res://assets/sprites/terrace/works.png"
+  ],
+  "assets": [
+    {
+      "path": "res://assets/sprites/terrace/salon.png",
+      "size": [
+        1280,
+        720
+      ],
+      "role": "Night gallery and feast hall. Static back plate, native draw 640 x 360.",
+      "source": "OpenAI image generation based on the project's own terrace overlook and brasswork, resized to 1280x720.",
+      "alpha": false,
+      "sprites": 1,
+      "license": "Original project art or project-owned render. No external asset pack.",
+      "technical_checks_passed": true,
+      "sha256": "2505a042367e0186e1c0226c55d24649dbb0b5ad2c3f4a07929af01ca9ad8667"
+    },
+    {
+      "path": "res://assets/sprites/terrace/revel.png",
+      "size": [
+        1254,
+        1254
+      ],
+      "role": "Front table, lark cage, fountain and glass keep. Four independent regions, foot anchors in salon_stage and inventory_skin.",
+      "source": "OpenAI image generation with project terrace reference, transparent atlas.",
+      "alpha": true,
+      "sprites": 4,
+      "license": "Original project art or project-owned render. No external asset pack.",
+      "technical_checks_passed": true,
+      "sha256": "afa6d1d31cbdc297e7a83bfbed52899ffa464291cf8c93743bd2da8458f994d8"
+    },
+    {
+      "path": "res://assets/sprites/furniture/manor_isometric.png",
+      "size": [
+        2010,
+        1755
+      ],
+      "role": "Manor grid. Three additional 2:1 models, four rotations per piece. Projected floor pivots and alpha picking.",
+      "source": "Project mesh renderer tools/pixel_art/manor_models.py and manor_projection.py, legacy frames retained. Count here covers new frames only.",
+      "alpha": true,
+      "sprites": 12,
+      "license": "Original project art or project-owned render. No external asset pack.",
+      "technical_checks_passed": true,
+      "sha256": "b68ad46ee7154ad6da5a19249233a31af9bb93b0ce953dc4568af5b9744edb3f"
+    },
+    {
+      "path": "res://assets/sprites/furniture/furn_lark_cage.png",
+      "size": [
+        32,
+        48
+      ],
+      "role": "Independent 2x3 footprint in the side view. Bottom center.",
+      "source": "Native atlas slice and transparent padding from revel.png.",
+      "alpha": true,
+      "sprites": 1,
+      "license": "Original project art or project-owned render. No external asset pack.",
+      "technical_checks_passed": true,
+      "sha256": "003755565b3aae76cce580bca337479b29645d881ce08980bb7c440385ace600"
+    },
+    {
+      "path": "res://assets/sprites/furniture/furn_glacier_tree.png",
+      "size": [
+        32,
+        48
+      ],
+      "role": "Independent 2x3 footprint in the side view. Bottom center.",
+      "source": "Native atlas slice and transparent padding from revel.png.",
+      "alpha": true,
+      "sprites": 1,
+      "license": "Original project art or project-owned render. No external asset pack.",
+      "technical_checks_passed": true,
+      "sha256": "bf7f527e9070f4c48d2665327647104f567deb21ef1c6fc1ef66f6f1f2f4f0de"
+    },
+    {
+      "path": "res://assets/sprites/furniture/furn_glass_keep.png",
+      "size": [
+        32,
+        48
+      ],
+      "role": "Independent 2x3 footprint in the side view. Bottom center.",
+      "source": "Native atlas slice and transparent padding from revel.png.",
+      "alpha": true,
+      "sprites": 1,
+      "license": "Original project art or project-owned render. No external asset pack.",
+      "technical_checks_passed": true,
+      "sha256": "75f7a14a8e1c1958cd6afac23fe0638cc14a78dafa0f58f10dfac725530d81fe"
+    }
+  ]
+}

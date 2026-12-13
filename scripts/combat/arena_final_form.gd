@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/combat/arena_form_layers.gd"
 const BURST := preload("res://scripts/combat/arena_burst.gd")
 ## Transformed arena bosses share the timeline. Each move owns its attack geometry.
 
@@ -31,14 +31,14 @@ const PROFILES := {
 }
 const MOVES := {
 	Move.LOW_SWEEP: [0.64, 0.64, "大公爵 · 掠地回锋", "sfx_duke_draw", "sfx_duke_crescent"],
-	Move.FALLING_ROSE: [0.60, 0.86, "大公爵 · 坠月", "sfx_duke_draw", "sfx_heavy_hit"],
-	Move.PINCER: [0.63, 1.13, "蛛后 · 合爪", "sfx_beast_coil", "sfx_heavy_shatter"],
+	Move.FALLING_ROSE: [0.60, 0.86, "大公爵 · 坠月", "sfx_duke_draw", "sfx_arena_strike_blood"],
+	Move.PINCER: [0.63, 1.13, "蛛后 · 合爪", "sfx_brood_call", "sfx_arena_strike_silk"],
 	Move.WEB_RAIN: [0.60, 1.38, "蛛后 · 丝幕", "sfx_brood_call", "sfx_brood_web"],
-	Move.LEG_STAMPS: [0.47, 1.68, "蛛后 · 蛛足穿刺", "sfx_beast_coil", "sfx_heavy_shatter"],
+	Move.LEG_STAMPS: [0.47, 1.68, "蛛后 · 蛛足穿刺", "sfx_brood_call", "sfx_arena_strike_silk"],
 	Move.BLOOD_GATES: [0.55, 1.28, "大公爵 · 血门剑潮", "sfx_duke_draw", "sfx_duke_crescent"],
-	Move.MOON_HEW: [0.52, 1.28, "大公爵 · 血月处刑", "sfx_duke_draw", "sfx_heavy_hit"],
+	Move.MOON_HEW: [0.52, 1.28, "大公爵 · 血月处刑", "sfx_duke_draw", "sfx_arena_strike_blood"],
 	Move.RUNE_CEILING: [0.60, 1.44, "守坛骑士 · 符文天幕", "sfx_warden_draw", "sfx_warden_rune"],
-	Move.THUNDER_MARK: [0.51, 0.41, "守坛骑士 · 裁决雷柱", "sfx_storm_warning", "sfx_storm_strike"],
+	Move.THUNDER_MARK: [0.51, 0.41, "守坛骑士 · 裁决雷柱", "sfx_storm_warning", "sfx_arena_strike_storm"],
 }
 const MORPH := preload("res://scripts/combat/arena_form_morph.gd")
 const CLAW_RELOCKS := [0.26, 0.82]
@@ -113,9 +113,7 @@ func awaken(source: CaveEnemy, texture: Texture2D) -> void:
 	_tint = _profile.tint
 	_moves = _profile.moves
 	_room = Rect2(boss.arena_bounds.position - boss.global_position, boss.arena_bounds.size)
-	z_as_relative = false
-	z_index = 17
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_mount_layers(_draw_indicators)
 	_sprite = Sprite2D.new()
 	_sprite.texture = texture
 	_sprite.centered = false
@@ -133,6 +131,10 @@ func awaken(source: CaveEnemy, texture: Texture2D) -> void:
 
 func opening_left() -> float:
 	return maxf(0.0, _duration - elapsed) if beat == Beat.OPEN else 0.0
+
+
+func opening_fraction() -> float:
+	return clampf(opening_left()/maxf(0.001,_duration),0.0,1.0)
 
 
 func caption() -> String:
@@ -251,19 +253,19 @@ func _physics_process(delta: float) -> void:
 				else:
 					_expose_core()
 	_pose_art()
-	queue_redraw()
+	_refresh_layers(beat == Beat.OPEN)
 
 
 func _queue_followup(previous: float) -> void:
 	if move == Move.PINCER and previous < 0.30 and elapsed >= 0.30:
 		_plan_leg(_hunter_at(),elapsed + 0.55,elapsed)
-		AudioManager.play_sfx_at("sfx_beast_coil", to_global(_marks.back().box.get_center()), -5.0, 0.02)
+		AudioManager.play_sfx_at("sfx_brood_call", to_global(_marks.back().box.get_center()), -5.0, 0.02)
 	if move == Move.LEG_STAMPS:
 		for lock_at: float in CLAW_RELOCKS:
 			if previous < lock_at and elapsed >= lock_at:
 				var target := _hunter_at()
 				_plan_leg(target, elapsed + CLAW_WARNING, elapsed)
-				AudioManager.play_sfx_at("sfx_beast_coil", to_global(target), -6.0, 0.03)
+				AudioManager.play_sfx_at("sfx_brood_call", to_global(target), -6.0, 0.03)
 	elif move == Move.MOON_HEW and previous < HEW_RELOCK and elapsed >= HEW_RELOCK:
 		var target := _hunter_at()
 		_add_hew(target, _counter_side * 0.62, elapsed + HEW_WARNING, elapsed)
@@ -371,7 +373,8 @@ func _expose_core() -> void:
 	_shots.clear()
 	_marks.clear()
 	var at := core_near(global_position)
-	AudioManager.play_sfx_at("sfx_armor_break", at, -4.0, 0.03, 520.0)
+	_duration += _approach_time(at,CORE_RADIUS)
+	AudioManager.play_sfx_at("sfx_core_open", at, -4.0, 0.012, 600.0)
 	PhysicsFx.spawn_impact_sparks(boss.get_parent(), boss.tile_world, at, Vector2.UP, 9, _tint)
 
 
@@ -465,8 +468,8 @@ func _plan_gates() -> void:
 func _plan_hew() -> void:
 	var destination := clampf(_focus.x, -145.0, 145.0)
 	if absf(destination - _counter_x) > 14.0:
-		EnemyAttackCue.arena_burst(get_parent(), to_global(Vector2(_counter_x, -69)), EnemyAttackCue.ArenaBurst.BLOOD_GATE)
-		EnemyAttackCue.arena_burst(get_parent(), to_global(Vector2(destination, -69)), EnemyAttackCue.ArenaBurst.BLOOD_GATE)
+		for x: float in [_counter_x, destination]:
+			EnemyAttackCue.arena_burst(self, to_global(Vector2(x, -69)), EnemyAttackCue.ArenaBurst.BLOOD_GATE, Vector2.RIGHT, ART_Z)
 	_swoop(destination,0.29)
 	_add_hew(_focus, -_counter_side * 0.55, 0.08)
 
@@ -638,8 +641,8 @@ func _draw() -> void:
 	if boss.kind == STORM and beat != Beat.OPEN: _draw_totem_links()
 	if _charged_lane.has_area(): _draw_charged_lane()
 	if beat == Beat.WINDUP or beat == Beat.ACTIVE:
-		_draw_shot_marks()
-		for mark in _marks: _draw_hazard(mark)
+		for mark in _marks:
+			if mark.fired: _draw_impact(mark)
 		_draw_cast()
 	_draw_core()
 
@@ -716,7 +719,12 @@ func _time_before_release(delay: float) -> float:
 	return _duration - elapsed + delay if beat == Beat.WINDUP else delay - elapsed
 
 
-func _draw_shot_marks() -> void:
+func _draw_indicators() -> void:
+	if not is_instance_valid(boss): return
+	if beat == Beat.OPEN:
+		_core_ticks(_core_center().round(), CORE_RADIUS + 5.0, 5.0, Color(_tint, _core_light()))
+		return
+	if beat not in [Beat.WINDUP, Beat.ACTIVE]: return
 	for shot in _shots:
 		if shot.fired: continue
 		var pulse := WARNING.intensity(_time_before_release(shot.delay), 0.20)
@@ -724,28 +732,23 @@ func _draw_shot_marks() -> void:
 		var from := shot.path[0]
 		var to := shot.path[-1]
 		if move == Move.BLOOD_GATES:
-			glow_gate(from,pulse)
+			WARNING.oval(indicators, from, Vector2(8, 7), pulse)
 		var head := from.move_toward(to, 20.0)
-		WARNING.band(self, from, head, 10.0, pulse * 0.86)
+		WARNING.band(indicators, from, head, 10.0, pulse * 0.86)
 		if shot.cover:
-			WARNING.oval(self, to, Vector2(9, 5), pulse * 0.72)
-
-
-func _draw_hazard(mark: Hazard) -> void:
-	if not mark.fired:
+			WARNING.oval(indicators, to, Vector2(9, 5), pulse * 0.72)
+	for mark in _marks:
+		if mark.fired: continue
 		var lead := _duration + mark.delay if beat == Beat.WINDUP else mark.delay - mark.warned_at
 		if mark.warned_at <= 0.0 and beat == Beat.ACTIVE: lead = MOVES[move][0] + mark.delay
 		var pulse := WARNING.intensity(_time_before_release(mark.delay),lead)
-		if move == Move.THUNDER_MARK:
-			draw_rect(mark.box,Color("94e4ff",pulse*.12))
-			draw_rect(mark.box,Color("f4eded",pulse),false,1.5)
-			var foot := Vector2(mark.box.get_center().x,-4.0)
-			draw_arc(foot,mark.box.size.x*.45,PI,TAU,20,Color("82e2ff",pulse),2)
-		elif mark.axis.is_empty():
-			WARNING.area(self, mark.box, pulse)
+		if mark.axis.is_empty():
+			WARNING.area(indicators, mark.box, pulse)
 		else:
-			WARNING.band(self, mark.axis[0], mark.axis[1], mark.width, pulse)
-		return
+			WARNING.band(indicators, mark.axis[0], mark.axis[1], mark.width, pulse)
+
+
+func _draw_impact(mark: Hazard) -> void:
 	var fade := 1.0 - clampf((elapsed - mark.delay) / 0.31, 0.0, 1.0)
 	if fade <= 0.0: return
 	if not mark.axis.is_empty():
@@ -824,17 +827,13 @@ func _draw_core() -> void:
 	if beat == Beat.MORPH: return
 	var at := _core_center().round()
 	if beat == Beat.OPEN:
-		var light := smoothstep(0.0, 0.17, elapsed) * (0.85 + sin(elapsed * TAU * 2.0) * 0.15)
+		var light := _core_light()
 		ART.paint(self, boss.kind, 0, Rect2(at - Vector2(14, 14), Vector2(28, 28)), light * 0.78)
 		draw_circle(at, CORE_RADIUS + 6.0, Color(_tint, 0.19 * light))
 		draw_arc(at, CORE_RADIUS, 0, TAU, 24, Color(_tint.lightened(0.55), light), 2.0)
-		for side: float in [-1.0, 1.0]:
-			var corner := at + Vector2(side * (CORE_RADIUS + 5.0), 0)
-			draw_line(corner - Vector2(0, 5), corner + Vector2(0, 5), Color(_tint, light), 2.0)
 	else:
 		draw_arc(at, CORE_RADIUS - 3.0, 0.24, PI - 0.24, 12, Color(_tint, 0.33), 1.0)
 
 
-func glow_gate(at: Vector2, pulse: float) -> void:
-	BURST.glow(self,at,Vector2(38,36),_tint,pulse)
-	draw_arc(at,9,0,TAU,12,Color("ffb284",pulse),2)
+func _core_light() -> float:
+	return smoothstep(0.0, 0.17, elapsed) * (0.85 + sin(elapsed * TAU * 2.0) * 0.15)

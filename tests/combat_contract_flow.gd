@@ -142,7 +142,7 @@ func _loadout() -> void:
 	GameState.equip_slots.primary = ItemInstance.create("wpn_lbow_t1_yew")
 	GameState.primary_mag = {"ammo_id":"ammo_arrow","count":0}
 	_check(GameState.restock_entries().filter(func(entry):return entry.id=="ammo_arrow").size()==1 and not GameState.restock_quote().ok,"Two bows share one supply line")
-	for pair in [[1,3,140],[2,3,170],[3,3,200],[4,3,212],[6,1,236],[1,6,110]]:
+	for pair in [[1,3,28],[2,3,68],[3,3,130],[4,3,206],[6,1,218],[1,6,27]]:
 		var res := ItemDB.ranked_hit(200,10,pair[0],pair[1],100,100,pair[0],pair[1])
 		_check(res.flesh_dmg == pair[2],"Rank and armor combine once " + str(pair))
 	var broken := ItemDB.ranked_hit(200,10,1,3,0,100,1,0)
@@ -151,6 +151,8 @@ func _loadout() -> void:
 
 func _skills() -> void:
 	GameState.reset_new_game()
+	# Keep the native skill checks independent of the starting hunter coat's +4% critical chance.
+	GameState.equip_slots.armor = null
 	GameState.equip_slots.primary = null
 	_check(GameState.equipped_weapon.is_empty() and GameState.active_weapon_data().is_empty() and Moves.rows({}).size() == 4,"Unarmed slot and move list never offer a free sword")
 	_check(WeaponVfx.strike_for("crossbow")==WeaponVfx.Strike.FLETCH and WeaponVfx.strike_for("handcannon")==WeaponVfx.Strike.SHOT,"Ranged impacts use the correct atlas")
@@ -253,6 +255,12 @@ func _field() -> void:
 	_move_key(KEY_K,true)
 	_move_key(KEY_K,false)
 	_check(raid.pause_modal._moves.visible and get_tree().paused and p.controls_locked,"K opens and pauses the live raid")
+	await _capture("weapon-core.png")
+	_check(_press(raid.pause_modal._moves,"进阶"),"Advanced moves are accessible from the short list")
+	await _capture("weapon-advanced.png")
+	_check(_press(raid.pause_modal._moves,"查看副手"),"Secondary keeps its own move set")
+	_check(_press(raid.pause_modal._moves,"常用"),"Return to basic moves without closing the pause menu")
+	await _capture("weapon-secondary.png")
 	_move_key(KEY_K,true)
 	_move_key(KEY_K,false)
 	_check(not raid.pause_modal.visible and not get_tree().paused and not p.controls_locked,"K resumes the same raid")

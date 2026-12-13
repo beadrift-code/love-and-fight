@@ -8,12 +8,13 @@ const AURAS := {
 	"find_royal_orrery": {"stat":"mine_bonus", "value":0.05, "label":"星轨校准 · 采掘速度 +5%"},
 	"find_founder_watch": {"stat":"repair_discount", "value":0.05, "label":"工时铭刻 · 维修费 −5%"},
 	"find_rift_goblet": {"stat":"heal_bonus", "value":0.06, "label":"守坛圣酿 · 药品治疗量 +6%"},
-	"find_fossil_heart": {"stat":"stamina_regen_bonus", "value":0.05, "label":"古脉回声 · 耐力恢复 +5%"},
+	"find_fossil_heart": {"stat":"stamina_regen_bonus", "value":0.05, "label":"古脉回声 · 体力恢复 +5%"},
 	"find_oldmoon_astrolabe": {"stat":"fog_radius_bonus", "value":0.10, "label":"旧月航线 · 探图半径 +10%"},
 	"find_last_chime": {"stat":"insure_discount", "value":0.05, "label":"终祷余音 · 投保费 −5%"},
 	"find_homeward_musicbox": {"stat":"carry_bonus", "value":1.5, "label":"归航小调 · 负重上限 +1.5 kg"},
 }
-const OTHER_EXHIBITS := ["relic_idol", "relic_chalice", "relic_abyss_core"]
+const OTHER_EXHIBITS := ["relic_idol", "relic_chalice", "relic_abyss_core", FirstDay.EGG]
+const EGG_EFFECT := "冰窖旧藏 · 薇薇安的房间舒适度 +10"
 
 const BARTERS := {
 	"smith_fasteners": {"merchant":"smith", "needs":{"find_cotter_pin":2, "find_washer_stack":1}, "out":"item_lockpick", "qty":2},

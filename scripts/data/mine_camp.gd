@@ -6,9 +6,13 @@ const MIN_CARGO_VALUE := 80
 const KIT_PRICE := 65
 
 
+static func cargo_limit() -> int:
+	return 1 + 2 * EstateBusiness.level("winch")
+
+
 static func cargo_remaining() -> int:
 	var used: int = 0 if GameState.raid_shipment.is_empty() else 1 + GameState.raid_shipment.get("earlier",[]).size()
-	return maxi(0,1+2*EstateBusiness.level("winch")-used)
+	return maxi(0,cargo_limit()-used)
 
 
 static func offer(item: ItemInstance) -> Dictionary:
@@ -19,9 +23,9 @@ static func offer(item: ItemInstance) -> Dictionary:
 	var space := 0
 	for place in places: space += int(place.count)
 	var problem := ""
-	if cargo_remaining()==0: problem = "本趟货位已用"
+	if cargo_remaining()==0: problem = "本趟货位已用完"
 	elif value < MIN_CARGO_VALUE: problem = "整组货值须达 " + GameState.format_money(MIN_CARGO_VALUE)
-	elif space < item.count: problem = "庄园还需收下 %d 件的空间" % (item.count-space)
+	elif space < item.count: problem = "庄园仓库还差 %d 件的位置" % (item.count-space)
 	elif GameState.gold < POSTAGE: problem = "运费差 " + GameState.format_money(POSTAGE-GameState.gold)
 	return {"ok":problem.is_empty(),"msg":problem,"id":item.def_id,"uid":item.uid,"count":item.count,
 		"value":value,"places":places,"physical":item.to_dict()}
@@ -42,6 +46,7 @@ static func dispatch(item: ItemInstance, displayed: Dictionary) -> Dictionary:
 		receipt.earlier = earlier
 	GameState.raid_shipment = receipt
 	# A shipment is separate from the finds the player carries through an exit.
+	if item.def_id==GameState.Finale.SCORE and item.raid_count>0: GameState.finale.guild_cache=true
 	item.raid_count = 0
 	StashCases.deliver(GameState.backpack,item,GameState.stash,quote.places)
 	GameState.add_gold(-POSTAGE)

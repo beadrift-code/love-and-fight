@@ -1,10 +1,11 @@
-extends Node2D
+extends "res://scripts/combat/arena_form_layers.gd"
 const BURST := preload("res://scripts/combat/arena_burst.gd")
 ## Stationary second form. Every spawn and warning uses the same local coordinates.
 
 enum Beat { GROW, RAIN_WARNING, RAIN, ROOT_WARNING, ROOT_SWEEP, FAN_WARNING, FAN, OPEN }
 
 const OPEN_TIME := 1.84
+var _open_duration := OPEN_TIME
 const MORPH := preload("res://scripts/combat/arena_form_morph.gd")
 const DURATIONS := [MORPH.DURATION, 0.60, 1.15, 0.53, 0.51, 0.43, 1.60, OPEN_TIME]
 const RAIN_INTERVAL := 0.19
@@ -59,9 +60,7 @@ func awaken(source: CaveEnemy, texture: Texture2D) -> void:
 	boss = source
 	_room = Rect2(boss.arena_bounds.position - boss.global_position, boss.arena_bounds.size)
 	_read_brick_shelves()
-	z_as_relative = false
-	z_index = 17
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_mount_layers(_draw_indicators)
 	_tower = Sprite2D.new()
 	_tower.texture = texture
 	_tower.z_as_relative = false
@@ -76,7 +75,11 @@ func awaken(source: CaveEnemy, texture: Texture2D) -> void:
 
 
 func opening_left() -> float:
-	return maxf(0.0, OPEN_TIME - elapsed) if beat == Beat.OPEN else 0.0
+	return maxf(0.0, _open_duration - elapsed) if beat == Beat.OPEN else 0.0
+
+
+func opening_fraction() -> float:
+	return clampf(opening_left()/maxf(0.001,_open_duration),0.0,1.0)
 
 
 func caption() -> String:
@@ -129,10 +132,10 @@ func _physics_process(delta: float) -> void:
 			if volley_count < _fan_rows.size() and elapsed >= volley_count * ORBIT_INTERVAL:
 				_spout_fans(volley_count)
 				volley_count += 1
-	if elapsed >= DURATIONS[beat]:
+	if elapsed >= _beat_length():
 		_enter_beat(_next_beat())
 	_pose_tower()
-	queue_redraw()
+	_refresh_layers(beat == Beat.OPEN)
 
 
 func _next_beat() -> Beat:
@@ -149,6 +152,10 @@ func _next_beat() -> Beat:
 		Beat.ROOT_SWEEP:
 			return Beat.OPEN if _fan_first else Beat.FAN_WARNING
 		_: return (beat+1) as Beat
+
+
+func _beat_length() -> float:
+	return _open_duration if beat==Beat.OPEN else float(DURATIONS[beat])
 
 
 func _enter_beat(next: Beat) -> void:
@@ -168,7 +175,7 @@ func _enter_beat(next: Beat) -> void:
 			_plan_root_ledge()
 			AudioManager.play_sfx_at("sfx_colossus_draw", global_position, -4.0, 0.03)
 		Beat.ROOT_SWEEP:
-			AudioManager.play_sfx_at("sfx_land_heavy", global_position, -2.0, 0.035)
+			AudioManager.play_sfx_at("sfx_arena_strike_spore", global_position, -3.5, 0.035, 640.0)
 			PhysicsFx.spawn_dust_burst(boss.get_parent(), boss.tile_world, global_position, Vector2.UP, 12)
 			Fx.directional_shake(get_tree(), Vector2.UP, 8.2, 0.23)
 		Beat.FAN_WARNING:
@@ -176,8 +183,9 @@ func _enter_beat(next: Beat) -> void:
 			AudioManager.play_sfx_at("sfx_armor_graze", to_global(_mouth(_orbit_side)), -4.0, 0.028)
 		Beat.OPEN:
 			clear_spores()
+			_open_duration = OPEN_TIME + _approach_time(core_near(to_global(_hunter_body())),CORE_RADIUS)
 			cycle += 1
-			AudioManager.play_sfx_at("sfx_armor_break", global_position, -3.0, 0.03)
+			AudioManager.play_sfx_at("sfx_core_open", core_near(to_global(_hunter_body())), -4.0, 0.012, 600.0)
 			for core: Vector2 in CORE_OFFSETS:
 				PhysicsFx.spawn_impact_sparks(boss.get_parent(), boss.tile_world, to_global(core), Vector2.UP, 7, FAN_COLOR)
 
@@ -410,7 +418,7 @@ func _hit_roots() -> void:
 
 
 func _pose_tower() -> void:
-	var t := clampf(elapsed / DURATIONS[beat], 0.0, 1.0)
+	var t := clampf(elapsed / _beat_length(), 0.0, 1.0)
 	var lift := MORPH.reveal(elapsed) if beat == Beat.GROW else 1.0
 	var size := _tower.texture.get_size()
 	_tower.scale = Vector2(lerpf(0.82, 1.0, lift), lerpf(0.12, 1.0, lift))
@@ -471,21 +479,33 @@ func _atlas(row: int, frame: int, area: Rect2, ink := Color.WHITE) -> void:
 	draw_texture_rect_region(ORBIT_ART, area, Rect2(Vector2(posmod(frame, 4), row) * CELL, CELL), ink)
 
 
+func _draw_indicators() -> void:
+	if not is_instance_valid(boss): return
+	match beat:
+		Beat.RAIN_WARNING: _draw_rain_warning(DURATIONS[beat] - elapsed)
+		Beat.RAIN: _draw_rain_warning(-elapsed)
+		Beat.ROOT_WARNING:
+			var pulse := WARNING.intensity(DURATIONS[beat] - elapsed)
+			WARNING.area(indicators, _root_bounds(), pulse)
+			WARNING.area(indicators, _root_ledge, pulse)
+		Beat.FAN_WARNING: _draw_fan_warning(DURATIONS[beat] - elapsed)
+		Beat.FAN: _draw_fan_warning(-elapsed)
+		Beat.OPEN:
+			var progress := clampf(elapsed / _open_duration, 0.0, 1.0)
+			for core: Vector2 in CORE_OFFSETS:
+				_core_ticks(core, CORE_RADIUS + 4.0, 4.0, Color("#c7f993", _core_shine(progress)))
+
+
 func _draw() -> void:
-	if boss == null: return
-	var progress := clampf(elapsed / DURATIONS[beat], 0.0, 1.0)
+	if not is_instance_valid(boss): return
+	var progress := clampf(elapsed / _beat_length(), 0.0, 1.0)
 	match beat:
 		Beat.RAIN_WARNING:
-			_draw_rain_warning(DURATIONS[beat] - elapsed)
 			_draw_crown_charge(_mouth(_rain_side), progress, false)
 			BURST.gather(self,boss.kind,_mouth(_rain_side),progress,false)
 		Beat.RAIN:
-			_draw_rain_warning(-elapsed)
 			_draw_crown_charge(_mouth(_rain_side), maxf(0.0, 1.0 - elapsed * 2.6), false)
 		Beat.ROOT_WARNING:
-			var pulse := WARNING.intensity(DURATIONS[beat] - elapsed)
-			WARNING.area(self, _root_bounds(), pulse)
-			WARNING.area(self, _root_ledge, pulse)
 			for side: float in [-1.0,1.0]:
 				var limit := _room.end.x if side>0.0 else -_room.position.x
 				for i in 12:
@@ -499,11 +519,9 @@ func _draw() -> void:
 		Beat.ROOT_SWEEP:
 			_draw_root_sweep(progress)
 		Beat.FAN_WARNING:
-			_draw_fan_warning(DURATIONS[beat] - elapsed)
 			_draw_crown_charge(_mouth(_orbit_side), progress, true)
 			_draw_crown_charge(_mouth(-_orbit_side), progress * 0.66, true)
 		Beat.FAN:
-			_draw_fan_warning(-elapsed)
 			var kick := _fan_recoil()
 			var side := _orbit_side if volley_count < 3 else -_orbit_side
 			var mouth := _mouth(side)
@@ -540,11 +558,11 @@ func _draw_rain_warning(first_wave_left: float) -> void:
 		var pulse := WARNING.intensity(remaining, 0.20)
 		if pulse > 0.0:
 			for drop in _rain_rows[i]:
-				WARNING.oval(self, drop - Vector2(0, 4), Vector2(9, 7), pulse)
+				WARNING.oval(indicators, drop - Vector2(0, 4), Vector2(9, 7), pulse)
 		if i in [1, 2] and _rain_shelf.has_area():
 			var eave := Rect2(Vector2(_rain_shelf.position.x, _rain_shelf.end.y - 2.0),
 				Vector2(_rain_shelf.size.x, 12.0))
-			WARNING.area(self, eave, WARNING.intensity(remaining, 0.28))
+			WARNING.area(indicators, eave, WARNING.intensity(remaining, 0.28))
 
 
 func _draw_fan_warning(first_wave_left: float) -> void:
@@ -554,9 +572,9 @@ func _draw_fan_warning(first_wave_left: float) -> void:
 		for shot: OrbitalShot in _fan_rows[row]:
 			if shot.preview.size() < 2: continue
 			var aim := shot.preview[0].move_toward(shot.preview[1], 15.0)
-			WARNING.band(self, shot.preview[0], aim, 9.0, pulse)
+			WARNING.band(indicators, shot.preview[0], aim, 9.0, pulse)
 			var index := mini(4, shot.preview.size() - 1)
-			WARNING.oval(self, shot.preview[index], Vector2(7, 5), pulse * 0.8)
+			WARNING.oval(indicators, shot.preview[index], Vector2(7, 5), pulse * 0.8)
 
 
 func _draw_crown_charge(mouth: Vector2, amount: float, orbital: bool) -> void:
@@ -576,21 +594,22 @@ func _core_open(progress: float) -> float:
 	return smoothstep(0.0, 0.11, progress) * (1.0 - smoothstep(0.84, 1.0, progress))
 
 
+func _core_shine(progress: float) -> float:
+	return (0.85 + sin(progress * TAU * 2.0) * 0.15) * _core_open(progress)
+
+
 func _draw_cores(progress: float) -> void:
 	if beat == Beat.GROW: return
 	for core: Vector2 in CORE_OFFSETS:
 		if beat == Beat.OPEN:
 			var opening := _core_open(progress)
-			var shine := (0.85 + sin(progress * TAU * 2.0) * 0.15) * opening
+			var shine := _core_shine(progress)
 			for side: float in [-1.0, 1.0]:
 				var plate := core + Vector2(side * (5.0 + opening * 13.0), -4.0 - opening * 6.0)
 				_atlas(2, 1 if side < 0 else 2, Rect2(plate - Vector2(9, 11), Vector2(18, 20)),
 					Color(0.75, 0.83, 0.72, 0.84))
 			draw_circle(core, CORE_RADIUS + 4.0, Color("#f0ff94", 0.24))
 			draw_arc(core, CORE_RADIUS, 0.0, TAU, 20, Color("#efffc4", shine), 2.0)
-			for side: float in [-1.0, 1.0]:
-				var at := core + Vector2(side * (CORE_RADIUS + 4.0), 0.0)
-				draw_line(at - Vector2(0, 4), at + Vector2(0, 4), Color("#c7f993", shine), 2.0)
 		else:
 			draw_circle(core, CORE_RADIUS, Color("#20261c", 0.71))
 			draw_arc(core, CORE_RADIUS, 0.18, 2.96, 8, Color("#a39751"), 2.0)

@@ -1,6 +1,8 @@
 class_name WeaponTransferPanel
 extends ColorRect
 
+const GearUI := preload("res://scripts/ui/gear_ui.gd")
+
 signal applied(message: String)
 
 var _source: ItemInstance
@@ -32,17 +34,17 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := InventorySkin.panel()
+	var panel := GearUI.panel()
 	center.add_child(panel)
 	panel.custom_minimum_size.x = 474
 	var body := InventorySkin.column(panel, 5)
 	var header := InventorySkin.row(body, 5)
-	_title = InventorySkin.heading(header, "primary", "配件移装")
+	_title = GearUI.title(header, "primary", "配件移装")
 	_title.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_close = InventorySkin.action(header, "×", dismiss)
+	_close = GearUI.action(header, "×", dismiss)
 	_close.tooltip_text = "返回 · Esc"
 	_close.accessibility_name = "返回"
-	InventorySkin.rule(body)
+	GearUI.rule(body)
 	var weapons := InventorySkin.row(body, 8)
 	_weapon_card(weapons, false)
 	InventorySkin.label(weapons, "→", InventorySkin.GOLD)
@@ -52,20 +54,22 @@ func _ready() -> void:
 	_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ammo = InventorySkin.label(body, "", InventorySkin.GOLD)
 	_ammo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	InventorySkin.rule(body)
+	GearUI.rule(body)
 	var foot := InventorySkin.row(body)
 	_notice = InventorySkin.label(foot, "", InventorySkin.SILVER)
 	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_apply = InventorySkin.action(foot, "移装", _commit, true)
+	_apply = GearUI.action(foot, "移装", _commit, true)
 	_apply.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_apply.custom_minimum_size.x = 88
+	InventorySkin.menu_caption(_apply)
 
 
 func _weapon_card(parent: Control, receiver: bool) -> void:
 	var plate := PanelContainer.new()
 	parent.add_child(plate)
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	plate.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.WELL, InventorySkin.LINE, 6, 4))
+	plate.add_theme_stylebox_override("panel", InventorySkin.flat(GearUI.RECESS, GearUI.SEAM, 6, 4))
 	var stack := InventorySkin.column(plate, 2)
 	var header := InventorySkin.row(stack)
 	var title := InventorySkin.label(header, "接收武器" if receiver else "原武器", InventorySkin.MUTED)
@@ -81,7 +85,7 @@ func _weapon_card(parent: Control, receiver: bool) -> void:
 		_picker.fit_to_longest_item = false
 		_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_picker.accessibility_name = "选择接收配件的武器"
-		_picker.add_theme_stylebox_override("normal", InventorySkin.flat(InventorySkin.TILE, InventorySkin.LINE, 5, 2))
+		GearUI.style_key(_picker)
 		_picker.item_selected.connect(_select)
 	else:
 		_from_art = art
@@ -177,7 +181,7 @@ func _part_card(slot: String) -> void:
 	var plate := PanelContainer.new()
 	_parts.add_child(plate)
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	plate.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.WELL, InventorySkin.SAFE.darkened(0.4) if moving else InventorySkin.LINE, 4, 3))
+	plate.add_theme_stylebox_override("panel", InventorySkin.flat(GearUI.RECESS, InventorySkin.SAFE.darkened(0.4) if moving else GearUI.SEAM, 4, 3))
 	var row := InventorySkin.row(plate, 3)
 	InventorySkin.picture(row, InventorySkin.item_preview(id), Vector2(31, 32), def.desc)
 	var info := InventorySkin.column(row, 1)

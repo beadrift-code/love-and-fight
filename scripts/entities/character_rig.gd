@@ -12,13 +12,20 @@ signal footfall
 const STRIDE_PIXELS := 48.0
 const BODY := preload("res://assets/sprites/characters/hunter_layers.png")
 const SHIRT_UNDER_HELMET := 7
-const HEADLAMP_HELMETS := ["helm_t1_miner", "helm_iron_sallet"]
-# Both helmet designs paint the lens in the same 2 × 2 pixel cluster.
+const HEADLAMP_HELMETS := ["helm_t1_miner", "helm_iron_sallet", "helm_guild_quartz", "helm_guild_deep"]
+# The mining helmets paint the lens in the same 2 × 2 pixel cluster.
 const HEADLAMP_LENS := Vector2(28.5, 8.5)
 const CAVE_ACTOR_MATERIAL := preload("res://scripts/effects/materials/cave_actor.tres")
 const GEAR := preload("res://assets/sprites/characters/hunter_held.png")
 const HELD_ANCHORS := preload("res://scripts/data/held_weapon_anchors.json")
 const SUPPLIES := ["item_torch", "item_platform", "item_bomb", "pot_heal"]
+const GUILD_WEAR := {
+	Part.HELMET: preload("res://assets/sprites/characters/guild_helmet.png"),
+	Part.PLATE: preload("res://assets/sprites/characters/guild_armor.png"),
+	Part.GAITERS: preload("res://assets/sprites/characters/guild_legs.png")
+}
+const SLEEVES := preload("res://assets/sprites/characters/worn_sleeves.png")
+const GUILD_SLEEVES := preload("res://assets/sprites/characters/guild_sleeves.png")
 const WEAR := {
 	Part.HELMET: preload("res://assets/sprites/characters/worn_helmet.png"),
 	Part.PLATE: preload("res://assets/sprites/characters/worn_armor.png"),
@@ -55,6 +62,8 @@ var front_arm := Node2D.new()
 var _upper_arm := Node2D.new()
 var _edge_sheen := ShaderMaterial.new()
 var _sleeve := Sprite2D.new()
+var _upper_sleeve := Sprite2D.new()
+var _hook_sleeve := Sprite2D.new()
 var held_spr := Sprite2D.new()
 var hand_socket := Node2D.new()
 var muzzle_socket := Marker2D.new()
@@ -134,6 +143,11 @@ func _ready() -> void:
 	_gait.hide()
 	_body_art.move_child(_gait, _layers[Part.LEGS].get_index())
 	_body_art.move_child(_layers[Part.BAG], 0)
+	# A skirt must cover the tops of the knees, just like the procedural walk.
+	_body_art.move_child(_layers[Part.GAITERS], _layers[Part.SHIRT].get_index())
+	# Keep the old pose indices for saved clothing and search gestures.
+	_layers[Part.HAT].hide()
+	_layers[Part.COAT].hide()
 	_mantle.install(_body_art)
 	_detail.mount(_body_art)
 	for part in [Part.LEGS,Part.COAT,Part.HAT,Part.HELMET,Part.PLATE,Part.BAG,Part.RIG,Part.GAITERS]:
@@ -144,12 +158,16 @@ func _ready() -> void:
 	_edge_sheen.shader = preload("res://scripts/effects/weapon_sheen.gdshader")
 	body_root.add_child(front_arm)
 	front_arm.add_child(_arm_sprite(0, Vector2(-2, -16)))
-	_sleeve.texture = preload("res://assets/sprites/characters/worn_sleeves.png")
-	_sleeve.hframes = _sleeve.texture.get_width() / 20
-	_sleeve.centered = false
-	_sleeve.position = Vector2(-2, -6)
-	_sleeve.material = _fabric(true,Vector2(20,14))
 	front_arm.add_child(_sleeve)
+	_upper_arm.add_child(_upper_sleeve)
+	_hook_arm.add_child(_hook_sleeve)
+	_sleeve.material = _fabric(true,Vector2(20,14))
+	for sleeve in [_sleeve,_upper_sleeve,_hook_sleeve]:
+		sleeve.material = _sleeve.material
+		sleeve.texture = SLEEVES
+		sleeve.hframes = SLEEVES.get_width() / 20
+		sleeve.centered = false
+		sleeve.position = Vector2(-2,-6)
 	front_arm.add_child(hand_socket)
 	hand_socket.position = Vector2(12, 0)
 	hand_socket.add_child(held_spr)
@@ -193,17 +211,29 @@ func _update_equipment() -> void:
 	var armor: ItemInstance = GameState.equip_slots.get("armor")
 	var helmet: ItemInstance = GameState.equip_slots.get("helmet")
 	var greaves: ItemInstance = GameState.equip_slots.get("legs")
-	_layers[Part.COAT].visible = armor != null and armor.def_id == "arm_hunter_coat"
-	_layers[Part.HAT].visible = helmet != null and helmet.def_id == "helm_leather"
-	_wear(Part.HELMET, helmet, "helm_leather")
+	_wear(Part.HELMET, helmet)
 	var shirt := _layers[Part.SHIRT]
-	shirt.frame_coords = Vector2i(shirt.frame_coords.x, SHIRT_UNDER_HELMET if _layers[Part.HELMET].visible else Part.SHIRT)
-	_wear(Part.PLATE, armor, "arm_hunter_coat")
+	var fitted := helmet != null and helmet.def_id != "helm_leather"
+	shirt.frame_coords = Vector2i(shirt.frame_coords.x, SHIRT_UNDER_HELMET if fitted else Part.SHIRT)
+	_wear(Part.PLATE, armor)
 	_wear(Part.GAITERS, greaves)
 	_wear(Part.BAG, GameState.equip_slots.get("bag"))
 	_wear(Part.RIG, GameState.equip_slots.get("rig"))
-	_sleeve.visible = _layers[Part.PLATE].visible
-	_sleeve.frame = _layers[Part.PLATE].frame_coords.y
+	var coat := _layers[Part.PLATE]
+	for sleeve in [_sleeve,_upper_sleeve,_hook_sleeve]:
+		sleeve.visible = coat.visible
+		if coat.visible: sleeve.frame = coat.frame_coords.y
+	_detail.equip(helmet,armor,_joint_row(Part.PLATE))
+	_gait.boot_row = _joint_row(Part.GAITERS)
+	_gait.sleeve = _sleeve if coat.visible else null
+
+
+# Trim and motion atlases store the original bank first, then the guild rows.
+func _joint_row(part: int) -> int:
+	var sprite := _layers[part]
+	if not sprite.visible: return -1
+	var offset := 0 if sprite.texture == WEAR[part] else int(WEAR[part].get_height() / 48)
+	return offset + sprite.frame_coords.y
 
 
 func _fabric(metal: bool, pixels := Vector2(40,48)) -> ShaderMaterial:
@@ -215,18 +245,25 @@ func _fabric(metal: bool, pixels := Vector2(40,48)) -> ShaderMaterial:
 	return fabric
 
 
-func _wear(part: int, item: ItemInstance, base_item := "") -> void:
+func _wear(part: int, item: ItemInstance) -> void:
 	var piece := _layers[part]
-	piece.visible = item != null and item.def_id != base_item
+	piece.visible = item != null
 	if piece.visible:
 		var def := ItemDB.get_item(item.def_id)
-		var row := int(def.get("wear_row", clampi(int(def.get("rarity", 1)), 1, 6) - 1))
-		# High-grade gear catches the light without recolouring the entire outfit.
-		var glint := pow(maxf(0.0,sin(_time*3.4 + part*.7)),6.0)
-		piece.modulate = Color.WHITE
-		if item.quality >= 5:
-			var reflected := Color(1.6,1.28,1.06) if item.quality == 5 else Color(1.62,1.10,1.26)
-			piece.modulate = Color.WHITE.lerp(reflected,glint)
+		var guild := def.has("guild_row")
+		var row := int(def.guild_row if guild else def.get("wear_row",clampi(int(def.get("rarity",1)),1,6)-1))
+		var atlas: Texture2D = GUILD_WEAR[part] if guild else WEAR[part]
+		if piece.texture != atlas:
+			var pose := piece.frame_coords.x
+			piece.frame = 0
+			piece.texture = atlas
+			piece.vframes = atlas.get_height()/48
+			piece.frame_coords = Vector2i(pose,0)
+			if part == Part.PLATE:
+				for sleeve in [_sleeve,_upper_sleeve,_hook_sleeve]:
+					sleeve.frame = 0
+					sleeve.texture = GUILD_SLEEVES if guild else SLEEVES
+					sleeve.hframes = sleeve.texture.get_width()/20
 		var rank := item.quality if item.searched else 0
 		if piece.get_meta("rank",0) != rank:
 			piece.set_meta("rank",rank)
@@ -234,7 +271,10 @@ func _wear(part: int, item: ItemInstance, base_item := "") -> void:
 			if part==Part.PLATE: _sleeve.material.set_shader_parameter("grade",float(rank))
 		if piece.frame_coords.y != row or piece.get_meta("fabric_id","") != item.def_id:
 			piece.set_meta("fabric_id",item.def_id)
-			var soft := part in [Part.RIG,Part.BAG] or item.def_id in ["helm_t2_hood","arm_t1_leather","arm_t1_padded","arm_t3_spider","arm_t4_bloodcoat","legs_t1_cloth","legs_t1_leather","legs_t2_scout","legs_t3_spider","legs_t4_wind"]
+			if part==Part.GAITERS:
+				_gait.dyes = def.get("dyes",[])
+				_gait.plated = def.get("cut","")=="heavy"
+			var soft: bool = def.get("cut","")=="light" or part in [Part.RIG,Part.BAG] or item.def_id in ["helm_t2_hood","arm_t1_leather","arm_t1_padded","arm_t3_spider","arm_t4_bloodcoat","legs_t1_cloth","legs_t1_leather","legs_t2_scout","legs_t3_spider","legs_t4_wind"]
 			var tint := Color("ffbf7f") if soft else (Color("ffd099") if int(def.get("rarity",1))>=5 else Color("b9e6ff"))
 			piece.material.set_shader_parameter("metal",0.08 if soft else 0.9)
 			piece.material.set_shader_parameter("highlight",tint)
@@ -242,9 +282,6 @@ func _wear(part: int, item: ItemInstance, base_item := "") -> void:
 				_sleeve.material.set_shader_parameter("metal",0.08 if soft else 0.9)
 				_sleeve.material.set_shader_parameter("highlight",tint)
 		piece.frame_coords = Vector2i(piece.frame_coords.x, row)
-		if part == Part.RIG:
-			# Two pairs share the same silhouettes in worn_rig.
-			piece.self_modulate = {2:Color("8fffea"),5:Color("ffa8d5")}.get(row, Color.WHITE)
 
 
 func set_held_item(def_id: String) -> void:
@@ -483,7 +520,7 @@ func get_lamp_origin(holding_torch: bool) -> Vector2:
 
 func headlamp_strength() -> float:
 	var helmet: ItemInstance = GameState.equip_slots.get("helmet")
-	if helmet == null or helmet.def_id not in HEADLAMP_HELMETS: return 0.0
+	if helmet == null or helmet.durability<=0 or helmet.def_id not in HEADLAMP_HELMETS: return 0.0
 	return float(ItemDB.get_item(helmet.def_id).get("light_bonus", 0.0))
 
 
@@ -521,10 +558,14 @@ func _aim_local(world_angle: float) -> float:
 
 
 func update_equipment_preview(delta: float) -> void:
-	# Hold the shield low and keep the inspected outfit visible in front of the weapon.
-	held_spr.z_index = -1
-	var angle := 0.28 if _held_kind == "shield" else 0.40
-	update_rig(delta, AnimState.IDLE, 1, angle, false, false)
+	# Rest the near arm by the seam. Keep bulky items behind the coat, with
+	# the wrist pivot intact. Combat aim and the release socket are untouched.
+	held_spr.z_index = 0 if _held_kind in ["blade","sword","dagger"] else -1
+	update_rig(delta, AnimState.IDLE, 1, 0.22, false, false)
+	front_arm.position += Vector2(-3,0)
+	front_arm.rotation = 1.06
+	held_spr.rotation = _held_base_rot - front_arm.rotation
+	if _held_kind != "shield": held_spr.rotation += 0.20
 
 
 func adapt_to_torchlight(light: Color) -> void:
@@ -1095,10 +1136,9 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 	_dress_pose(pose, walking, delta)
 	var stream := 1.0 if state in [AnimState.ROLL,AnimState.GLIDE,AnimState.TOW] else _pace
 	var lift := 1.0 if state in [AnimState.FALL,AnimState.DROP_HEAVY,AnimState.DROP_SPEAR] else 0.0
-	_mantle.pose(_shoulder, _layers[Part.HAT].visible, _layers[Part.COAT].visible,
+	_mantle.pose(_shoulder, _detail.helm == "helm_leather", _detail.armor == "arm_hunter_coat",
 		maxf(stream,_swing), maxf(lift,0.62*sin(PI*clampf(_swing/0.84,0,1))), delta)
-	_detail.dress(_shoulder,GameState.equip_slots.get("helmet"),GameState.equip_slots.get("armor"),
-		GameState.equip_slots.get("bag"),GameState.equip_slots.get("rig"),maxf(stream,_swing),pose==Pose.FLINCH,delta)
+	_detail.dress(_shoulder,maxf(stream,_swing),lift,pose==Pose.FLINCH,delta)
 	front_arm.visible = pose != Pose.TUCK
 	held_spr.visible = not _searching and not _social and held_spr.texture != null
 	held_spr.rotation = weapon_rot

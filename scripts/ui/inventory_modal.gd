@@ -1,6 +1,8 @@
 class_name InventoryModal
 extends CanvasLayer
 
+const GearUI := preload("res://scripts/ui/gear_ui.gd")
+
 const SALE := preload("res://scripts/ui/sale_confirmation.gd")
 ## Pack at the left, equipped hunter at the right. At home the stash opens beside the pack.
 
@@ -38,9 +40,16 @@ var _transfer: WeaponTransferPanel
 var _bp_dims: Label
 var _stash_scroll: ScrollContainer
 var _expand_button: Button
+var _expand_warning: Label
 var _stash_dims: Label
+var _hp_meter: ProgressBar
+var _armor_meter: ProgressBar
+var _attachment_count: Label
 var _health: Label
 var _armor: Label
+var _style: HBoxContainer
+var _bonus: Label
+const ARMOR_MARKS := preload("res://scripts/ui/armor_marks.gd")
 var _partner: Label
 var _weight_lbl: Label
 var _weight_bar: ProgressBar
@@ -55,7 +64,7 @@ var _watched: Array[GridInventory] = []
 var _notice_left := 0.0
 var _last_grid: LootContentsView
 var _transfer_origin: Control
-const CONTROLS := "左键取放　R 旋转　双击/右键穿戴或使用\nShift 快移　Alt＋右键拆分　X/Del 丢弃（仓库除外）"
+const CONTROLS := "左键取放　R 旋转　右键穿戴 / 使用\nShift 快移　Alt＋右键拆分　X 丢弃\n中键 / F2 检视　Ctrl 查看插槽"
 
 
 func _ready() -> void:
@@ -67,19 +76,20 @@ func _ready() -> void:
 	_shade = ColorRect.new()
 	_root.add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pack = InventorySkin.panel()
+	_pack = GearUI.panel()
 	_root.add_child(_pack)
 	_build_pack()
-	_stash_box = InventorySkin.panel()
+	_stash_box = GearUI.panel()
 	_root.add_child(_stash_box)
 	_build_stash()
-	_equipment = InventorySkin.panel()
+	_equipment = GearUI.panel()
 	_root.add_child(_equipment)
 	_build_equipment()
 	_cases = StashCasesPanel.new()
 	_root.add_child(_cases)
 	_cases.closed.connect(_return_from_cases)
 	_pointer = InventoryPointer.new()
+	_pointer.pack_grid = _bp_view
 	_pointer.pack_panel = _pack
 	_pointer.equipment_panel = _equipment
 	_root.add_child(_pointer)
@@ -110,32 +120,43 @@ func _grid(parent: Control, name_: String) -> LootContentsView:
 
 
 func _build_pack() -> void:
-	_pack.custom_minimum_size.x = 166
+	_pack.custom_minimum_size.x = 216
 	var content := InventorySkin.column(_pack,4)
 	var head := InventorySkin.row(content)
-	InventorySkin.heading(head,"bag","随身背包").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	GearUI.title(head,"bag","随身背包")
 	_bp_dims = InventorySkin.label(head,"",InventorySkin.MUTED)
 	var hint := InventorySkin.label(content,CONTROLS,InventorySkin.SILVER)
-	_help = InventorySkin.disclosure(head,"?",hint,"背包操作 · F1")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = 196
+	_help = GearUI.disclosure(head,"?",hint,"背包操作 · F1")
 	_help.toggled.connect(func(_on: bool): _position_panels.call_deferred())
-	InventorySkin.rule(content)
+	GearUI.rule(content)
 	_bp_view = _grid(content, "随身背包")
-	var lower := InventorySkin.row(content,9)
+	GearUI.spring(content,true)
+	var lower := InventorySkin.row(content,4)
 	var kit := InventorySkin.column(lower,2)
 	InventorySkin.heading(kit,"rig","装备袋",InventorySkin.SILVER)
 	_rig_view = _grid(kit, "装备袋")
+	GearUI.spring(lower)
 	var vault := InventorySkin.column(lower,2)
 	var safe := InventorySkin.heading(vault,"safe","安全箱",InventorySkin.SAFE)
 	_safe_label = safe
+	safe.clip_text = true
+	safe.custom_minimum_size.x = 30
+	safe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	safe.mouse_filter = Control.MOUSE_FILTER_PASS
 	safe.tooltip_text = "阵亡时保留箱内物品"
 	_sb_view = _grid(vault, "安全箱")
+	GearUI.spring(lower)
 	var keys_col := InventorySkin.column(lower,2)
-	var kc_lbl := InventorySkin.heading(keys_col,"safe","钥匙串",InventorySkin.GOLD)
+	var kc_lbl := InventorySkin.heading(keys_col,"safe","Keys" if Loc.is_english() else "钥匙串",InventorySkin.GOLD)
+	kc_lbl.clip_text = true
+	kc_lbl.custom_minimum_size.x = 30
+	kc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kc_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	kc_lbl.tooltip_text = "阵亡永久保留 · 仅限收纳钥匙、门禁卡与开锁器具\n鸦羽声望 2/3 阶自动扩容至 6/9 格"
 	_kc_view = _grid(keys_col, "钥匙串")
-	InventorySkin.rule(content)
+	GearUI.rule(content)
 	var weight := InventorySkin.row(content)
 	InventorySkin.picture(weight,InventorySkin.symbol("scale"),Vector2(12,12),"随身负重")
 	_weight_lbl = InventorySkin.label(weight,"")
@@ -157,40 +178,46 @@ func _build_pack() -> void:
 
 
 func _build_stash() -> void:
+	_stash_box.custom_minimum_size.x = 216
 	var content := InventorySkin.column(_stash_box,4)
 	var head := InventorySkin.row(content)
-	InventorySkin.heading(head,"stash","地面仓库").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	GearUI.title(head,"stash","庄园仓库")
 	_stash_dims = InventorySkin.label(head,"",InventorySkin.MUTED)
-	InventorySkin.rule(content)
+	GearUI.rule(content)
 	var toolbar := InventorySkin.row(content, 3)
 	var category := OptionButton.new()
 	category.fit_to_longest_item = true
 	category.add_theme_font_override("font", InventorySkin.FONT)
 	category.add_theme_font_size_override("font_size", 9)
-	category.add_theme_stylebox_override("normal", InventorySkin.flat(InventorySkin.TILE, InventorySkin.LINE))
+	GearUI.style_key(category)
+	category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for title in ["全部", "装备", "弹药补给", "矿石藏品", "配件"]:
 		category.add_item(title)
 	category.item_selected.connect(_select_stash_category)
 	toolbar.add_child(category)
-	InventorySkin.action(toolbar, "整理", _organize_stash)
-	InventorySkin.action(toolbar, "收纳箱", _open_cases)
+	GearUI.action(toolbar, "整理", _organize_stash)
+	GearUI.action(toolbar, "收纳箱", _open_cases)
 	_stash_scroll = ScrollContainer.new()
 	_stash_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_stash_scroll.custom_minimum_size = Vector2(198, 146)
+	_stash_scroll.custom_minimum_size = Vector2(198, 132)
+	_stash_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_stash_scroll)
-	_stash_view = _grid(_stash_scroll, "宅邸仓库")
+	_stash_view = _grid(_stash_scroll, "庄园仓库")
 	_stash_view.case_open_requested.connect(_open_cases)
 	var management := InventorySkin.row(content, 3)
-	_expand_button = InventorySkin.action(management, "", _expand_stash)
-	InventorySkin.action(management, "补给", func(): close_modal(); restock_requested.emit())
-	InventorySkin.action(management, "配装", func(): close_modal(); loadout_requested.emit())
+	_expand_button = GearUI.action(management, "", _expand_stash)
+	_expand_warning = InventorySkin.label(content,"",InventorySkin.DANGER)
+	_expand_warning.hide()
+	GearUI.action(management, "补给", func(): close_modal(); restock_requested.emit())
+	GearUI.action(management, "配装", func(): close_modal(); loadout_requested.emit())
+	for child: Control in management.get_children(): child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var actions := InventorySkin.row(content,4)
-	_insure_btn = InventorySkin.action(actions,"投保",_on_insure_all)
+	_insure_btn = GearUI.action(actions,"投保",_on_insure_all)
 	_insure_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sell_btn = InventorySkin.action(actions,"售背包散货",_on_sell_loot)
+	_sell_btn = GearUI.action(actions,"售背包散货",_on_sell_loot)
 	_sell_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_parcels_btn = InventorySkin.action(content, "", _collect_parcels)
+	_parcels_btn = GearUI.action(content, "", _collect_parcels)
 
 
 func _open_cases(item: ItemInstance = null) -> void:
@@ -237,6 +264,7 @@ func _expand_stash() -> void:
 func _slot(parent: Control, key: String, title: String) -> void:
 	var slot := EquipmentSlot.new()
 	slot.configure(key,title)
+	slot.custom_minimum_size = Vector2(29,29) if key in ["rig","bag"] or key.begins_with("acc") else Vector2(31,31)
 	slot.unequip_requested.connect(_unequip_slot)
 	slot.part_transfer_requested.connect(_open_transfer.bind(slot))
 	slot.fitting_finished.connect(_on_direct_fit)
@@ -248,16 +276,19 @@ func _slot(parent: Control, key: String, title: String) -> void:
 
 
 func _build_equipment() -> void:
+	_equipment.custom_minimum_size.x = 176
 	var content := InventorySkin.column(_equipment,4)
 	_equipment_overview = content
 	_weapon_page = InventorySkin.column(_equipment,5)
 	_weapon_page.hide()
 	var top := InventorySkin.row(content)
-	InventorySkin.heading(top,"armor","装备").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	InventorySkin.close_button(top,close_modal,"关闭装备 · Tab / I / Esc")
-	InventorySkin.rule(content)
+	GearUI.title(top,"armor","装备")
+	GearUI.close_button(top,close_modal,"关闭装备 · Tab / I / Esc")
+	GearUI.rule(content)
 	var body := InventorySkin.row(content,4)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var armor := InventorySkin.column(body,2)
+	armor.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_slot(armor,"helmet","头盔")
 	_slot(armor,"armor","胸甲")
 	_slot(armor,"legs","护腿")
@@ -266,34 +297,77 @@ func _build_equipment() -> void:
 	niche.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	niche.clip_contents = true
 	niche.custom_minimum_size.x = 88
+	niche.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	niche.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	niche.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	body.add_child(niche)
 	_doll = CharacterRig.new()
 	niche.add_child(_doll)
 	_doll.z_index = 1
-	_doll.position = Vector2(42, 76)
+	niche.resized.connect(func(): _doll.position = (niche.size/2).floor() + Vector2(-3,32))
 	var arms := InventorySkin.column(body,2)
+	arms.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_slot(arms,"primary","主手")
 	_slot(arms,"secondary","副手")
 	_slot(arms,"pickaxe","矿镐")
-	var belts := InventorySkin.row(content,7)
+	var belts := InventorySkin.row(content,4)
 	var gear := InventorySkin.column(belts,2)
 	InventorySkin.label(gear,"携具",InventorySkin.SILVER)
 	var gear_slots := InventorySkin.row(gear,2)
 	_slot(gear_slots,"rig","装备袋")
 	_slot(gear_slots,"bag","背包")
+	GearUI.spring(belts)
 	var charms := InventorySkin.column(belts,2)
 	InventorySkin.label(charms,"奇物",InventorySkin.SAFE)
 	var charm_slots := InventorySkin.row(charms,2)
 	for i in range(1,4): _slot(charm_slots,"acc%d" % i,"奇物 %d" % i)
-	InventorySkin.rule(content)
-	var vitals := InventorySkin.row(content,4)
-	InventorySkin.picture(vitals,CombatMarks.texture(&"heal"),Vector2(12,12),"生命")
-	_health = InventorySkin.label(vitals,"")
-	InventorySkin.picture(vitals,InventorySkin.symbol("armor"),Vector2(12,12),"护甲")
-	_armor = InventorySkin.label(vitals,"")
+	GearUI.rule(content)
+	var vitals := InventorySkin.row(content,8)
+	var life := InventorySkin.column(vitals,2)
+	life.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var life_row := InventorySkin.row(life)
+	InventorySkin.picture(life_row,CombatMarks.texture(&"heal"),Vector2(12,12),"生命")
+	_health = InventorySkin.label(life_row,"")
+	_hp_meter = GearUI.meter(life,Color("#db7977"))
+	var guard := InventorySkin.column(vitals,2)
+	guard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var guard_row := InventorySkin.row(guard)
+	InventorySkin.picture(guard_row,InventorySkin.symbol("armor"),Vector2(12,12),"综合防护")
+	_armor = InventorySkin.label(guard_row,"")
+	_armor_meter = GearUI.meter(guard,Color("#95bbde"))
+	var bonuses := InventorySkin.column(GearUI.inset(content,4,4),3)
+	_style = InventorySkin.row(bonuses,3)
+	_style.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bonus = InventorySkin.label(bonuses,"",GearUI.SOFT)
+	_bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_partner = InventorySkin.heading(content,"charm","",InventorySkin.MUTED)
 	_partner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _refresh_style(status: PackedStringArray) -> void:
+	var profile := GameState.armor_profile()
+	var same := "%s.%s.%s.%s" % [profile.cut,profile.talent,profile.crest,profile.count]
+	if _style.get_meta("style_key","")!=same:
+		_style.set_meta("style_key",same)
+		for child in _style.get_children():
+			_style.remove_child(child)
+			child.queue_free()
+		if profile.cut!="":
+			ARMOR_MARKS.badge(_style,profile.cut)
+			InventorySkin.label(_style,ArmorBagsCatalog.CUT_NAMES[profile.cut])
+			ARMOR_MARKS.badge(_style,profile.talent)
+			InventorySkin.label(_style,ArmorBagsCatalog.TRAITS[profile.talent],ARMOR_MARKS.color(profile.talent))
+		if profile.count>=2:
+			if profile.talent!=profile.crest: ARMOR_MARKS.badge(_style,profile.crest)
+			InventorySkin.label(_style,"×%d" % profile.count,InventorySkin.GOLD)
+	_style.visible = _style.get_child_count()>0
+	var speed := roundi(GameState.get_accessory_speed_bonus()*100)
+	_bonus.text = "移速 %+d%%   负重 %.1fkg" % [speed,GameState.get_max_carry_kg()]
+	if profile.cut!="": status.append(ArmorBagsCatalog.CUT_NOTES[profile.cut])
+	if profile.count>=2: status.append("%s ×%d · %s" % [ArmorBagsCatalog.TRAITS[profile.crest],profile.count,ArmorBagsCatalog.RESONANCE])
+	_style.tooltip_text = "\n".join(status)
+	_style.mouse_filter = Control.MOUSE_FILTER_PASS
+	_style.accessibility_name = _style.tooltip_text
 
 
 func _open_weapon_page(weapon: ItemInstance, anchor: Control) -> void:
@@ -309,31 +383,54 @@ func _open_weapon_page(weapon: ItemInstance, anchor: Control) -> void:
 		_weapon_page.remove_child(child)
 		child.queue_free()
 	var header := InventorySkin.row(_weapon_page,4)
-	InventorySkin.action(header,"‹ 装备",_close_weapon_page)
+	GearUI.action(header,"‹ 装备",_close_weapon_page)
 	var title := InventorySkin.label(header,ItemDB.get_item(weapon.def_id).name,ItemDB.get_rarity_info(weapon.display_grade()).color)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.max_lines_visible = 2
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	InventorySkin.picture(_weapon_page,InventorySkin.item_preview(weapon.def_id),Vector2(150,59))
-	_weapon_mag = InventorySkin.label(_weapon_page,"",InventorySkin.GOLD)
-	InventorySkin.rule(_weapon_page)
+	InventorySkin.menu_caption(title)
+	title.tooltip_text = title.text
+	title.mouse_filter = Control.MOUSE_FILTER_PASS
+	var display := Control.new()
+	display.custom_minimum_size = Vector2(138,73)
+	display.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	display.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	display.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	display.draw.connect(func():
+		var color: Color=ItemDB.get_rarity_info(weapon.display_grade()).color
+		preload("res://scripts/ui/item_showcase.gd").present(display,InventorySkin.item_preview(weapon.def_id),color))
+	_weapon_page.add_child(display)
+	var status := InventorySkin.row(_weapon_page)
+	_attachment_count = InventorySkin.label(status,"",GearUI.SOFT)
+	GearUI.spring(status)
+	_weapon_mag = InventorySkin.label(status,"",InventorySkin.GOLD)
 	for key: String in sockets:
-		var row := InventorySkin.row(_weapon_page,5)
+		var plate := GearUI.inset(_weapon_page,3,3)
+		var row := InventorySkin.row(plate,6)
 		var socket := WeaponSocketSlot.new()
+		socket.plate = plate
 		socket.bind_socket(weapon,key,show_stash)
 		socket.fitting_finished.connect(_on_direct_fit)
 		row.add_child(socket)
-		InventorySkin.label(row,GearCraft.SLOT_NAMES[key],InventorySkin.SILVER).custom_minimum_size.x = 24
-		var name_label := InventorySkin.label(row,"",InventorySkin.MUTED)
+		var details := InventorySkin.column(row,1)
+		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var identity := InventorySkin.row(details,4)
+		InventorySkin.label(identity,GearCraft.SLOT_NAMES[key],GearUI.SOFT).custom_minimum_size.x = 24
+		var name_label := InventorySkin.label(identity,"",GearUI.QUIET)
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var effect := InventorySkin.label(details,"",GearUI.MINT)
+		effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		effect.mouse_filter = Control.MOUSE_FILTER_PASS
+		socket.set_meta("effect",effect)
 		socket.set_meta("caption_label",name_label)
 		_socket_widgets.append(socket)
 	_weapon_notice = InventorySkin.label(_weapon_page,"",InventorySkin.SILVER)
 	_weapon_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_weapon_notice.custom_minimum_size.x = 150
-	_weapon_notice.text = "拖入安装 · 拖回背包卸下"
-	if FirstDay.stage() == "rescue" and not GameState.guide_state.dismissed and weapon.def_id == "wpn_mlock_t1_rust":
-		_weapon_notice.text = "把行囊里的哑铜消声罩拖进空槽"
+	_weapon_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_refresh_weapon_page()
 	_weapon_page.show()
 	_refresh_guide()
@@ -344,13 +441,22 @@ func _open_weapon_page(weapon: ItemInstance, anchor: Control) -> void:
 func _refresh_weapon_page() -> void:
 	if _page_weapon == null: return
 	var capacity := _page_weapon.magazine_capacity()
+	_attachment_count.text = "插槽 %d/%d" % [_page_weapon.sockets.size(),_socket_widgets.size()]
+	_weapon_notice.text = "拖入安装 · 拖回背包卸下"
+	_weapon_notice.add_theme_color_override("font_color",GearUI.SOFT)
+	var teaching: bool = FirstDay.stage() == "rescue" and not GameState.guide_state.dismissed and _page_weapon.def_id == "wpn_mlock_t1_rust"
+	if teaching: _weapon_notice.text = "把行囊里的哑铜消声罩拖进空槽"
 	_weapon_mag.visible = capacity > 0
 	if capacity > 0:
 		var mag := GameState.loaded_magazine(_page_weapon)
 		_weapon_mag.text = "弹仓容量 %d" % capacity if mag.is_empty() else "装弹 %d / %d" % [mag.count,capacity]
 	for socket in _socket_widgets:
 		socket.refresh()
-		if socket.item != null and socket.item.def_id == "mod_brass_shroud":
+		var effect: Label = socket.get_meta("effect")
+		effect.visible = socket.item != null
+		effect.text = ItemDB.get_item(socket.item.def_id).desc if socket.item != null else ""
+		effect.tooltip_text = effect.text
+		if teaching and socket.item != null and socket.item.def_id == "mod_brass_shroud":
 			_weapon_notice.text = str(GearCraft.PARTS[socket.item.def_id][5]) + " · 拖回背包可取下"
 		var name_label: Label = socket.get_meta("caption_label")
 		name_label.text = "空槽" if socket.item == null else ItemDB.get_item(socket.item.def_id).name
@@ -373,14 +479,22 @@ func _close_weapon_page() -> void:
 
 func _position_panels() -> void:
 	if not visible: return
-	for panel: PanelContainer in [_pack,_stash_box,_equipment]: panel.reset_size()
+	# The same rail is used for both equipment views. Keep the gap free for comparison.
 	var screen := get_viewport().get_visible_rect().size
-	var y := 10.0 if show_stash else 47.0
-	_pack.position = Vector2(8,minf(y,screen.y-_pack.size.y-5)).round()
-	_equipment.position = Vector2(screen.x-_equipment.size.x-8,minf(10.0 if show_stash else 69.0,screen.y-_equipment.size.y-5)).round()
-	var gap_left: float = _pack.position.x + _pack.size.x
-	var gap_right: float = _equipment.position.x
-	_stash_box.position = Vector2(gap_left + maxf(4.0, (gap_right - gap_left - _stash_box.size.x) * 0.5), y).round()
+	var left := _pack.get_combined_minimum_size()
+	var center := _stash_box.get_combined_minimum_size()
+	var right := _equipment.get_combined_minimum_size()
+	var height := maxf(296,maxf(left.y,right.y))
+	if show_stash: height = maxf(height,center.y)
+	var y := floorf((screen.y-height)*0.5)
+	var spacing := minf(8,floorf((screen.x-left.x-right.x-center.x)/4))
+	var edge := maxf(2,spacing) if show_stash else 8.0
+	_pack.size = Vector2(left.x,height)
+	_equipment.size = Vector2(right.x,height)
+	_stash_box.size = Vector2(center.x,height)
+	_pack.position = Vector2(edge,y)
+	_equipment.position = Vector2(screen.x-edge-right.x,y)
+	_stash_box.position = Vector2(floorf((screen.x+left.x-right.x-center.x)/2),y)
 
 
 func _open_transfer(item: ItemInstance, origin: Control) -> void:
@@ -431,7 +545,7 @@ func open_modal(include_stash: bool) -> void:
 	for slot: EquipmentSlot in _slot_widgets.values(): slot.stash_access = show_stash
 	for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:
 		view.stash_access = show_stash
-	_shade.color = Color(0.07,0.065,0.10,0.43 if show_stash else 0.20)
+	_shade.color = Color(0.07,0.065,0.10,0.56 if show_stash else 0.33)
 	_notice_left = 0
 	_restore_hint()
 	visible = true
@@ -470,28 +584,43 @@ func refresh_ui() -> void:
 	if _page_weapon != null:
 		if GameState.owned_gear(show_stash).has(_page_weapon): _refresh_weapon_page()
 		else: _close_weapon_page()
-	var pack_cell := 18 if GameState.backpack.rows>=7 else 20
+	var pack_cell := mini(27,mini(floori(198.0/GameState.backpack.cols),floori(138.0/GameState.backpack.rows)))
 	_bp_view.bind_inventory(GameState.backpack,GameState.stash if show_stash else GameState.safe_box,pack_cell)
-	_rig_view.bind_inventory(GameState.rig_inv,GameState.backpack,15 if GameState.rig_inv.rows>3 else 17)
+	_bp_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_rig_view.bind_inventory(GameState.rig_inv,GameState.backpack,15 if GameState.rig_inv.rows>3 or GameState.rig_inv.cols>=6 else 17)
 	_sb_view.bind_inventory(GameState.safe_box,GameState.backpack,17)
-	_kc_view.bind_inventory(GameState.keychain,GameState.backpack,15 if GameState.keychain.rows>=3 else 17)
+	_kc_view.bind_inventory(GameState.keychain,GameState.backpack,15 if GameState.keychain.cols>=3 else 17)
 	_stash_view.bind_inventory(GameState.stash,GameState.backpack,18)
+	_stash_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_stash_box.visible = show_stash
 	_parcels_btn.visible = not GameState.home_parcels.is_empty()
 	_parcels_btn.text = "领取暂存物品（%d 组）" % GameState.home_parcels.size()
 	var level := GameState.stash_level
 	_expand_button.visible = level < GameState.STASH_UPGRADE_COSTS.size()
+	_expand_warning.hide()
 	if _expand_button.visible:
 		var price: int = GameState.STASH_UPGRADE_COSTS[level]
+		_expand_warning.text = EstateBusiness.development_warning(price)
+		_expand_warning.visible = not _expand_warning.text.is_empty()
 		_expand_button.text = "扩建 %s" % GameState.format_money(price)
-		_expand_button.tooltip_text = "仓库扩至 10×%d" % (GameState.stash.rows + 6)
+		_expand_button.tooltip_text = "仓库扩至 10×%d" % (GameState.stash.rows + 6)+EstateBusiness.spending_note(price)
 		_expand_button.disabled = GameState.gold < price
 	_stash_dims.text = "%d×%d" % [GameState.stash.cols,GameState.stash.rows]
 	var prot := GameState.get_armor_protection()
 	_health.text = "%d/%d" % [GameState.hp,GameState.get_max_hp()]
 	_health.accessibility_name = "生命 " + _health.text
+	_hp_meter.value = 100.0 * GameState.hp / maxf(1,GameState.get_max_hp())
+	_armor_meter.value = 100.0 * prot.rating / 6.0
 	_armor.text = "%.2f" % prot.rating
-	_armor.tooltip_text = "综合防护  %.2f\n胸甲 50%%　头盔 25%%　腿甲 25%%\n各件按自身等级和耐久分别减伤，空位不减伤。" % prot.rating
+	var status := PackedStringArray(["综合防护  %.2f" % prot.rating])
+	for key in GameState.ARMOR_SHARE:
+		var zone: Dictionary = prot.coverage[key]
+		var health := "%d%%" % ceili(100*zone.cur/zone.cap) if zone.cur>0 else ("破损" if zone.cap>0 else "空")
+		status.append("%s %d%%　%s" % [GameState.ARMOR_LABELS[key],GameState.ARMOR_SHARE[key]*100,health])
+	status.append("重砸偏头部，地刺偏腿部。")
+	if not GameState.armor_cut().is_empty(): status.append(ItemDB.get_item(GameState.equipped_armor).cut_note)
+	_refresh_style(status)
+	_armor.tooltip_text = "\n".join(status)
 	_armor.mouse_filter = Control.MOUSE_FILTER_PASS
 	_armor.accessibility_name = "护甲 " + _armor.text
 	var partner := str(ItemDB.get_girl(GameState.active_partner_id).get("name",""))
@@ -500,11 +629,11 @@ func refresh_ui() -> void:
 	_partner.text = partner
 	_partner.get_parent().visible = not partner.is_empty()
 	_partner.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_partner.tooltip_text = "契约同伴 · " + partner
+	_partner.tooltip_text = "契约同伴 · %s" % partner
 	_partner.accessibility_name = _partner.tooltip_text
 	_partner.mouse_filter = Control.MOUSE_FILTER_PASS
 	var cost := GameState.get_insure_all_cost()
-	_insure_btn.text = "已投保" if cost<=0 else "投保 %s" % GameState.format_money(cost)
+	_insure_btn.text = GameState.equipment_service_status(false) if cost<=0 else "投保 %s" % GameState.format_money(cost)
 	_insure_btn.disabled = cost<=0 or GameState.gold<cost
 	_refresh_totals()
 	_position_panels()
@@ -512,11 +641,13 @@ func refresh_ui() -> void:
 
 
 func _refresh_guide() -> void:
-	if FirstDay.stage() == "rescue" and not GameState.guide_state.dismissed and _notice_left <= 0:
+	var intro: bool = FirstDay.stage()=="rescue" and not GameState.guide_state.dismissed
+	_safe_label.custom_minimum_size.x = 53 if intro else 30
+	_safe_label.text = "随身安全箱" if intro else ("Safe" if Loc.is_english() else "安全箱")
+	if intro and _notice_left <= 0:
 		var core := GameState.backpack.get_by_uid(FirstDay.core_uid())
 		if core == null: core = GameState.rig_inv.get_by_uid(FirstDay.core_uid())
 		var blocked := _sb_view.highlight_core(core)
-		_safe_label.text = "随身安全箱"
 		if core != null:
 			_info_lbl.text = "请腾出相邻两格" if blocked else "晶核拖入安全箱"
 		elif FirstDay.secured(): _info_lbl.text = "晶核已保全"
@@ -552,7 +683,7 @@ func _refresh_totals() -> void:
 
 
 func _restore_hint() -> void:
-	_info_lbl.text = ""
+	_info_lbl.text = "随身估值"
 	_info_lbl.tooltip_text = CONTROLS
 	_info_lbl.add_theme_color_override("font_color",InventorySkin.MUTED)
 	_refresh_guide()
@@ -567,11 +698,14 @@ func _show_notice(message: String) -> void:
 
 func _on_direct_fit(message: String, ok: bool) -> void:
 	if ok: refresh_ui()
-	_show_notice(message)
-	if ok: _info_lbl.add_theme_color_override("font_color",InventorySkin.SAFE)
-	if _page_weapon != null:
-		_weapon_notice.text = message
-		if ok: _refresh_weapon_page()
+	if _page_weapon == null:
+		_show_notice(message)
+		if ok: _info_lbl.add_theme_color_override("font_color",InventorySkin.SAFE)
+	else:
+		_restore_hint()
+		_notice_left = 2.5
+		if not (ok and FirstDay.stage()=="rescue"):
+			_weapon_notice.text = message
 		_weapon_notice.add_theme_color_override("font_color",InventorySkin.SAFE if ok else InventorySkin.GOLD)
 
 
@@ -602,7 +736,9 @@ func _process(delta: float) -> void:
 	_doll.update_equipment_preview(delta)
 	if _notice_left>0:
 		_notice_left -= delta
-		if _notice_left<=0: _restore_hint()
+		if _notice_left<=0:
+			_restore_hint()
+			if _page_weapon != null: _refresh_weapon_page()
 
 
 func _unequip_slot(key: String) -> void:

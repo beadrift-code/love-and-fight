@@ -38,7 +38,7 @@ func _armor() -> void:
 		var sample:=ItemDB.ranked_hit(100,12,1,int(protection.coverage[key].grade),piece.durability,piece.get_max_durability(),1,0)
 		var ratio:=0.5 if key=="armor" else 0.25
 		expected+=ratio*float(sample.flesh_dmg)
-		_check(is_equal_approx(combo.wear_by_slot[key],ratio*sample.armor_wear),key+" absorbs only its share of wear")
+		_check(is_equal_approx(combo.wear_by_slot[key],ratio*sample.armor_wear*(.90 if key=="armor" else 1.0)),key+" absorbs its directional share, with the Inquisitor guard reduction only on the chest")
 	_check(combo.flesh_dmg==roundi(expected) and combo.flesh_dmg<crown.flesh_dmg,"Mixed plates weigh all three damage results")
 	var before:=head.durability
 	GameState.apply_armor_losses(combo.wear_by_slot)

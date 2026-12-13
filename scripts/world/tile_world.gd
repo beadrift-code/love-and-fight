@@ -165,7 +165,7 @@ func trigger_cracked_floor(tx: int, ty: int) -> void:
 	var k := Vector2i(tx, ty)
 	if not _cracking_tiles.has(k):
 		_cracking_tiles[k] = 0.55
-		AudioManager.play_sfx("sfx_hit", -8.0, 0.2)
+		AudioManager.play_sfx_at("sfx_mine_rock", tile_to_world_center(tx, ty), -5.5, 0.05, 280.0)
 		if crack_layer != null:
 			crack_layer.set_cell(k, 0, Vector2i(2, 3))
 
@@ -191,7 +191,7 @@ func _process(delta: float) -> void:
 		_cracking_tiles.erase(bk)
 		if get_tile(bk.x, bk.y) == T_CRACKED_FLOOR:
 			set_tile(bk.x, bk.y, T_EMPTY)
-			AudioManager.play_sfx("sfx_crate_smash", -6.0, 0.15)
+			AudioManager.play_sfx_at("sfx_mine_break", tile_to_world_center(bk.x, bk.y), -5.5, 0.07, 320.0)
 			Fx.play_vfx(self, "poof", tile_to_world_center(bk.x, bk.y), 0.34)
 
 
@@ -273,8 +273,8 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 			_light_sprite.centered = false
 			_light_sprite.z_index = 18
 			_light_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			var mat := CanvasItemMaterial.new()
-			mat.blend_mode = CanvasItemMaterial.BLEND_MODE_MUL
+			var mat := ShaderMaterial.new()
+			mat.shader = preload("res://scripts/effects/mine_light.gdshader")
 			_light_sprite.material = mat
 			add_child(_light_sprite)
 		_light_sprite.texture = _light_map_tex

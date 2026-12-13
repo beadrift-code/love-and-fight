@@ -122,7 +122,7 @@ func _physics_process(delta: float) -> void:
 					count = rem
 			elif dist < 18.0 and _full_warn_cd <= 0.0:
 				_full_warn_cd = 2.4
-				Fx.float_text(get_parent(), global_position, "背包空间不足！(Tab整理/R旋转)", Color("#e85d68"))
+				Fx.float_text(get_parent(), global_position, "背包已满 · Tab 整理 / R 旋转", Color("#e85d68"))
 
 	# Elastic tile gravity, wall bounce & multi-bounce floor settle
 	vel.y = minf(vel.y + 480.0 * delta, 290.0)

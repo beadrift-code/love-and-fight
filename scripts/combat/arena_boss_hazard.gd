@@ -50,7 +50,7 @@ func arm(source: CaveEnemy, at: Vector2, width: float, damage: int, lead: bool) 
 	add_to_group("arena_boss_hazard")
 	global_position = at
 	if _lead:
-		AudioManager.play_sfx_at("sfx_storm_warning" if kind == STORM else "sfx_arcane", at, -7.0, 0.02)
+		AudioManager.play_sfx_at(CombatFeedback.arena_warning(kind), at, -5.5, 0.02, 600.0)
 
 
 func threatens(at: Vector2, margin := 0.0) -> bool:
@@ -92,7 +92,7 @@ func _physics_process(delta: float) -> void:
 
 func _burst() -> void:
 	if _lead:
-		AudioManager.play_sfx_at("sfx_storm_strike" if kind == STORM else "sfx_explosion", global_position, -7.0, 0.06)
+		AudioManager.play_sfx_at(CombatFeedback.arena_strike(kind), global_position, -7.0 if _second_spore else -4.5, 0.035, 600.0)
 		Fx.camera_shake(get_tree(), 3.0, 0.14)
 	var hunter := get_tree().get_first_node_in_group("player") as PlayerSide
 	if hunter == null or not _contains(hunter.global_position, 0.0): return

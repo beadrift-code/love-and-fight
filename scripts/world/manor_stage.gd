@@ -118,6 +118,10 @@ func plan_visit(items: Array[Dictionary]) -> void:
 	var personal := {"vivian":Layout.CABINET,"arachne":"furn_spider_loom","luna":"furn_alchemy_shelf","ignis":"furn_treasure_chest_decor","celine":"furn_star_altar"}
 	var seek_seat := guest_target.is_empty() or not Layout.is_seat(guest_target)
 	var personal_id: String = personal.get(resident,Layout.CABINET)
+	# Newly furnished rooms may have a work surface before their first chair.
+	# Alternate visits with a walk in that case, instead of looping at the desk.
+	if guest_target.is_empty() and not items.any(func(p): return p != seated and Layout.is_seat(p)):
+		seek_seat = false
 	guest_pose = 0
 	guest_gait = 0
 	visit_clock = 3
@@ -266,6 +270,7 @@ func _shell() -> void:
 			draw_line(rear.lerp(end,0.5-gap),rear.lerp(end,0.5+gap),Color("#bc9e69"),2)
 	draw_line(left,front,Color("#c19770"),2)
 	draw_line(front,right,Color("#bf9571"),2)
+	_keepsakes()
 	if room != 0: return
 	# Brass threshold marks the near-side doorway in the cutaway.
 	var door := project(Vector2(8.5,8.5))
@@ -273,10 +278,84 @@ func _shell() -> void:
 	draw_line(door+Vector2(-6,-1),door+Vector2(0,2),Color("#d8b786"),2)
 	draw_line(door+Vector2(0,2),door+Vector2(6,-1),Color("#d8b786"),2)
 
+# These are part of the wall trim. Floor slots, furniture hit tests and doorways
+# remain completely free. Each enamel plate follows the local 2:1 wall axis.
+func _keepsakes() -> void:
+	if room==0:
+		if GameState.journal.choices.get("steward")=="home":
+			_badge(project(Vector2(0,5.5)),true,GameState.Journal.owner_item("steward"),true,3)
+		var count := int(GameState.finale.get("tour",0))
+		var i := 0
+		for kind: String in GameState.Journey.CRESTS:
+			var spec: Array = GameState.Journey.CRESTS[kind]
+			var left := i<2
+			var along := 7.18+1.68*(i%2)
+			var anchor := project(Vector2(0,along) if left else Vector2(along,0))
+			_badge(anchor,left,spec[1],GameState.finale.kills.has(kind),(count+3-i)/4)
+			i += 1
+	elif room<GameState.lair_rooms.size():
+		var gid := resident
+		var id := ""
+		if GameState.Journey.WISHES.has(gid): id = GameState.Journey.WISHES[gid][0]
+		var left := Layout.PLAN.find(Layout.PLAN[room]+Vector2i.LEFT)<0
+		var at := project(Vector2(0,7.5) if left else Vector2(7.5,0))
+		_badge(at,left,id,GameState.Journey.gifted(gid),0)
+		if gid in GameState.Journal.FRIENDS and GameState.Journal.steps(gid)>=2:
+			var token_at := project(Vector2(0,5.7) if left else Vector2(5.7,0))
+			var home: bool=GameState.journal.choices.get(gid)=="home"
+			_badge(token_at,left,GameState.Journal.ENDINGS[gid][0] if home else "",true,3 if home else mini(2,GameState.Journal.steps(gid)/2))
+
+
+func _badge(anchor: Vector2, left: bool, id: String, lit: bool, lamps: int) -> void:
+	var slope := -0.5 if left else 0.5
+	draw_set_transform_matrix(Transform2D(Vector2(1,slope),Vector2.DOWN,anchor.round()))
+	var trim := Color("#edbe67") if lit else Color("#876557")
+	var enamel := Color("#77414a") if lit else Color("#393040")
+	for inset in 3:
+		var w := 12-inset
+		var y := -32+inset
+		var foot := -7-inset
+		_poly([Vector2(-w,y),Vector2(w,y),Vector2(w,foot-5),Vector2(0,foot),Vector2(-w,foot-5)],
+			[Color("#261f2c"),trim,enamel][inset])
+	draw_rect(Rect2(-13,-34,26,2),trim)
+	for x in [-13,11]:
+		draw_rect(Rect2(x,-34,2,30),Color("#513240"))
+		draw_rect(Rect2(x,-34,2,3),trim)
+	if not lamps: draw_rect(Rect2(-2,-38,4,4),Color("#685161"))
+	var lights := mini(lamps,3)
+	for index in lights:
+		var x := index*7-(lights-1)*3.5
+		var flame: Color = [Color("#ffdb86"),Color("#8ee8f7"),Color("#ff819e")][mini(2,(lamps-1)/3)]
+		draw_rect(Rect2(x-2,-38,4,4),flame)
+		draw_rect(Rect2(x-1,-40,2,4),Color("#fff1cd"))
+	if lit and not id.is_empty():
+		var tex := InventorySkin.item_icon(id)
+		if tex!=null:
+			var dims := (tex.get_size()*(16.0/maxf(tex.get_width(),tex.get_height()))).round()
+			draw_texture_rect(tex,Rect2((Vector2(0,-21)-dims/2).round(),dims),false)
+	else:
+		_poly([Vector2(0,-26),Vector2(4,-21),Vector2(0,-16),Vector2(-4,-21)],trim)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
 func draw_piece(p: Dictionary, items: Array[Dictionary], tint := Color.WHITE) -> void:
 	var rect := furniture_rect(p,items)
 	var tex := texture_for(p.furn_id,int(p.get("turn",0)))
 	draw_texture_rect(tex,rect,false,tint)
+	if tint==Color.WHITE and ItemDB.get_furniture(p.furn_id).get("commission",false):
+		var center := rect.get_center()
+		var cage: bool=p.furn_id=="furn_lark_cage"
+		var frost: bool=p.furn_id=="furn_glacier_tree"
+		var ink := Color("#bdfcff") if frost else Color("#ffde91")
+		for j in (5 if frost else 3):
+			var phase := fmod(time*.52+j*.37,1.0)
+			var at := (center+Vector2(sin(2.4*j+time)*rect.size.x*.29,(-31 if cage else 20)-phase*36)).round()
+			if cage:
+				at.y+=15
+				draw_rect(Rect2(at,Vector2(3,2)),Color(ink,sin(PI*phase)))
+				draw_rect(Rect2(at+Vector2(2,-3),Vector2(1,4)),Color(ink,sin(PI*phase)))
+			else:
+				draw_rect(Rect2(at,Vector2(1,3 if frost else 1)),Color(ink,sin(PI*phase)))
 	if p.furn_id == Layout.GALLERY:
 		for slot in gallery_slots(p): draw_texture_rect(slot.texture,slot.rect,false,tint)
 
@@ -289,7 +368,10 @@ func gallery_slots(p: Dictionary) -> Array[Dictionary]:
 		if not GameState.displayed_trophies.has(id): continue
 		var tex := InventorySkin.item_preview(id)
 		var tier := floori(i/4.0)
-		var offset := Vector2(((i%4+0.5)/4.0-0.5)*3.0,(0.5-(tier+0.5)/3.0)*1.25)
+		# Use a fifth position only on the top tier, keeping all original aura positions stable.
+		tier = mini(2,tier)
+		var columns := 5.0 if tier==2 else 4.0
+		var offset := Vector2(((i-tier*4+0.5)/columns-0.5)*3.0,(0.5-(tier+0.5)/3.0)*1.25)
 		var feet := project(Layout.point(p)+Layout.rotate_offset(offset,turn))-Vector2(0,11+tier*11)
 		var dims := tex.get_size()*(10.0/maxf(tex.get_width(),tex.get_height()))
 		result.append({"id":id,"texture":tex,"rect":Rect2((feet-Vector2(dims.x/2,dims.y)).round(),dims.round())})
@@ -343,15 +425,48 @@ func draw_seated(who: String, chair: Dictionary, ground_point: Vector2) -> void:
 	draw_texture_rect_region(SEAT_FRONTS,rect,section)
 
 var _lamp_texture: Texture2D
+var _emitters := PackedVector2Array()
+
+
+# Use the projected light position, including a candle sitting on a moved table.
+func _light_center(piece: Dictionary, items: Array[Dictionary]) -> Vector2:
+	var rect := furniture_rect(piece,items)
+	var center := rect.get_center()
+	if not ItemDB.get_furniture(piece.furn_id).get("ceiling",false): center.y -= rect.size.y*.17
+	return center.round()
+
+
+func _cast_offset(ground: Vector2) -> Vector2:
+	var cast := Vector2.ZERO
+	for source in _emitters:
+		var ray := ground-source
+		ray.y *= .55
+		var strength := 1.-smoothstep(14.,138.,ray.length())
+		cast += ray.normalized()*strength
+	return (cast.limit_length(1.)*Vector2(13.,8.)).round()
+
+
+func _floor_shadows(feet: Vector2) -> void:
+	var point := feet.round()
+	var skew := _cast_offset(point)
+	var base := PackedVector2Array([point-Vector2(9,0),point-Vector2(0,3),point+Vector2(9,0),point+Vector2(0,3)])
+	_shadow(base,skew,Color("#24162868"))
+
+
+func _shadow(base: PackedVector2Array, skew: Vector2, contact: Color) -> void:
+	if not skew.is_zero_approx():
+		var projected := base.duplicate()
+		for i in projected.size(): projected[i] += skew
+		projected.append_array(base)
+		draw_colored_polygon(Geometry2D.convex_hull(projected).slice(0,-1),Color("#1c14273c"))
+	draw_colored_polygon(base,contact)
 
 
 func _draw_lamp(piece: Dictionary, items: Array[Dictionary]) -> void:
 	var d := ItemDB.get_furniture(piece.furn_id)
 	if d.get("role","") != "light": return
 	if _lamp_texture == null: _lamp_texture = TileWorld.make_radial_light_texture(96)
-	var rect := furniture_rect(piece,items)
-	var center := rect.get_center()
-	if not d.get("ceiling",false): center.y -= rect.size.y*0.17
+	var center := _light_center(piece,items)
 	var warm := Color(1.0,0.72,0.36,0.22)
 	var light: Color = {"glow_alchemy":Color(0.39,0.94,0.99,0.22),"astral_mystic":Color(0.56,0.67,1.0,0.24),
 		"lava_hearth":Color(1.0,0.46,0.2,0.24)}.get(d.get("theme",""),warm)
@@ -364,8 +479,11 @@ func _draw() -> void:
 	_shell()
 	var items := Layout.pieces(room)
 	var layers: Array[Dictionary] = []
+	_emitters.clear()
 	for p in items:
 		if int(p.uid) in carried: continue
+		if ItemDB.get_furniture(p.furn_id).get("role","")=="light":
+			_emitters.append(_light_center(p,items))
 		var depth := piece_depth(p,items)
 		if not Layout.floor_cover(p.furn_id) and Layout.mount(p.furn_id) == "floor" and not Layout.tabletop(p.furn_id):
 			layers.append({"depth":depth-300,"shadow":Layout.bounds(p)})
@@ -376,12 +494,14 @@ func _draw() -> void:
 		var gf := guest_feet()
 		var chair := guest_target if guest_pose==2 else {}
 		layers.append({"depth":seat_ground(chair).y+0.1 if not chair.is_empty() else gf.y,"seat":chair,"person":resident,"feet":gf,"dir":guest_face,"pose":guest_pose,"walk":guest_gait})
+	if active_room and seated.is_empty(): _floor_shadows(feet)
+	if not resident.is_empty() and guest_pose!=2: _floor_shadows(guest_feet())
 	layers.sort_custom(func(a,b): return a.depth < b.depth)
 	for entry in layers:
 		if entry.has("shadow"):
 			var area: Rect2 = entry.shadow
 			area.position += Vector2(0.06,0.03)
-			draw_colored_polygon(outline(area).slice(0,4),Color("#271c2d47"))
+			_shadow(outline(area).slice(0,4),_cast_offset(project(area.get_center())),Color("#271c2d47"))
 		elif entry.has("person"):
 			if entry.seat.is_empty(): draw_person(entry.person,entry.feet,entry.dir,entry.pose,entry.walk)
 			else: draw_seated(entry.person,entry.seat,entry.feet)

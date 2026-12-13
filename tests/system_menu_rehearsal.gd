@@ -29,6 +29,8 @@ func _run() -> void:
 	SaveSystem.save_path = "user://system_menu_%d.json" % OS.get_process_id()
 	AudioManager.settings_path = "user://system_mixer_%d.cfg" % OS.get_process_id()
 	AudioManager.muted = DisplayServer.get_name()=="headless"
+	AudioManager.reduce_shake = false
+	AudioManager.reduce_flash = false
 	AudioManager.set_volumes(1,0.7,0.9)
 	GameState.reset_new_game()
 	GameState.prologue_seen = true
@@ -43,6 +45,7 @@ func _run() -> void:
 	_mouse(at,true)
 	await _hold(8)
 	_check(not menu._pages.settings_open,"Tab waits for release")
+	_motion(at,true)
 	_mouse(at,false)
 	_check(menu._pages.settings_open and tab.button_pressed,"Settings tab opens on release")
 	await _hold(45)
@@ -79,6 +82,33 @@ func _run() -> void:
 	var sizes: OptionButton = menu._pages._resolution
 	_check(sizes.visible and sizes.item_count == 3 and sizes.get_item_text(2) == "1920 × 1080","Settings offer integer sizes up to full HD")
 	_check(not UiFeedback.apply_window_size(Vector2i(2560,1440)), "Reject sizes above full HD")
+	var shake := menu._pages.settings.find_child("reduce_shake",true,false) as Button
+	var flash := menu._pages.settings.find_child("reduce_flash",true,false) as Button
+	_check(shake!=null and flash!=null,"Independent combat comfort controls")
+	var language := menu._pages.settings.find_child("Language_"+Loc.lang,true,false) as Button
+	_check(language!=null and language.button_pressed,"Current language is selected")
+	var current := language.get_global_rect().get_center()
+	_motion(current)
+	_mouse(current,true)
+	_mouse(current,false)
+	await _hold(3)
+	_check(language.button_pressed and language.icon!=null,"Clicking the active language keeps its checkmark")
+	var off := InventorySkin.Chrome.icon("switch_off")
+	_check(shake.icon==off and flash.icon==off,"Both comfort controls show off")
+	for option in [shake,flash]:
+		var spot: Vector2 = option.get_global_rect().get_center()
+		_motion(spot)
+		_mouse(spot,true)
+		_mouse(spot,false)
+		await _hold(3)
+	var on := InventorySkin.Chrome.icon("switch_on")
+	_check(shake.icon==on and flash.icon==on,"Both comfort controls show on")
+	_check(shake.button_pressed and flash.button_pressed and AudioManager.reduce_shake and AudioManager.reduce_flash,"Both comfort settings respond to release")
+	if not AudioManager.muted:
+		AudioManager.reduce_flash=false
+		AudioManager.reduce_shake=false
+		AudioManager._load_settings()
+		_check(AudioManager.reduce_shake and AudioManager.reduce_flash,"Comfort settings reload with the mixer")
 	await _snap("title-settings")
 	_tap(JOY_BUTTON_B)
 	_check(not menu._pages.settings_open and menu._first.has_focus(),"Back restores title-menu focus")
@@ -98,12 +128,24 @@ func _run() -> void:
 		_check(cfg.load(AudioManager.settings_path)==OK and is_equal_approx(cfg.get_value("audio","sfx",0.0),level),"The final dragged value is persisted")
 	await _hold(34)
 	_check(pause._pages._resolution.visible and pause._pages._resolution.item_count == UiFeedback.WINDOW_SIZES.size(), "Same display options in pause")
+	_check(pause._pages.settings.find_child("reduce_flash",true,false).button_pressed and pause._pages.settings.find_child("reduce_shake",true,false).button_pressed,"Pause reflects both title settings")
 	await _snap("pause-settings")
 	_tap(JOY_BUTTON_B)
 	_check(tree.paused and pause._resume_btn.has_focus(),"Back from settings keeps the world paused")
 	_tap(JOY_BUTTON_DPAD_DOWN)
 	_tap(JOY_BUTTON_A)
 	_check(tree.paused and pause._moves.is_visible_in_tree(),"The move table is accessible without a keyboard")
+	await _hold(3)
+	var short_rows: int = pause._moves.find_children("*","GridContainer",true,false)[0].get_child_count()
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_A)
+	await _hold(3)
+	var long_rows: int = pause._moves.find_children("*","GridContainer",true,false)[0].get_child_count()
+	_check(long_rows > short_rows,"D-pad right and confirm open advanced moves")
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_tap(JOY_BUTTON_A)
+	await _hold(3)
+	_check(pause._moves.find_children("*","GridContainer",true,false)[0].get_child_count() == short_rows,"D-pad left and confirm restore basic moves")
 	_tap(JOY_BUTTON_B)
 	_check(pause._moves_focus.has_focus() and tree.paused,"Closing the table restores the pause selection")
 	await _hold(2)

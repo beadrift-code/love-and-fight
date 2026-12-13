@@ -484,13 +484,13 @@ func _blood_gate(at: Vector2, progress: float, opacity: float) -> void:
 	_diamond(crown, Vector2(4, 6), Color("#ffe5cd", opacity))
 
 
-static func arena_burst(parent: Node, at: Vector2, style: ArenaBurst, direction := Vector2.RIGHT) -> void:
+static func arena_burst(parent: Node, at: Vector2, style: ArenaBurst, direction := Vector2.RIGHT, layer := 19) -> void:
 	if parent == null or DisplayServer.get_name() == "headless": return
 	var burst := EnemyAttackCue.new()
 	burst._arena_burst = style
 	burst._burst_direction = direction
 	burst.z_as_relative = false
-	burst.z_index = 19
+	burst.z_index = layer
 	burst.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	parent.add_child(burst)
 	burst.global_position = at

@@ -48,6 +48,12 @@ PALETTE = {
     "dark": "#372c38",
     "blue": "#687c99",
     "bone": "#bca898",
+    "ice": "#7be5ff",
+    "ice_light": "#ebfeff",
+    "blue_ice": "#3b89cf",
+    "deep_ice": "#213e71",
+    "gilt": "#ffcc68",
+    "ruby": "#f74368",
 }
 
 
@@ -225,6 +231,10 @@ def render(model, turn, seat_height=None):
                         )
                     elif material in ("wine", "silk", "plum", "night"):
                         detail = 3 if (int(x * 0.8) + int(y * 0.8) + int(z * 0.8)) % 4 == 0 else 0
+                    elif material in ("ice", "ice_light", "blue_ice", "deep_ice"):
+                        detail = round(14 * math.sin(x * .77 - y * .41 + z * .65))
+                        if int(x * 1.8 - y * .37 + z * .63) % 11 < 2:
+                            detail += 36
                     elif material in ("gold", "brass", "silver", "glass"):
                         detail = 8 if int(x - y + z * 0.6) % 13 < 3 else 0
                     pixels[px, py] = shade(material, light + detail)

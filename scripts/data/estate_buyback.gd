@@ -5,7 +5,7 @@ extends RefCounted
 const BACKPACK := -1
 const WAREHOUSE := 0
 const CHANGED := "货品或估价已变化，请重新查看报价"
-const BULK_HINT := "仅出售背包里已鉴定的白至紫色散货。赠礼、装备和金红藏品会保留。"
+const BULK_HINT := "本场修复材料会留下。只卖背包里已鉴定的白色至紫色散货，待拍品、礼物、装备及金色和红色藏品也会保留。"
 
 
 static func storage(source: int) -> GridInventory:
@@ -29,15 +29,18 @@ static func quote(merchant: String, source: int, only_uid := 0) -> Dictionary:
 	var stacks := {}
 	var count := 0
 	var gold := 0
+	var basis := 0
 	for item in candidates:
+		if only_uid == 0 and (item.for_auction or EstateBusiness.keep_component(item.def_id)): continue
 		if FirstDay.reserved(item) or not item.searched or item.count <= 0: continue
 		var unit := GameState.loot_buyback_price(item.def_id, merchant) if only_uid == 0 else GameState.merchant_buyback_price(item.def_id, merchant, item)
 		if unit < 0: continue
 		stacks[item.uid] = {"item": item.to_dict(), "unit": unit}
 		count += item.count
 		gold += unit * item.count
+		basis += item.trade_basis()
 	if only_uid != 0 and stacks.is_empty(): return {}
-	var result := {"merchant":merchant, "source":source, "uid":only_uid, "stacks":stacks, "count":count, "gold":gold}
+	var result := {"merchant":merchant, "source":source, "uid":only_uid, "stacks":stacks, "count":count, "gold":gold, "basis":basis}
 	if source > 0:
 		var holder := GameState.stash.get_by_uid(source)
 		result["case_cell"] = Vector2i(holder.gx, holder.gy)
@@ -60,11 +63,10 @@ static func settle(shown: Dictionary) -> Dictionary:
 	for index in range(grid.items.size() - 1, -1, -1):
 		if fresh.stacks.has(grid.items[index].uid): grid.items.remove_at(index)
 	var previous_business := GameState.business.duplicate(true)
-	var cost := 0
 	for item: ItemInstance in previous_items:
-		if fresh.stacks.has(item.uid): cost += item.trade_basis()
-	EstateBusiness.ledger(proceeds,"商人回收")
-	EstateBusiness.ledger(-cost,"已售货成本")
+		if fresh.stacks.has(item.uid):
+			EstateBusiness.record_supply(GameState.business,item.def_id,item.count)
+	EstateBusiness.post_sale(GameState.business,"商人回收",proceeds,int(fresh.basis))
 	GameState.gold += proceeds
 	GameState.merchant_spent[merchant] = previous_standing + proceeds
 	# Observers see the change only after inventory, money and standing are on disk together.

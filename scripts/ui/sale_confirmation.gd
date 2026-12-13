@@ -1,5 +1,7 @@
 extends ColorRect
 
+const GearUI := preload("res://scripts/ui/gear_ui.gd")
+
 # The caller settles this exact snapshot and revalidates it against live inventory.
 var _snapshot: Dictionary
 var _commit: Callable
@@ -26,7 +28,7 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var panel := InventorySkin.panel()
+	var panel := GearUI.panel()
 	center.add_child(panel)
 	var body := InventorySkin.column(panel, 7)
 	body.custom_minimum_size.x = 248
@@ -57,11 +59,12 @@ func _ready() -> void:
 	InventorySkin.label(summary,"共 %d 件　可得" % _snapshot.count,InventorySkin.GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
 	InventorySkin.money_box(summary, int(_snapshot.get("gold",_snapshot.get("coins",0))))
 	var buttons := InventorySkin.row(body,8)
-	_back = InventorySkin.action(buttons,"取消",_finish.bind(false))
-	_sell = InventorySkin.action(buttons,"确认出售",_finish.bind(true),true)
+	_back = GearUI.action(buttons,"取消",_finish.bind(false))
+	_sell = GearUI.action(buttons,"确认出售",_finish.bind(true),true)
 	for button in [_back,_sell]:
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 23
+		InventorySkin.menu_caption(button)
 		var other: Button = _sell if button == _back else _back
 		for edge in ["left","right","top","bottom"]:
 			button.set("focus_neighbor_"+edge,button.get_path_to(other))

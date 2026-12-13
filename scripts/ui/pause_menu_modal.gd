@@ -3,8 +3,11 @@ extends CanvasLayer
 
 signal closed
 
+const GearUI := preload("res://scripts/ui/gear_ui.gd")
 const Pages := preload("res://scripts/ui/system_menu_pages.gd")
 var is_raid_mode := false
+var _header: HBoxContainer
+var _panel: PanelContainer
 var _pages: Pages
 var _moves: VBoxContainer
 var _direct_moves := false
@@ -36,15 +39,15 @@ func _ready() -> void:
 	dim.add_child(center)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := InventorySkin.panel()
-	center.add_child(panel)
-	panel.custom_minimum_size = Vector2(256,184)
-	var body := InventorySkin.column(panel,8)
-	var head := InventorySkin.row(body,8)
-	var heading := InventorySkin.heading(head,"lantern","暂停")
+	_panel = InventorySkin.panel()
+	center.add_child(_panel)
+	_panel.custom_minimum_size = Vector2(256,184)
+	var body := InventorySkin.column(_panel,8)
+	_header = InventorySkin.row(body,8)
+	var heading := InventorySkin.heading(_header,"lantern","暂停")
 	InventorySkin.menu_caption(heading)
 	heading.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_place = InventorySkin.label(head,"",InventorySkin.SILVER)
+	_place = InventorySkin.label(_header,"",InventorySkin.SILVER)
 	InventorySkin.menu_caption(_place)
 
 	_pages = Pages.new()
@@ -83,6 +86,8 @@ func open_modal(raid_mode := false) -> void:
 	is_raid_mode = raid_mode
 	_direct_moves = false
 	_moves.hide()
+	_header.show()
+	_panel.add_theme_stylebox_override("panel",InventorySkin.frame_style())
 	_leaving = false
 	_confirm_action = ""
 	_confirm.hide()
@@ -103,45 +108,72 @@ func open_moves(raid_mode: bool) -> void:
 	_show_moves()
 
 
-func _show_moves(other := false) -> void:
+func _show_moves(other := false, advanced := false) -> void:
 	for child in _moves.get_children():
 		_moves.remove_child(child)
 		child.queue_free()
 	_pages.hide()
+	_header.hide()
+	_panel.add_theme_stylebox_override("panel",InventorySkin.Chrome.panel(16,12))
 	_moves.show()
 	var current: ItemInstance = GameState.equip_slots.get("secondary" if other else "primary")
 	var data := current.combat_definition() if current != null else {}
 	var top := InventorySkin.row(_moves,8)
-	var title := InventorySkin.heading(top,"primary","招式表  ·  " + str(data.get("name","徒手")))
-	InventorySkin.menu_caption(title)
-	title.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if GameState.equip_slots.secondary != null:
-		InventorySkin.action(top,"查看主手" if other else "查看副手",_show_moves.bind(not other))
-	var back := InventorySkin.action(top,"返回",_back)
-	back.grab_focus()
-	InventorySkin.rule(_moves)
+	var heading := "副手" if other else "主手"
+	InventorySkin.menu_caption(InventorySkin.heading(top,"secondary" if other else "primary",Loc.t(heading) + "　·　" + Loc.t(str(data.get("name","徒手")))))
+	GearUI.spring(top)
+	if GameState.equip_slots.secondary != null or other:
+		GearUI.action(top,"查看主手" if other else "查看副手",_show_moves.bind(not other,advanced))
+	var back := GearUI.action(top,"返回",_back)
+	if data.is_empty():
+		back.grab_focus()
+		advanced = false
+	else:
+		var band := GearUI.inset(_moves,8,4)
+		var info := InventorySkin.row(band,8)
+		InventorySkin.picture(info,InventorySkin.item_preview(data.id),Vector2(54,42))
+		var identity := InventorySkin.column(info,2)
+		var family := InventorySkin.row(identity,4)
+		InventorySkin.picture(family,CombatMarks.texture(ItemCardStats.FAMILY_MARKS[data.subtype]),Vector2(16,16))
+		InventorySkin.menu_caption(InventorySkin.label(family,ItemCardStats.category(data),GearUI.GOLD))
+		InventorySkin.label(identity,Loc.t(data.combat_risk),GearUI.SOFT)
+		GearUI.spring(info)
+		for tab in [false,true]:
+			var button := GearUI.action(info,"进阶" if tab else "常用",_show_moves.bind(other,tab))
+			GearUI.style_tab(button,tab == advanced)
+			button.custom_minimum_size.x = 58
+			button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if tab == advanced: button.grab_focus()
 	var table := GridContainer.new()
 	table.columns = 3
-	table.add_theme_constant_override("h_separation",14)
+	table.add_theme_constant_override("h_separation",12)
 	table.add_theme_constant_override("v_separation",3)
 	_moves.add_child(table)
-	var rows := PlayerSide.Moves.rows(data)
+	var rows := PlayerSide.Moves.advanced_rows(data) if advanced else PlayerSide.Moves.core_rows(data)
 	rows.push_front(["按键","招式","体力"])
-	for i in rows.size():
-		var info: Array = rows[i]
+	for index in rows.size():
+		var info: Array = rows[index]
 		for col in 3:
-			var ink: Color = InventorySkin.GOLD if i == 0 else [InventorySkin.SILVER,InventorySkin.PAPER,InventorySkin.SAFE][col]
-			var words := str(info[col])
-			if i > 0 and col == 2 and not info[col] is String:
-				words = str(roundi(float(info[col])))
-				if i == rows.size()-1: words += " / %d" % (int(info[col])+8)
-			var label := InventorySkin.label(table,words,ink)
+			var ink: Color = InventorySkin.GOLD if index == 0 else [InventorySkin.SILVER,InventorySkin.PAPER,InventorySkin.SAFE][col]
+			var words := Loc.t(str(info[col]))
+			if index > 0 and col == 2 and not info[col] is String:
+				words = PlayerSide.Moves.stamina_text(float(info[col])) if info[col] > 0 else "—"
+			var cell: Control = table
+			if index > 0 and col == 0:
+				cell = GearUI.inset(table,6,2)
+				cell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			var label := InventorySkin.label(cell,words,ink)
 			InventorySkin.menu_caption(label)
-			label.custom_minimum_size.x = [170,174,58][col]
+			label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if index == 0: label.custom_minimum_size.x = [164,174,58][col]
+			if col == 1: label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			if col == 2: label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	InventorySkin.rule(_moves)
-	InventorySkin.label(_moves,"空格跳跃　·　W / ↑ 攀绳　·　A / D 或 ← / → 移动　·　X 切换　·　F 钩爪消耗 6",InventorySkin.SILVER)
-	InventorySkin.label(_moves,PlayerSide.Moves.hint(data),InventorySkin.MUTED)
+	var hint := "命中后 0.58 秒内按 X 瞬切追击　·　F 挂钩消耗 6 体力" if advanced else PlayerSide.Moves.hint(data)
+	var footer := InventorySkin.label(_moves,Loc.t(hint),InventorySkin.SAFE)
+	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	footer.custom_minimum_size.x = 420
+	InventorySkin.menu_caption(footer)
 
 
 func close_modal() -> void:
@@ -197,6 +229,8 @@ func _back() -> void:
 		if _direct_moves: close_modal()
 		else:
 			_moves.hide()
+			_header.show()
+			_panel.add_theme_stylebox_override("panel",InventorySkin.frame_style())
 			_pages.show()
 			_moves_focus.grab_focus()
 	elif _confirm.visible: _cancel()

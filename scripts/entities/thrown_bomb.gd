@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 
 
 func detonate() -> void:
-	AudioManager.play_sfx("sfx_explosion", -2.0, 0.06)
+	AudioManager.play_sfx_at("sfx_explosion", global_position, -2.0, 0.06, 520.0)
 	Fx.play_vfx(get_parent(), "barrel-explosion", global_position, 0.52, 0.0, false, false, 16)
 	AtmosphereEngine.flash(get_parent(), global_position, Color(1.0, 0.58, 0.24, 0.80), 155.0, 0.30)
 	PhysicsFx.apply_blast_impulse(get_parent(), global_position, 92.0, 310.0)

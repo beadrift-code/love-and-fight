@@ -115,10 +115,10 @@ func _ready() -> void:
 	await hold(32)
 	var reforge: Button
 	for button: Button in bench.find_children("*", "Button", true, false):
-		if button.text == "普通重铸": reforge = button
+		if Loc.t(button.text) == Loc.t("普通重铸"): reforge = button
 	check(reforge != null and not reforge.disabled, "Reforge is offered")
 	if reforge:
-		bench._scroll.ensure_control_visible(reforge)
+		check(bench._forge_footer.is_ancestor_of(reforge) and not bench._scroll.is_ancestor_of(reforge), "Reforge controls stay outside the scroll view")
 		reforge.grab_focus()
 		await hold(18)
 		await snap("workshop-tabs.png")
@@ -133,7 +133,7 @@ func _ready() -> void:
 		await get_tree().create_timer(0.65).timeout
 		key(KEY_ENTER, false)
 		var focus := get_viewport().gui_get_focus_owner() as Button
-		check(GameState.count_all_owned("ore_iron") == ore - 1 and not gun.affixes.is_empty() and focus != null and focus.text == "普通重铸", "A complete hold reforges exactly once and preserves the active recipe")
+		check(GameState.count_all_owned("ore_iron") == ore - 1 and not gun.affixes.is_empty() and focus != null and Loc.t(focus.text) == Loc.t("普通重铸"), "A complete hold reforges exactly once and preserves the active recipe")
 		check(AudioManager._last_play_ms.has("sfx_reforge"), "Confirmed reforging plays its own recorded impact")
 		await hold(56)
 	bench.close_modal()

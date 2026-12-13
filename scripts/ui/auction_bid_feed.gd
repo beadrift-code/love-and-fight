@@ -62,6 +62,6 @@ func _draw() -> void:
 		var ink := CounterSkin.GOLD if i == 0 else Color("#bfad96")
 		draw_rect(Rect2(pos,Vector2(144,23)),Color("#1d1219da"))
 		draw_rect(Rect2(pos,Vector2(2,23)),ink)
-		var seat := "追价" if entry.shill else "%02d 席" % (int(entry.buyer)+1)
-		draw_string(FONT,pos+Vector2(9,16),seat,HORIZONTAL_ALIGNMENT_LEFT,44,11,ink)
+		var seat := "追价" if entry.shill else "%02d 号" % EstateBusiness.Patrons.paddle(int(entry.buyer))
+		draw_string(FONT,pos+Vector2(9,16),Loc.t(seat),HORIZONTAL_ALIGNMENT_LEFT,44,11,ink)
 		draw_string(FONT,pos+Vector2(50,16),GameState.format_money(entry.amount),HORIZONTAL_ALIGNMENT_RIGHT,85,12,ink)

@@ -1,6 +1,7 @@
 extends Node2D
 ## Cosmetic transition driven by the same physics clock as the new body's invulnerability.
 
+const LAYERS := preload("res://scripts/combat/arena_form_layers.gd")
 const ART := preload("res://scripts/combat/arena_spell_art.gd")
 const DURATION := 1.24
 const BREAK_AT := 0.34
@@ -14,10 +15,10 @@ const COLORS := {
 	BLOOD: Color("#ff8aab"), STORM: Color("#d0efff"),
 }
 const SOUNDS := {
-	SILK: ["sfx_brood_call", "sfx_brood_web", "sfx_heavy_shatter"],
-	SPORE: ["sfx_colossus_draw", "sfx_heavy_shatter", "sfx_land_heavy"],
+	SILK: ["sfx_brood_call", "sfx_brood_web", "sfx_arena_strike_silk"],
+	SPORE: ["sfx_colossus_draw", "sfx_heavy_shatter", "sfx_arena_strike_spore"],
 	BLOOD: ["sfx_duke_draw", "sfx_duke_crescent", "sfx_boss_roar"],
-	STORM: ["sfx_warden_draw", "sfx_land_heavy", "sfx_storm_strike"],
+	STORM: ["sfx_warden_draw", "sfx_land_heavy", "sfx_arena_strike_storm"],
 }
 
 var _kind: String
@@ -39,7 +40,7 @@ func begin(source: CaveEnemy, sprite: Sprite2D, destination: Vector2) -> void:
 	_kind = source.kind
 	_ink = COLORS[_kind]
 	z_as_relative = false
-	z_index = 15
+	z_index = LAYERS.ART_Z
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	source.get_parent().add_child(self)
 	global_position = destination

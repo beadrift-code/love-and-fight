@@ -1,6 +1,7 @@
 extends Node2D
 ## Local coordinates are relative to the floor, facing right. The planted boot travels
 ## 18 pixels backwards over 18 pixels of ground travel. Its partner passes underneath.
+const JOINTS := preload("res://assets/sprites/characters/worn_stride.png")
 const INK := Color("19172b")
 const KNEE := [Vector2(7,-10),Vector2(5,-10),Vector2(2,-10),Vector2(-1,-10),
 	Vector2(-3,-10),Vector2(1,-11),Vector2(6,-12),Vector2(8,-11)]
@@ -24,6 +25,10 @@ const GREAVES := [LEATHER, STEEL, ASTRAL,
 var phase := 0.0
 var blend := 0.0
 var row := -1
+var boot_row := -1
+var sleeve: Sprite2D
+var dyes: Array = []
+var plated := false
 var shoulder := Vector2.ZERO
 var hip := Vector2.ZERO
 var swing_arm := false
@@ -56,9 +61,14 @@ func _draw() -> void:
 		var swing := -cos(phase * TAU) * blend * 0.72
 		var joint := shoulder + Vector2(-4 + 5*swing, 6)
 		var hand := shoulder + Vector2(-1 + 9*swing, 11 - 4*absf(swing))
-		var sleeve := PackedVector2Array([shoulder - Vector2(3,0), joint, hand])
-		draw_polyline(sleeve, INK, 7.0)
-		draw_polyline(sleeve, Color("384867"), 5.0)
+		var limb := PackedVector2Array([shoulder - Vector2(3,0), joint, hand])
+		draw_polyline(limb, INK, 7.0)
+		draw_polyline(limb, Color("384867"), 5.0)
+		if sleeve:
+			var pivot := shoulder - Vector2(3,0)
+			draw_set_transform(pivot.round(),pivot.angle_to_point(hand))
+			draw_texture_rect_region(sleeve.texture,Rect2(-2,-6,20,14),Rect2(sleeve.frame*20,0,20,14),Color("bbb4bd"))
+			draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(hand-Vector2(2,2), Vector2(5,5)), Color("49303c"))
 		draw_line(joint.lerp(hand,0.65).round(), hand, Color("c07c4d"), 2.0)
 	_leg(false, fposmod(phase + 0.5, 1.0))
@@ -70,16 +80,27 @@ func _leg(near: bool, step: float) -> void:
 	var knee := _joint(KNEE,step,Vector2(2 if near else -4,-10))
 	var ankle := _joint(ANKLE,step,Vector2(2 if near else -6,-4))
 	var toe := _joint(TOE,step,Vector2(8 if near else -2,-2))
+	# Unequipping in mid-stride must not leave the previous boot colour behind.
 	var colors: Array = GREAVES[row] if row >= 0 and row < GREAVES.size() else LEATHER
+	var custom := row>=0 and not dyes.is_empty()
+	if custom: colors = dyes
 	var face: Color = colors[1 if near else 0]
 	if not near: face = face.darkened(0.18)
 	var trim: Color = colors[2 if near else 1]
-	var plate := row in [1,3,4,5,10]
+	var plate := boot_row >= 0 and plated
 	var seam := PackedVector2Array([start,knee,ankle])
 	draw_polyline(seam, INK, 8.0 if plate else 7.0)
-	draw_line(start,knee,face if row > 0 else (Color("51546d") if near else Color("37354d")),5)
+	draw_line(start,knee,face if boot_row >= 0 else (Color("51546d") if near else Color("37354d")),5)
 	draw_line(knee,ankle,face,5)
-	draw_line(start,knee,trim if row > 0 else Color("787c90"),1)
+	draw_line(start,knee,trim if boot_row >= 0 else Color("787c90"),1)
+	if boot_row >= 0:
+		var first := 3 if near else 0
+		draw_line(ankle, toe, INK, 6.0)
+		draw_line(ankle, toe, face, 4.0)
+		_patch(first+1, ankle)
+		_patch(first+2, toe)
+		_patch(first, knee)
+		return
 	# Boots have a flat sole on contact and a distinct cuff, even at half speed.
 	var heel := ankle+Vector2(-3,2)
 	var sole := toe+Vector2(1,1)
@@ -92,8 +113,10 @@ func _leg(near: bool, step: float) -> void:
 	draw_rect(Rect2(ankle-Vector2(3,2),Vector2(6,3)),face)
 	draw_rect(Rect2(ankle-Vector2(2,2),Vector2(4,1)),trim)
 	draw_line(heel,sole,INK,1)
-	if plate:
-		draw_rect(Rect2(knee-Vector2(4,3),Vector2(8,6)),colors[0])
-		draw_rect(Rect2(knee-Vector2(3,2),Vector2(6,4)),face)
 	draw_rect(Rect2(knee-Vector2(2,1),Vector2(4,2)),trim)
 	draw_rect(Rect2(toe-Vector2(2,1),Vector2(2,1)),trim)
+
+
+func _patch(index: int, joint: Vector2) -> void:
+	draw_texture_rect_region(JOINTS,Rect2(joint.round()-Vector2(8,8),Vector2(16,16)),
+		Rect2(index*16,boot_row*16,16,16))

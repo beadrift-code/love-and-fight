@@ -102,6 +102,7 @@ func _arch(x: int) -> void:
 
 
 func _draw_air() -> void:
+	preload("res://scripts/world/journal_town.gd").paint(_air,clock)
 	# Flock on a looping route. No gameplay RNG or additional collision objects.
 	for i in 8:
 		var x := fmod(clock*55+1150-i*36,3430)-240

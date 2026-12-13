@@ -1,5 +1,50 @@
 # 鸦巢音效目录与来源
 
+## 近战与首领战
+
+在工程根目录运行 `python3 tools/render_impacts.py` 和 `python3 tools/render_arena.py`，分别重建 17 条命中音和 15 条首领音效。两个脚本共用 `render_signals.py` 的合成器。输出为单声道、44.1 kHz、16 位 PCM。保留本目录中既有采样的来源和许可，未引入新的外部录音。
+
+| 文件名（省略 sfx_ 与 .wav） | 条数 | 设计及触发 |
+| --- | ---: | --- |
+| `impact_cut_01…03`、`impact_pierce_01…02`、`impact_bash` | 6 | 普通斩击、短刺、盾击。斩击与短刺按连击轻微升调 |
+| `impact_chop_01…02`、`impact_crush_01…02` | 4 | 重劈保留短促刮擦，钝击保留较长的低频振动 |
+| `impact_crit`、`impact_break`、`impact_shatter`、`impact_stun`、`impact_stagger`、`impact_finish`、`impact_execute` | 7 | 暴击、普通与重击的破甲、硬直、处决。每次只选一个主体音 |
+| `arena_guard_*`、`arena_hit_*`、`arena_strike_*` | 12 | 织影蛛后 silk、腐菌巨像 spore、猩红大公爵 blood、深渊守坛骑士 storm 各有格挡声、受击回响和大招落点声 |
+| `arena_core_01…02`、`arena_fall` | 3 | 核心暴露后命中轮换两种碎响，击倒声在致命一击后 44 毫秒开始 |
+
+近战主体来自 `hit`、`heavy_hit`、`execute`、`heavy_execute`、`heavy_stagger`、`stagger_break`、`heavy_shatter`、`armor` 系列以及 `crate_smash`、`mine_rock` 等原始录音。首领音效再加入项目中的骨片、蛛丝、菌孢、铠甲、雷击和吼声片段。生成脚本列出各层的原始文件名、截取点与衰减。
+
+首次近战接触时，当前挥击余音降低 7 dB。空挥和其他角色的声音保持原音量。每次切换阶段仍按游戏原有时间点触发。首领大招和重击可短暂压低音乐，危险预警与受伤提示的播放优先级更高。
+
+## 宅内生活和矿层材质
+
+`python3 tools/render_foley.py` 可在本地重建这 32 个原创音频文件。合成器沿用 `tools/render_signals.py` 的木质共振、短反射、噪声滤波和瞬态模型。没有外部采样。除 `amb_manor.wav` 外，下表省略文件名前缀 `sfx_` 和编号后缀。
+
+| 名称 | 文件数 | 用途 |
+| --- | ---: | --- |
+| `amb_manor.wav`、`room_latch` | 2 | 室内空气声正向循环，进出宅门触发锁舌声 |
+| `room_floor`、`room_seat`、`room_embers` | 7 | 室内走动、椅子受力、壁炉及炭盆余火。地毯会减弱脚步声 |
+| `room_vivian`、`room_arachne`、`room_luna`、`room_ignis`、`room_celine` | 10 | 每名住客两种变化。分别对应藏酒柜、纺丝机、药剂架、藏币匣、星图长桌。到达家具后播放 |
+| `step_loam`、`dig_soil`、`dig_crystal` | 9 | 草土及菌岩脚步、松土挖掘、黑曜石与晶矿开裂 |
+| `dig_denied`、`dig_scatter` | 4 | 镐力不足、矿石击碎后的散落声 |
+
+新配乐的生成来源和循环位置见 [配乐记录](CREDITS_MUSIC.md)。
+
+## 矿渊预警、撤离和庄园心愿
+
+在项目根目录运行 `python3 tools/render_signals.py` 可重建以下 20 段音效。均为项目原创，使用固定种子的噪声、滤波、衰减共振和短反射合成，不使用外部采样。输出格式为 44.1 kHz、16 位单声道 PCM。表中省略文件名前缀 `sfx_` 和后缀 `.wav`。
+
+| 场合 | 文件 | 触发时机 |
+| --- | --- | --- |
+| 瘴气 | `miasma_far`、`miasma_near`、`miasma_surge` | 剩余三分钟、一分钟、倒灌开始。跨过多档只播放最紧急的一档。 |
+| 战斗 | `storm_warning`、`core_open`、`plate_fail` | 落雷前、首领露出核心、玩家护甲破损。 |
+| 契约 | `pact_leap_01`、`pact_leap_02` | 薇薇安契约的空中跳跃。 |
+| 撤离 | `extract_tick`、`extract_break`、`extract_done`、`raid_lost` | 最后三秒、进度实际中断、撤离成功、失利。 |
+| 庄园 | `sold`、`unsold`、`exhibit` | 成交、流拍、陈列。 |
+| 心愿 | `wish_vivian`、`wish_arachne`、`wish_luna`、`wish_ignis`、`wish_celine` | 心愿物交付成功后播放。五段旋律以陈列音的 D、F、A 为共同动机。 |
+
+本次新增 15 段，重制了 `storm_warning`、`extract_tick`、`extract_done`、`sold`、`unsold` 五段。同名旧版在后文保留来源记录。
+
 ## 首日引导新增音效
 
 - `sfx_safe_lock.wav` 用两次短促的金属共振和滤波噪声合成锁扣声，用于任务晶核放入随身安全箱。
@@ -22,7 +67,7 @@
 
 金属、链甲、铁砧、岩块和木头叠层取自下一节登记的同批来源。最终音效随游戏及同步实机演示使用。
 
-## 当前游戏使用的 Sonniss 拟音
+## Sonniss 拟音与历史版本
 
 以下 12 个游戏音效使用 [Sonniss GameAudioGDC 官方合集](https://sonniss.com/gameaudiogdc/) 的 9 段原始素材。通过 [GitHub 文件索引](https://github.com/yansixing/gdc-bundle-finder) 定位年份与分卷，从官方页面所列镜像取样并核对 ZIP 条目。项目内使用裁切、调速、调整立体声宽度与叠层后的版本。下表优先于后文的历史配方。
 
@@ -31,7 +76,7 @@
 | 普通岩石两种、碎矿 | Alexander Kopeikin · *Rocks*，2016 第 1 卷；Mechanical Wave · *Rock, Brick and Dirt – Part 02*，2017 第 5 卷 | `rock impact medium 26.wav`、`rock tumble down debris long 06.wav`、`Hit Rock into Gravel_RBDII 06.wav` |
 | 矿脉两种、工坊打铁 | 矿脉取上述石击叠入 Mononeshot · *MEDIEVAL, Smithy*，2017 第 5 卷；打铁取同卷单击 | `MEDIEVAL, Smithy - 08 - Anvil hits - Tree hits.wav` |
 | 护甲格挡、半穿、破甲、完美弹反 | Double Trouble Audio · *Medieval Armor and Impacts*，2017 第 3 卷 | `Plate_Impact_Hard_02.wav`、`Chainmail_Impact_Hard_03.wav`、`Weapon_Impact_Parry_01.wav` |
-| 拍卖成交和流拍 | Wav Junction Sound Effects · *Tools*，2020 第 14 卷；Double Trouble Audio · *Wood Impacts and Debris*，2017 第 3 卷 | `0005_Hammer_on_Wood.wav`、`Impacts Hard - Short Wobbly Tail 01.wav` |
+| 旧版拍卖成交和流拍（已替换） | Wav Junction Sound Effects · *Tools*，2020 第 14 卷；Double Trouble Audio · *Wood Impacts and Debris*，2017 第 3 卷 | `0005_Hammer_on_Wood.wav`、`Impacts Hard - Short Wobbly Tail 01.wav` |
 
 本组依据下载时的 [GameAudioGDC 许可 v2.0](https://sonniss.com/gdc-bundle-license/) 用于游戏及同步演示。授权允许在商业游戏中使用和修改；原始和改编录音均不可作为独立音效素材再分发，团队成员可在本项目内协作。其余来源的授权见各自条目。
 

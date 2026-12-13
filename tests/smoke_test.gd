@@ -279,7 +279,8 @@ func _test_market_counters() -> void:
 	bench.open_tab(3)
 	var grid := bench._list_box.find_children("*", "GridContainer", true, false)[0] as GridContainer
 	_assert(grid.get_child_count() == GameState.RESTOCK_TARGETS.size(), "Workshop supply tiles and the purchasing preset share the same targets")
-	var restock := bench._list_box.get_child(-1) as Button
+	var restock := bench._restock_button
+	_assert(bench._forge_footer.is_ancestor_of(restock) and restock.is_visible_in_tree() and not restock.disabled, "Supply confirmation remains available outside the scrolling grid")
 	restock.pressed.emit()
 	_assert(GameState.count_carried_item("ammo_bolt") == 60 and GameState.count_carried_item("item_lockpick") == 4, "Workshop fills missing rounds and lockpicks through the displayed action")
 	var quest: Dictionary = GameState.active_quests[0]
@@ -476,12 +477,27 @@ func _test_compact_raid(raid: AbyssRaidScene) -> void:
 		rig.update_rig(0.0, CharacterRig.AnimState.IDLE, 1, 0.0, false, false)
 		_assert(rig.held_spr.visible and rig._layers[CharacterRig.Part.COAT].frame_coords.x != CharacterRig.Pose.KNEEL, "Closing the container restores the equipped weapon and standing pose")
 		_assert(sprite.frame_coords.y == 2, "Looted chest shows its empty interior")
-	var body_columns := {}
+	# Loot categories use the original seven-column sheet. A furnished search
+	# site has its own atlas, with three rows per group of seven profiles.
+	const CHEST_SHEET := preload("res://assets/sprites/furniture/mine_containers.png")
+	const CATEGORIES := ["normal", "special", "high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]
+	var seen_kinds := {}
 	for chest in raid.chests:
 		if chest.cat == "corpse": continue
 		var image: Sprite2D = chest.spr
-		body_columns[chest.cat] = image.frame_coords.x
-	_assert(body_columns.size() == 7 and body_columns.values().count(0) == 1 and body_columns.get("boss_room") == 6, "Seven mine chest types use seven distinct designs")
+		var profile := int(chest.get("profile", -1))
+		var lid := 2 if is_same(chest, first_chest) else 0
+		seen_kinds[chest.cat] = true
+		if profile >= 0:
+			var tile := Vector2i(profile % MineContainerCatalog.COLS, 3 * (profile / MineContainerCatalog.COLS) + lid)
+			_assert(image.texture == MineContainerCatalog.ATLAS and image.frame_coords == tile,
+				"Search site %d uses its own atlas frame at %s" % [profile, chest.pos])
+		elif image.texture == raid.ROSE_COFFER:
+			_assert(image.frame == lid, "Rose coffer uses the correct lid state")
+		else:
+			_assert(image.texture == CHEST_SHEET and image.frame_coords == Vector2i(CATEGORIES.find(chest.cat), lid),
+				"Chest %s uses its category frame at %s" % [chest.cat, chest.pos])
+	_assert(raid.CHEST_KINDS == CATEGORIES and seen_kinds.has_all(CATEGORIES), "All seven mine chest designs are represented")
 	var gate_tile: Vector2i = raid.locked_doors[0].door_tiles[1]
 	world.set_tile(gate_tile.x, gate_tile.y, TileWorld.T_EMPTY)
 	raid._refresh_fittings()

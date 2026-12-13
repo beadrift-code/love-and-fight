@@ -1,6 +1,11 @@
 class_name WeaponSocketSlot
 extends EquipmentSlot
 
+var _outline: Texture2D
+
+var plate: PanelContainer
+var _settle: Tween
+var _remaining := 0.0
 var weapon: ItemInstance
 var socket_key: String
 
@@ -11,6 +16,10 @@ func bind_socket(gun: ItemInstance, socket: String, at_home: bool) -> void:
 	key = "primary"
 	caption = GearCraft.SLOT_NAMES[socket]
 	stash_access = at_home
+	for id: String in GearCraft.PARTS:
+		if GearCraft.PARTS[id][1] == socket:
+			_outline = InventorySkin.item_icon(id)
+			break
 	fittings_only = true
 	custom_minimum_size = Vector2(27,27)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -20,11 +29,33 @@ func bind_socket(gun: ItemInstance, socket: String, at_home: bool) -> void:
 	refresh()
 
 
+func drop_rect() -> Rect2:
+	return plate.get_global_rect() if is_instance_valid(plate) else get_global_rect()
+
+
+func preview_accepts(carried: ItemInstance) -> bool:
+	return accepts(carried) and TarkovGridView.install_held_part(weapon,stash_access,true).ok
+
+
+func is_replacement(_carried: ItemInstance) -> bool:
+	return item!=null
+
+
+func _pulse(left: float) -> void:
+	_remaining = left
+	queue_redraw()
+
+
 func refresh() -> void:
+	var prior := item.uid if item!=null else -1
 	var record: Dictionary = weapon.sockets.get(socket_key,{})
 	var cursor := ItemInstance._next_uid
 	item = ItemInstance.from_dict(record) if not record.is_empty() else null
 	ItemInstance._next_uid = cursor
+	if is_visible_in_tree() and prior!=(item.uid if item!=null else -1):
+		if _settle and _settle.is_valid(): _settle.kill()
+		_settle = create_tween()
+		_settle.tween_method(_pulse,.48,0.0,.48)
 	accessibility_name = caption + (" · 空槽" if item == null else " · "+str(ItemDB.get_item(item.def_id).name))
 	fitting_context = "拖到物品栏卸下"
 	tooltip_text = fitting_context if item != null else "拖入对应配件"
@@ -49,7 +80,7 @@ func _gui_input(event: InputEvent) -> void:
 	var active := TarkovGridView.drag_state
 	if event.pressed and active.is_empty() and item != null:
 		TarkovGridView.drag_state = {"inst":item,"source_view":self,"socket_weapon":weapon,
-			"socket_key":socket_key,"cur_rot":item.rotated,"grab_cell":Vector2i.ZERO}
+			"socket_key":socket_key,"fresh_press":true,"cur_rot":item.rotated,"grab_cell":Vector2i.ZERO}
 		AudioManager.play_sfx("sfx_pack",-8.0,0.15)
 	elif not event.pressed and not active.is_empty():
 		if active.source_view == self:
@@ -67,9 +98,11 @@ func _draw() -> void:
 		InventorySkin.item_slot(self,box,item)
 		InventorySkin.draw_icon(self,InventorySkin.item_icon(item.def_id),box.grow(-4),false,Color.WHITE,2.0,true)
 	else:
-		InventorySkin.slot(self,box,InventorySkin.WELL,InventorySkin.LINE)
-		InventorySkin.draw_icon(self,InventorySkin.symbol("primary"),box.grow(-7),false,InventorySkin.MUTED)
+		InventorySkin.slot(self,box,GearUI.SLOT,GearUI.SEAM)
+		InventorySkin.draw_icon(self,_outline,box.grow(-4),false,Color(0.75,0.73,0.85,0.48),2.0,true)
+	if _remaining>0.0:
+		preload("res://scripts/ui/slot_feedback.gd").arrival(self,box,InventorySkin.SAFE if item!=null else InventorySkin.GOLD,_remaining)
 	if is_hovered() or has_focus():
 		var carried: ItemInstance = TarkovGridView.drag_state.get("inst")
-		var tint := InventorySkin.GOLD if carried == null or held else (InventorySkin.SAFE if accepts(carried) else InventorySkin.DANGER)
+		var tint := InventorySkin.GOLD if carried == null or held else (InventorySkin.SAFE if preview_accepts(carried) else InventorySkin.DANGER)
 		InventorySkin.corners(self,box,tint)

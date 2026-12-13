@@ -234,7 +234,7 @@ func _build_ui() -> void:
 		inset.add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE,5,4))
 		main.add_child(inset)
 		var side := InventorySkin.column(inset, 3)
-		side.custom_minimum_size.x = 211
+		side.custom_minimum_size.x = 248 if Loc.is_english() else 211
 		var rail := InventorySkin.column(side,3)
 		var journal_scroll := ScrollContainer.new()
 		journal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -253,7 +253,7 @@ func _build_ui() -> void:
 		var routes_title := InventorySkin.label(heading, "撤离路线", InventorySkin.GOLD)
 		InventorySkin.menu_caption(routes_title)
 		routes_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_auto = InventorySkin.action(heading, "自动", _track.bind(""))
+		_auto = InventorySkin.action(heading, "就近推荐", _track.bind(""))
 		_auto.toggle_mode = true
 		_auto.tooltip_text = "按直线距离推荐当前可用的出口"
 		_route_list = InventorySkin.column(rail, 2)
@@ -389,6 +389,10 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 	if changed: _texture.update(_image)
 	var pins: Array[Dictionary] = []
 	var sonar := _raid and GameState.has_chest_sonar_blessing()
+	var trail := GameState.Journey.target() if _raid else ""
+	var site := GameState.Journal.trail() if _raid else -1
+	if _raid and trail.is_empty(): trail=GameState.Journal.wanted()
+	var wanted := ItemDB.get_item(trail) if not trail.is_empty() else {}
 	for chest in chests:
 		if MineContainerCatalog.is_concealed(tile_world, chest): continue
 		var pt := tile_world.world_to_tile(chest.pos)
@@ -399,11 +403,22 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 			var stock: GridInventory = chest.container
 			remaining = stock.items.size()
 			if remaining == 0: continue
-		var sensed: bool = not known and GameState.divination_active_today and chest.cat in ["high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]
+		var sensed: bool = not known and (chest.get("guild",false) or (GameState.divination_active_today and chest.cat in ["high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]))
 		if not known and explored[pt.y * _bounds.x + pt.x] == 0 and not sonar and not sensed: continue
 		var label := str(chest.get("title", "宝箱"))
 		if known: label += " · 余 %d 组" % remaining
-		pins.append({"tile": pt, "label": label, "icon": _icons.get("opened" if known else "chest"), "sensed": sensed})
+		# Highlight possible sources only. Never inspect a sealed inventory or unmask fog.
+		var marker := Color.WHITE
+		if not known and site>=0 and int(chest.get("profile",-1))==site:
+			marker=Color("#72dfc0")
+			label+=" · "+Loc.t("调查")
+		elif not known and wanted.has("museum_source") and wanted.has("museum_depths"):
+			var source := ItemDB.MineCollectibles.chest_source(chest.cat,chest.title)
+			var depth := 3 if pt.y>=AbyssRaidScene.ABYSS_Y else (2 if pt.y>=AbyssRaidScene.CAVERN_Y else 1)
+			if source==wanted.museum_source and depth in wanted.museum_depths:
+				marker = Color("#ffb240")
+				label += " · 心愿货源"
+		pins.append({"tile": pt, "label": label, "icon": _icons.get("opened" if known else "chest"), "sensed": sensed,"tint":marker})
 	_routes.clear()
 	for ext in extractions:
 		var tile := tile_world.world_to_tile(ext.pos)
@@ -512,7 +527,7 @@ func _update_route_list(featured: String) -> void:
 		if not _route_widgets.has(id):
 			var button := InventorySkin.action(_route_list, "", _track.bind(id))
 			button.toggle_mode = true
-			button.custom_minimum_size.y = 20
+			button.custom_minimum_size.y = 18 if Loc.is_english() else 20
 			var row := InventorySkin.row(button, 4)
 			row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			row.offset_left = 5
@@ -535,16 +550,16 @@ func _update_route_list(featured: String) -> void:
 		var name_text := "%d m  %s" % [int(route.get("depth", 0)), Loc.t(route.get("short_name", route.name))]
 		widgets.name_label.text = ("◆ " if active else "") + name_text
 		widgets.name_label.add_theme_color_override("font_color", InventorySkin.GOLD if active else InventorySkin.PAPER)
-		widgets.detail.text = route.get("detail", "")
+		widgets.detail.text = Loc.t(route.get("detail", ""))
 		widgets.detail.add_theme_color_override("font_color", InventorySkin.SAFE if route.get("ready", true) else InventorySkin.MUTED)
-		widgets.button.tooltip_text = str(route.name) + " · " + str(widgets.detail.text)
+		widgets.button.tooltip_text = Loc.t(route.name) + " · " + str(widgets.detail.text)
 		var status := Loc.t("已追踪" if id == tracked_exit else "推荐出口") + " · " if active else ""
 		widgets.button.accessibility_name = status + name_text + " · " + str(widgets.detail.text)
 	_auto.set_pressed_no_signal(tracked_exit.is_empty())
 	var effects := PackedStringArray()
 	for effect in GameState.current_raid_modifiers: effects.append(effect.name)
 	_night.visible = not effects.is_empty()
-	_night.text = "夜象　" + " · ".join(effects)
+	_night.text = "夜象 · " + " · ".join(effects)
 
 
 func _color_for_tile(tid: int) -> Color:

@@ -109,6 +109,7 @@ static func camera_shake(tree: SceneTree, intensity: float = 3.5, duration: floa
 	var cam: Camera2D = tree.get_first_node_in_group("main_cam") as Camera2D
 	if cam == null:
 		return
+	if AudioManager.reduce_shake: intensity *= 0.18
 	var tw := cam.create_tween()
 	var steps: int = 4
 	var step_t: float = duration / float(steps)
@@ -125,11 +126,12 @@ static func directional_shake(tree: SceneTree, dir: Vector2, intensity: float = 
 	var cam: Camera2D = tree.get_first_node_in_group("main_cam") as Camera2D
 	if cam == null:
 		return
+	if AudioManager.reduce_shake: intensity *= 0.18
 	var n: Vector2 = dir.normalized() if dir.length_squared() > 0.001 else Vector2.RIGHT
 	var perp := Vector2(-n.y, n.x)
 	var tw := cam.create_tween()
 	tw.tween_property(cam, "offset", n * intensity, duration * 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.tween_property(cam, "offset", -n * (intensity * 0.48) + perp * randf_range(-0.9, 0.9), duration * 0.34)
+	tw.tween_property(cam, "offset", -n * (intensity * 0.48) + perp * randf_range(-0.9, 0.9) * (0.18 if AudioManager.reduce_shake else 1.0), duration * 0.34)
 	tw.tween_property(cam, "offset", n * (intensity * 0.18), duration * 0.20)
 	tw.tween_property(cam, "offset", Vector2.ZERO, duration * 0.18)
 
@@ -140,6 +142,7 @@ static func camera_punch_zoom(tree: SceneTree, zoom_mult: float = 1.045, duratio
 	var cam: Camera2D = tree.get_first_node_in_group("main_cam") as Camera2D
 	if cam == null:
 		return
+	if AudioManager.reduce_shake: return
 	var base_zoom: Vector2 = cam.get_meta(ZOOM_BASE, cam.zoom)
 	if cam.has_meta(ZOOM_TWEEN):
 		(cam.get_meta(ZOOM_TWEEN) as Tween).kill()

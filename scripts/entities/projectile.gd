@@ -64,6 +64,9 @@ var shooter: Node = null:
 		if shooter == value: return
 		shooter = value
 		if value is PlayerSide:
+			var shoulder := (value as PlayerSide).global_position - Vector2(0,19)
+			if not is_crescent_beam and (global_position - shoulder).dot(vel) > 0.0 and global_position.distance_squared_to(shoulder) <= 64.0*64.0:
+				_launch_from = shoulder
 			if gear == null: gear = GameState.equip_slots.primary
 			if gear != null and not value.is_on_floor() and ItemDB.get_item(gear.def_id).get("wtype") == "ranged":
 				if gear.bonus("falcon")>0:
@@ -78,6 +81,7 @@ var proj_color: Color = Color("#fae078")
 var tile_world: TileWorld = null
 var life: float = 2.4
 var _hit_uids: Dictionary = {}
+var _launch_from := Vector2.INF
 
 
 static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_vel: Vector2,
@@ -132,6 +136,7 @@ func apply_ranged_skill_gear(player: PlayerSide, momentum := Vector2.ZERO, cartr
 	crit_chance = minf(1.0, crit_chance + lens_crit + float(mods.all_crit_bonus) + float(mods.ranged_crit_bonus))
 	if tether_crit: crit_chance = 1.0
 	crit_mult = minf(2.25, crit_mult + float(mods.crit_mult_bonus))
+	armor_dmg *= 1.0 + float(mods.armor_dmg_bonus)
 	pierce_left += int(mods.pierce_bonus)
 	bounces_left += int(mods.bounce_bonus)
 	bounce_dmg_bonus += float(mods.bounce_dmg_bonus)
@@ -411,6 +416,8 @@ func _physics_process(delta: float) -> void:
 				queue_free()
 				return
 
+	var previous := _launch_from if _launch_from.is_finite() else global_position
+	_launch_from = Vector2.INF
 	position = next_pos
 	if tile_world != null and tile_world.use_terraria_lighting and flight in [Flight.SPELL, Flight.CRESCENT, Flight.CINDER, Flight.RUNE]:
 		tile_world.add_dynamic_light(position, Color(proj_color.r * 0.72, proj_color.g * 0.72, proj_color.b * 0.72), 0.06)
@@ -422,7 +429,7 @@ func _physics_process(delta: float) -> void:
 			if not is_instance_valid(st): continue
 			var s2d := st as Node2D
 			var prop_center := (st as ShootableProp).hit_position() if st is ShootableProp else s2d.global_position
-			if global_position.distance_to(prop_center) <= 15.0 and EnemyAttackPattern.clear_segment(tile_world,global_position,prop_center):
+			if Geometry2D.get_closest_point_to_segment(prop_center,previous,global_position).distance_to(prop_center) <= 15.0 and EnemyAttackPattern.clear_segment(tile_world,global_position,prop_center):
 				if st.has_method("on_shot_hit"):
 					st.call("on_shot_hit")
 				if not (st is ShootableProp and st.kind in ["fungal_core", "shadow_totem"]):
@@ -430,53 +437,49 @@ func _physics_process(delta: float) -> void:
 				queue_free()
 				return
 
-		for e in get_tree().get_nodes_in_group("enemy"):
-			if not is_instance_valid(e):
-				continue
-			var eid: int = e.get_instance_id()
-			if _hit_uids.has(eid):
-				continue
-			var e2d := e as Node2D
-			var hit_r: float = float(e.get("hit_radius")) if e.get("hit_radius") != null else 16.0
-			var padding := 8.0 if is_crescent_beam else 4.5
-			var contact := (e as CaveEnemy).projectile_reaches(global_position, padding) if e is CaveEnemy else (
-				global_position.distance_to(e2d.global_position + Vector2(0, -hit_r * 0.7)) <= hit_r + padding)
-			if contact and (tile_world == null or tile_world.can_reach_enemy(global_position,e2d)):
-				_hit_uids[eid] = true
-				var is_crit: bool = randf() < crit_chance
-				var raw_d: float = float(damage)
-				if point_blank_falloff:
-					var dist_traveled: float = global_position.distance_to(spawn_origin)
-					if dist_traveled <= 68.0:
-						raw_d *= 1.35
-					elif dist_traveled > 135.0:
-						raw_d *= clampf(1.0 - (dist_traveled - 135.0) / 145.0, 0.38, 1.0)
-				var final_d: int = maxi(1, int(round(raw_d * (crit_mult if is_crit else 1.0))))
-				if applies_mark and e.has_method("apply_hunter_mark"):
-					e.call("apply_hunter_mark", 6.0)
-				if applies_powder and e.has_method("apply_powder_coat"):
-					e.call("apply_powder_coat", 5.5, gear.bonus("powder") if gear != null else 0)
-				if e.has_method("take_combat_hit"):
-					var hres: Dictionary = e.call("take_combat_hit", final_d, armor_dmg, pen_level,
-						vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base, gear, spent_round, strike, global_position)
-					if hres.get("outcome") == "dead": continue
-					if applies_wall_pin and not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
-						e.call("try_apply_wall_pin", vel.x, 1.60)
-					if shooter != null and is_instance_valid(shooter) and shooter.has_method("notify_landed_hit"):
-						shooter.call("notify_landed_hit", "ranged")
-					if hitstop_dur > 0.015:
-						CombatFeedback.apply_local_hitstop(null, [e], hitstop_dur + (0.02 if is_crit else 0.0), bool(hres.get("killed", false)))
-				elif e.has_method("take_ballistic_hit"):
-					e.call("take_ballistic_hit", final_d, armor_dmg, pen_level, vel.normalized() * knockback, is_crit, true)
-				elif e.has_method("take_damage"):
-					e.call("take_damage", final_d, vel.normalized() * knockback, true)
-				if blast_radius > 0.0:
-					_trigger_blast(eid)
-				if pierce_left > 0:
-					pierce_left -= 1
-				else:
-					queue_free()
-					return
+		for hit in _enemy_contacts(previous):
+			var e: Node2D = hit.target
+			if not is_instance_valid(e): continue
+			var eid := e.get_instance_id()
+			# An earlier hit in this frame can already have dealt splash damage here.
+			if _hit_uids.has(eid): continue
+			var nearest: Vector2 = hit.point
+			_hit_uids[eid] = true
+			var is_crit: bool = randf() < crit_chance
+			var raw_d: float = float(damage)
+			if point_blank_falloff:
+				var dist_traveled := nearest.distance_to(spawn_origin)
+				if dist_traveled <= 68.0:
+					raw_d *= 1.35
+				elif dist_traveled > 135.0:
+					raw_d *= clampf(1.0 - (dist_traveled - 135.0) / 145.0, 0.38, 1.0)
+			var final_d: int = maxi(1, int(round(raw_d * (crit_mult if is_crit else 1.0))))
+			if applies_mark and e.has_method("apply_hunter_mark"):
+				e.call("apply_hunter_mark", 6.0)
+			if applies_powder and e.has_method("apply_powder_coat"):
+				e.call("apply_powder_coat", 5.5, gear.bonus("powder") if gear != null else 0)
+			if e.has_method("take_combat_hit"):
+				var hres: Dictionary = e.call("take_combat_hit", final_d, armor_dmg, pen_level,
+					vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base, gear, spent_round, strike, nearest)
+				if hres.get("outcome") == "dead": continue
+				if applies_wall_pin and not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
+					e.call("try_apply_wall_pin", vel.x, 1.60)
+				if shooter != null and is_instance_valid(shooter) and shooter.has_method("notify_landed_hit"):
+					shooter.call("notify_landed_hit", "ranged")
+				if hitstop_dur > 0.015:
+					CombatFeedback.apply_local_hitstop(null, [e], hitstop_dur + (0.02 if is_crit else 0.0), bool(hres.get("killed", false)))
+			elif e.has_method("take_ballistic_hit"):
+				e.call("take_ballistic_hit", final_d, armor_dmg, pen_level, vel.normalized() * knockback, is_crit, true)
+			elif e.has_method("take_damage"):
+				e.call("take_damage", final_d, vel.normalized() * knockback, true)
+			if blast_radius > 0.0:
+				_trigger_blast(nearest)
+				blast_radius = 0.0
+			if pierce_left > 0:
+				pierce_left -= 1
+			else:
+				queue_free()
+				return
 	else:
 		for p in get_tree().get_nodes_in_group("player"):
 			var p2d := p as Node2D
@@ -513,23 +516,51 @@ func _physics_process(delta: float) -> void:
 				return
 
 
-func _trigger_blast(skip_eid: int = -1) -> void:
-	Fx.play_vfx(get_parent(), "explosion", global_position, 0.55)
+# Multiple enemies can intersect the first frame or a long frame. Resolve them
+# along the flight path, independently of the order in which the map spawned them.
+func _enemy_contacts(previous: Vector2) -> Array[Dictionary]:
+	var hits: Array[Dictionary] = []
+	var padding := 8.0 if is_crescent_beam else 4.5
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if not is_instance_valid(enemy) or _hit_uids.has(enemy.get_instance_id()): continue
+		var nearest: Vector2
+		if enemy is CaveEnemy:
+			if enemy.hp <= 0: continue
+			nearest = enemy.closest_projectile_point(previous,global_position,padding)
+			if not enemy.projectile_reaches(nearest,padding): continue
+		else:
+			var radius := float(enemy.get("hit_radius")) if enemy.get("hit_radius") != null else 16.0
+			var center := (enemy as Node2D).global_position - Vector2(0,radius * 0.7)
+			nearest = Geometry2D.get_closest_point_to_segment(center,previous,global_position)
+			if nearest.distance_to(center) > radius + padding: continue
+		if tile_world != null and not tile_world.can_reach_enemy(nearest,enemy): continue
+		hits.append({"target":enemy,"point":nearest,"distance":previous.distance_squared_to(nearest)})
+	if hits.size() > 1:
+		hits.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.distance < b.distance)
+	return hits
+
+
+func _trigger_blast(at := Vector2.INF) -> void:
+	if blast_radius <= 0.0: return
+	var origin := at if at.is_finite() else global_position
+	Fx.play_vfx(get_parent(), "explosion", origin, 0.55)
 	Fx.camera_shake(get_tree(), 4.5, 0.14)
-	AudioManager.play_sfx("sfx_explosion", -5.0, 0.12)
-	AtmosphereEngine.flash(get_parent(), global_position, Color(1.0, 0.62, 0.26, 0.72), maxf(115.0, blast_radius * 2.4), 0.26)
-	PhysicsFx.apply_blast_impulse(get_parent(), global_position, blast_radius * 1.4, 240.0)
-	PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position, Vector2.UP, 9, Color("#ff944d"))
+	AudioManager.play_sfx_at("sfx_explosion", origin, -5.0, 0.12, 520.0)
+	AtmosphereEngine.flash(get_parent(), origin, Color(1.0, 0.62, 0.26, 0.72), maxf(115.0, blast_radius * 2.4), 0.26)
+	PhysicsFx.apply_blast_impulse(get_parent(), origin, blast_radius * 1.4, 240.0)
+	PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, origin, Vector2.UP, 9, Color("#ff944d"))
 	for e in get_tree().get_nodes_in_group("enemy"):
-		if not is_instance_valid(e) or e.get_instance_id() == skip_eid:
+		if not is_instance_valid(e) or _hit_uids.has(e.get_instance_id()):
 			continue
 		var e2d := e as Node2D
-		if global_position.distance_to(e2d.global_position + Vector2(0, -14)) <= blast_radius:
-			if tile_world != null and not tile_world.can_reach_enemy(global_position,e2d): continue
+		var target := (e as CaveEnemy).melee_target(origin,14.0) if e is CaveEnemy else e2d.global_position - Vector2(0,14)
+		if origin.distance_to(target) <= blast_radius:
+			if tile_world != null and not tile_world.can_reach_enemy(origin,e2d): continue
+			_hit_uids[e.get_instance_id()] = true
 			if applies_powder and e.has_method("apply_powder_coat"):
 				e.call("apply_powder_coat", 5.5, gear.bonus("powder") if gear != null else 0)
-			var kb_v: Vector2 = (e2d.global_position - global_position).normalized() * knockback * 1.1
+			var kb_v: Vector2 = (target - origin).normalized() * knockback * 1.1
 			if e.has_method("take_combat_hit"):
-				e.call("take_combat_hit", roundi(damage * 0.75), armor_dmg * 0.9, pen_level, kb_v, false, true, 18.0, false, 2.6, gear)
+				e.call("take_combat_hit", roundi(damage * 0.75), armor_dmg * 0.9, pen_level, kb_v, false, true, minf(18.0,poise_dmg), false, 2.6, gear, spent_round, strike, origin)
 			elif e.has_method("take_damage"):
 				e.call("take_damage", int(round(float(damage) * 0.75)), kb_v, true)

@@ -1,0 +1,58 @@
+{
+  "scene": "Moon Terrace",
+  "reference_canvas": [
+    640,
+    360
+  ],
+  "sampling": "nearest",
+  "palette": "indigo, oxblood velvet, antique brass, pale cyan",
+  "license": "Original project artwork. No external pack or third-party game art.",
+  "renderer": "res://scripts/ui/terrace_stage.gd",
+  "assets": [
+    {
+      "path": "res://assets/sprites/terrace/overlook.png",
+      "role": "Night panorama with valley, bridge, mine and clock tower.",
+      "size": [
+        1280,
+        720
+      ],
+      "sprites": 1,
+      "alpha": false,
+      "source": "OpenAI image generation, original composition",
+      "processing": "Native sips resize to atlas grid. Lossless PNG.",
+      "license": "Original project art",
+      "technical_checks_passed": true,
+      "sha256": "0f09333c4b0abe7bb2d728c4be3fafd1004888b9c16ece4add80ee77106d1eec"
+    },
+    {
+      "path": "res://assets/sprites/terrace/works.png",
+      "role": "Garden, cabinet and orrery. Three 336px cells with floor pivot.",
+      "size": [
+        1008,
+        336
+      ],
+      "sprites": 3,
+      "alpha": true,
+      "source": "OpenAI image generation, original composition",
+      "processing": "Native sips resize to atlas grid. Lossless PNG.",
+      "license": "Original project art",
+      "technical_checks_passed": true,
+      "sha256": "8f95fd895a432bcdedaa041940a88d214dc8e8eedae837094f64d628de9d8cb4"
+    },
+    {
+      "path": "res://assets/sprites/terrace/residents.png",
+      "role": "Lord and five residents. Two rows of three, cropped by the stage script.",
+      "size": [
+        456,
+        304
+      ],
+      "sprites": 6,
+      "alpha": true,
+      "source": "OpenAI image generation with existing manor_people and manor_side_seats as character references",
+      "processing": "Native sips resize to atlas grid. Lossless PNG.",
+      "license": "Original project art",
+      "technical_checks_passed": true,
+      "sha256": "a4883df691e75adb3048c1debb385a3b72d17cfb09c8f2cb5887a14ae51d6398"
+    }
+  ]
+}

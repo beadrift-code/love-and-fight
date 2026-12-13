@@ -78,6 +78,11 @@ if __name__ == "__main__":
     if not (PROJECT / ".godot/imported").is_dir():
         run(engine, "首次资源导入通过", ["--editor", "--import"], [], first_import=True)
     run(engine, "项目导入通过", ["--editor", "--import"], [])
+    subprocess.run([sys.executable, str(PROJECT / "tools/check_localization.py")], check=True)
+    run(engine, "多语言界面、物品与剧情回归通过", ["--fixed-fps", "60", "--quit-after", "120", "res://tests/text_localization.tscn"],
+        [r"TEXT LOCALIZATION: \d+ items, 0 failures"])
+    run(engine, "四语交谈、心愿、纹章与补给账本布局通过", ["--fixed-fps", "60", "--quit-after", "3600", "res://tests/relationship_layout.tscn"],
+        [r"RELATIONSHIP LAYOUT: 240 headers, 80 wishes, 8 crest pages, 0 failures"])
     run(engine, "首日引导与管家交互通过", ["--fixed-fps", "60", "--quit-after", "1800", "res://tests/first_day_flow.tscn"],
         [r"FIRST DAY: 0 failures"])
     run(engine, "音效资源与混音回归通过", ["--quit-after", "600", "res://tests/audio_rehearsal.tscn"],
@@ -90,16 +95,35 @@ if __name__ == "__main__":
         [r"FIELD UI: 0 failures"])
     run(engine, "头灯朝向与柜台整幅人像通过", ["--fixed-fps", "60", "--quit-after", "1500", "res://tests/headlamp_patron_flow.tscn"],
         [r"HEADLAMP PATRON FLOW .* 0 failures"])
-    run(engine, "拍卖定价、盲收与鉴定反馈通过", ["--quit-after", "2600", "res://tests/counter_ui_rehearsal.tscn"],
+    run(engine, "拍卖定价、盲收与鉴定反馈通过", ["--fixed-fps", "60", "--quit-after", "2600", "res://tests/counter_ui_rehearsal.tscn"],
         [r"COUNTER UI: 0 failures"])
     run(engine, "坏档保护、结算重试与审核问题回归通过", ["--fixed-fps", "60", "--quit-after", "1400", "res://tests/audit_regression.tscn"],
         [r"AUDIT REGRESSION .* 0 failures"])
+    run(engine, "终章选择、坏盘交易与重铸通过", ["--fixed-fps", "60", "--quit-after", "800", "res://tests/release_paths.tscn"],
+        [r"RELEASE PATHS .* 0 failures"])
     run(engine, "庄园门头、矿井搜刮和税季查封通过", ["--fixed-fps", "60", "--quit-after", "2400", "res://tests/estate_mine_tax_flow.tscn"],
         [r"ESTATE MINE TAX FLOW .* 0 failures"])
+    run(engine, "首季税单、商会封蜡匣、住客心愿与终章巡展通过",
+        ["--fixed-fps", "60", "--quit-after", "1500", "res://tests/estate_progression.tscn"],
+        [r"ESTATE PROGRESSION \| \d+ checks \| 0 failures"])
     run(engine, "完整玩法回归通过", ["--quit-after", "2400", "res://tests/smoke_test.tscn"],
         [r"450 distinct finds .* 0 missing routes", r"\d+ passed, 0 failed"])
+    run(engine, "武器对照与跨装备效果回归通过", ["--fixed-fps", "60", "--quit-after", "500", "res://tests/weapon_balance.tscn"],
+        [r"WEAPON BALANCE .* 70 weapons .* 0 failures"])
+    run(engine, "矿内反击、装填和撤离受击反馈通过", ["--fixed-fps", "60", "--quit-after", "800", "res://tests/mine_feedback_flow.tscn"],
+        [r"MINE FEEDBACK .* 0 failures"])
     run(engine, "招式、灯光与商人委托回归通过", ["--fixed-fps", "60", "--quit-after", "1000", "res://tests/combat_contract_flow.tscn"],
         [r"COMBAT CONTRACT FLOW .* 0 failures"])
+    run(engine, "领主手记、人物故事与跨日交付通过", ["--fixed-fps", "60", "--quit-after", "2600", "res://tests/lord_journal_flow.tscn"],
+        [r"LORD JOURNAL .* 0 failures"])
+    run(engine, "放大镜、卖家反应、拍卖预算和破甲回归通过", ["--fixed-fps", "60", "--quit-after", "800", "res://tests/gameplay_renewal.tscn"],
+        [r"GAMEPLAY RENEWAL .* 0 failures"])
+    run(engine, "矿内遮挡、灯光与角色动作回归通过", ["--fixed-fps", "60", "--quit-after", "1800", "res://tests/field_art_rehearsal.tscn"],
+        [r"FIELD ART .* 0 failures"])
+    run(engine, "装备布局、快看详情、配件与工坊通过", ["--fixed-fps", "60", "--quit-after", "3600", "res://tests/gear_ui_flow.tscn"],
+        [r"GEAR UI .* 0 failures"])
+    run(engine, "全护甲穿戴、旧档迁移、混搭共鸣和实战反馈通过", ["--fixed-fps", "60", "--quit-after", "800", "res://tests/armor_flow.tscn"],
+        [r"ARMOR FLOW .* 0 failures"])
     run(engine, "三件护甲、持握、步幅、配件与按住 Ctrl 交互通过", ["--fixed-fps", "60", "--quit-after", "1000", "res://tests/trade_loadout_flow.tscn"],
         [r"TRADE LOADOUT .* 0 failures"])
     run(engine, "跨场景实战、撤离与读档通过", ["--fixed-fps", "60", "--quit-after", "2400", "res://tests/expedition_flow.tscn"],
@@ -110,6 +134,12 @@ if __name__ == "__main__":
         [r"EXPEDITION SCENE FLOW .* 0 failures"])
     run(engine, "三箱装包复测通过", ["--quit-after", "2400", "--script", "res://tests/packing_benchmark.gd"],
         [r'"locked_vault".*每格估值＋安全箱和胸挂'])
+    run(engine, "专场修复、独立来货与提前收盘通过", ["--fixed-fps", "60", "--quit-after", "1200", "res://tests/market_cycle.tscn"],
+        [r"MARKET CYCLE .* 0 failures"])
+    run(engine, "月夜露台、税金预留与营造存档通过", ["--fixed-fps", "30", "--quit-after", "1800", "res://tests/terrace_flow.tscn"],
+        [r"TERRACE FLOW \| 0 failures"])
+    run(engine, "Gallery, feast and furniture passed", ["--fixed-fps", "30", "--quit-after", "2300", "res://tests/salon_flow.tscn"],
+        [r"SALON FLOW \| 0 failures"])
     run(engine, "Estate business regression passed", ["--fixed-fps", "60", "--quit-after", "7500", "res://tests/auction_rehearsal.tscn"],
         [r"ESTATE BUSINESS: 0 failures"])
     run(engine, "领主宅室内回归通过", ["--fixed-fps", "60", "--quit-after", "500", "res://tests/manor_interior_test.tscn"],

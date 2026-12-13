@@ -12,6 +12,7 @@ static var _next_uid: int = 1000
 
 var uid: int = 0
 var def_id: String = ""
+var for_auction := false
 var cost_basis := 0  # Purchase and repair cost of this physical stack, in copper.
 var count: int = 1
 var raid_count := 0  # Units of this stack found on the current expedition.
@@ -157,6 +158,7 @@ func split_off(amount: int) -> ItemInstance:
 	var part := ItemInstance.create(def_id, amount, insured, searched)
 	part.durability = durability
 	part.issued = issued
+	part.for_auction = for_auction
 	part.rotated = rotated
 	part.treasure_revealed = treasure_revealed
 	part.cost_basis = cost_for(amount)
@@ -184,7 +186,7 @@ func take_units(amount: int) -> int:
 
 
 func can_stack_with(other: ItemInstance) -> bool:
-	return def_id == other.def_id and searched == other.searched and issued == other.issued and insured == other.insured and durability == other.durability
+	return def_id == other.def_id and for_auction == other.for_auction and searched == other.searched and issued == other.issued and insured == other.insured and durability == other.durability
 
 
 func get_max_durability() -> float:
@@ -218,7 +220,11 @@ func to_dict() -> Dictionary:
 		"raid_count": raid_count,
 		"treasure_revealed": treasure_revealed,
 	}
+	# A previous build stored only absolute durability. Remember the actual maximum including reforges.
+	if durability >= 0 and _lookup_def(def_id).has("cut"):
+		record["armor_capacity"] = get_max_durability()
 	if issued: record["issued"] = true
+	if for_auction: record["for_auction"] = true
 	if _case_grid != null: record["contents"] = _case_grid.to_array()
 	return record
 
@@ -252,6 +258,7 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	inst.gy = int(d.get("gy", 0))
 	inst.insured = bool(d.get("insured", false))
 	inst.issued = bool(d.get("issued", false))
+	inst.for_auction = bool(d.get("for_auction", false))
 	inst.durability = float(d.get("durability", -1.0))
 	inst.searched = bool(d.get("searched", true))
 	if StashCases.TYPES.has(inst.def_id) and d.get("contents") is Array:
@@ -264,6 +271,11 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 			if entry is Dictionary and GearCraft.AFFIX.has(entry.get("id","")):
 				var id: String = entry.id
 				inst.affixes.append({"id":id, "value":clampi(int(entry.get("value",1)),1,GearCraft.AFFIX[id][2])})
+		if data.has("cut"):
+			var capacity := inst.get_max_durability()
+			var old := float(d.get("armor_capacity",roundf(float(data.get("legacy_durability",data.max_durability))*(1.0+inst.bonus("reinforce")*.01))))
+			if old > 0 and capacity != old: inst.durability *= capacity/old
+			inst.durability = clampf(inst.durability,0.0,capacity)
 		var saved: Dictionary = d.sockets if d.get("sockets") is Dictionary else {}
 		for slot in GearCraft.sockets_for(data):
 			var part: Variant = saved.get(slot)

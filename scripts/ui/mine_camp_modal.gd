@@ -65,7 +65,6 @@ func _ready() -> void:
 	var postage_row := InventorySkin.row(detail,5)
 	_send = InventorySkin.action(postage_row,"托运",_dispatch,true)
 	_send.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_send.tooltip_text = "每趟可寄一组，运费 %s，整组货值至少 %s" % [GameState.format_money(MineCamp.POSTAGE),GameState.format_money(MineCamp.MIN_CARGO_VALUE)]
 	_postage = InventorySkin.money_box(postage_row,MineCamp.POSTAGE)
 	InventorySkin.rule(body)
 	var supplies := InventorySkin.row(body,5)
@@ -113,7 +112,7 @@ func _refresh() -> void:
 	_select(_selected_uid)
 	var kit := MineCamp.supply_offer()
 	_buy.disabled = not kit.ok
-	_buy.tooltip_text = kit.msg if not kit.ok else "绷带 ×2、开锁器 ×1，装入胸挂或背包"
+	_buy.tooltip_text = kit.msg if not kit.ok else "绷带 ×2、开锁器 ×1，装入装备袋或背包"
 	_buy.accessibility_name = "购买应急包 · " + GameState.format_money(MineCamp.KIT_PRICE)
 	InventorySkin.set_money_box(_balance,GameState.gold)
 
@@ -148,7 +147,8 @@ func _select(uid: int) -> void:
 	_destination.text = location if posted or _quote.ok else str(_quote.msg)
 	_destination.tooltip_text = "收件位置 · " + location if posted or _quote.ok else _destination.text
 	_destination.mouse_filter = Control.MOUSE_FILTER_PASS
-	_send.text = "已送达" if posted else "托运"
+	_send.text = "已送达" if posted else "托运 · 余 %d 组" % MineCamp.cargo_remaining()
+	_send.tooltip_text = "剩余货位 %d/%d · 每组运费 %s · 货值至少 %s" % [MineCamp.cargo_remaining(),MineCamp.cargo_limit(),GameState.format_money(MineCamp.POSTAGE),GameState.format_money(MineCamp.MIN_CARGO_VALUE)]
 	_send.accessibility_name = _send.text if posted else "托运这组货物 · " + GameState.format_money(MineCamp.POSTAGE)
 	_postage.visible = not posted
 	_send.disabled = posted or not _quote.ok

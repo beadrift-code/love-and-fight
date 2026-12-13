@@ -243,6 +243,76 @@ func _strike_from_both_ranges(raid: AbyssRaidScene, boss: CaveEnemy, kind: Strin
 	if is_instance_valid(boss): hunter.trigger_weapon_swap()
 
 
+# Follow relative Z down to the actual rendered mesh, hand or effect.
+func _draw_depth(item: CanvasItem) -> int:
+	var result := item.z_index
+	while item.z_as_relative and item.get_parent() is CanvasItem:
+		item = item.get_parent() as CanvasItem
+		result += item.z_index
+	return result
+
+
+func _check_barrage(hunter: PlayerSide, boss: CaveEnemy) -> void:
+	var shots := 0
+	for shot: Projectile in get_tree().get_nodes_in_group("arena_projectile"):
+		if shot.shooter != boss or shot.is_queued_for_deletion(): continue
+		shots += 1
+		if _draw_depth(shot) <= _draw_depth(hunter.rig):
+			_expect(false, boss.kind + " projectile hidden behind the hunter")
+			return
+	_expect(shots > 0, boss.kind + " live barrage stays in front of the hunter")
+
+
+func _shield_counter(hunter: PlayerSide, boss: CaveEnemy, core: Vector2) -> void:
+	var form := boss.arena_form
+	var rear := _draw_depth(hunter.rig._hook_arm)
+	_expect(_draw_depth(form._regalia.rig.skin) < rear and _draw_depth(form) < rear,
+		boss.kind + " the actual body, impact art and core fill stay behind the rear hand")
+	_expect(_draw_depth(form.indicators) > _draw_depth(hunter.rig) and form.indicators.is_visible_in_tree()
+		and form.indicators.global_transform == form.global_transform,
+		boss.kind + " warning geometry and core ticks remain visible and aligned")
+	var review := OS.get_environment("LAF_REVIEW_DIR")
+	if not review.is_empty() and DisplayServer.get_name() != "headless":
+		var frame := get_viewport().get_texture().get_image()
+		_expect(frame != null and frame.save_png(review.path_join(boss.kind + "-opening.png")) == OK,"Capture the live core countdown")
+	var kits := {
+		"mini_spider_queen":["wpn_shd_t2_kite","wpn_sword_t3_bastard"],
+		"mini_fungal_colossus":["wpn_shd_t4_tower","wpn_mace_t4_inquisitor"],
+		"mini_crimson_duke":["wpn_shd_t4_tower","wpn_blade_t5_crimson"],
+		"boss_warden":["wpn_shd_t4_tower","wpn_bloodsword"],
+	}
+	var pair: Array = kits[boss.kind]
+	var main: ItemInstance = GameState.equip_slots.primary
+	var other: ItemInstance = GameState.equip_slots.secondary
+	var stamina := GameState.stamina
+	GameState.equip_slots.primary = ItemInstance.create(pair[0])
+	GameState.equip_slots.secondary = ItemInstance.create(pair[1])
+	var defender := PlayerSide.new()
+	defender.tile_world = hunter.tile_world
+	defender.position = hunter.position
+	hunter.get_parent().add_child(defender)
+	var hp := boss.hp
+	defender.perform_secondary_action(core)
+	_expect(GameState.paired_shield() != null and defender._shield_guard_timer > 0 and boss.hp < hp,
+		boss.kind + " open core can be reached with shield and " + pair[1])
+	print("SHIELD WINDOW | %s | %s | %d damage" % [boss.kind,pair[1],hp-boss.hp])
+	defender.free()
+	var charger := PlayerSide.new()
+	GameState.equip_slots.primary = GameState.equip_slots.secondary
+	GameState.equip_slots.secondary = null
+	charger.tile_world = hunter.tile_world
+	charger.position = hunter.position
+	hunter.get_parent().add_child(charger)
+	var data := GameState.active_weapon_data()
+	hp = boss.hp
+	_expect(WeaponBehaviors.execute_charged_attack(charger,data,core,WeaponBehaviors.charge_threshold(data.subtype))
+		and boss.hp < hp,boss.kind + " charged attack reaches the same exposed core")
+	charger.free()
+	GameState.equip_slots.primary = main
+	GameState.equip_slots.secondary = other
+	GameState.stamina = stamina
+
+
 func _exercise_mechanic(raid: AbyssRaidScene, boss: CaveEnemy, kind: String) -> void:
 	var stage := raid._arena
 	if kind == "mini_fungal_colossus" and stage.phase_two_art != null:
@@ -338,6 +408,17 @@ func _check_morph(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 	var form := boss.arena_form
 	var hp := boss.hp
 	var kind := boss.kind
+	var morph: Node2D
+	for node in boss.get_parent().get_children():
+		if node.get_script() == CaveEnemy.FORM_MORPH: morph = node
+	var hunter := raid.player
+	_expect(is_instance_valid(morph) and _draw_depth(morph._old) < _draw_depth(hunter.rig._hook_arm)
+		and _draw_depth(morph) < _draw_depth(hunter.rig._hook_arm),
+		kind + " the old shell and transformation flash cannot cover the hunter")
+	var label := Rect2(hunter.global_position - Vector2(8, 32), Vector2(28, 12))
+	label.position = raid.hud.combat_readout._clear_hunter(label,Transform2D.IDENTITY)
+	_expect(not label.intersects(Rect2(hunter.global_position - Vector2(20,48),Vector2(40,50))),
+		kind + " contact number clears the hunter during transformation")
 	_expect(not boss._spr.visible and form._regalia.awakened and form._regalia.species == kind,
 		kind + " switches the back layer with the body")
 	var live_hazards := get_tree().get_nodes_in_group("arena_boss_hazard").filter(
@@ -390,6 +471,7 @@ func _exercise_final_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 	if not form._shots.is_empty():
 		var first = form._shots[0]
 		_expect(await _wait_until(func(): return first.fired, 110), kind + " releases its planned projectile after the mark")
+		_check_barrage(hunter, boss)
 	_expect(await _wait_until(func(): return form.beat == 1 and form._move_index == 1, 230), kind + " follows with a different attack")
 	if kind == "boss_warden":
 		_expect(form._marks.size() == 1 and form._marks[0].box.size.y > 200.0,
@@ -436,6 +518,9 @@ func _exercise_final_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 		kind + " counter hit region aligns with the exposed point")
 	hunter.position = Vector2(right.x - 25.0, boss.position.y)
 	hunter.velocity = Vector2.ZERO
+	_expect(stage._opening_strip.is_visible_in_tree() and form.opening_fraction() > 0 and form.opening_fraction() < 1,
+		kind+" boss HUD counts down the actual exposed-core interval")
+	_shield_counter(hunter,boss,right)
 	var hp := boss.hp
 	_aim(right)
 	hunter._attack_with_weapon(right)
@@ -539,6 +624,7 @@ func _exercise_rooted_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 		width_is_marked = width_is_marked and forecast.is_equal_approx(droplet) and droplet.y > drip_y
 	_expect(width_is_marked and shelf.size.x == 5.0 * TileWorld.TILE_SIZE, "Drips warn across the whole shelter and stop at the next platform")
 	_expect(await _wait_until(func(): return form.beat == 2 and form.volley_count == 4, 160), "Spore rain fires four staggered rows")
+	_check_barrage(hunter, boss)
 	_expect(GameState.hp < start_hp, "Staying under the same low shelf takes damage from the forecast drips")
 
 	var protected := false
@@ -589,6 +675,9 @@ func _exercise_rooted_form(raid: AbyssRaidScene, boss: CaveEnemy) -> void:
 		and boss.projectile_reaches(left, 4.5) and boss.projectile_reaches(right, 4.5), "Projectile hit regions match the two visible cores")
 	hunter.position = Vector2(left.x - 36, floor_y)
 	hunter.velocity = Vector2.ZERO
+	_expect(stage._opening_strip.is_visible_in_tree() and form.opening_fraction() > 0.0 and form.opening_fraction() <= 1,
+		"Fungal core countdown shares the actual phase timer")
+	_shield_counter(hunter,boss,left)
 	var health := boss.hp
 	_aim(left)
 	hunter._attack_with_weapon(left)
@@ -782,7 +871,7 @@ func _run() -> void:
 		var test_zoom := kind == "mini_fungal_colossus" and DisplayServer.get_name()=="headless"
 		if test_zoom:
 			raid._unhandled_input(zoom_key)
-			_expect(raid.cam.zoom == Vector2.ONE,"Near view before entering a boss room")
+			_expect(raid.cam.zoom == TileWorld.WORLD_ZOOM,"Z leaves standard mine framing unchanged")
 		_equip_test_kit(kind)
 		_start_capture(kind)
 		var hp := GameState.hp
@@ -796,7 +885,7 @@ func _run() -> void:
 		var stage := raid._arena
 		if test_zoom:
 			raid._unhandled_input(zoom_key)
-			_expect(not raid.can_zoom_mine() and raid.cam.zoom==Vector2.ONE,"Arena keeps its own framing")
+			_expect(raid.cam.zoom==Vector2.ONE,"Arena keeps its own framing")
 		_expect(raid.player == equipped and raid.tile_world != world and stage.world == equipped.tile_world and not world.is_inside_tree(),
 			kind + " has separate terrain and the same player")
 		_expect(GameState.hp == hp and GameState.backpack == pack and GameState.secondary_mag == secondary
@@ -830,7 +919,7 @@ func _run() -> void:
 		completed += 1
 		await _collect_and_leave(raid, kind, completed)
 		if test_zoom:
-			_expect(raid.cam.zoom==Vector2.ONE,"Restore near view on return")
+			_expect(raid.cam.zoom==TileWorld.WORLD_ZOOM,"Restore standard view on return")
 			var stick := InputEventJoypadButton.new()
 			stick.button_index = JOY_BUTTON_RIGHT_STICK
 			stick.pressed = true

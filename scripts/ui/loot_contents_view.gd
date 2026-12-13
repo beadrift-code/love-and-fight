@@ -117,4 +117,4 @@ func _draw() -> void:
 	if _held == selected:
 		draw_rect(box.grow(-1), Color(0.09, 0.07, 0.10, 0.32))
 		box = box.grow(-1)
-	InventorySkin.corners(self, box, InventorySkin.GOLD)
+	Feedback.target(self,box,InventorySkin.GOLD,_held==selected)

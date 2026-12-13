@@ -1,6 +1,17 @@
 extends RefCounted
 ## The number and the seal share one timeline. The seal lives in a reserved slot.
 
+static func reserve_stamp(slot: Control, stamp: Control, label: Label, verdict: String, max_width: int) -> void:
+	# Layout happens before the global translation pass. Measure in the active language.
+	label.text = Loc.t(verdict)
+	for size in [24, 18, 16, 14, 12]:
+		label.add_theme_font_size_override("font_size", size)
+		if label.get_combined_minimum_size().x <= max_width: break
+	slot.custom_minimum_size = stamp.get_combined_minimum_size()
+	stamp.size = slot.custom_minimum_size
+	stamp.pivot_offset = (stamp.size * Vector2(0.5, 1)).round()
+
+
 static func play(owner: Node, amount: int, total: Label, stamp: Control) -> Tween:
 	stamp.modulate.a = 0.0
 	var reveal := owner.create_tween()

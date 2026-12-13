@@ -33,6 +33,7 @@ enum Fitting { WELL, COACH, BOARD, CARGO, CAGE, RACK }
 
 var _rear_street := Node2D.new()
 var _half_domain: float
+var _square_worker: Sprite2D
 var _porter: Sprite2D
 var _hauler: Sprite2D
 var _chimney: Sprite2D
@@ -88,6 +89,7 @@ func build(map_width: int, ground_row: int) -> void:
 	_sprite(self, FITTINGS, Vector2i(3, 2), Fitting.CAGE, Vector2(SHAFT_X * TILE, floor_y), -1)
 	_sprite(self, FITTINGS, Vector2i(3, 2), Fitting.RACK, Vector2(161 * TILE, floor_y), -1)
 	_chimney = _sprite(self, SMOKE, Vector2i(6, 1), 0, Vector2(SHOPS[0].x * TILE - 67, floor_y - 176), -4)
+	_square_worker = _sprite(self,WORKERS,Vector2i(4,2),0,Vector2(0,floor_y),-1)
 	_porter = _sprite(self, WORKERS, Vector2i(4, 2), 4, Vector2(0, floor_y), -1)
 	_hauler = _sprite(self, WORKERS, Vector2i(4, 2), 0, Vector2(0, floor_y), -1)
 	_process(0.0)
@@ -168,6 +170,8 @@ func _process(delta: float) -> void:
 	if camera != null:
 		_rear_street.position.x = roundf(_half_domain + (camera.get_screen_center_position().x - _half_domain) * 0.52)
 	_chimney.frame = int(_time * 3.0) % 6
+	_square_worker.visible=GameState.Journal.town()>=3
+	if _square_worker.visible: _walk_shift(_square_worker,0,73,86,14,_time)
 	_walk_shift(_porter, 1, 41.5, 47.0, 19.0, _time + 2.0)
 	_walk_shift(_hauler, 0, 143.0, 150.2, 16.0, _time + 4.0)
 

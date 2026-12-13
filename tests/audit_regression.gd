@@ -53,13 +53,31 @@ func _run() -> void:
 	GameState.gold += 100
 	_check(SaveSystem.save_game() and SaveSystem.has_backup(),"Retain the previous checkpoint")
 	var original := GameState.to_save_dict()
-	for mutation in [{"version":999}, {"guide_state":{"completed_steps":"damaged"}}]:
+	var backup := FileAccess.get_file_as_string(SaveSystem.save_path+".bak")
+	var legacy := original.duplicate(true)
+	legacy.erase("contracts")
+	_check(GameState.load_save_dict(legacy) and GameState.contracts.size()==6,"Legacy save without jobs migrates")
+	var older := GameState.to_save_dict()
+	for mutation in [{"version":999}, {"guide_state":{"completed_steps":"damaged"}}, {"contracts":[]},
+			{"contracts":{"smith0":[]}}, {"contracts":{"smith0":{"progress":[]}}}, {"business":{"auction":{"active":true}}},
+			{"stash":[{"def_id":"case_medical","contents":[false]}]}, {"tax_checkpoint":{"bill_day":30,"state":{"day":1}}},
+			{"stash":[{"def_id":"case_medical","contents":[{"def_id":"pot_heal","count":9999}]}]},
+			{"business":{"visitor":{"found":true}}}, {"business":{"visitor":{"patron":{"portrait":9999}}}},
+			{"manor_decor":[{"mx":{}}]}, {"last_raid_report":{"finds":[false]}},
+			{"guide_state":{"story":{"stage":"missing"}}}, {"date_bonuses":{"speed_bonus":[]}},
+			{"last_raid_report":{"finds":[{"auction_received":{"8":[]}}]}}, {"business":{"visitor":{"found":[8]}}},
+			{"merchant_spent":{"smith":[]}}, {"safe_box_size":[0,{}]}, {"stash":original.backpack}]:
 		var invalid := original.duplicate(true)
 		invalid.merge(mutation,true)
+		invalid.day = 20
+		invalid.gold = 4213
 		var file := FileAccess.open(SaveSystem.save_path,FileAccess.WRITE)
 		file.store_string(JSON.stringify(invalid))
 		file.close()
 		_check(not SaveSystem.load_game() and not SaveSystem.save_game(),"Unsupported or malformed progress cannot be loaded or overwritten")
+		_check(not SaveSystem.save_game() and FileAccess.get_file_as_string(SaveSystem.save_path)==JSON.stringify(invalid)
+			and FileAccess.get_file_as_string(SaveSystem.save_path+".bak")==backup and GameState.to_save_dict()==older,
+			"Rejected save preserves live state, main and backup on repeated attempts")
 	var corrupt := FileAccess.open(SaveSystem.save_path,FileAccess.WRITE)
 	corrupt.store_string('{"day":12,')
 	corrupt.close()
@@ -110,6 +128,7 @@ func _run() -> void:
 	SaveSystem.save_path = path.path_join("blocked.json")
 	var cart: Dictionary = raid.extractions.filter(func(site): return site.id == "ext_rail")[0]
 	raid.player.position = cart.pos
+	AudioManager._last_play_ms.erase("sfx_extract_done")
 	var boarding_coins := GameState.gold
 	_pad_tap(JOY_BUTTON_A)
 	_check(cart.active,"Gamepad starts the real cart countdown")
@@ -160,6 +179,8 @@ func _retry_return(raid: AbyssRaidScene, success: bool, path: String, checkpoint
 	var retry := raid.get_child(-1) as AcceptDialog
 	_check(get_tree().paused and get_tree().current_scene == raid and retry != null and retry.visible and GameState.day == day and GameState.last_raid_report.is_empty(),"Saving failure blocks display of the result and advancement")
 	if retry == null: return
+	if success:
+		_check(not AudioManager._last_play_ms.has("sfx_extract_done") and not GameState.is_guide_step_done("extract_loot"),"Failed extraction save cannot grant the step or play a success chime")
 	retry.confirmed.emit()
 	_check(GameState.day == day and retry.visible and FileAccess.get_file_as_string(path) == checkpoint,"A second failed write leaves the checkpoint intact")
 	SaveSystem.save_path = path

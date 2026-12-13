@@ -1,6 +1,8 @@
 class_name StashCasesPanel
 extends CenterContainer
 
+const GearUI := preload("res://scripts/ui/gear_ui.gd")
+
 signal closed
 
 var _warehouse: TarkovGridView
@@ -17,27 +19,27 @@ var _prices := {}
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
-	var panel := InventorySkin.panel()
+	var panel := GearUI.panel()
 	add_child(panel)
 	var column := InventorySkin.column(panel,5)
 	var head := InventorySkin.row(column,8)
-	InventorySkin.heading(head,"stash","仓库收纳").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	GearUI.title(head,"stash","仓库收纳")
 	_balance = InventorySkin.money_box(head)
-	InventorySkin.action(head,"返回",close_panel)
-	InventorySkin.rule(column)
+	GearUI.action(head,"返回",close_panel)
+	GearUI.rule(column)
 	var shelf := InventorySkin.row(column,5)
 	for id: String in StashCases.TYPES:
 		var k: Dictionary = StashCases.TYPES[id]
 		var offer := InventorySkin.row(shelf,1)
 		InventorySkin.picture(offer,InventorySkin.item_icon(id),Vector2(26,26),k.name)
-		var button := InventorySkin.action(offer,GameState.format_money(k.price),_purchase.bind(id))
+		var button := GearUI.action(offer,GameState.format_money(k.price),_purchase.bind(id))
 		button.tooltip_text = "购入%s · 占 %d×%d 格 · 收纳%s" % [k.name,k.outer.x,k.outer.y,k.label]
 		button.accessibility_name = button.tooltip_text
 		_prices[id] = button
-	InventorySkin.rule(column)
+	GearUI.rule(column)
 	var grids := InventorySkin.row(column,14)
 	var left := InventorySkin.column(grids,3)
-	InventorySkin.heading(left,"stash","宅邸仓库")
+	InventorySkin.heading(left,"stash","庄园仓库")
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(198,153)
@@ -100,7 +102,11 @@ func open_case(item: ItemInstance) -> void:
 
 func _refresh() -> void:
 	InventorySkin.set_money_box(_balance,GameState.gold)
-	for id: String in _prices: _prices[id].disabled = GameState.gold < int(StashCases.TYPES[id].price)
+	for id: String in _prices:
+		var button: Button = _prices[id]
+		var price := int(StashCases.TYPES[id].price)
+		button.disabled = GameState.gold < price
+		button.tooltip_text = button.accessibility_name + EstateBusiness.spending_note(price)
 	if _case == null:
 		_title.text = "尚未打开收纳箱"
 		_portrait.texture = InventorySkin.symbol("sealed")
@@ -125,4 +131,3 @@ func close_panel() -> void:
 	open_case(null)
 	hide()
 	closed.emit()
-

@@ -840,12 +840,13 @@ func _slide_with_wall_slam(delta: float) -> void:
 
 
 func _attack_sound(release: bool) -> void:
-	if not release and not is_boss(): return
+	# Only selected long or hidden attacks need an advance cue in a swarm.
+	if not release and not is_boss() and kind not in ["sniper_skeleton", "shadow_assassin", "crimson_warlock", "goblin_bomber"]: return
 	var pair: Array = ATTACK_SOUNDS.get(kind, [])
 	if pair.is_empty(): return
 	var gain := -5.0 if release else -10.0
 	if is_boss(): gain += 2.5
-	AudioManager.play_sfx_at(pair[1 if release else 0], global_position, gain, 0.045)
+	AudioManager.play_sfx_at(pair[1 if release else 0], global_position, gain, 0.045, 560.0 if is_boss() else 420.0)
 
 
 func _reset_stance(intercept: float, delta: float) -> bool:
@@ -1316,7 +1317,7 @@ func _check_boss_phase_transitions(delta: float, player: PlayerSide) -> void:
 							EnemyAttackCue.ArenaBurst.THUNDER_SECOND if second else EnemyAttackCue.ArenaBurst.THUNDER_FIRST)
 					else:
 						EnemyAttackCue.impact(get_parent(), _lightning_target, true)
-					AudioManager.play_sfx_at("sfx_storm_strike", _lightning_target, -3.5, 0.05)
+					AudioManager.play_sfx_at(CombatFeedback.arena_strike(kind), _lightning_target, -4.0, 0.035, 600.0)
 					if player.global_position.distance_to(_lightning_target) < EnemyAttackPattern.LIGHTNING_RADIUS:
 						player.take_ballistic_damage(roundi(32 * _arena_damage), 16.0, 5, Vector2(0, -180), "深渊落雷", null, PlayerSide.Impact.NORMAL, Vector2.UP, WeaponVfx.Strike.STORM,0.0,false,combat_rank())
 			elif (_arena_storm_wait <= 0.0 and _telegraph_t <= 0.0 and (_arena_recovery_left <= 0.0 or _arena_storm_intro) if arena_bounds.has_area() else randf() < delta * 0.42):
@@ -1665,11 +1666,12 @@ func _draw() -> void:
 		var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off - 1.0, bw + 2.0, 4.0), Color("#100c16"))
 		draw_rect(Rect2(-bw * 0.5, y_off, bw * ratio, 2.0), Color("#ba2d42"))
-	if poise < max_poise or vulnerable_t > 0.0 or is_boss():
-		var pratio: float = 1.0 if vulnerable_t > 0.0 else clampf(poise / maxf(1.0, max_poise), 0.0, 1.0)
-		var pcol: Color = Color("#ff5c6c") if (vulnerable_t > 0.0 and int(Time.get_ticks_msec() / 90) % 2 == 0) else Color("#dba948")
+	# During an opening the badge counts down on the HUD. A full bar here
+	# would falsely imply that the enemy has already recovered its poise.
+	if vulnerable_t <= 0.0 and (poise < max_poise or is_boss()):
+		var pratio := clampf(poise / maxf(1.0,max_poise),0.0,1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off + 3.0, bw + 2.0, 3.0), Color("#100c16"))
-		draw_rect(Rect2(-bw * 0.5, y_off + 3.5, bw * pratio, 1.5), pcol)
+		draw_rect(Rect2(-bw * 0.5, y_off + 3.0, roundf(bw * pratio), 2.0), Color("#dba948"))
 	if armor_class > 0 and armor_dur > 0.0 and (armor_dur < max_armor_dur or hp < max_hp or is_boss()):
 		var aratio: float = clampf(armor_dur / maxf(1.0, max_armor_dur), 0.0, 1.0)
 		draw_rect(Rect2(-bw * 0.5 - 1.0, y_off - 5.0, bw + 2.0, 3.0), Color("#100c16"))
@@ -1679,6 +1681,16 @@ func _draw() -> void:
 func melee_target(from: Vector2, height := 16.0) -> Vector2:
 	if is_instance_valid(arena_form): return arena_form.core_near(from)
 	return global_position - Vector2(0, height)
+
+
+func closest_projectile_point(start: Vector2, end: Vector2, padding: float) -> Vector2:
+	if is_instance_valid(arena_form):
+		return Geometry2D.get_closest_point_to_segment(arena_form.core_near(end),start,end)
+	if _arena_body_height <= 0.0:
+		return Geometry2D.get_closest_point_to_segment(global_position - Vector2(0,hit_radius*0.7),start,end)
+	var center := global_position - Vector2(0,_arena_body_height * 0.48)
+	var extent := Vector2(hit_radius + padding,_arena_body_height * 0.57 + padding)
+	return center + Geometry2D.get_closest_point_to_segment(Vector2.ZERO,(start-center)/extent,(end-center)/extent)*extent
 
 
 func projectile_reaches(at: Vector2, padding: float) -> bool:
@@ -1807,6 +1819,14 @@ func apply_hunter_mark(dur: float = 6.0) -> void:
 	marked_t = maxf(marked_t, dur)
 
 
+func opening_duration() -> float:
+	return 1.85 if is_boss() else (1.65 if mob_weight >= 2 else 1.45)
+
+
+func opening_fraction() -> float:
+	return clampf(vulnerable_t / opening_duration(),0.0,1.0)
+
+
 func apply_poise_damage(p_dmg: float, kb_vec: Vector2 = Vector2.ZERO) -> bool:
 	if is_instance_valid(arena_form): return false
 	if hp <= 0 or vulnerable_t > 0.0 or p_dmg <= 0.0:
@@ -1814,7 +1834,7 @@ func apply_poise_damage(p_dmg: float, kb_vec: Vector2 = Vector2.ZERO) -> bool:
 	_poise_regen_delay = 3.2
 	poise = maxf(0.0, poise - p_dmg)
 	if poise <= 0.0:
-		vulnerable_t = 1.85 if is_boss() else (1.65 if mob_weight >= 2 else 1.45)
+		vulnerable_t = opening_duration()
 		_interrupt_attack()
 		if kb_vec != Vector2.ZERO:
 			velocity = kb_vec * 0.45
@@ -1843,6 +1863,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	if hp <= 0:
 		return {"outcome": "dead", "killed": false, "executed": false}
 	if is_instance_valid(arena_form) and not arena_form.can_take_damage():
+		AudioManager.play_sfx(CombatFeedback.arena_contact(kind, true, false), -6.5, 0.035, 110)
 		return {"outcome": "block", "killed": false, "executed": false}
 	dormant_mimic = false
 	alert_timer = 8.0
@@ -1850,7 +1871,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	# 破绽与跨武器状态引爆联动！
 	var is_execution: bool = false
 	var eff_pen: int = pen_level
-	var dmg_in: float = float(raw_dmg) * (1.0 if is_boss() else 0.90)
+	var status_scale := 1.0
 	var crit_in: bool = is_crit
 	if gear == null and from_melee and trigger_lifesteal: gear = GameState.equip_slots.primary
 	var eff_poise: float = poise_dmg
@@ -1859,17 +1880,17 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	# 1. 【猎手标记】近战引爆：+30% 伤害、+40% 削韧
 	if from_melee and marked_t > 0.0:
 		marked_t = 0.0
-		dmg_in *= 1.30
+		status_scale *= 1.30
 		eff_poise *= 1.40
 
 	# 2. 【钉墙定身】近战引爆：必定背刺暴击 ×1.55
 	if from_melee and pinned_t > 0.0:
 		crit_in = true
-		dmg_in *= 1.55
+		status_scale *= 1.55
 
 	# 3. 【浮空连射】远程引爆：空中追射 +50% 伤害并延续滞空！
 	if not from_melee and airborne_t > 0.0:
-		dmg_in *= 1.50
+		status_scale *= 1.50
 		airborne_t = minf(0.85, airborne_t + 0.22)
 		velocity.y = minf(velocity.y, -95.0)
 
@@ -1878,12 +1899,12 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		crit_in = true
 		if from_melee:
 			is_execution = true
-			dmg_in *= 1.75
+			status_scale *= 1.75
 			eff_pen += 2
 			vulnerable_t = 0.0
 			poise = max_poise
 		else:
-			dmg_in *= 1.35
+			status_scale *= 1.35
 			eff_pen += 1
 
 	# 5. 【火药附着】近战引爆：范围黑火药爆轰！
@@ -1893,10 +1914,13 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	if detonate_powder:
 		_powder_bonus = 0
 		powder_t = 0.0
-		dmg_in *= 1.45
+		status_scale *= 1.45
 		eff_poise += 28.0
 
 	var tier := ItemDB.get_item_rarity(gear.def_id) if gear != null else 0
+	# Keep the mark + powder combo intact, but cap overlapping vulnerability effects.
+	if _stun_t > 0.0 and not is_execution: status_scale *= 1.35
+	var dmg_in := float(raw_dmg) * (1.0 if is_boss() else 0.90) * minf(status_scale,2.25)
 	var res := ItemDB.ranked_hit(dmg_in,armor_dmg,eff_pen,armor_class,armor_dur,max_armor_dur,tier,combat_rank())
 	var final_dmg: int = int(res["flesh_dmg"])
 	var out_str: String = str(res["outcome"])
@@ -1923,9 +1947,6 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		else:
 			final_dmg = maxi(1, roundi(final_dmg * 0.36))
 			out_str = "block"
-	# Stunned enemies take 1.35x bonus damage!
-	if _stun_t > 0.0 and not is_execution:
-		final_dmg = int(round(float(final_dmg) * 1.35))
 
 	var armor_broken: bool = false
 	if armor_dur > 0.0:
@@ -1951,6 +1972,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 
 	final_dmg = _damage_through_ward(maxi(1, final_dmg))
 	if final_dmg == 0: out_str = "block"
+	var health_lost := mini(hp,final_dmg)
 	hp -= final_dmg
 	_hurt_flash = 0.055
 	_hit_recoil = signf(knock_vec.x) * (3.0 if strike != WeaponVfx.Strike.PLAIN else 1.0)
@@ -1973,6 +1995,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 
 	if hp > 0 and gear != null and trigger_lifesteal:
 		toxin_t = maxf(toxin_t,gear.bonus("poison"))
+		burn_t = maxf(burn_t,float(ItemDB.get_item(gear.def_id).get("burn_seconds",0.0)))
 	var will_die: bool = (hp <= 0)
 	var contact := global_position + Vector2(0, -16)
 	if is_instance_valid(arena_form):
@@ -1992,7 +2015,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 
 	if detonate_powder and get_parent() != null:
 		CombatReadout.trigger_trait(self,gear,"powder")
-		AudioManager.play_sfx("sfx_explosion", -3.5, 0.08)
+		AudioManager.play_sfx_at("sfx_explosion", global_position, -3.5, 0.08, 520.0)
 		Fx.play_vfx(get_parent(), "explosion", global_position + Vector2(0, -16), 0.52)
 		PhysicsFx.apply_blast_impulse(get_parent(), global_position + Vector2(0, -14), 68.0 * blast_scale, 230.0)
 		PhysicsFx.spawn_impact_sparks(get_parent(), tile_world, global_position + Vector2(0, -16), Vector2.UP, 8, Color("#ff944d"))
@@ -2011,7 +2034,7 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		var pnodes: Array[Node] = get_tree().get_nodes_in_group("player")
 		if not pnodes.is_empty():
 			var player := pnodes[0] as PlayerSide
-			player.on_dealt_damage_to_enemy(final_dmg)
+			player.on_dealt_damage_to_enemy(health_lost,gear.def_id if gear != null else "")
 			if gear != null:
 				if is_execution and gear.bonus("feast") > 0:
 					CombatReadout.trigger_trait(player,gear,"feast")
@@ -2047,8 +2070,9 @@ func _die(dispersed := false) -> void:
 	_active_boss_nodes.clear()
 	var is_big: bool = is_boss()
 	if not dispersed:
-		var die_sfx := "sfx_boss_die" if is_big else ("sfx_mob_slime" if kind == "slime" else ("sfx_crate_smash" if kind in ["skeleton", "sniper_skeleton", "lava_golem", "abyss_shieldbearer"] else "sfx_mob_die"))
-		AudioManager.play_sfx_at(die_sfx, global_position, -2.5 if is_big else -4.5, 0.10)
+		var die_sfx := "sfx_arena_fall" if is_big else ("sfx_mob_slime" if kind == "slime" else ("sfx_crate_smash" if kind in ["skeleton", "sniper_skeleton", "lava_golem", "abyss_shieldbearer"] else "sfx_mob_die"))
+		AudioManager.play_sfx_at(die_sfx, global_position, -4.0 if is_big else -4.5,
+			0.04 if is_big else 0.10, 760.0 if is_big else 420.0)
 		Fx.play_vfx(get_parent(), "dark-explosion" if is_big else "poof", global_position + Vector2(0, -16), 0.52 if is_big else 0.42)
 		if is_instance_valid(arena_form):
 			arena_form.dissolve()
@@ -2071,6 +2095,10 @@ func _die(dispersed := false) -> void:
 			get_parent().add_child(child)
 	killed.emit(kind, global_position)
 	GameState.discover_mob(kind)
+	if RaidRoutes.BOSS_OPEN_DAY.has(kind):
+		GameState.finale.kills[kind] = true
+		GameState.raid_run_buffs.get_or_add("journal_bosses",{})[kind] = true
+		if GameState.seen_ending: GameState.raid_run_buffs.get_or_add("tour_kills",{})[kind] = true
 	queue_free()
 
 

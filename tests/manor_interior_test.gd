@@ -149,6 +149,16 @@ func key_press(code: Key) -> void:
 	event.pressed = false
 	get_viewport().push_input(event,true)
 
+func pad_press(code: JoyButton) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = code
+	event.pressed = true
+	get_viewport().push_input(event,true)
+	event = event.duplicate()
+	event.pressed = false
+	get_viewport().push_input(event,true)
+
+
 func click_at(point: Vector2, down: bool) -> void:
 	var event := InputEventMouseButton.new()
 	event.position = point
@@ -175,6 +185,16 @@ func check_build_input(estate: HomesteadScene) -> void:
 	await snap("大厅装修_移动")
 	key_press(KEY_Z)
 	check(Layout.pieces(0).any(func(p): return p.furn_id==Layout.TABLE and Layout.point(p)==Vector2(4,4)),"装修快捷键撤销")
+	# Both dragging and undo must restore the stock, layout and history on an I/O failure.
+	var original := room.snapshot()
+	var path := SaveSystem.save_path
+	SaveSystem.save_path = path.path_join("blocked")
+	var table: Dictionary = Layout.pieces(0).filter(func(p): return p.furn_id==Layout.TABLE)[0]
+	room.begin_move(table)
+	check(not room.commit(destination) and room.snapshot()==original and room.history.is_empty(),"家具落盘失败恢复原位")
+	room.redo()
+	check(room.snapshot()==original and not room.future.is_empty(),"重做失败保留历史")
+	SaveSystem.save_path = path
 	key_press(KEY_B)
 	check(not stage.edit,"按 B 退出装修")
 	var button_point := room.edit_button.get_global_rect().get_center()
@@ -183,12 +203,37 @@ func check_build_input(estate: HomesteadScene) -> void:
 	check(stage.edit,"点击布置按钮也能打开装修")
 	key_press(KEY_ESCAPE)
 	check(not stage.edit,"Esc 离开装修模式")
-	key_press(KEY_ESCAPE)
-	check(not room.visible and not estate.player.controls_locked,"退出装修返回可操作街道")
+	pad_press(JOY_BUTTON_Y)
+	await get_tree().process_frame
+	check(stage.edit and room._cursor.visible,"手柄进入布置，显示独立光标")
+	for i in 2: pad_press(JOY_BUTTON_DPAD_RIGHT)
+	for i in 6: pad_press(JOY_BUTTON_DPAD_UP)
+	pad_press(JOY_BUTTON_A)
+	check(room.selection.get("furn_id")==Layout.TABLE,"手柄选择实物餐桌")
+	if not room.selection.is_empty():
+		var turn := int(stage.ghost.get("turn",0))
+		pad_press(JOY_BUTTON_X)
+		check(stage.ghost.turn==(turn+1)%4,"手柄旋转预览")
+		for i in 8: pad_press(JOY_BUTTON_DPAD_UP)
+		pad_press(JOY_BUTTON_A)
+		check(room.selection.is_empty() and Layout.pieces(0).any(func(p): return p.furn_id==Layout.TABLE and Layout.point(p)==destination),"手柄移动并放下")
+		pad_press(JOY_BUTTON_LEFT_SHOULDER)
+		check(Layout.pieces(0).any(func(p): return p.furn_id==Layout.TABLE and Layout.point(p)==Vector2(4,4)),"手柄撤销保存")
+		for i in 6: pad_press(JOY_BUTTON_DPAD_DOWN)
+		for i in 2: pad_press(JOY_BUTTON_DPAD_RIGHT)
+		pad_press(JOY_BUTTON_A)
+		check(not room.selection.is_empty(),"手柄再次拿起")
+		pad_press(JOY_BUTTON_B)
+		check(room.selection.is_empty() and stage.edit,"手柄取消选择，留在布置中")
+	if stage.edit: pad_press(JOY_BUTTON_B)
+	check(not stage.edit,"手柄退出布置")
+	pad_press(JOY_BUTTON_B)
+	check(not room.visible and not estate.player.controls_locked,"手柄退出装修返回可操作街道")
 
 func verify_projection(stage: Node2D) -> void:
 	var empty: Array[Dictionary] = []
 	var all_ids: Array = preload("res://scripts/data/furniture_art.json").data["items"].duplicate()
+	all_ids.append_array(preload("res://scripts/data/furniture_art.json").data.commissions)
 	all_ids.append_array([Layout.CUP,Layout.CHAIR,Layout.GALLERY])
 	for id: String in ItemDB.FURNITURE_DEFS: check(id in all_ids,"家具目录包含 "+id)
 	var ground_point := Vector2(3.25,4.5)

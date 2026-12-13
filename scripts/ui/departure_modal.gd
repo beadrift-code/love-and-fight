@@ -97,7 +97,7 @@ func _ready() -> void:
 		InventorySkin.label(notes,route.landmark)
 		InventorySkin.label(notes,route.reward,route.color)
 		var requirement := int(route.requirement)
-		var threshold := "无战备门槛" if requirement == 0 else "战备 %s%s" % [GameState.format_money(requirement), " 或付维护费" if id == "crypt" else ""]
+		var threshold := "无战备门槛" if requirement == 0 else ("战备 %s 或付维护费" if id == "crypt" else "战备 %s") % GameState.format_money(requirement)
 		InventorySkin.label(notes,threshold,InventorySkin.MUTED)
 		var button := InventorySkin.action(column,"",_select_route.bind(id))
 		button.toggle_mode = true
@@ -133,8 +133,11 @@ func open_modal(message := "") -> void:
 	_destination.text = "请选择矿层"
 	_launch.text = "下矿"
 	_launch.tooltip_text = "税款在下矿时结算，可先去庄园账本处理" if EstateBusiness.tax_due_today() else ""
+	var pending_lot := bool(EstateBusiness.auction().get("active",false)) and FirstDay.stage() != "auction"
+	if pending_lot: _launch.tooltip_text += "\n出发会结算当前拍品，流拍将扣费。"
 	var closing := bool(GameState.business.get("foreclosure_armed", false)) and GameState.day == int(GameState.business.get("deadline", 0))
-	_arrears_warning.visible = closing
+	_arrears_warning.visible = closing or pending_lot
+	if pending_lot: _arrears_warning.text = "出发会结算当前拍品，流拍将扣费。"
 	if closing:
 		_arrears_warning.text = "今日是最后宽限日。欠税未清，翌日庄园将被查封。"
 		_launch.text = "仍然下矿"
@@ -152,6 +155,7 @@ func open_modal(message := "") -> void:
 		if FirstDay.stage() == "rescue" and id != "shallow":
 			button.disabled = true
 			button.text = "先完成救援"
+		InventorySkin.Chrome.key(button,false,true)
 		button.set_pressed_no_signal(false)
 		_cards[id].add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE,5,5))
 	show()
@@ -169,14 +173,27 @@ func _select_route(id: String) -> void:
 	var fee := int(GameState.departure_quote(id).fee)
 	for key: String in _cards:
 		var active := key == id
+		InventorySkin.Chrome.key(_buttons[key],active,true)
 		_buttons[key].set_pressed_no_signal(active)
 		_cards[key].add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.TILE if active else InventorySkin.WELL,route.color if active else InventorySkin.LINE,5,5))
 	_destination.text = "%s　·　%s" % [route.name,GameState.format_money(fee) + " 入井" if fee else "免入井费"]
-	if id == "crypt" and fee > 0:
+	if id=="shallow" and GameState.Finale.guild_cache_available():
+		_destination.text = "浅层 · 井口右下有商会封蜡匣"
+	elif id == "crypt" and fee > 0:
 		var gap := int(route.requirement) - RaidRoutes.readiness(GameState.equip_slots)
 		_destination.text = "维护费 %s · 再添 %s 战备可免" % [GameState.format_money(fee),GameState.format_money(gap)]
 	elif FirstDay.stage() == "rescue" and EstateBusiness.tax_due_today():
 		_destination.text = "先核对税单，再下浅层救援"
+	elif GameState.Journal.tracking()!="":
+		var task := GameState.Journal.tracking()
+		var note := GameState.Journal.field_note()
+		var title: String=note[0] if not GameState.Journal.ready(task) else Loc.t("可领取")
+		_destination.text="%s  ·  %s" % [Loc.t(route.name),title]
+	elif GameState.seen_ending:
+		_destination.text = GameState.Journey.tour_title()
+	elif not GameState.Journey.target().is_empty():
+		var goal := ItemDB.get_item(GameState.Journey.target())
+		_destination.text = "%s · %s" % [goal.name,ItemDB.MineCollectibles.SOURCES[goal.museum_source]]
 	_launch.disabled = false
 	_lever.armed = true
 	_lever.queue_redraw()

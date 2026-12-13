@@ -106,8 +106,8 @@ func _arm_wave(hunter: PlayerSide) -> void:
 			_mark_blade_path(hunter)
 		Pattern.JUDGMENT:
 			_mark_lightning_pillars(hunter)
-	AudioManager.play_sfx_at("sfx_storm_warning" if caster.kind == "boss_warden" else "sfx_arcane",
-		caster.global_position, -4.0, 0.04)
+	AudioManager.play_sfx_at(CombatFeedback.arena_warning(caster.kind),
+		caster.global_position, -4.0, 0.025, 720.0)
 	Fx.camera_shake(get_tree(), 2.4, 0.20)
 	queue_redraw()
 
@@ -225,8 +225,8 @@ func _release_wave(hunter: PlayerSide) -> void:
 	if pattern == Pattern.BLADE: axis = Vector2(0.9, -0.30 if _wave % 2 == 0 else 0.30)
 	Fx.directional_shake(get_tree(), axis, (10.2 if final else 7.2) + (1.8 if hit else 0.0), 0.22)
 	Fx.camera_punch_zoom(get_tree(), 1.026 if final else 1.013, 0.18)
-	var audio := "sfx_storm_strike" if caster.kind == "boss_warden" else "sfx_explosion"
-	AudioManager.play_sfx(audio, -5.0 if final else -7.0, 0.035)
+	AudioManager.play_sfx(CombatFeedback.arena_strike(caster.kind),
+		-3.5 if final else -5.0, 0.025, 75, 0.91 if final else 1.0)
 	if caster.kind == "mini_spider_queen" and pattern == Pattern.FLOOR:
 		for x in range(roundi(_room.position.x) + 60, roundi(_room.end.x), 150):
 			caster._leave_pounce_web(Vector2(x, _room.end.y))

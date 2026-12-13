@@ -3,9 +3,18 @@ extends CanvasLayer
 ## 家园状态、矿井生命与破晓倒计时，以及六格装备快捷栏。
 
 
+const Gauges := preload("res://scripts/ui/field_gauges.gd")
+const ExitMeter := preload("res://scripts/ui/raid_exit_meter.gd")
+
 var is_raid_mode: bool = false
 var player_ref: PlayerSide = null
 
+var _vitals: PanelContainer
+var _trail_panel: PanelContainer
+var _trail_label: Label
+var _trail_wait := 0.0
+var journal_site := Vector2.INF
+var _trail_direction := Vector2.ZERO
 var _hp_bar: ColorRect = null
 var _hp_lbl: Label = null
 var _hp_trail: ColorRect
@@ -17,8 +26,22 @@ var _gold_box: HBoxContainer = null
 var _gold_lbl: Label = null
 var _gear_lbl: Label = null
 var _ammo_mark: ColorRect
+var _loaded := -1
+var _capacity := -1
+var _ammo_track: Control
+var _ammo_icon: TextureRect
+var _roll_step := 0.0
+var _ticks: Control
+var _depth: Label
+var _danger := -1
 var _estate_marks: HBoxContainer
+var _visitor_mark: TextureRect
+var _auction_mark: TextureRect
+var _bill_mark: TextureRect
 var _tax_days: Label
+var _tax_meter: ProgressBar
+var _last_wallet := -1
+var _gap_seconds := 0.0
 var _time_lbl: Label = null
 var _pact_lbl: Label = null
 var _hint_lbl: Label = null
@@ -32,6 +55,7 @@ var _help_open := false
 var _prompt_lbl: Label = null
 var _prompt_bag: TextureRect
 var _prompt_hold: ColorRect
+var exit_meter: ExitMeter
 var _slot_panels: Array[PanelContainer] = []
 var _slot_icons: Array[TextureRect] = []
 var _slot_labels: Array[Label] = []
@@ -82,8 +106,9 @@ func _build_hud() -> void:
 	combat_readout.viewer = player_ref
 	root.add_child(combat_readout)
 
-	# Top-Left Status Panel
+	# Right of the boss strip, left of the map.
 	var top_left := PanelContainer.new()
+	_vitals = top_left
 	root.add_child(top_left)
 	top_left.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	top_left.offset_right = -106 if is_raid_mode else -8
@@ -91,7 +116,7 @@ func _build_hud() -> void:
 	top_left.offset_top = 6
 	top_left.offset_bottom = 6
 	top_left.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	top_left.add_theme_stylebox_override("panel", _raid_frame(Color("#635a67"), 5))
+	top_left.add_theme_stylebox_override("panel",InventorySkin.Chrome.panel(7,5,true,Color("#181a29e8")))
 
 	var tl_v := VBoxContainer.new()
 	tl_v.add_theme_constant_override("separation", 2)
@@ -101,6 +126,8 @@ func _build_hud() -> void:
 	row1.add_theme_constant_override("separation", 6)
 	tl_v.add_child(row1)
 
+	var crest := InventorySkin.picture(row1,Gauges.icon(true),Vector2(15,13))
+	crest.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	# HP + Stamina stacked bar
 	var bars_v := VBoxContainer.new()
 	bars_v.add_theme_constant_override("separation", 1)
@@ -123,19 +150,30 @@ func _build_hud() -> void:
 	hp_bg.add_child(_hp_bar)
 
 	_hp_lbl = Label.new()
-	_hp_lbl.position = Vector2(4, -2)
+	Gauges.enamel(_hp_bar)
+	_hp_lbl.position = Vector2(0,0)
+	_hp_lbl.size.x=92
+	_hp_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_hp_lbl.add_theme_constant_override("outline_size",2)
+	_hp_lbl.add_theme_color_override("font_outline_color",Color("#361827"))
 	hp_bg.add_child(_hp_lbl)
 
 	var st_bg := ColorRect.new()
 	st_bg.color = Color("#181322")
-	st_bg.custom_minimum_size = Vector2(92, 4)
+	st_bg.custom_minimum_size = Vector2(92, 5)
 	bars_v.add_child(st_bg)
 
 	_stam_bar = ColorRect.new()
 	_stam_bar.color = Color("#dba948")
 	_stam_bar.position = Vector2(1, 1)
-	_stam_bar.size = Vector2(90, 2)
+	_stam_bar.size = Vector2(90, 3)
 	st_bg.add_child(_stam_bar)
+	Gauges.enamel(_stam_bar)
+	_ticks=Control.new()
+	_ticks.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	st_bg.add_child(_ticks)
+	_ticks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ticks.draw.connect(func(): Gauges.stamina_ticks(_ticks,_roll_step))
 
 	_gold_box = InventorySkin.money_box(row1, GameState.gold)
 	_gold_lbl = Label.new()
@@ -183,18 +221,43 @@ func _build_hud() -> void:
 	_ammo_mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_ammo_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gear_row.add_child(_ammo_mark)
+	_ammo_icon=InventorySkin.picture(gear_row,null,Vector2(13,13))
+	_ammo_icon.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	_gear_lbl = Label.new()
 	_gear_lbl.add_theme_color_override("font_color", Color("#ded5d8"))
 	gear_row.add_child(_gear_lbl)
+	_ammo_track=Control.new()
+	_ammo_track.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_ammo_track.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	gear_row.add_child(_ammo_track)
+	_ammo_track.draw.connect(func(): Gauges.rounds(_ammo_track,_loaded,_capacity,InventorySkin.GOLD))
+	_loaded=-1
+	_capacity=-1
+	_danger=-1
 	_time_lbl = Label.new()
 	_time_lbl.add_theme_color_override("font_color", Color("#8ce6eb"))
-	tl_v.add_child(_time_lbl)
-	if not is_raid_mode:
-		_estate_marks = InventorySkin.row(tl_v,4)
-		for mark in [["find_porter_badge","门房来客"],["find_auction_gavel","灰鸦拍卖日"],["find_pay_envelope","教会税期"]]:
-			InventorySkin.picture(_estate_marks,InventorySkin.item_icon(mark[0]),Vector2(15,15),mark[1])
-		_tax_days = InventorySkin.label(_estate_marks,"",InventorySkin.SILVER)
 	if is_raid_mode:
+		var travel := InventorySkin.row(tl_v,4)
+		InventorySkin.picture(travel,InventorySkin.symbol("pickaxe"),Vector2(12,12))
+		_depth=InventorySkin.label(travel,"")
+		_depth.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		InventorySkin.menu_caption(_depth)
+		InventorySkin.picture(travel,Gauges.icon(false),Vector2(10,10)).size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		InventorySkin.menu_caption(_time_lbl)
+		InventorySkin.menu_caption(_gear_lbl)
+		travel.add_child(_time_lbl)
+	else:
+		_estate_marks = InventorySkin.row(tl_v,4)
+		_estate_marks.add_child(_time_lbl)
+		_visitor_mark=InventorySkin.picture(_estate_marks,InventorySkin.item_icon("find_porter_badge"),Vector2(15,15),"门房来客")
+		_auction_mark=InventorySkin.picture(_estate_marks,InventorySkin.item_icon("find_auction_gavel"),Vector2(15,15),"灰鸦拍卖日")
+		_bill_mark=InventorySkin.picture(_estate_marks,InventorySkin.item_icon("find_pay_envelope"),Vector2(15,15),"教会税期")
+		_tax_days = InventorySkin.label(_estate_marks,"",InventorySkin.SILVER)
+		_tax_days.mouse_filter=Control.MOUSE_FILTER_PASS
+		_tax_meter=preload("res://scripts/ui/gear_ui.gd").meter(tl_v,Color.WHITE,4)
+	if is_raid_mode:
+		tl_v.move_child(gear_row,-1)
+		tl_v.move_child(_condition_row,-1)
 		_time_lbl.add_theme_color_override("font_color", Color("#cdc2af"))
 		_time_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		_gear_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -215,6 +278,9 @@ func _build_hud() -> void:
 	_hint_lbl.visible = _help_open
 	_help_panel.visible = true
 
+	exit_meter = ExitMeter.new()
+	root.add_child(exit_meter)
+	exit_meter.visibility_changed.connect(func(): combat_readout.set_boarding(exit_meter.visible))
 	# Center Floating Interaction / Extraction Prompt
 	_prompt_lbl = Label.new()
 	_prompt_lbl.position = Vector2(110, 294 if is_raid_mode else 311)
@@ -230,24 +296,59 @@ func _build_hud() -> void:
 	_prompt_lbl.add_child(_prompt_hold)
 	_prompt_hold.hide()
 
-	# Bottom-Left 6-Slot Hotbar
+	# Six top-left quick slots. Leave the hint strip at y=41 clear.
+	if is_raid_mode:
+		_trail_panel=PanelContainer.new()
+		_trail_panel.name="JournalTrail"
+		add_child(_trail_panel)
+		_trail_panel.position=Vector2(8,43)
+		_trail_panel.visible=false
+		_trail_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		_trail_panel.add_theme_stylebox_override("panel",InventorySkin.flat(Color("#131220dc"),InventorySkin.LINE,5,3))
+		_trail_label=InventorySkin.label(_trail_panel,"",InventorySkin.GOLD)
+		InventorySkin.menu_caption(_trail_label)
+		_trail_label.clip_text=true
+		_trail_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		_trail_panel.draw.connect(func():
+			if _trail_direction==Vector2.ZERO:
+				preload("res://scripts/ui/journal_ink.gd").glyph(_trail_panel,Vector2(11,11),"quill",InventorySkin.GOLD)
+			else:
+				var origin := Vector2(11,11)
+				var dir := _trail_direction
+				var side := dir.orthogonal()
+				for i in range(-4,6):
+					var p := origin+dir*i
+					_trail_panel.draw_rect(Rect2(p.round(),Vector2(2,2)),InventorySkin.GOLD)
+					if i>=1:
+						for step in (6-i):
+							_trail_panel.draw_rect(Rect2((p+step*side).round(),Vector2(2,2)),InventorySkin.GOLD)
+							_trail_panel.draw_rect(Rect2((p-step*side).round(),Vector2(2,2)),InventorySkin.GOLD))
 	_hotbar = HBoxContainer.new()
 	_hotbar.position = Vector2(8, 6)
 	_hotbar.add_theme_constant_override("separation", 2)
 	root.add_child(_hotbar)
 	_slot_idle = _raid_frame(Color("#625966"), 0)
 	_slot_active = _raid_frame(Color("#edc586"), 0)
-	_slot_active.border_width_top = 2
+	_slot_active.border_width_top = 1
 	for i in range(6):
 		var slot := PanelContainer.new()
 		_hotbar.add_child(slot)
 		_slot_panels.append(slot)
+		slot.draw.connect(func(): Gauges.slot(slot,slot.get_meta("active",false)))
 		_build_raid_slot(slot, i)
 
 
-func set_field_controls_visible(shown: bool) -> void:
+func set_field_controls_visible(shown: bool, inspecting_bag := false) -> void:
+	# Keep the raid clock and life meter clear of the right equipment rail.
+	if is_raid_mode and is_instance_valid(_vitals):
+		var right := -256 if inspecting_bag else -106
+		if _vitals.offset_right != right:
+			_vitals.offset_left = right-128
+			_vitals.offset_right = right
 	_hotbar.visible = shown
+	if is_instance_valid(_trail_panel): _trail_panel.visible=shown and not _trail_label.text.is_empty()
 	_help_panel.visible = shown
+	if not shown: exit_meter.hide()
 
 
 func _toggle_help() -> void:
@@ -280,12 +381,7 @@ func _build_raid_slot(slot: PanelContainer, index: int) -> void:
 	var icon := TextureRect.new()
 	icon.position = Vector2(6, 4)
 	icon.size = Vector2(22, 22)
-	if index == 0:
-		icon.position = Vector2(1,1)
-		icon.size = Vector2(28,28)
-		icon.pivot_offset = icon.size / 2
-		icon.rotation = -PI/4
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -343,6 +439,33 @@ func _on_hotbar_changed(_idx: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_trail_panel) and visible:
+		_trail_wait-=delta
+		if _trail_wait<=0:
+			_trail_wait=.25
+			var note := GameState.Journal.field_note()
+			var text := "" if note.is_empty() else "     %s   %d/%d" % note
+			if not note.is_empty():
+				_trail_label.add_theme_color_override("font_color",InventorySkin.SAFE if note[1]>=note[2] else InventorySkin.GOLD)
+			_trail_direction=Vector2.ZERO
+			if journal_site.is_finite() and is_instance_valid(player_ref) and not note.is_empty() and note[1]<note[2]:
+				var delta_pos := journal_site-player_ref.position
+				var depth := roundi(journal_site.y / TileWorld.TILE_SIZE)-AbyssRaidScene.SURFACE_Y
+				text="     %s   %dm" % [note[0],depth]
+				if delta_pos.length()>30:
+					_trail_direction=Vector2.RIGHT.rotated(snappedf(delta_pos.angle(),PI/4))
+			if _trail_label.text!=text:
+				_trail_label.text=text
+				var font := _trail_label.get_theme_font("font")
+				var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,_trail_label.get_theme_font_size("font_size")).x
+				_trail_label.custom_minimum_size.x=clampf(ceilf(width)+6,64,227)
+			_trail_panel.queue_redraw()
+			_trail_panel.visible=_hotbar.visible and not note.is_empty()
+			_trail_panel.reset_size()
+	if is_instance_valid(_tax_days):
+		if _last_wallet - GameState.gold >= 100: _gap_seconds = 4.0
+		_last_wallet = GameState.gold
+		if visible: _gap_seconds = maxf(0.0,_gap_seconds-delta)
 	if _hint_lbl != null and _hint_lbl.visible: _update_control_hint()
 	_update_dynamic_labels()
 	if _hp_trail != null:
@@ -355,7 +478,8 @@ func _update_dynamic_labels() -> void:
 	var max_hp: int = maxi(1, GameState.get_max_hp())
 	var cur_hp: int = clampi(GameState.hp, 0, max_hp)
 	if _hp_bar != null:
-		var width := 90.0 * cur_hp / max_hp
+		var width := maxf(1.0,roundf(90.0 * cur_hp / max_hp)) if cur_hp>0 else 0.0
+		_hp_bar.color=Color("#ef5540") if cur_hp*4<=max_hp else Color("#bc324b")
 		if _previous_hp < 0 or cur_hp > _previous_hp:
 			_hp_trail.size.x = width
 		elif cur_hp < _previous_hp:
@@ -367,35 +491,43 @@ func _update_dynamic_labels() -> void:
 		_hp_lbl.text = "%d/%d" % [cur_hp, max_hp]
 	if _stam_bar != null:
 		var stamina_limit := GameState.get_max_stamina()
-		_stam_bar.get_parent().visible = GameState.stamina < stamina_limit - 0.1
-		_stam_bar.size.x = 90.0 * clampf(GameState.stamina / maxf(1.0, stamina_limit), 0.0, 1.0)
+		_stam_bar.get_parent().visible = is_raid_mode or GameState.stamina < stamina_limit - 0.1
+		_stam_bar.size.x = floorf(90.0 * clampf(GameState.stamina / maxf(1.0, stamina_limit), 0.0, 1.0))
 		var roll_cost := 22.0 * float(GameState.get_accessory_modifiers().roll_stam_mult)
+		var step := roll_cost/maxf(1.0,stamina_limit)
+		if not is_equal_approx(_roll_step,step):
+			_roll_step=step
+			_ticks.queue_redraw()
 		_stam_bar.color = Color("#df6966") if GameState.stamina < roll_cost else (Color("#f08b51") if GameState.stamina < roll_cost+8 else Color("#dba948"))
 	if _prompt_lbl != null:
+		_prompt_lbl.visible = not exit_meter.visible
 		_prompt_lbl.text = context_prompt
 		_prompt_bag.visible = context_bag
 		_prompt_hold.visible = context_hold > 0.0
 		if context_bag:
 			var font := _prompt_lbl.get_theme_font("font")
-			var width := font.get_string_size(context_prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,_prompt_lbl.get_theme_font_size("font_size")).x
+			var width := font.get_string_size(Loc.t(context_prompt),HORIZONTAL_ALIGNMENT_LEFT,-1,_prompt_lbl.get_theme_font_size("font_size")).x
 			var start := floorf((_prompt_lbl.size.x-width)/2.0)
 			_prompt_bag.position = Vector2(start-16,5)
 			_prompt_hold.position = Vector2(start,_prompt_lbl.size.y-1)
 			_prompt_hold.size = Vector2(floorf(width*context_hold),2)
 		var floor_y := 294.0 if is_raid_mode else 311.0
-		if not context_prompt.is_empty() and is_instance_valid(narration):
-			floor_y = minf(floor_y, narration.visible_top() - _prompt_lbl.size.y - 5.0)
+		var in_use := exit_meter.visible or not context_prompt.is_empty()
+		if in_use and is_instance_valid(narration):
+			var height := exit_meter.size.y if exit_meter.visible else _prompt_lbl.size.y
+			floor_y = minf(floor_y, narration.visible_top() - height - 5.0)
 		_prompt_lbl.position.y = floor_y
+		if exit_meter.visible:
+			exit_meter.position = Vector2(floorf((get_viewport().get_visible_rect().size.x-exit_meter.size.x)*0.5),floor_y)
 		_help_panel.position.y = 333
 		if _help_open and is_instance_valid(narration):
-			var bottom := minf(narration.visible_top(), floor_y if not context_prompt.is_empty() else INF)
+			var bottom := minf(narration.visible_top(), floor_y if in_use else INF)
 			_help_panel.position.y = minf(333, bottom - _help_panel.size.y - 5)
 
 	if _gear_lbl != null:
 		var prot: Dictionary = GameState.get_armor_protection()
 		var mag_txt: String = ""
 		var ammo_detail := ""
-		var wd: Dictionary = ItemDB.get_item(GameState.equipped_weapon)
 		var gun: ItemInstance = GameState.equip_slots.primary
 		var msz := gun.magazine_capacity() if gun != null else 0
 		_ammo_mark.visible = is_raid_mode and msz > 0
@@ -403,6 +535,13 @@ func _update_dynamic_labels() -> void:
 			var aid: String = str(GameState.primary_mag.get("ammo_id", "ammo_lead"))
 			var ammo := ItemDB.get_item(aid)
 			_ammo_mark.color = ItemDB.get_item_color(aid)
+			_ammo_icon.texture = InventorySkin.item_icon(aid)
+			var amount := GameState.loaded_rounds()
+			if amount!=_loaded or msz!=_capacity:
+				_loaded=amount
+				_capacity=msz
+				_ammo_track.queue_redraw()
+				_gear_lbl.add_theme_color_override("font_color",InventorySkin.DANGER if amount==0 else (InventorySkin.GOLD if amount*4<=msz else InventorySkin.PAPER))
 			var prefix := str({"ammo_arrow":"箭","ammo_bolt":"矢"}.get(aid,""))
 			mag_txt = prefix + "%d/%d" % [GameState.loaded_rounds(),msz]
 			ammo_detail = "\n%s · %s · 穿甲 %d" % [ammo.get("name", "弹药"), mag_txt, ammo.get("pen_level", 1)]
@@ -429,21 +568,25 @@ func _update_dynamic_labels() -> void:
 				layer_nm = "绯红深渊"
 			elif raid_depth_tier == 2:
 				layer_nm = "幽光洞穴"
-			_time_lbl.text = "↓%dm · %02d:%02d" % [raid_depth_m, mins, secs]
+			_depth.text="%dm"%raid_depth_m
+			_time_lbl.text = "%02d:%02d" % [mins,secs]
+			var danger := 2 if raid_time_left<=30.0 else (1 if raid_time_left<=90.0 else 0)
+			if danger!=_danger:
+				_danger=danger
+				_time_lbl.add_theme_color_override("font_color",[InventorySkin.PAPER,InventorySkin.GOLD,InventorySkin.DANGER][danger])
 			_time_lbl.tooltip_text = "%s · 种子 %d\n%s · %s\n%s\n%s" % [layer_nm, GameState.current_raid_seed, _gold_lbl.text, _pact_lbl.text, _gear_lbl.tooltip_text, _hint_lbl.text]
 		else:
-			_time_lbl.text = "%d月%d日 · 余%d天" % [
-				GameState.get_month(), GameState.get_day_in_month(), GameState.get_days_left_in_month()
-			]
+			_time_lbl.text = "第 %d 天" % GameState.day
+			_time_lbl.tooltip_text = "本轮来访 · 第 %d/10 天" % GameState.get_day_in_month()
 			if is_instance_valid(_estate_marks):
 				var today := GameState.day
 				var visit: Dictionary = GameState.business.get("visitor",{})
-				_estate_marks.get_child(0).visible = FirstDay.stage() not in ["rescue","reunion","tax","auction","receipt"] and today>=2 and not (int(visit.get("day",0))==today and visit.get("done",false) and int(visit.get("number",1)) >= EstateBusiness.VISITS_PER_DAY)
-				_estate_marks.get_child(1).visible = today%3==0 or FirstDay.special_auction()
-				_estate_marks.get_child(1).modulate = Color("#c87070") if EstateBusiness.is_overdue() else Color.WHITE
-				_estate_marks.get_child(1).tooltip_text = "税账逾期 · 教会暂禁拍卖" if EstateBusiness.is_overdue() else "灰鸦拍卖日"
+				_visitor_mark.visible = FirstDay.stage() not in ["rescue","reunion","tax","auction","receipt"] and today>=2 and not (int(visit.get("day",0))==today and visit.get("done",false) and int(visit.get("number",1)) >= EstateBusiness.VISITS_PER_DAY)
+				_auction_mark.visible = today%3==0 or FirstDay.special_auction()
+				_auction_mark.modulate = Color("#c87070") if EstateBusiness.is_overdue() else Color.WHITE
+				_auction_mark.tooltip_text = "税账逾期 · 教会暂禁拍卖" if EstateBusiness.is_overdue() else "灰鸦拍卖日"
 				var knows_tax := not GameState.seen_ending and FirstDay.stage() not in ["briefing","rescue","reunion"]
-				_estate_marks.get_child(2).visible = knows_tax
+				_bill_mark.visible = knows_tax
 				_tax_days.visible = knows_tax
 				var debt := int(GameState.business.get("arrears", 0))
 				var gap := EstateBusiness.funding_gap()
@@ -457,13 +600,20 @@ func _update_dynamic_labels() -> void:
 					_tax_days.text = "%s · 欠%s" % ["逾期" if EstateBusiness.is_overdue() else ("%d天宽限" % grace if grace > 0 else "最后宽限日"), GameState.format_money(debt)]
 					tint = InventorySkin.DANGER if grace <= 1 else InventorySkin.GOLD
 				else:
-					var time := "%d天到期" % days if days > 0 else "今日缴税"
-					_tax_days.text = time + (" · 差" + GameState.format_money(gap) if gap > 0 else " · 已备足")
+					var time := "税期 %d天" % days if days > 0 else "今日缴税"
+					_tax_days.text = time + (" · 尚缺 %s" % GameState.format_money(gap) if gap > 0 else " · 已备足")
 					_tax_days.tooltip_text = _tax_days.text
-					if not FirstDay.stage().is_empty(): _tax_days.text = time
+					if days > 3 and _gap_seconds <= 0.0: _tax_days.text = time
 					if gap > 0 and days <= 10:
 						tint = InventorySkin.DANGER if days <= 3 else InventorySkin.GOLD
-				_tax_days.add_theme_color_override("font_color", tint)
+				if debt>0 or EstateBusiness.is_foreclosed(): _tax_days.tooltip_text = _tax_days.text
+				_tax_days.add_theme_color_override("font_color",tint)
+				_tax_meter.visible=knows_tax
+				var bill := maxi(1,EstateBusiness.current_tax_target())
+				_tax_meter.max_value=bill
+				_tax_meter.value=mini(GameState.gold,bill)
+				_tax_meter.modulate=InventorySkin.Chrome.MINT if gap==0 else (InventorySkin.Chrome.LOSS if days<=3 or debt>0 else InventorySkin.Chrome.GOLD)
+				_tax_days.tooltip_text+="\n"+Loc.t("现金")+"  "+GameState.format_money(GameState.gold)+"  /  "+GameState.format_money(bill)
 
 
 func _update_conditions() -> void:
@@ -495,9 +645,25 @@ func _update_control_hint() -> void:
 	_hint_lbl.text = "Tab 背包　M 地图　K 招式　空格 跳　Shift 翻滚　R 换弹　X 切换　F 钩索" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互"
 	if UiFeedback.active_pad >= 0:
 		_hint_lbl.text = "A 交互　X 跳　B 翻滚　Y 背包　肩键选工具　扳机攻击　Back 地图" if is_raid_mode else "左摇杆移动　X 跳　A 交互　Y 仓库　Back 地图"
-	var raid := get_parent() as AbyssRaidScene
-	if is_raid_mode and raid != null and raid.map_overlay != null and raid.can_zoom_mine():
-		_hint_lbl.text += "　按右摇杆变焦" if UiFeedback.active_pad >= 0 else "　Z 变焦"
+
+
+func _set_weapon_icon(id: String) -> void:
+	var icon := _slot_icons[0]
+	var art := InventorySkin.item_preview(id) if not id.is_empty() else null
+	if icon.texture == art: return
+	icon.texture = art
+	if art == null: return
+	# Each inspection plate is already cropped. Fit the rotated bounds to the
+	# space under the quality stripe. Shields and square icons stay upright.
+	var dims := art.get_size()
+	var aspect := minf(dims.x,dims.y) / maxf(dims.x,dims.y)
+	var diagonal := aspect < 0.55
+	var edge := floorf(24.0 * sqrt(2.0) / (1.0+aspect)) if diagonal else 23.0
+	icon.size = Vector2.ONE * edge
+	icon.pivot_offset = icon.size * 0.5
+	icon.position = (Vector2(15,16) - icon.pivot_offset).round()
+	icon.rotation = (-PI/4 if dims.x >= dims.y else PI/4) if diagonal else 0.0
+	icon.self_modulate = Color(1.15,1.15,1.15)
 
 
 func refresh_hud() -> void:
@@ -524,11 +690,17 @@ func refresh_hud() -> void:
 		var did: String = slot_defs[i]
 		var d: Dictionary = ItemDB.get_item(did)
 		var ip: String = str(d.get("icon", ""))
-		_slot_icons[i].texture = InventorySkin.item_icon(did) if not ip.is_empty() else null
+		if i == 0: _set_weapon_icon(did)
+		else: _slot_icons[i].texture = InventorySkin.item_icon(did) if not ip.is_empty() else null
 		_slot_marks[i].visible = not d.is_empty()
 		var wielded: ItemInstance = GameState.equip_slots.primary
 		_slot_marks[i].color = ItemDB.get_rarity_info(wielded.display_grade()).color if i == 0 and wielded != null else ItemDB.get_item_color(did)
-		_slot_counts[i].text = str(GameState.count_carried_item(did)) if i >= 2 else ""
+		var quantity := GameState.count_carried_item(did) if i>=2 else 1
+		_slot_counts[i].text = str(quantity) if i>=2 else ""
+		_slot_counts[i].add_theme_color_override("font_color",InventorySkin.DANGER if quantity<=0 else InventorySkin.PAPER)
+		if i>=2: _slot_icons[i].self_modulate=Color.WHITE if quantity>0 else Color("#9392a6ad")
+		_slot_panels[i].set_meta("active",i==active_idx)
+		_slot_panels[i].queue_redraw()
 		_slot_panels[i].tooltip_text = "%d · %s" % [i + 1, d.get("name", "徒手" if i == 0 else did)]
 		_slot_panels[i].add_theme_stylebox_override("panel", _slot_active if i == active_idx else _slot_idle)
 		_slot_labels[i].add_theme_color_override("font_color", Color("#edc586") if i == active_idx else Color("#a99da8"))

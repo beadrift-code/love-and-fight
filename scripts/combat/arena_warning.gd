@@ -1,9 +1,9 @@
 extends RefCounted
-## Bright onset, then a quieter outline until contact. The attack still owns its clock and geometry.
+## Brief red glow fading inward from the exact strike boundary. The attack still owns its clock and geometry.
 
 const FLASH_TIME := 0.18
 const LEAD_TIME := 0.38
-const RED := Color("#ff646c")
+const RED := Color("#ff7b80")
 
 
 static func intensity(seconds_left: float, lead := LEAD_TIME) -> float:
@@ -84,12 +84,10 @@ static func _add_edge(rim: PackedVector2Array, inside: PackedVector2Array, cente
 static func _fill(canvas: CanvasItem, rim: PackedVector2Array, inside: PackedVector2Array, strength: float) -> void:
 	var bright := Color(RED, minf(strength * 0.68, 0.75))
 	var clear := Color(RED, 0.0)
+	# Dim the floor beneath the pale-red wash, never outside the real attack.
+	canvas.draw_colored_polygon(inside,Color("#190f28",strength*0.50))
 	canvas.draw_colored_polygon(inside, bright)
-	# Together with the red wash, a warm contour stays legible against purple stone.
-	# The outer contour is the exact hit boundary. Keep the gradient inside it.
-	var edge := rim.duplicate()
-	edge.append(rim[0])
-	canvas.draw_polyline(edge,Color("ffdfa6",minf(strength*0.91,0.93)),1.25)
+	# Fade at the hit boundary. No outline or overdraw outside the strike.
 	for i in rim.size():
 		var j := (i + 1) % rim.size()
 		_wash_triangle(canvas, rim[i], rim[j], inside[j], clear, clear, bright)

@@ -6,6 +6,7 @@ func _click(control: Control) -> void:
 	_motion(at)
 	_mouse(at, true)
 	await _hold(6)
+	_motion(at, true)
 	_mouse(at, false)
 
 
@@ -55,10 +56,13 @@ func _auction(room: AuctionModal) -> void:
 	_mouse(at, true)
 	await _hold(9)
 	_check(room.phase == AuctionModal.Phase.WELCOME, "Holding the lot must leave it on the shelf")
+	_motion(at, true)
 	_mouse(at, false)
 	await _hold(23)
 	_check(AudioManager._last_play_ms.has("sfx_page") and room._price.fields[0].has_focus(), "Lot mounts on release with paper foley and price focus")
 	var price := room._price
+	_check(price.value()==EstateBusiness.suggested_opening(room._lots[index]), "Starts at the public quote")
+	price.fill(1792) # Exercise the 92 copper carry independently of market estimates.
 	price.fields[0].select_all()
 	_key(KEY_1, 49)
 	await _hold(4)
@@ -82,6 +86,7 @@ func _auction(room: AuctionModal) -> void:
 	_mouse(at, true)
 	await _hold(7)
 	_check(GameState.gold == wallet and EstateBusiness.auction().is_empty(), "Holding launch cannot charge or escrow")
+	_motion(at, true)
 	_mouse(at, false)
 	var auction := EstateBusiness.auction()
 	_check(auction.get("opening") == 1902 and GameState.gold == wallet - opening_fee, "Launch commits the exact edited amount once")
@@ -98,6 +103,7 @@ func _gatehouse(room: AuctionModal) -> void:
 	room.open_modal()
 	await _hold(10)
 	await _click(room._main)
+	_check(room.phase==AuctionModal.Phase.ARRIVING and not room._skip_entry.visible,"First arrival keeps its full entrance")
 	for i in 900:
 		if room.phase == AuctionModal.Phase.OFFER: break
 		await get_tree().process_frame
@@ -128,9 +134,11 @@ func _gatehouse(room: AuctionModal) -> void:
 	_pad(JOY_BUTTON_A, false)
 	await _hold(5)
 	var v := EstateBusiness.visitor()
-	_check(int(v.get("expert",0))==1 and not room._lens.visible and GameState.gold==wallet-10 and "初级鉴定师" in room._advice.text,
-		"Gamepad pays exactly one silver for the junior opinion")
-	_check(not EstateBusiness.appraise_parcel(2).is_empty() and GameState.gold==wallet-10, "No duplicate appraisal")
+	var junior_fee := EstateBusiness.appraisal_fee(int(v.offer),1)
+	_check(int(v.get("expert",0))==1 and not room._lens.visible and GameState.gold==wallet-junior_fee,
+		"Gamepad pays the displayed fee for the junior opinion")
+	_check(Loc.t("初级鉴定师") in Loc.t(room._advice.text), "The junior hint identifies the appraiser")
+	_check(not EstateBusiness.appraise_parcel(2).is_empty() and GameState.gold==wallet-junior_fee, "No duplicate appraisal")
 	wallet=GameState.gold
 	var quote := int(v.offer)
 	var stock := GameState.count_all_owned(v.id)
@@ -151,10 +159,25 @@ func _gatehouse(room: AuctionModal) -> void:
 	_mouse(at,true)
 	await _hold(10)
 	_check(GameState.gold == wallet and not room._card.revealed, "Holding buy keeps the parcel sealed")
+	_motion(at,true)
 	_mouse(at,false)
 	_check(room.phase==AuctionModal.Phase.LEAVING and GameState.gold==wallet-quote and AudioManager._last_play_ms.has("sfx_chest_open"), "Payment and opening happen on release")
 	_check(room._card.revealed and GameState.count_all_owned(v.id) == stock + int(v.qty), "Revealed collectible delivered exactly once")
 	_check(not EstateBusiness.parcel_bid(quote).is_empty() and GameState.gold==wallet-quote, "Cannot pay twice")
 	await _snap("receipt")
-	await _hold(40)
+	for i in 900:
+		if room.phase==AuctionModal.Phase.DONE: break
+		await get_tree().process_frame
+	await _click(room._main)
+	var next := EstateBusiness.visitor().duplicate(true)
+	wallet = GameState.gold
+	_check(room.phase==AuctionModal.Phase.ARRIVING and room._skip_entry.visible and room._skip_entry.has_focus(),"Second guest can skip the entrance")
+	await _hold(4)
+	_pad(JOY_BUTTON_A,true)
+	await _hold(3)
+	_check(room.phase==AuctionModal.Phase.ARRIVING,"Wait for button release")
+	_pad(JOY_BUTTON_A,false)
+	await _hold(3)
+	_check(room.phase==AuctionModal.Phase.OFFER and not room._skip_entry.visible and room._walk==1.0,"Skip seats exactly one guest")
+	_check(GameState.gold==wallet and next==EstateBusiness.visitor() and not next.done,"Skipping preserves offer, contents, and wallet")
 	room.close_modal()

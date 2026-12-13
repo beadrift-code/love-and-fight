@@ -30,13 +30,5 @@ func _ready() -> void:
 		for n in 6: await RenderingServer.frame_post_draw
 		print(label," ",raid.player.position)
 		get_viewport().get_texture().get_image().save_png(out.path_join(label+".png"))
-		if label.begins_with("vault"):
-			var toggle := InputEventKey.new()
-			toggle.keycode = KEY_Z
-			toggle.pressed = true
-			raid._unhandled_input(toggle)
-			for n in 3: await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png(out.path_join(label+"-near.png"))
-			raid._unhandled_input(toggle)
 	SaveSystem.delete_save()
 	AudioManager.quit_game()

@@ -543,7 +543,79 @@ def loom(m):
     m.face([(0.17, 0.88, 11), (0.83, 0.88, 11), (0.83, 0.78, 17), (0.17, 0.78, 17)], "plum")
 
 
+def heirloom(stem):
+    """The salon commissions use the same floor projection as normal furniture."""
+    m = Model(1.45, 1.45) if stem == "lark_cage" else Model(1.85, 1.85)
+    ice = stem == "glacier_tree"
+    rim = "ivory" if ice else "gilt"
+    m.vessel(.5, .5, .49, .49, [(0, .96, "slate"), (2, 1, rim), (4, .94, "wood"),
+             (9, .94, "cream" if ice else "walnut"), (11, 1, rim),
+             (12, .92, "glass" if ice else "wine")], 24)
+    for i in range(12):
+        a = TAU * i / 12
+        x, y = .5 + .45 * math.cos(a), .5 + .45 * math.sin(a)
+        m.vessel(x, y, .036, .036, [(4, .45, rim), (7, 1, "ivory"), (10, .35, rim)], 6)
+    for i in range(8):
+        a = TAU * i / 8
+        x, y = .5 + .472 * math.cos(a), .5 + .472 * math.sin(a)
+        m.vessel(x, y, .04, .04, [(3,.3,"gold"),(5,1,"gilt"),(8,.83,"blue_ice" if ice else "ruby"),(10,0,"gilt")], 6)
+    if ice:
+        m.vessel(.5, .5, .42, .42, [(12, 1, "gold"), (13, 1, "blue_ice")])
+        ring(m, (.5,.5,13.5), .275, 0, "ice")
+        ring(m, (.5,.5,13.5), .445, 0, "ivory")
+        m.vessel(.5, .5, .13, .13, [(13, 1, "silver"), (26, .48, "blue_ice"), (55, .2, "ice")])
+        for i in range(17):
+            a = i * 2.4
+            r = .42 - i * .018
+            x, y, h = .5 + r * math.cos(a), .5 + r * math.sin(a), 31 + i * 1.56
+            m.rod((.5, .5, h-11), (x, y, h), 1.3, "silver")
+            m.vessel(x, y, .096, .09, [(h-3, .15, "deep_ice"), (h+1, 1, "deep_ice"),
+                     (h+5, .8, "blue_ice"), (h+12, 0, "ice")], 5)
+            m.rod((x-.02,y+.074,h+3), (x,y,h+12), .7, "ice_light")
+            x1, y1 = x+.091*math.sin(a), y-.091*math.cos(a)
+            m.vessel(x1,y1,.05,.05,[(h,.1,"deep_ice"),(h+4,1,"blue_ice"),(h+9,0,"ice_light")], 4)
+            if i < 6:
+                m.rod((x, y, h-11), (x, y, h), .52, "aqua")
+    elif stem == "lark_cage":
+        for i in range(12):
+            a = TAU * i/12
+            x, y = .4 * math.cos(a), .4 * math.sin(a)
+            start = .5+x, .5+y, 48
+            m.rod((.5+x, .5+y, 12), start, .65, "brass")
+            m.rod(start, (.5+.7*x, .5+.7*y, 60), .85, "gold")
+            m.rod((.5+.7*x, .5+.7*y, 60), (.5, .5, 66), .8, "gold")
+        for h in [13, 17, 46, 49]:
+            ring(m, (.5, .5, h), .41, 0, "gold")
+        ring(m, (.5, .5, 70), .105, 1, "ivory")
+        m.rod((.1, .5, 26), (.9, .5, 26), 1.1, "gold")
+        m.vessel(.5, .5, .17, .12, [(27,.3,"wine"),(33,1,"ember"),(38,.3,"wine")], 9)
+        m.vessel(.64,.5,.09,.10,[(34,.6,"wine"),(39,1,"ember"),(42,.2,"wine")], 8)
+        m.rod((.65,.5,38),(.79,.5,39),1,"gilt")
+        m.vessel(.505,.574,.135,.064,[(28,.1,"wine"),(34,1,"ruby"),(36,.5,"gilt")],6)
+        m.rod((.22,.49,22),(.46,.49,34),1.8,"wine")
+    else:
+        m.box(.28, .3, 12, .72, .71, 30, "stone")
+        framed_panel(m, .42, .58, .71, 12, 24, "amber")
+        for x, y, h in [(.29,.30,36),(.71,.30,43),(.5,.48,53),(.28,.71,32),(.72,.71,28)]:
+            m.vessel(x,y,.113,.113,[(12,1,"slate"),(h-2,.95,"stone"),(h,1.15,"gold"),
+                     (h+2,1.21,"night"),(h+16,0,"plum")],8)
+            m.rod((x,y,h+13),(x,y,h+18),.85,"gold")
+            for a in range(4):
+                dx, dy = .106 * math.cos(a*TAU/4), .106 * math.sin(a*TAU/4)
+                m.rod((x+dx,y+dy,h-11),(x+dx,y+dy,h-5),.93,"amber")
+        for i in range(4):
+            a = (i+.5)*TAU/4
+            x, y = .46*math.cos(a), .46*math.sin(a)
+            m.rod((.5+x,.5+y,12),(.5+x,.5+y,56),.52,"glass")
+            m.rod((.5+x,.5+y,56),(.5+.66*x,.5+.66*y,68),.6,"aqua")
+            m.rod((.5+.66*x,.5+.66*y,68),(.5,.5,73),.73,"gold")
+        m.vessel(.5,.5,.08,.08,[(71,.75,"gold"),(75,1,"violet"),(78,0,"gold")],8)
+    return m
+
+
 def make(stem):
+    if stem in ("lark_cage", "glacier_tree", "glass_keep"):
+        return heirloom(stem)
     beds = {"coffin_bed", "oak_bed", "silk_hammock", "jelly_bed", "gold_hoard_bed", "prayer_cot"}
     cases = {"wine_cabinet", "bookshelf", "alchemy_shelf", "fireplace", "blood_organ"}
     frames = {"vanity_mirror", "velvet_drape", "silk_canopy", "lava_drape", "relic_painting"}
@@ -649,7 +721,8 @@ def make(stem):
 
 
 def build():
-    ids = json.loads((DATA / "furniture_art.json").read_text())["items"] + ["manor_chair", "manor_cup", "manor_gallery"]
+    catalog = json.loads((DATA / "furniture_art.json").read_text())
+    ids = catalog["items"] + ["manor_chair", "manor_cup", "manor_gallery"] + catalog["commissions"]
     columns = 16
     sheet = Image.new("RGBA", (columns * CELL, math.ceil(len(ids) * 4 / columns) * CELL))
     entries = {}

@@ -33,7 +33,10 @@ func _ready() -> void:
 	var raid := preload("res://scenes/world/abyss_raid.tscn").instantiate() as AbyssRaidScene
 	GameState.prepare_night_raid(1709)
 	add_child(raid)
-	check(raid.tile_world.bg_layer.material == TileWorld.CAVE_WALL_MATERIAL and raid.tile_world._light_sprite.material is CanvasItemMaterial and raid.tile_world._light_sprite.material.blend_mode == CanvasItemMaterial.BLEND_MODE_MUL, "Original cave walls and unlifted lightmap")
+	check(raid.tile_world.bg_layer.material == TileWorld.CAVE_WALL_MATERIAL, "Original cave wall material")
+	var lighting := raid.tile_world._light_sprite.material as ShaderMaterial
+	check(lighting != null and lighting.shader == preload("res://scripts/effects/mine_light.gdshader")
+		and "blend_mul" in lighting.shader.code, "Pixel-centred mine light multiplies the scene")
 	var grounded := true
 	for chest in raid.chests:
 		if chest.spr.visible:

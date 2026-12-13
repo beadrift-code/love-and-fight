@@ -11,6 +11,7 @@ const WINDOW_SIZES := [Vector2i(640,360), Vector2i(1280,720), Vector2i(1920,1080
 
 
 func _ready() -> void:
+	preload("res://scripts/ui/pixel_chrome.gd").install()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if DisplayServer.get_name() != "headless":
 		var cfg := ConfigFile.new()

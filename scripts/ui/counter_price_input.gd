@@ -35,7 +35,7 @@ func _ready() -> void:
 		field.placeholder_text = "0"
 		field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		field.select_all_on_focus = true
-		field.accessibility_name = "起拍价，" + UNITS[i] + "币"
+		field.accessibility_name = "起拍价，%s币" % UNITS[i]
 		field.tooltip_text = "起拍价 · " + str(preload("res://scripts/ui/coin_glyphs.gd").UNITS[i])
 		field.add_theme_font_override("font",FONT)
 		field.add_theme_font_size_override("font_size",12)
@@ -68,7 +68,7 @@ func set_disabled(locked: bool) -> void:
 
 func _step_key(caption: String, direction: int) -> Button:
 	var button := CounterSkin.action(self, caption, _step.bind(direction), CounterSkin.OAK)
-	Trim.mount(button,Trim.WALNUT)
+	InventorySkin.Chrome.key(button,false,false,2,1)
 	button.custom_minimum_size = Vector2(21, 24)
 	return button
 
@@ -85,7 +85,7 @@ func _update_keys() -> void:
 	_more.disabled = not fields[0].editable or total < 0 or total == MAX_COPPER
 	_paint_fields()
 	for button: Button in [_less, _more]:
-		button.accessibility_name = ("减少" if button == _less else "增加") + "一" + UNITS[active_unit]
+		button.accessibility_name = ("减少一%s" if button == _less else "增加一%s") % UNITS[active_unit]
 		button.tooltip_text = ("减少 1" if button == _less else "增加 1") + str(preload("res://scripts/ui/coin_glyphs.gd").UNITS[active_unit])
 
 

@@ -6,7 +6,10 @@ var _first: Button
 
 
 func _ready() -> void:
-	AudioManager.play_bgm("bgm_hub",-9.0)
+	AudioManager.set_menu_muffle(false)
+	AudioManager.set_low_hp_tension(false)
+	AudioManager.stop_ambience()
+	AudioManager.play_bgm("bgm_title", -8.5)
 	var bg := TextureRect.new()
 	bg.texture = preload("res://assets/sprites/backgrounds/manor_valley.png")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

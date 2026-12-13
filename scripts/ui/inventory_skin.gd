@@ -2,30 +2,26 @@ class_name InventorySkin
 extends RefCounted
 ## Shared native-pixel surfaces for the pack, the hunter's equipment and a searched container.
 
-const INK := Color("#17151f")
-const WELL := Color("#252332")
-const TILE := Color("#353142")
-const LINE := Color("#514b5c")
-const PAPER := Color("#f0e5d5")
-const SILVER := Color("#c2b8c4")
-const MUTED := Color("#a299aa")
-const GOLD := Color("#edc78b")
-const SAFE := Color("#9ac7ba")
-const DANGER := Color("#e99791")
+const Chrome := preload("res://scripts/ui/pixel_chrome.gd")
+const INK := Chrome.INK
+const WELL := Chrome.WELL
+const TILE := Chrome.SLOT
+const LINE := Chrome.LINE
+const PAPER := Chrome.BONE
+const SILVER := Chrome.SILVER
+const MUTED := Chrome.QUIET
+const GOLD := Chrome.GOLD
+const SAFE := Chrome.MINT
+const DANGER := Chrome.LOSS
 const FONT := preload("res://assets/fonts/game_pixel_font.tres")
 const MENU_FONT := preload("res://assets/fonts/fusion_pixel_12.ttf")
-const FRAME := preload("res://assets/sprites/ui/ui_inventory_frame.png")
+const Trim := preload("res://scripts/ui/counter_trim.gd")
 const MARKS := preload("res://assets/sprites/ui/ui_inventory_marks.png")
 const SYMBOLS := ["bag","rig","safe","stash","primary","secondary","pickaxe","helmet","armor","legs","charm","scale","coin","lantern","search","sealed","bleed","fracture","poison"]
 
 
 static func frame_style() -> StyleBoxTexture:
-	var s := StyleBoxTexture.new()
-	s.texture = FRAME
-	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
-		s.set_texture_margin(side,5)
-		s.set_content_margin(side,8)
-	return s
+	return Chrome.panel()
 
 
 static func panel() -> PanelContainer:
@@ -104,25 +100,6 @@ static func rule(parent: Control) -> void:
 	parent.add_child(line)
 
 
-const KEY_ATLAS := preload("res://assets/sprites/ui/ui_pack_keys.png")
-static var _key_styles: Dictionary = {}
-
-
-static func _key_style(tile: int) -> StyleBoxTexture:
-	if _key_styles.has(tile): return _key_styles[tile]
-	var style := StyleBoxTexture.new()
-	style.texture = KEY_ATLAS
-	style.region_rect = Rect2(tile * 16, 0, 16, 16)
-	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		style.set_texture_margin(side, 4)
-		style.set_content_margin(side, 6 if side in [SIDE_LEFT, SIDE_RIGHT] else 2)
-	if tile in [2, 6]:
-		style.content_margin_top = 3
-		style.content_margin_bottom = 1
-	_key_styles[tile] = style
-	return style
-
-
 static func action(parent: Control, words: String, pressed := Callable(), primary := false) -> Button:
 	var b := Button.new()
 	b.text = words
@@ -134,31 +111,11 @@ static func action(parent: Control, words: String, pressed := Callable(), primar
 
 
 static func style_key(b: Button, primary: bool) -> void:
-	var first := 4 if primary else 0
-	b.add_theme_stylebox_override("normal", _key_style(first))
-	b.add_theme_stylebox_override("hover", _key_style(first + 1))
-	b.add_theme_stylebox_override("pressed", _key_style(first + 2))
-	b.add_theme_stylebox_override("hover_pressed", _key_style(first + 2))
-	b.add_theme_stylebox_override("disabled", _key_style(3))
-	b.add_theme_color_override("font_color",GOLD if primary else SILVER)
-	b.add_theme_color_override("font_hover_color",PAPER)
-	b.add_theme_color_override("font_disabled_color",MUTED)
-
-
-static var _tab_styles: Dictionary = {}
+	Chrome.key(b,primary)
 
 
 static func style_tab(button: Button, selected: bool, compact := false) -> void:
-	if not _tab_styles.has(selected):
-		var style := flat(TILE if selected else WELL, GOLD if selected else LINE, 6, 2)
-		style.border_width_left = 0
-		style.border_width_right = 0
-		style.border_width_top = 0
-		style.border_width_bottom = 2
-		_tab_styles[selected] = style
-	style_key(button, false)
-	button.add_theme_stylebox_override("normal", _tab_styles[selected])
-	button.add_theme_color_override("font_color", GOLD if selected else SILVER)
+	Chrome.key(button,selected,true)
 	menu_caption(button, 9 if compact else 12)
 
 
@@ -183,11 +140,14 @@ static func close_button(parent: Control, callback: Callable, hint: String) -> B
 
 
 static func slot(canvas: Control, rect: Rect2, fill := TILE, edge := LINE) -> void:
+	# Recessed wells keep shared seams thin, even in the 10 px search grid.
+	if rect.size.x < 5 or rect.size.y < 5: return
 	canvas.draw_rect(rect,INK)
 	var inner := rect.grow(-1)
 	canvas.draw_rect(inner,fill)
-	canvas.draw_rect(Rect2(inner.position,Vector2(inner.size.x,1)),edge)
-	canvas.draw_rect(Rect2(inner.position,Vector2(1,inner.size.y)),edge)
+	canvas.draw_rect(Rect2(inner.position,Vector2(inner.size.x,1)),edge.darkened(.28))
+	canvas.draw_rect(Rect2(inner.position+Vector2.DOWN,Vector2(1,inner.size.y-1)),edge.darkened(.42))
+	canvas.draw_rect(Rect2(inner.position.x+1,inner.end.y-1,inner.size.x-1,1),fill.lightened(.055))
 
 
 static func corners(canvas: Control, rect: Rect2, color: Color) -> void:
@@ -228,6 +188,14 @@ const FURNITURE_SHEET := preload("res://assets/sprites/furniture/market_catalogu
 static func furniture_preview(id: String) -> Texture2D:
 	if not _furniture.has(id):
 		var layout: Dictionary = FURNITURE_ART.data
+		var commission: int = layout.commissions.find(id)
+		if commission>=0:
+			var rare := AtlasTexture.new()
+			rare.atlas=preload("res://assets/sprites/terrace/revel.png")
+			rare.region=[Rect2(16,550,360,652),Rect2(376,541,452,666),Rect2(828,530,422,686)][commission]
+			rare.filter_clip=true
+			_furniture[id]=rare
+			return rare
 		var index: int = layout.items.find(id)
 		if index < 0:
 			var def := ItemDB.get_furniture(id)
@@ -248,6 +216,10 @@ static func draw_item(canvas: Control, id: String, box: Rect2, rotated := false,
 		return
 	var detailed := item_preview(id)
 	if detailed == null: return
+	var data := ItemDB.get_item(id)
+	if (data.has("cut") and minf(box.size.x,box.size.y)>=25) or (data.get("cat")=="weapon" and maxf(box.size.x,box.size.y)>=29):
+		draw_icon(canvas,detailed,box,rotated,tint)
+		return
 	var logical := detailed.get_size() / 2.0
 	if rotated: logical = Vector2(logical.y, logical.x)
 	var tex := detailed if box.size.x >= logical.x and box.size.y >= logical.y else item_icon(id)
@@ -273,8 +245,18 @@ static func item_icon(id: String) -> Texture2D:
 	return _icons[id]
 
 
+static func style_item_menu(popup: PopupMenu, fill: Color, seam: Color, brass: Color) -> void:
+	popup.add_theme_stylebox_override("panel",Chrome.panel(6,4,true,fill))
+	popup.add_theme_stylebox_override("hover",flat(seam,brass,2,1))
+	popup.add_theme_font_override("font",MENU_FONT)
+	popup.add_theme_font_size_override("font_size",12)
+	popup.add_theme_constant_override("v_separation",6)
+	popup.add_theme_color_override("font_color",PAPER)
+
+
 static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable, transfer := Callable(), at_home := false, anchor_to_slot := false, local_anchor := Vector2.INF, inspect := Callable()) -> void:
 	var menu := PopupMenu.new()
+	style_item_menu(menu,Color("#191b28"),Color("#454758"),Color("#9d7955"))
 	owner.add_child(menu)
 	var loose := GearCraft.PARTS.has(item.def_id)
 	if inspect.is_valid(): menu.add_item("查看武器插槽",3)
@@ -312,24 +294,33 @@ static func _restore_menu_focus(owner: Control) -> void:
 static func item_slot(canvas: Control, rect: Rect2, item: ItemInstance) -> void:
 	var grade := item.display_grade()
 	var color: Color = ItemDB.get_rarity_info(grade).color
-	slot(canvas, rect, TILE.lerp(color, 0.15), LINE.lerp(color, 0.35))
-	canvas.draw_rect(Rect2(rect.position + Vector2.ONE, Vector2(rect.size.x - 2, 2)), color)
-	if grade >= 4 and item.searched:
-		# Extra corner inlays keep rare finds distinct on small equipment slots.
-		var rim := color.lerp(PAPER,0.26)
-		var inner := rect.grow(-1)
-		if grade >= 5: corners(canvas,inner,rim)
-		for i in grade-3:
-			canvas.draw_rect(Rect2(inner.end.x-4-i*3,inner.position.y,2,2),rim)
+	var inner := rect.grow(-1)
+	var base := Color("#252636").lerp(color,.12)
+	slot(canvas,rect,base,base.lightened(.15))
+	# A coloured enamel lip and stepped stud above the art, separated from wear below.
+	canvas.draw_rect(Rect2(inner.position,Vector2(inner.size.x,2)),color.darkened(.26))
+	canvas.draw_rect(Rect2(inner.position+Vector2.RIGHT,Vector2(inner.size.x-2,1)),color)
+	var x := floorf(inner.get_center().x)
+	canvas.draw_rect(Rect2(x-2,inner.position.y,5,2),color)
+	canvas.draw_rect(Rect2(x-1,inner.position.y+2,3,1),color.lightened(.12))
+	if grade>=4 and item.searched:
+		var rim := color.lerp(PAPER,.22)
+		corners(canvas,inner,rim if grade>=5 else color.darkened(.28))
+		for i in mini(grade-3,floori(inner.size.x/4)):
+			canvas.draw_rect(Rect2(inner.end.x-3-i*3,inner.position.y,1,2),PAPER)
 
 
 static func condition_bar(canvas: Control, rect: Rect2, item: ItemInstance) -> void:
+	if not item.searched: return
 	var maximum := item.get_max_durability()
-	if maximum <= 0.0 or item.durability >= maximum: return
+	if maximum<=0.0: return
+	var d := ItemDB.get_item(item.def_id)
+	if d.has("cut"): preload("res://scripts/ui/armor_marks.gd").corners(canvas,rect,item,d)
+	elif item.durability>=maximum: return
 	var ratio := clampf(item.durability/maximum,0,1)
 	var bar := Rect2(rect.position.x+3,rect.end.y-4,rect.size.x-6,2)
-	canvas.draw_rect(bar,INK)
-	canvas.draw_rect(Rect2(bar.position,Vector2(roundf(bar.size.x*ratio),2)),DANGER if ratio<0.35 else GOLD)
+	canvas.draw_rect(bar,DANGER if ratio<=0 else INK)
+	canvas.draw_rect(Rect2(bar.position,Vector2(roundf(bar.size.x*ratio),2)),DANGER if ratio<0.35 else (SAFE if ratio>=.8 else GOLD))
 
 
 static func picture(parent: Control, texture: Texture2D, span: Vector2, hint := "") -> TextureRect:
@@ -401,18 +392,14 @@ static func money_box(parent: Control, copper: int = 0) -> HBoxContainer:
 static func set_money_box(box: HBoxContainer, copper: int, prefix: String = "") -> void:
 	if box == null:
 		return
-	for ch in box.get_children():
-		box.remove_child(ch)
-		ch.queue_free()
-	if prefix != "":
-		label(box, prefix, SILVER)
-	var tex: Texture2D = symbol("coin")
+	var text := box.get_node_or_null("Amount") as Label
+	if text==null:
+		text=label(box,"")
+		text.name="Amount"
+		menu_caption(text)
+	text.text=prefix+GameState.format_money(copper)
+	text.add_theme_color_override("font_color",DANGER if copper<0 else (SAFE if prefix=="+" else PAPER))
 	var tips: PackedStringArray = []
-	for item in split_coins(copper):
-		var col: Color = item["col"]
-		var lbl := label(box, str(int(item["n"])), col)
-		lbl.add_theme_constant_override("outline_size", 1)
-		picture(box, tex, Vector2(11, 11)).modulate = col
-		tips.append(str(item["tip"]))
+	for item in split_coins(copper): tips.append(str(item.tip))
 	box.tooltip_text = prefix + GameState.format_money(copper)
-	box.accessibility_name = prefix + " ".join(tips)
+	box.accessibility_name = prefix + ("-" if copper<0 else "") + " ".join(tips)

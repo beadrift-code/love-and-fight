@@ -16,23 +16,11 @@ func _read_state(path: String) -> Dictionary:
 	return _validated_state(json.data)
 
 
+const Schema := preload("res://scripts/data/save_schema.gd")
+
+
 func _validated_state(state: Dictionary) -> Dictionary:
-	if not (state.get("day") is float or state.get("day") is int) or int(state.day) < 1: return {}
-	if not state.get("equip_slots") is Dictionary or not state.get("backpack") is Array: return {}
-	for key in ["day", "gold", "version"]:
-		if state.has(key) and not (state[key] is float or state[key] is int): return {}
-	for key in ["business", "girls_state", "guide_state", "date_bonuses", "primary_mag", "secondary_mag"]:
-		if state.has(key) and not state[key] is Dictionary: return {}
-	for key in ["backpack","rig_inv","safe_box","keychain","stash","home_parcels","manor_decor","placed_furniture","lair_rooms"]:
-		if state.has(key) and (not state[key] is Array or not state[key].all(func(row): return row is Dictionary)): return {}
-	for key in ["safe_box_size","keychain_size"]:
-		if state.has(key) and not state[key] is Array: return {}
-	for person in state.get("girls_state", {}).values():
-		if not person is Dictionary: return {}
-	var guide: Dictionary = state.get("guide_state", {})
-	if not guide.get("seen_hints",[]) is Array or not guide.get("completed_steps",[]) is Array: return {}
-	var version := int(state.get("version", 1))
-	return state if version >= 1 and version <= 6 else {}
+	return state if Schema.valid(state) else {}
 
 
 func has_backup() -> bool:
@@ -44,6 +32,7 @@ func save_game() -> bool:
 
 
 func write_save(state: Dictionary) -> bool:
+	if not Schema.valid(state): return false
 	var destination := ProjectSettings.globalize_path(save_path)
 	var previous: Dictionary = {}
 	if FileAccess.file_exists(destination):
@@ -122,7 +111,7 @@ func retry_tax_season() -> bool:
 	var path := ProjectSettings.globalize_path(save_path)
 	if not _write_atomic(path + _archive_suffix() + ".foreclosed.json", failed): return false
 	if not write_save(checkpoint.state): return false
-	GameState.load_save_dict(checkpoint.state)
+	if not GameState.load_save_dict(checkpoint.state): return false
 	GameState.raid_run_buffs.clear()
 	return true
 
@@ -143,7 +132,7 @@ func _write_atomic(destination: String, state: Dictionary) -> bool:
 func load_game() -> bool:
 	var state := _read_state(save_path)
 	if state.is_empty(): return false
-	GameState.load_save_dict(state)
+	if not GameState.load_save_dict(state): return false
 	GameState.raid_run_buffs.clear()
 	return true
 
@@ -161,7 +150,7 @@ func restore_backup() -> bool:
 	if state.is_empty(): return false
 	var path := ProjectSettings.globalize_path(save_path)
 	if not _archive(path, _archive_suffix()) or not _write_atomic(path, state): return false
-	GameState.load_save_dict(state)
+	if not GameState.load_save_dict(state): return false
 	GameState.raid_run_buffs.clear()
 	return true
 

@@ -33,7 +33,7 @@ func _click_at(position: Vector2) -> void:
 
 func _control_button(root: Node, words: String) -> Button:
 	for node in root.find_children("*","Button",true,false):
-		if node.is_visible_in_tree() and node.text == words: return node
+		if node.is_visible_in_tree() and Loc.t(node.text) == Loc.t(words): return node
 	return null
 
 
@@ -72,7 +72,7 @@ func _check_forge_window(bench: WorkbenchModal) -> void:
 	var reforge := _control_button(bench,"普通重铸")
 	check(reforge != null,"已装备武器显示重铸入口")
 	if reforge:
-		bench._scroll.ensure_control_visible(reforge)
+		check(bench._forge_footer.is_ancestor_of(reforge) and not bench._scroll.is_ancestor_of(reforge), "Reforge controls stay outside the scroll view")
 		await get_tree().process_frame
 		reforge.grab_focus()
 		var event := InputEventKey.new()
@@ -206,7 +206,11 @@ func _ready() -> void:
 	AudioManager.muted = true
 	SaveSystem.save_path = "user://estate_counter_test_%d.json" % OS.get_process_id()
 	_check_unsold_copper_rounding()
+	var stack_test := GridInventory.new()
+	check(stack_test.add_item_auto("find_cap_badge",1)==0 and stack_test.add_item_auto("find_cap_badge",1)==0
+		and stack_test.items.size()==1 and stack_test.count_def("find_cap_badge")==2, "同类帽徽合并不丢件")
 	GameState.reset_new_game()
+	GameState.patron_seed = 7
 	GameState.prologue_seen = true
 	var estate: HomesteadScene = preload("res://scenes/world/homestead.tscn").instantiate()
 	add_child(estate)
@@ -223,40 +227,61 @@ func _ready() -> void:
 	var v := EstateBusiness.visitor()
 	var seller: Dictionary = v.patron.duplicate(true)
 	var cost := int(v.offer)
-	GameState.gold = maxi(GameState.gold, cost+100)
+	GameState.gold = maxi(GameState.gold, cost+ceili(cost*.22)+100)
 	var balance := GameState.gold
 	await _snap("shop_unknown")
+	_click(shop._look)
+	check(shop._card.visible and shop._card.lens and shop._card.unknown and not shop._card.revealed,"开镜只看局部")
+	for i in 3:
+		shop._card.examine(shop._card._site(i))
+		shop._card._process(1.0)
+		check(v.found.size()==i+1 and GameState.gold==balance,"物痕落盘，不扣费")
+		if i==1: await _snap("shop_lens")
+	check(EstateBusiness.evidence_rate(v)==14 and not shop._card.revealed,"物痕支持议价，不直接揭晓")
+	check(int(v.old_offer)==cost and shop.offer==int(v.offer) and shop._bid==int(v.offer),"卖家改口时原价、现价和报价盘同步")
+	cost = int(v.offer)
+	_key(KEY_ESCAPE)
+	check(shop.visible and not shop._card.visible,"取消先收镜")
+	check(EstateBusiness.gatehouse_verdict({"bought":0,"sold":0,"spent":100})=="交了学费","只付鉴定费也计损失")
 	_click(shop._lens)
 	check(shop._senior.visible and shop._junior.visible and not shop._card.visible,"两级鉴定可选，密封时不露货物")
+	var fee := EstateBusiness.appraisal_fee(int(v.offer),2)
+	check(fee>=4 and fee<=36 and shop._senior.text.ends_with(GameState.format_money(fee)), "按公开报价明示资深鉴定费")
 	_click(shop._senior)
 	var insight := shop._insight(v)
-	check(int(v.get("expert",0))==2 and GameState.gold==balance-100 and "估价" in insight,"资深鉴定花一金获得线索和区间")
-	check(not EstateBusiness.appraise_parcel(1).is_empty() and GameState.gold==balance-100,"同一包裹不重复收费")
+	var estimate := insight.get_slice("\n",1)
+	check(int(v.get("expert",0))==2 and GameState.gold==balance-fee and "，" in insight.get_slice("\n",0)
+		and estimate.begins_with("预计回收 ") and " 至 " in estimate,"资深鉴定按牌价获得线索和区间")
+	check(not EstateBusiness.appraise_parcel(1).is_empty() and GameState.gold==balance-fee,"同一包裹不重复收费")
 	await _snap("shop_estimate")
 	shop.close_modal()
 	check(SaveSystem.load_game(),"鉴定存档可读取")
 	await _enter(estate,"gatehouse")
-	check(shop._insight(EstateBusiness.visitor())==insight and not shop._lens.visible,"重进柜台保留线索和估价，不能刷结果")
+	check(EstateBusiness.visitor().found.size()==3 and shop._insight(EstateBusiness.visitor())==insight and not shop._lens.visible,"重进柜台保留线索和估价，不能刷结果")
+	check(shop.offer==cost and shop._bid==cost,"读档沿用查验后的卖家报价")
 	check(_same_patron(shop._seller,seller) and seller.trade in shop._board_title.text,"读档后卖方身份与肖像一致")
 	var speech := shop._speech
 	await get_tree().process_frame
-	check(shop._stage.get_global_rect().encloses(speech.get_global_rect()) and speech.get_visible_line_count()==speech.get_line_count() and shop._board.get_global_rect().encloses(speech.get_global_rect()) and shop._advice.visible and shop._advice.text==insight and shop._board.get_global_rect().encloses(shop._advice.get_global_rect()) and not speech.get_global_rect().intersects(shop._advice.get_global_rect()),"鉴定和报价完整显示在右侧墙面")
+	check(Loc.t(shop._advice.text)==Loc.t(insight),"Appraisal keeps its translated clues and estimate")
+	check(shop._stage.get_global_rect().encloses(speech.get_global_rect()) and speech.get_visible_line_count()==speech.get_line_count() and shop._board.get_global_rect().encloses(speech.get_global_rect()) and shop._advice.visible and shop._board.get_global_rect().encloses(shop._advice.get_global_rect()) and not speech.get_global_rect().intersects(shop._advice.get_global_rect()),"鉴定和报价完整显示在右侧墙面")
 	check(not str(ItemDB.get_item(v.id).name) in speech.text and shop._props.object==AuctionModal.PARCEL,"买前估价不揭晓具体品名")
 	await _snap("gatehouse_full_speech")
 	EstateBusiness.visitor().limit = 0.70
 	if cost>=5:
 		_click(shop._decrease)
-		check(shop._bid<cost and GameState.gold==balance-100 and not EstateBusiness.visitor().done,"递价前可自由改价，不会扣款")
+		check(shop._bid==cost-maxi(1,roundi(cost*.05)) and GameState.gold==balance-fee and not EstateBusiness.visitor().done,"递价前按当前报价调低一档，不会扣款")
 	cost = shop._bid
 	_click(shop._main)
 	check(shop.phase==AuctionModal.Phase.LEAVING and shop._card.revealed and shop._props.object!=AuctionModal.PARCEL,"卖方接价即付款开箱")
 	await _wait_for(shop,AuctionModal.Phase.DONE)
 	await _snap("shop_verified")
-	var spent := cost+100
+	var credit := mini(fee/2,cost-1)
+	var spent := cost+fee-credit
+	check(EstateBusiness.gatehouse_book().expert_fees==fee-credit,"成交抵扣且只记净鉴定费")
 	check(GameState.gold==balance-spent and int(EstateBusiness.visitor().offer)==cost and GameState.stash.count_def(v.id)==1,"实际成交价和鉴定费各扣一次，实物入库")
 	check(not EstateBusiness.parcel_bid(cost).is_empty() and GameState.gold==balance-spent,"禁止重复收货")
 	var seen_faces := [int(seller.portrait)]
-	var stock_in := EstateBusiness.resale_value(v.id)
+	var stock_in := EstateBusiness.resale_value(v.id,int(v.qty))
 	var stock_out := 0
 	var received := 0
 	var buys := 1
@@ -280,7 +305,7 @@ func _ready() -> void:
 			GameState.gold += int(queued.offer)
 			shop._refresh()
 			spent += int(queued.offer)
-			stock_in += EstateBusiness.resale_value(queued.id)
+			stock_in += EstateBusiness.resale_value(queued.id,int(queued.qty))
 			buys += 1
 			_click(shop._main)
 		else: _click(shop._pass)
@@ -351,7 +376,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	check(c.phase==AuctionModal.Phase.WELCOME and EstateBusiness.auction().is_empty(),"选错可以返回重选且没有托管")
 	_click(c._shelf.get_child(id))
-	check(c._price.value()==1792 and c._price.fields[0].text=="17","起价拆分金银铜")
+	check(c._price.value()==2473 and c._price.fields[0].text=="24","按商人实收建议起价，拆分金银铜")
 	for bad in ["","0","-1","1.25","xx","1000000"]:
 		c._price.fill(0)
 		c._price.fields[0].text=bad
@@ -367,6 +392,7 @@ func _ready() -> void:
 	check(c._price.value()==125 and c._price.fields[2].text=="5","自动进位")
 	c._price.fill(c.recommended)
 	await _snap("auction_price")
+	c._price.fill(1792) # Explicitly choose the old low reserve for the alternating-buyer fixture.
 	var uid := c._lots[id].uid
 	var charge := EstateBusiness.opening_cost()
 	var session_start := GameState.gold
@@ -377,10 +403,12 @@ func _ready() -> void:
 	var a:=EstateBusiness.auction()
 	var expected_estimate := int(a.base)
 	var bidders: Array = a.patrons.duplicate(true)
+	a.wallets=[12000,6500,6000,3500,1200,2400]
 	a.caps=[4000,3000,2900,0,0,0]
 	await _watch_entrance(c,"auction")
 	check(a.bids.size()==1 and int(a.bids[0].amount)==1792,"数字输入成为第一口真实报价")
-	check(not EstateBusiness.record_bid().is_empty() and a.bids.size()==1,"等待不再触发下一口报价")
+	var pending := EstateBusiness.next_bid(a)
+	check(not pending.is_empty() and pending.buyer!=a.bids[0].buyer and pending.amount>1792,"第二口由另一席接价")
 	c.close_modal()
 	check(SaveSystem.load_game(),"从中途竞价存档恢复")
 	await _enter(estate,"auction")
@@ -389,8 +417,11 @@ func _ready() -> void:
 	for i in bidders.size():
 		check(_same_patron(c._patrons[i],bidders[i]),"买家重新入席保留身份和外貌")
 	check(c._ledger.entries.back().name == bidders[c._lead].name,"报价流水读档后仍对应同一人")
+	check(a.bids.size()>=2 and int(a.bids[1].buyer)==pending.buyer and int(a.bids[1].amount)==pending.amount,"读档保持待接报价")
+	for n in range(1,a.bids.size()):
+		check(a.bids[n].buyer!=a.bids[n-1].buyer and a.bids[n].amount>a.bids[n-1].amount,"不同席位轮替竞价")
 	var pre_shill := int(EstateBusiness.last_real_bid(a).amount)
-	check(c._shill10.visible and c._shill25.visible and c._main.text=="落槌成交","买家首次报价后由卖方选择追价或落槌")
+	check(c._shill10.visible and c._shill25.visible and Loc.t(c._main.text)==Loc.t("落槌成交"),"买家首次报价后由卖方选择追价或落槌")
 	await _snap("auction_decide")
 	# B-01: shill +10% succeeds because buyer 0 cap (4000) covers +10%
 	_click(c._shill10)
@@ -424,6 +455,7 @@ func _ready() -> void:
 	_click(c._main)
 	var a2 := EstateBusiness.auction()
 	expected_estimate += int(a2.base)
+	a2.entry.fill(open2)
 	a2.caps = [open2, 0, 0, 0, 0, 0]
 	await _wait_for(c, AuctionModal.Phase.DECIDE)
 	_click(c._shill25)
@@ -454,14 +486,19 @@ func _ready() -> void:
 		expected_estimate += EstateBusiness.valuation(c._lots[c._selected])
 		_click(c._main)
 		var last := EstateBusiness.auction()
+		last.entry.fill(opening)
 		last.caps = [opening,0,0,0,0,0]
 		await _wait_for(c,AuctionModal.Phase.DECIDE)
 		_click(c._main)
 		await _wait_for(c,AuctionModal.Phase.DONE)
 		check(last.number==number and str(last.result).begins_with("成交"),"第四、五件拍品均可成交")
-	var spare := ItemInstance.create("find_cap_badge")
-	GameState.stash.try_place_instance_auto(spare)
-	check(c._day_report.visible and c._day_report._close.has_focus() and EstateBusiness.start_lot(spare,100)=="今日无法开拍","第五件后自动出报告并禁止第六件")
+	var spare := ItemInstance.create("find_royal_orrery")
+	check(GameState.stash.try_place_instance_auto(spare) and EstateBusiness.is_auctionable(spare)
+		and GameState.stash.get_by_uid(spare.uid)==spare,"第六件为可上拍的独立实物")
+	var sixth_before := spare.to_dict()
+	check(c._day_report.visible and c._day_report._close.has_focus(),"第五件后自动展示收盘报告")
+	check(EstateBusiness.start_lot(spare,EstateBusiness.valuation(spare))=="本场已结束，请查看收盘报告"
+		and GameState.stash.get_by_uid(spare.uid)==spare and spare.to_dict()==sixth_before,"第五件后拒绝第六件并保留原物")
 	var report := EstateBusiness.auction_report()
 	check(report.complete and report.rows.size()==5 and report.sold==3 and report.rows[1].shill_failed and not report.rows[2].sold,"报告按顺序列出成交、暗托流拍与无人应价")
 	check(report.rows[0].price==sale and report.rows[0].fee==ceili(sale*0.05) and report.opening==charge and report.basis==sold_basis,"报告使用落槌金额、实际佣金、开场净支与进货成本")
@@ -775,7 +812,7 @@ func _test_expanded_pool() -> void:
 	var known := {}
 	for who in range(5):
 		for id: String in EstateBusiness.VISITOR_POOLS[who]: known[id] = true
-	check(known.size() == card_script.IDS.size() and known.size()>=18,"五类售客覆盖全部藏品鉴宝样本")
+	check(known.size() == card_script.IDS.size() and known.size()>=50,"五类售客覆盖全部藏品鉴宝样本")
 	for i in card_script.IDS.size():
 		var id: String = card_script.IDS[i]
 		var art := InventorySkin.item_preview(id)
@@ -787,6 +824,12 @@ func _test_expanded_pool() -> void:
 		for uv: Vector2 in card_script.SITES[i]:
 			var texel := Vector2i(uv * Vector2(pixels.get_size()))
 			check(pixels.get_pixelv(texel).a > 0.5,"鉴宝热点位于物件实体上 · "+id)
+	var old_story := GameState.guide_state.duplicate(true)
+	GameState.guide_state.story = {"stage":"done","porter_day":3}
+	var faces := {5:true}
+	for n in range(2,11): faces[EstateBusiness.Patrons.seller(3,0,n).portrait]=true
+	check(faces.size()==10,"延迟到第三天的首单也不重用搬运工肖像")
+	GameState.guide_state=old_story
 	var outcomes := {}
 	var bargains := false
 	var overpriced := false
@@ -850,9 +893,11 @@ func _test_overdue_and_stash_seal(estate: HomesteadScene) -> void:
 
 
 func _test_sale_proceeds() -> void:
-	# Use actual settlement, with the opening charge and commission, across a full preference cycle.
-	GameState.reset_new_game()
+	# Repeatable buyers, varied day purses and the same public recommendation as the desk.
 	for specimen: Array in [["find_burnisher_wheel",1],["find_rail_regulator",1],["find_royal_orrery",1]]:
+		# Each sample starts on day 3. Never carry a day-108 ledger or sealed event backwards.
+		GameState.reset_new_game()
+		GameState.patron_seed = 104729
 		var id: String = specimen[0]
 		var units: int = specimen[1]
 		var premiums := 0
@@ -865,18 +910,19 @@ func _test_sale_proceeds() -> void:
 			var lot := ItemInstance.create(id,units)
 			lot.uid = 700000 + n
 			GameState.stash.try_place_instance_auto(lot)
-			var base := EstateBusiness.valuation(lot)
 			var cash := GameState.gold
-			var error := EstateBusiness.start_lot(lot,roundi(base*0.8))
-			check(error.is_empty(),"按建议价开场")
+			var error := EstateBusiness.start_lot(lot,EstateBusiness.suggested_opening(lot))
+			check(error.is_empty(),"按建议价开场 %s day=%d last_event=%d [%s]" % [id,GameState.day,GameState.journal.event,error])
 			if not error.is_empty(): continue
 			var session := EstateBusiness.auction()
 			if not EstateBusiness.next_bid(session).is_empty():
-				check(EstateBusiness.record_bid().is_empty(),"真实开价")
+				for round_index in 4:
+					if EstateBusiness.next_bid(session).is_empty(): break
+					check(EstateBusiness.record_bid().is_empty(),"真实开价")
 				# Simulate a seller reading the public room signals rather than peeking at budgets.
 				for step in 4:
 					var mood := EstateBusiness.room_interest(session)
-					if mood == "买家开始收牌": break
+					if mood == "买家开始收牌" or (mood!="多席争抢" and not EstateBusiness.can_invite(session)): break
 					var call := EstateBusiness.shill_bid(0.25 if mood == "多席争抢" else 0.10)
 					check(call.ok,"追价写入")
 					if not call.get("accepted",false): break
@@ -901,6 +947,8 @@ func _test_haggle_lines(shop: AuctionModal) -> void:
 		visit.welcomed=true
 		visit.offer=100
 		visit.limit=0.8
+		visit.patience=0.55
+		visit.concession=0.4
 		shop.open_modal()
 		var before:=GameState.gold
 		if i==5:
@@ -917,10 +965,10 @@ func _test_haggle_lines(shop: AuctionModal) -> void:
 		else:
 			shop._bid=60
 			shop._activate()
-			check(visit.haggled and shop._bid==80 and not shop._decrease.visible and "不能再低" in shop._speech.text,"还价一次，买家可接受或送客")
+			check(visit.haggled and shop._bid==88 and not shop._decrease.visible and Loc.t(shop._speech.text) == Loc.t("底价 %s") % GameState.format_money(88),"还价一次，买家可接受或送客")
 			check(not EstateBusiness.parcel_bid(79).is_empty() and GameState.gold==before,"不能重复还价")
 			shop._activate()
-			check(visit.accepted and GameState.gold==before-80,"最终价成交")
+			check(visit.accepted and GameState.gold==before-88,"最终价成交")
 		shop.close_modal()
 
 

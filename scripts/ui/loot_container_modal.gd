@@ -1,5 +1,7 @@
 class_name LootContainerModal
 extends CanvasLayer
+
+const GearUI := preload("res://scripts/ui/gear_ui.gd")
 ## The pack and secure box stay on the left. The opened container and its appraisal are on the right.
 
 signal closed
@@ -18,6 +20,9 @@ var _guide_pulse := 0.0
 var _guide_highlight_safe := false
 var _packing_tip := false
 var _status_lbl: Label
+var _finds: Control
+var _identified := 0
+var _load_meter: ProgressBar
 var _notice: Label
 var _bp_view: TarkovGridView
 var _sb_view: TarkovGridView
@@ -46,7 +51,7 @@ func _ready() -> void:
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if treasure_card == null: treasure_card = TreasureRevealCard.attach(self)
-	_panel = InventorySkin.panel()
+	_panel = GearUI.panel()
 	root.add_child(_panel)
 	_panel.position = Vector2(8,46)
 	_panel.custom_minimum_size.x = 206
@@ -66,22 +71,13 @@ func _ready() -> void:
 	_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	var hint := InventorySkin.label(content,"E 鉴定或收取　Esc 关闭\nR 旋转　X/Del 丢弃　Shift 快移\n左键取放　双击/右键穿戴　Alt＋右键拆分",InventorySkin.SILVER)
-	_help = InventorySkin.disclosure(header,"?",hint,"搜箱操作 · F1")
+	_help = GearUI.disclosure(header,"?",hint,"搜箱操作 · F1")
 	_help.toggled.connect(func(_on: bool): _fit_panel.call_deferred())
-	InventorySkin.close_button(header,close_modal,"关闭搜箱 · Esc")
-	InventorySkin.rule(content)
+	GearUI.close_button(header,close_modal,"关闭搜箱 · Esc")
+	GearUI.rule(content)
 	# 首次搜箱内嵌轻引导条（学会放背包与大金入安全箱后永久自动隐藏）
 	_guide_bar = PanelContainer.new()
-	var gsb := StyleBoxFlat.new()
-	gsb.bg_color = Color(0.11, 0.08, 0.16, 0.92)
-	gsb.border_color = Color("#edc586")
-	gsb.set_border_width_all(1)
-	gsb.set_corner_radius_all(2)
-	gsb.content_margin_left = 6
-	gsb.content_margin_right = 6
-	gsb.content_margin_top = 3
-	gsb.content_margin_bottom = 3
-	_guide_bar.add_theme_stylebox_override("panel", gsb)
+	_guide_bar.add_theme_stylebox_override("panel",InventorySkin.Chrome.panel(6,3,true,Color("#221d2c")))
 	_guide_bar.visible = false
 	content.add_child(_guide_bar)
 	_guide_lbl = InventorySkin.label(_guide_bar, "", InventorySkin.GOLD)
@@ -99,26 +95,31 @@ func _ready() -> void:
 	_status_lbl = InventorySkin.heading(box,"search","",InventorySkin.GOLD)
 	_status_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	_status_lbl.accessibility_name = "箱内鉴定进度"
+	_finds = Control.new()
+	_finds.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_finds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_lbl.get_parent().add_child(_finds)
+	_finds.draw.connect(_draw_finds)
 	_box_view = LootContentsView.new()
 	_box_view.loot_fitting_source = true
 	_box_view.item_confirmed.connect(_collect_item)
 	_box_view.quick_transfer_override = _collect_item
 	_grid(box, _box_view)
-	_notice = InventorySkin.label(box,"",InventorySkin.SAFE)
-	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_notice.mouse_filter = Control.MOUSE_FILTER_PASS
-	InventorySkin.rule(content)
+	GearUI.rule(content)
 	_hands = InventorySkin.row(content,4)
 	InventorySkin.heading(_hands,"primary","武器").tooltip_text = "可将已鉴定的配件拖到武器上"
 	for key: String in ["primary","secondary"]:
 		var weapon := EquipmentSlot.new()
 		weapon.fittings_only = true
 		weapon.configure(key,"主手" if key == "primary" else "副手")
-		weapon.custom_minimum_size = Vector2(24,24)
+		weapon.custom_minimum_size = Vector2(36,24)
 		weapon.tooltip_text = "将已鉴定的配件拖到武器上"
 		weapon.fitting_finished.connect(_on_direct_fit)
 		_hands.add_child(weapon)
 		_weapons.append(weapon)
+	_notice = InventorySkin.label(content,"",InventorySkin.SAFE)
+	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_notice.mouse_filter = Control.MOUSE_FILTER_PASS
 	var bottom := InventorySkin.row(content,5)
 	var load_row := InventorySkin.row(bottom,2)
 	load_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -130,12 +131,16 @@ func _ready() -> void:
 	load_row.add_child(load_mark)
 	_weight_lbl = InventorySkin.label(load_row,"",InventorySkin.SILVER)
 	_weight_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	_take_all = InventorySkin.action(bottom,"全取",_on_take_all_revealed,true)
+	_load_meter = GearUI.meter(load_row,GearUI.MINT,4)
+	_load_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_load_meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_take_all = GearUI.action(bottom,"全取",_on_take_all_revealed,true)
 	InventorySkin.menu_caption(_take_all)
 	_take_all.tooltip_text = "收取已鉴定物品。钥匙优先进入钥匙串，其余依次放入背包和装备袋。"
 	_take_all.accessibility_name = _take_all.tooltip_text
 	content.move_child(hint,-1)
 	_pointer = InventoryPointer.new()
+	_pointer.pack_grid = _bp_view
 	_pointer.beside_window = true
 	root.add_child(_pointer)
 	_transfer = WeaponTransferPanel.new()
@@ -170,7 +175,7 @@ func _on_viewport_resized() -> void:
 func _bind_grids() -> void:
 	var cols := container_inv.cols + maxi(GameState.backpack.cols,GameState.safe_box.cols)
 	var height := get_viewport().get_visible_rect().size.y - 51
-	var hand_height := 29 if _hands.visible else 0
+	var hand_height := (29 if _hands.visible else 0) + 13
 	var chest_cell := floori((height - 151 - hand_height) / container_inv.rows)
 	var pack_cell := floori((height - 129 - hand_height) / (GameState.backpack.rows + GameState.safe_box.rows))
 	var cell := clampi(mini(floori(250.0/cols), mini(chest_cell, pack_cell)), 10, 20)
@@ -268,6 +273,24 @@ func _begin_search(item: ItemInstance) -> void:
 	_box_view.queue_redraw()
 
 
+func _draw_finds() -> void:
+	# One pip per discovery. The moving edge never encodes rarity or hidden search time.
+	var w := floori(_finds.size.x)
+	if _search_total<1 or w<6: return
+	var n := mini(_search_total,floori(w/3.0))
+	var step := mini(9,floori(float(w)/n))
+	var y := floorf(_finds.size.y/2.0)-2
+	for i in n:
+		var x := w-(n-i)*step
+		var boundary := float(i+1)*_search_total/n
+		var complete := _identified>=boundary
+		var active := not complete and _identified>=float(i)*_search_total/n
+		var tone := GearUI.MINT if complete else (GearUI.GOLD if active else GearUI.SEAM)
+		_finds.draw_rect(Rect2(x,y,step-1,4),tone.darkened(.28))
+		_finds.draw_rect(Rect2(x,y,step-1,1),tone)
+		if active: _finds.draw_rect(Rect2(x,y+5,step-1,1),tone)
+
+
 func _refresh_status() -> void:
 	if not visible or container_inv == null: return
 	var unknown := 0
@@ -275,10 +298,12 @@ func _refresh_status() -> void:
 	for it in container_inv.items:
 		if not it.searched: unknown += 1
 		elif it != TarkovGridView.drag_state.get("inst"): can_take = true
+	_identified = maxi(0,_search_total-unknown)
+	_finds.queue_redraw()
 	_take_all.disabled = not can_take
 	_status_lbl.text = "已搜空" if container_inv.items.is_empty() else "%d/%d" % [maxi(0,_search_total-unknown),_search_total]
 	_status_lbl.tooltip_text = "搜索完毕" if unknown == 0 else "已鉴定 " + _status_lbl.text
-	_status_lbl.accessibility_name = "箱内 · " + _status_lbl.tooltip_text
+	_status_lbl.accessibility_name = "箱内 · %s" % _status_lbl.tooltip_text
 	_status_lbl.add_theme_color_override("font_color",InventorySkin.SAFE if unknown == 0 else InventorySkin.GOLD)
 	_refresh_fitting_actions()
 	_update_loot_guide()
@@ -302,7 +327,7 @@ func _open_fitting(item: ItemInstance, grid: TarkovGridView) -> void:
 func _on_direct_fit(message: String, ok: bool) -> void:
 	_update_weight_label()
 	_refresh_status()
-	_announce(message,InventorySkin.SAFE if ok else InventorySkin.GOLD)
+	_announce("已装好" if ok else message,InventorySkin.SAFE if ok else InventorySkin.GOLD,message)
 
 
 func _has_small_gold(inv: GridInventory, require_searched: bool) -> bool:
@@ -355,7 +380,7 @@ func _update_loot_guide() -> void:
 	if gold_in_safe and not GameState.has_guide_hint("learned_safe_box"):
 		GameState.mark_guide_hint("learned_safe_box")
 		_guide_bar.visible = true
-		_guide_lbl.text = "✓ 已锁入安全箱！关闭后沿【绿色信号烟】前往撤离点按 [E] 撤离"
+		_guide_lbl.text = "已存入安全箱。关掉窗口，循着绿烟走，到撤离点按 [E]。"
 		_guide_lbl.add_theme_color_override("font_color", Color("#6ee08a"))
 		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
 		if not was_vis: _fit_panel.call_deferred()
@@ -368,10 +393,10 @@ func _update_loot_guide() -> void:
 	_guide_bar.visible = true
 	if gold_waiting:
 		_guide_highlight_safe = true
-		_guide_lbl.text = "✦ 摸出传世大金！左键拖入左下【安全箱】——撤离失败也绝不遗失！"
+		_guide_lbl.text = "发现贵重物品。拖进左下方的安全箱，撤离失败也能保住。"
 		_guide_lbl.add_theme_color_override("font_color", Color("#fae078"))
 	else:
-		_guide_lbl.text = "✦ [E] 鉴定或收取单件 · 【全取】收取已鉴定物品"
+		_guide_lbl.text = "按 [E] 鉴定或收取一件。「全取」只收已鉴定的物品。"
 		_guide_lbl.add_theme_color_override("font_color", InventorySkin.GOLD)
 		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
 	if not was_vis:
@@ -421,6 +446,7 @@ func _process(delta: float) -> void:
 	_box_view.queue_redraw()
 	if _search_elapsed + 0.000001 < _search_dur: return
 	_searching_inst.searched = true
+	if _searching_inst.def_id==GameState.Journal.wanted(): AudioManager.play_sfx("sfx_clue",-7)
 	GameState.discover_item(_searching_inst.def_id)
 	var data := ItemDB.get_item(_searching_inst.def_id)
 	var tier := _searching_inst.display_grade()
@@ -436,6 +462,7 @@ func _process(delta: float) -> void:
 		_announce(str(data.name),ItemDB.get_rarity_info(tier).color)
 	else:
 		AudioManager.play_rarity_reveal(tier)
+		_box_view.flash_revealed_item(_searching_inst)
 	container_inv.changed.emit()
 	_pick_next_unsearched()
 
@@ -448,7 +475,10 @@ func _update_weight_label() -> void:
 	var tier := GameState.get_encumbrance_tier()
 	_weight_lbl.text = "%.1f/%.0f kg" % [wt,cap]
 	_weight_lbl.tooltip_text = "负重 %.1f / %.0f kg" % [wt,cap]
-	_weight_lbl.add_theme_color_override("font_color",InventorySkin.DANGER if tier==2 else (InventorySkin.GOLD if tier==1 else InventorySkin.SILVER))
+	var tint := InventorySkin.DANGER if tier==2 else (InventorySkin.GOLD if tier==1 else InventorySkin.SAFE)
+	_weight_lbl.add_theme_color_override("font_color",tint if tier>0 else InventorySkin.SILVER)
+	_load_meter.value = 100.0*wt/maxf(1.0,cap)
+	_load_meter.add_theme_stylebox_override("fill",InventorySkin.flat(tint,tint,0,0))
 	_update_loot_guide()
 
 

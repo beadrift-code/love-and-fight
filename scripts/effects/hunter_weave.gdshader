@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// A one-pixel bevel inside each opaque island. Clip samples at each atlas boundary.
+// Keep the dark silhouette intact. Only a lit metal facet catches the travelling glint.
 uniform float grade = 0.;
 uniform float metal : hint_range(0,1) = 0.0;
 uniform vec4 highlight : source_color = vec4(1.0);
@@ -17,17 +17,16 @@ void fragment() {
 	float cut = smoothstep(.025,.19,value-dot(above.rgb,luma));
 	float lip = smoothstep(.02,.18,value-dot(left.rgb,luma));
 	float bevel = max(cut,lip*.58) * smoothstep(.11,.34,value);
-	float pattern = mod(ip.x+2.0*ip.y,4.0);
-	float fibre = mix(.93,1.05,step(1.0,pattern));
-	float edge = (1.0-above.a)*.10+(1.0-left.a)*.05;
-	float shade = (1.0-below.a)*.14;
-	vec3 rgb = COLOR.rgb * (mix(fibre,1.0,metal)-shade);
-	rgb += highlight.rgb * (edge + bevel*mix(.11,.26,metal));
+	float edge = max(1.0-above.a,1.0-left.a);
+	float shade = (1.0-below.a)*.08;
+	float surface = smoothstep(.15,.46,value);
+	vec3 rgb = COLOR.rgb * (1.0-shade);
+	rgb += highlight.rgb * surface * (.045*edge + bevel*mix(.035,.10,metal));
 	if (grade>=5.0) {
-		float stripe = mod(p.x + p.y*.58 - TIME*38., 96.);
-		float foil = (1.-smoothstep(.3,3.7,abs(stripe-4.)))*smoothstep(.14,.58,value);
-		vec3 hue = grade>=6. ? vec3(1.,.22,.39) : vec3(1.,.71,.22);
-		rgb += hue*(edge*2.+foil*.68)+vec3(1.,.9,.65)*foil*.25;
+		float stripe = mod(p.x + p.y*.58 - TIME*31., 136.);
+		float foil = 1.-smoothstep(.3,2.6,abs(stripe-4.));
+		float facet = max(bevel,.4*edge) * surface;
+		rgb += highlight.rgb * foil * facet * mix(.08,.38,metal);
 	}
 	COLOR.rgb = rgb;
 }

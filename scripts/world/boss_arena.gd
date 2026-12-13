@@ -34,9 +34,11 @@ var chests: Array[Dictionary] = []
 var exits: Array[Dictionary] = []
 var _bar: ProgressBar
 var _phase_two_bar: ProgressBar
+var _opening_strip: Control
 var _caption: Label
 var combat_hud: CanvasLayer
 var _portals: Node2D
+var _artwork: Node2D
 var _time := 0.0
 var _arrival := -1.0
 var _summon_at := Vector2.ZERO
@@ -66,10 +68,10 @@ func _ready() -> void:
 		world.set_fixture_light(lamp, light.lerp(Color.WHITE, 0.42))
 	world.finish_generation()
 
-	var artwork := Node2D.new()
-	artwork.z_index = -4
-	artwork.draw.connect(_draw_room.bind(artwork))
-	add_child(artwork)
+	_artwork = Node2D.new()
+	_artwork.z_index = -4
+	_artwork.draw.connect(_draw_room.bind(_artwork))
+	add_child(_artwork)
 	props = Node2D.new()
 	props.z_index = 2
 	add_child(props)
@@ -157,6 +159,25 @@ func _build_hud() -> void:
 	if phase_two_art != null:
 		_phase_two_bar = _create_bar(column, Color("#e3df8d") if boss_kind == "mini_fungal_colossus" else light.lightened(0.26))
 		_phase_two_bar.hide()
+		_opening_strip = Control.new()
+		_opening_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_phase_two_bar.add_child(_opening_strip)
+		_opening_strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		_opening_strip.offset_top = 1
+		_opening_strip.offset_bottom = 4
+		_opening_strip.draw.connect(_draw_opening)
+
+
+func _draw_opening() -> void:
+	if not is_instance_valid(boss) or not is_instance_valid(boss.arena_form): return
+	var ratio: float = boss.arena_form.opening_fraction()
+	if ratio <= 0: return
+	# Two bright ends meet at the center when the exposed core closes.
+	var half := floorf(_opening_strip.size.x / 2)
+	var reach := ceilf(ratio * half)
+	_opening_strip.draw_rect(Rect2(half-reach,0,reach*2,2),CombatMarks.GOLD)
+	for x in [half-reach,half+reach-1]:
+		_opening_strip.draw_rect(Rect2(x,0,1,3),CombatMarks.PAPER)
 
 
 func _create_bar(column: VBoxContainer, tint: Color) -> ProgressBar:
@@ -179,7 +200,12 @@ func light_actor() -> void:
 			body = boss.arena_form._tower if boss_kind == "mini_fungal_colossus" else boss.arena_form._sprite
 		if body.is_visible_in_tree() and body.modulate.a > 0.5:
 			var rect := body.get_rect()
-			var tint := light.lerp(Color.WHITE,0.67)
+			var tint := light.lerp(Color.WHITE,0.62)
+			# Three discrete states keep stable lightmap frames between cues.
+			if is_instance_valid(boss.arena_form) and boss.arena_form.opening_left()>0.0:
+				tint = tint.lerp(Color("#fff0bb"),.74)
+			elif boss._telegraph_t>0:
+				tint = light.lerp(Color("#ffb5a8"),.48)
 			for offset in [Vector2(-0.27,-0.20),Vector2(0.27,-0.20),Vector2(0,0.24)]:
 				var point := body.to_global(rect.get_center()+rect.size*offset)
 				lamps[world.world_to_tile(point)] = tint
@@ -189,6 +215,10 @@ func light_actor() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_portals.queue_redraw()
+	if boss_kind == "mini_crimson_duke":
+		var charging: bool = is_instance_valid(boss) and is_instance_valid(boss.arena_form) and boss.arena_form.beat == boss.arena_form.Beat.WINDUP
+		# Reduce the red backdrop only. The player, platforms and warnings keep their contrast.
+		_artwork.modulate = _artwork.modulate.lerp(Color(0.54,0.64,0.72) if charging else Color.WHITE,1.0-exp(-delta*14.0))
 	if not is_instance_valid(boss):
 		_bar.hide()
 		if _phase_two_bar != null: _phase_two_bar.hide()
@@ -202,8 +232,10 @@ func _process(delta: float) -> void:
 	active.value = boss.hp
 	var boss_name: String = NarrativeDB.get_boss_data(boss_kind).name
 	if phase_two:
+		_opening_strip.visible = boss.arena_form.opening_left() > 0.0
+		if _opening_strip.visible: _opening_strip.queue_redraw()
 		var state: String = boss.arena_form.caption()
-		_caption.text = boss_name + " · " + state
+		_caption.text = Loc.t(boss_name) + " · " + Loc.t(state)
 	else:
 		_caption.text = "%s   ·   阶段 %d" % [boss_name, boss.boss_phase]
 

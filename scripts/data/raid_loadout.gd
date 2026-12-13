@@ -264,6 +264,8 @@ func _commit(cost: int, premium: int) -> void:
 	GameState.primary_mag = magazines.primary
 	GameState.secondary_mag = magazines.secondary
 	GameState.hp = mini(GameState.hp,GameState.get_max_hp())
+	if cost>premium: EstateBusiness.ledger(premium-cost,"商店购货",false)
+	if premium>0: EstateBusiness.ledger(-premium,"装备投保",false)
 	GameState.add_gold(-cost)
 	GameState.add_merchant_spent("smith",int(purchases.smith)+premium)
 	GameState.add_merchant_spent("alchemy",purchases.alchemy)

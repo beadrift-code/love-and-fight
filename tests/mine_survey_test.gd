@@ -107,6 +107,29 @@ static func run(host: Node, check: Callable) -> void:
 	raid._unhandled_input(key)
 	check.call(not raid.player.controls_locked and map._compass.visible and map._guide_icon.texture == map._icons.power_switch,
 		"Closing M restores movement and shows the same switch bearing under the minimap")
+	raid.player.position = cart.pos
+	raid._try_interact_in_raid()
+	raid._update_extractions_and_prompts(0.4)
+	raid.player._invuln_timer = 0
+	raid.player.take_ballistic_damage(8,1,2,Vector2.RIGHT*90)
+	raid.player.position += Vector2(94,0)
+	raid._update_extractions_and_prompts(0.35)
+	check.call(cart.active and is_equal_approx(cart.progress,0.4) and GameState.gold == cart.fare,
+		"Knockback preserves boarding progress and never pays a partial fare")
+	check.call(raid.hud.exit_meter._bearing.direction.x < 0 and raid.hud.exit_meter.visible,"Signal points back from the right")
+	raid.player.position = cart.pos - Vector2(94,0)
+	raid._update_extractions_and_prompts(0)
+	check.call(raid.hud.exit_meter._bearing.direction.x > 0 and raid._extract_last_sec == 2,"Signal reverses on the left and damage does not replay countdown ticks")
+	raid.player.position = cart.pos
+	raid._update_extractions_and_prompts(0.35)
+	check.call(cart.active and is_equal_approx(cart.progress,0.75),
+		"Returning inside immediately resumes boarding after a hit")
+	raid.player.position += Vector2(94,0)
+	raid._on_player_damage_received(5,"test")
+	raid._update_extractions_and_prompts(raid.EXTRACT_HIT_RECOVERY-0.3)
+	check.call(not cart.active and cart.progress == 0 and GameState.gold == cart.fare,
+		"Staying out beyond the knockback window cancels without taking money")
+	check.call(not raid.hud.exit_meter.visible,"Cancelling an exit also dismisses its timer")
 	raid.player.position = raid._power_pos
 	raid._try_interact_in_raid()
 	raid._refresh_survey()
@@ -135,6 +158,15 @@ static func run(host: Node, check: Callable) -> void:
 		"Seeing a closed container reveals neither its contents nor its stack count")
 	raid._try_interact_in_raid()
 	raid.loot_modal._process(5.0)
+	var bonus := stock.items.filter(func(item): return item.def_id=="relic_abyss_core")
+	check.call(bonus.size()==1 and stock.items.size()==3 and bonus[0].raid_count==1 and GameState.has_guide_hint("first_chest_gold"),
+		"The legacy first chest adds exactly one recoverable crystal alongside both ore stacks")
+	if not bonus.is_empty():
+		if not bonus[0].searched:
+			raid.loot_modal._collect_item(bonus[0])
+			raid.loot_modal._process(raid.loot_modal._search_dur+0.1)
+		raid.loot_modal._collect_item(bonus[0])
+		check.call(GameState.count_carried_item("relic_abyss_core")==1,"Search and take the real crystal for the altar")
 	stock.transfer_to(stock.items[0], GameState.backpack)
 	raid.loot_modal.close_modal()
 	raid._refresh_survey()
@@ -152,7 +184,6 @@ static func run(host: Node, check: Callable) -> void:
 	raid._refresh_survey()
 	check.call(_chest_pin(map, tile).is_empty(), "Taking the last stack removes its map marker")
 
-	GameState.backpack.add_item_auto("relic_abyss_core")
 	raid.player.position = altar.pos
 	raid._try_interact_in_raid()
 	raid._update_extractions_and_prompts(0.5)
@@ -175,7 +206,7 @@ static func run(host: Node, check: Callable) -> void:
 	host.add_child(raid)
 	map = raid.map_overlay
 	map.toggle_full_map()
-	check.call(not map._routes.ext_altar.ready and "守卫" in map._routes.ext_altar.detail
+	check.call(not map._routes.ext_altar.ready and "守坛骑士" in map._routes.ext_altar.detail
 		and not map._routes.values().any(func(site): return site.kind == "free_hatch")
 		and map._routes[map._guide_id].kind == "no_bag_hatch" and "卸背包" in map._guide_label.text,
 		"The deep survey removes free hatches, enforces the guardian and offers a marked pack-drop fallback to a broke miner")
@@ -193,6 +224,12 @@ static func run(host: Node, check: Callable) -> void:
 	raid._power_left = float(gate.duration) / GameState.get_extract_speed_mult()
 	raid.player.position = gate.pos
 	raid._try_interact_in_raid()
+	raid._power_left -= 0.1
+	raid._update_extractions_and_prompts(raid._power_left + 0.2)
+	check.call(not gate.active and raid.departure.is_empty(),"A long frame cannot use unpowered time to cross")
+	raid._power_left = float(gate.duration) / GameState.get_extract_speed_mult()
+	raid._try_interact_in_raid()
+	raid._on_player_damage_received(1,"test")
 	raid._update_extractions_and_prompts(raid._power_left + 0.02)
 	check.call(raid.departure == gate.name, "A crossing completed on the last powered frame succeeds across different frame lengths")
 	raid.player.position = raid.underground_camp.pos

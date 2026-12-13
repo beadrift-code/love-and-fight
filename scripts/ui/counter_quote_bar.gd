@@ -44,7 +44,7 @@ func present(title: String, copper := -1, note := "", speaker: Texture2D = null)
 	caption = title
 	amount = copper
 	detail = note
-	accessibility_name = title + " " + (GameState.format_money(copper) if copper >= 0 else "") + " " + note
+	accessibility_name = title + (" · " + GameState.format_money(copper) if copper >= 0 else "") + ("\n" + note if not note.is_empty() else "")
 	queue_redraw()
 
 

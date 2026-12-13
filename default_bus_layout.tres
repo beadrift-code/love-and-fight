@@ -1,21 +1,21 @@
-[gd_resource type="AudioBusLayout" format=3]
+[gd_resource type="AudioBusLayout" format=3 uid="uid://ng02b1h7r210"]
 
 [sub_resource type="AudioEffectHardLimiter" id="MasterLimiter"]
 ceiling_db = -1.0
 
 [sub_resource type="AudioEffectEQ6" id="FoleyBody"]
 band_db/32_hz = -3.0
-band_db/100_hz = 1.6
-band_db/320_hz = -1.8
-band_db/3200_hz = 2.4
+band_db/100_hz = 0.8
+band_db/320_hz = -2.0
+band_db/3200_hz = 1.5
 
 [sub_resource type="AudioEffectCompressor" id="FoleyDynamics"]
-threshold = -10.0
+threshold = -12.0
 ratio = 2.2
-gain = 3.2
-attack_us = 14000.0
-release_ms = 85.0
-mix = 0.78
+gain = 1.0
+attack_us = 5500.0
+release_ms = 95.0
+mix = 0.82
 
 [sub_resource type="AudioEffectEQ6" id="UiCrisp"]
 band_db/32_hz = -6.0
@@ -25,18 +25,41 @@ band_db/3200_hz = 2.0
 band_db/10000_hz = 1.2
 
 [resource]
-bus/0/name = &"Master"
 bus/0/effect/0/effect = SubResource("MasterLimiter")
 bus/0/effect/0/enabled = true
 bus/1/name = &"SFX"
+bus/1/solo = false
+bus/1/mute = false
+bus/1/bypass_fx = false
+bus/1/volume_db = 0.0
 bus/1/send = &"Master"
 bus/1/effect/0/effect = SubResource("FoleyBody")
 bus/1/effect/0/enabled = true
 bus/1/effect/1/effect = SubResource("FoleyDynamics")
 bus/1/effect/1/enabled = true
 bus/2/name = &"Music"
+bus/2/solo = false
+bus/2/mute = false
+bus/2/bypass_fx = false
+bus/2/volume_db = 0.0
 bus/2/send = &"Master"
 bus/3/name = &"UI"
+bus/3/solo = false
+bus/3/mute = false
+bus/3/bypass_fx = false
+bus/3/volume_db = 0.0
 bus/3/send = &"Master"
 bus/3/effect/0/effect = SubResource("UiCrisp")
 bus/3/effect/0/enabled = true
+bus/4/name = &"Signals"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = 0.0
+bus/4/send = &"Master"
+bus/5/name = &"Ambience"
+bus/5/solo = false
+bus/5/mute = false
+bus/5/bypass_fx = false
+bus/5/volume_db = 0.0
+bus/5/send = &"Master"

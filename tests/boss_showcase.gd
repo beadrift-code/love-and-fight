@@ -37,6 +37,13 @@ func _ready() -> void:
 		var boss := stage.boss
 		raid.player.position = stage.feet(stage.room_tiles.x*0.5-8)
 		hunter = raid.player
+		if OS.get_environment("LAF_BOSS_OVERLAP") == "1":
+			if not await _overlap(boss):
+				push_error("Missing overlap frame for " + kind)
+				AudioManager.quit_game(1)
+				return
+			await raid._switch_boss_space()
+			continue
 		var aim := InputEventMouseMotion.new()
 		aim.position = get_viewport().get_canvas_transform()*boss.global_position
 		get_viewport().push_input(aim,true)
@@ -70,6 +77,55 @@ func _ready() -> void:
 	await get_tree().process_frame
 	SaveSystem.delete_save()
 	AudioManager.quit_game()
+
+
+# Hold the same spot through the old body's exit, the first targeted hit
+# and the counter. Use the actual phase clock, never a fixed capture frame.
+func _overlap(boss: CaveEnemy) -> bool:
+	var kind := boss.kind
+	var fungal := kind == "mini_fungal_colossus"
+	var at := Vector2(boss.arena_bounds.get_center().x + (50.0 if fungal else 0.0), boss.arena_bounds.end.y)
+	hunter.position = at
+	hunter.velocity = Vector2.ZERO
+	boss.position = at
+	boss.velocity = Vector2.ZERO
+	boss.take_ballistic_hit(10000,0.0,6,Vector2.ZERO,false,false)
+	var frames := 0
+	for i in 650:
+		await get_tree().physics_frame
+		if not is_instance_valid(boss.arena_form): continue
+		var form := boss.arena_form
+		var shot := ""
+		match frames:
+			0:
+				if form.beat == 0 and form.elapsed >= 0.18: shot = "shell"
+			1:
+				if form.beat == 0 and form.elapsed >= 0.69: shot = "morph"
+			2:
+				if fungal:
+					if form.beat == form.Beat.ROOT_WARNING and form.elapsed >= 0.22: shot = "warning"
+				elif form.beat == form.Beat.WINDUP and form._move_index == 1 and form.elapsed >= 0.07:
+					shot = "warning"
+			3:
+				if fungal and form.beat == form.Beat.ROOT_SWEEP and form.elapsed >= 0.12:
+					shot = "impact"
+				elif not fungal and form.beat == form.Beat.ACTIVE and not form._marks.is_empty() and form._marks[0].fired:
+					shot = "impact"
+			4:
+				if form.opening_left() > 0.0 and form.elapsed >= 0.30:
+					hunter.position = form.core_near(hunter.position) + Vector2(0,19)
+					hunter.velocity = Vector2.ZERO
+					shot = "core"
+		if shot.is_empty(): continue
+		await RenderingServer.frame_post_draw
+		var frame := get_viewport().get_texture().get_image()
+		if frame.save_png(out.path_join(kind+"-"+shot+".png")) != OK: return false
+		frames += 1
+		if frames == 5:
+			await get_tree().create_timer(0.42).timeout
+			print("BOSS OVERLAP | ",kind," | ",frames," frames")
+			return true
+	return false
 
 
 # Direct only the setup. The production move planner, physics, camera and

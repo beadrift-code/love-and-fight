@@ -223,11 +223,20 @@ static func _skill_ballistics(host: Node, check: Callable) -> void:
 	arena.add_child(player)
 	var target := Vector2(120, -19)
 	var crossbow := ItemInstance.create("wpn_xbow_t3_repeat")
+	# Explicitly separate kit bonuses from the base shot and socket checks.
+	GameState.equip_slots.armor = null
 	GameState.equip_slots.primary = crossbow
 	GameState.primary_mag = {"count":8, "ammo_id":ItemDB.default_ammo(GameState.equip_slots.primary)}
 	WeaponBehaviors.perform_alt_skill(player, GameState.active_weapon_data(), target)
 	var bare := _last_shot(arena)
 	check.call(bare != null and roundi(bare.vel.length()) == 700 and is_equal_approx(bare.crit_chance, 0.32), "An unmodified pinning bolt keeps its native speed and critical chance")
+	GameState.equip_slots.armor = ItemInstance.create("arm_hunter_coat")
+	player._alt_skill_cd = 0.0
+	player._action_cd = 0.0
+	WeaponBehaviors.perform_alt_skill(player, GameState.active_weapon_data(), target)
+	var marked := _last_shot(arena)
+	check.call(marked!=null and marked!=bare and is_equal_approx(marked.crit_chance,.36),"Hunter coat increases the same skill by exactly four points")
+	GameState.equip_slots.armor = null
 	GameState.equip_slots.acc1 = ItemInstance.create("acc_ricochet_prism")
 	for weapon_id: String in ["wpn_xbow_t3_repeat", "wpn_sbow_t3_spider", "wpn_lbow_t3_silver"]:
 		var weapon := ItemInstance.create(weapon_id)
@@ -271,4 +280,3 @@ static func _skill_ballistics(host: Node, check: Callable) -> void:
 				check.call(arrow != null and roundi((arrow.vel - Vector2(42,0)).length()) == 888 and arrow.crit_chance == 1.0, "Full draw keeps its guaranteed critical and adds unscaled grappling momentum after bowstring velocity")
 	arena.free()
 	GameState.reset_new_game()
-

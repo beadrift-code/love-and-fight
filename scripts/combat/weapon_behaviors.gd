@@ -53,16 +53,15 @@ static func charge_threshold(subtype: String) -> float:
 
 ## 右键武器专属副技能路由（返回 true 表示已触发）
 static func perform_alt_skill(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -> bool:
-	if GameState.stamina < 12.0 or p.reload_timer > 0 or p._plunge_active: return false
+	if GameState.stamina < PlayerSide.Moves.ALT_COST or p.reload_timer > 0 or p._plunge_active: return false
 	if not _perform_alt(p,wdef,target_pos): return false
-	p.spend_stamina(12.0)
+	p.spend_stamina(PlayerSide.Moves.ALT_COST)
 	return true
 
 
 static func _perform_alt(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -> bool:
 	var wtype: String = str(wdef.get("wtype", "melee"))
 	var subtype: String = str(wdef.get("subtype", "sword"))
-	var armor_mult := float(wdef.get("skill_armor_mult",1.0))
 	var center: Vector2 = p.global_position + Vector2(0, -19)
 	if absf(target_pos.x - center.x) > 4.0:
 		p.facing = 1 if (target_pos.x - center.x) >= 0.0 else -1
@@ -71,7 +70,7 @@ static func _perform_alt(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -
 		aim_dir = Vector2(p.facing, 0)
 
 	if wtype == "melee" and subtype in ["sword","blade"]:
-		return p.try_parry(0.28 if subtype == "sword" else 0.23)
+		return p.try_parry(PlayerSide.Moves.parry_seconds(wdef))
 
 	if p._alt_skill_cd > 0.0 or p.roll_timer > 0.0 or p.med_timer > 0.0:
 		return false
@@ -104,8 +103,7 @@ static func _perform_alt(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, center + Vector2(p.facing * 10.0, 2.0), Vector2(p.facing, -0.35), 7, Color("#ffaa55"))
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), center + Vector2(p.facing * 8.0, 4.0), Vector2(p.facing, -0.1), 36.0, 0.42, "axe")
 			for e in p.get_tree().get_nodes_in_group("enemy"):
-				var e2d := e as Node2D
-				var dvec: Vector2 = e2d.global_position - p.global_position
+				var dvec := (e as CaveEnemy).melee_target(center) - center
 				if absf(dvec.y) < 34.0 and absf(dvec.x) <= 46.0 and signf(dvec.x if absf(dvec.x) > 2.0 else float(p.facing)) == float(p.facing):
 					if not p.can_reach_enemy(e): continue
 					if e.has_method("apply_poise_damage"):
@@ -132,7 +130,7 @@ static func _perform_alt(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -
 			if GameState.paired_shield() == null or other == null: return false
 			var partner := other.combat_definition()
 			var move := str(partner.subtype)
-			p._alt_skill_cd = 1.1
+			p._alt_skill_cd = float(wdef.get("bash_cooldown",1.1))
 			p._shield_guard_timer = 0.66
 			p._cancel_melee_swing()
 			p.begin_step(p.facing,52.0)
@@ -144,8 +142,8 @@ static func _perform_alt(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -
 				var offset: Vector2 = e.melee_target(center) - center
 				if offset.length() > (86 if move=="sword" else 70) or offset.dot(aim_dir)<-3: continue
 				if move == "blade": e.add_bleed_stacks(2)
-				var dmg := roundi(wdef.damage*0.65 + partner.damage*0.8)
-				e.take_combat_hit(dmg,partner.armor_dmg,partner.pen_level,aim_dir*240,false,true,55 if move=="mace" else 24,true,2.0,other)
+				var dmg := roundi((wdef.damage*0.65 + partner.damage*0.8) * p.attack_factor(subtype,GameState.get_accessory_modifiers()))
+				e.take_combat_hit(dmg,partner.armor_dmg,partner.pen_level,aim_dir*float(wdef.knockback),false,true,55 if move=="mace" else 24,true,2.0,other,{},WeaponVfx.Strike.GUARD,center)
 				p.notify_landed_hit("melee")
 			return true
 
@@ -178,7 +176,7 @@ static func _perform_alt(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -
 				else:
 					pull = Vector2(-signf(aim_dir.x)*clampf((reach-26)*3.4,0,330),-55)
 					hooked.apply_stun(0.36)
-				hooked.take_combat_hit(roundi(wdef.damage*0.95),wdef.armor_dmg*1.25,wdef.pen_level,pull,false,true,38.0,true,2.0)
+				hooked.take_combat_hit(roundi(wdef.damage*0.95*p.attack_factor(subtype,GameState.get_accessory_modifiers())),wdef.armor_dmg*1.25,wdef.pen_level,pull,false,true,38.0,true,2.0,null,{},WeaponVfx.Strike.LINK,center)
 				p.notify_landed_hit("melee")
 			return true
 
@@ -191,15 +189,14 @@ static func _perform_alt(p: PlayerSide, wdef: Dictionary, target_pos: Vector2) -
 			AtmosphereEngine.flash(p.get_parent(), center + Vector2(p.facing * 16.0, -8.0), Color("#68f2e8"), 54.0, 0.14)
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, center, Vector2(p.facing * 0.65, -0.75), 6, Color("#8ef6ff"))
 			WeaponVfx.spawn_slash(p.get_parent(), center, Vector2(p.facing * 0.65, -0.75).normalized(), 58.0, "spear", 1, true, int(wdef.get("rarity", 2)), true)
-			var base_sp: int = int(round(float(wdef.get("damage", 24)) * 0.90))
+			var base_sp := roundi(float(wdef.damage) * 0.90 * p.attack_factor(subtype,GameState.get_accessory_modifiers()))
 			for e in p.get_tree().get_nodes_in_group("enemy"):
-				var e2d := e as Node2D
-				var dv: Vector2 = (e2d.global_position + Vector2(0, -14)) - center
+				var dv := (e as CaveEnemy).melee_target(center,14.0) - center
 				if dv.length() <= 68.0 and signf(dv.x if absf(dv.x) > 4.0 else float(p.facing)) == float(p.facing):
 					if not p.can_reach_enemy(e): continue
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", base_sp, float(wdef.get("armor_dmg", 12.0)),
-							int(wdef.get("pen_level", 2)), Vector2(p.facing * 45.0, -230.0), false, true, 26.0, true, 3.0)
+							int(wdef.get("pen_level", 2)), Vector2(p.facing * 45.0, -230.0), false, true, 26.0, true, 3.0,null,{},WeaponVfx.Strike.POINT,center)
 					if e.has_method("apply_launch_airborne"):
 						e.call("apply_launch_airborne", 0.78, -235.0)
 					p.notify_landed_hit("melee")
@@ -245,7 +242,7 @@ static func _ranged_technique(p: PlayerSide, data: Dictionary, target: Vector2) 
 				pierce += 1
 				power = 1.25
 		"crossbow":
-			var focus := clampf(p._sight_time/PlayerSide.SIGHT_FULL,0.0,1.0)
+			var focus := clampf(p._sight_time/PlayerSide.Moves.sight_seconds(data),0.0,1.0)
 			power = lerpf(1.25,1.95,focus)
 			crit += lerpf(0.14,0.40,focus)
 			force = 275
@@ -263,12 +260,15 @@ static func _ranged_technique(p: PlayerSide, data: Dictionary, target: Vector2) 
 			if direction.y > 0.5 and p.velocity.y > 0:
 				p.velocity.y = -150
 				p.cushion_fall()
-			power = 1.45*float(data.get("pellets",1))/count
+			power = 1.45
 			force = 360
 			p.begin_step(-p.facing,44.0)
 			p._alt_skill_cd = p.weapon_recovery(1.35)
 			color = Color("#ff9063")
 			p.eject_spent_case(true)
+	var prepared := p.consume_reload_bonus()
+	var impact_power := power * float(data.pellets if count > 1 else 1) / count
+	impact_power *= p.attack_factor(family,GameState.get_accessory_modifiers()) * (1.3 if prepared else 1.0)
 	var spent := {"ammo":ammo,"spent":true,"found":found>0}
 	var tether := p.consume_tether_crit()
 	var speed := float(native.proj_speed)*(1.4 if family == "crossbow" else 1.0)
@@ -278,14 +278,15 @@ static func _ranged_technique(p: PlayerSide, data: Dictionary, target: Vector2) 
 	for i in count:
 		var ray := direction.rotated(lift + (i-2)*0.17 if count>1 else lift)
 		var projectile := Projectile.spawn(p.get_parent(),p.tile_world,muzzle,ray*speed,
-			maxi(1,roundi(data.damage*power)),force/count,color,true,bounces,pierce,false,
-			data.pen_level+GameState.get_extra_pen_bonus(),data.armor_dmg*power,minf(1,crit),data.gravity_scale)
+			maxi(1,roundi(data.damage*impact_power)),force/count,color,true,bounces,pierce,false,
+			data.pen_level+GameState.get_extra_pen_bonus()+int(prepared),data.armor_dmg*power/count,minf(1,crit),data.gravity_scale)
 		projectile.air_drag = data.air_drag
 		projectile.flight = Projectile.weapon_flight(family)
 		projectile.applies_mark = family in ["shortbow","matchlock"]
 		projectile.applies_powder = family in ["matchlock","handcannon"]
 		projectile.applies_wall_pin = family == "crossbow"
-		projectile.poise_dmg = 34.0 if count == 1 else 12.0
+		projectile.poise_dmg = (34.0 if count == 1 else 12.0) * float(data.get("poise_mult",1.0))
+		if i == count / 2: projectile.strike = WeaponVfx.strike_for(family,true)
 		projectile.apply_ranged_skill_gear(p,Vector2.ZERO,ammo,tether,found>0)
 		projectile.spent_round = spent
 	p.emit_weapon_noise(data)
@@ -316,9 +317,14 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 	var aim_dir: Vector2 = (target_pos - center).normalized()
 	if aim_dir.length_squared() < 0.01:
 		aim_dir = Vector2(p.facing, 0)
-	var base_dmg: float = float(wdef.get("damage", 22))
-	var armor_dmg: float = float(wdef.get("armor_dmg", 12.0))
-	var pen: int = int(wdef.get("pen_level", 1)) + GameState.get_extra_pen_bonus()
+	var mods := GameState.get_accessory_modifiers()
+	var base_dmg := float(wdef.damage) * p.attack_factor(subtype,mods)
+	var armor_dmg := float(wdef.armor_dmg)
+	var pen := int(wdef.pen_level) + GameState.get_extra_pen_bonus()
+	if wdef.wtype == "ranged" and p.consume_reload_bonus():
+		base_dmg *= 1.3
+		pen += 1
+	if wdef.wtype == "melee": armor_dmg *= 1.0 + float(mods.armor_dmg_bonus)
 	var hit_nodes: Array = []
 
 	match subtype:
@@ -335,16 +341,16 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, center, dash_vec.normalized(), 9, Color("#dfadff"))
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
-				var e2d := e as Node2D
-				var dx: float = e2d.global_position.x - p.global_position.x
-				if absf(e2d.global_position.y - p.global_position.y) < 34.0 and signf(dx) == signf(dash_vec.x) and absf(dx) <= 126.0:
+				var offset := (e as CaveEnemy).melee_target(center) - center
+				var dx := offset.x
+				if absf(offset.y) < 34.0 and signf(dx) == signf(dash_vec.x) and absf(dx) <= 126.0:
 					if not p.can_reach_enemy(e): continue
 					if e.has_method("add_bleed_stacks"):
 						e.call("add_bleed_stacks", 2)
 						if int(e.get("hp")) <= 0: continue
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 2.15)), armor_dmg * 1.3, pen + 1,
-							Vector2(signf(dash_vec.x) * 110.0, -60.0), true, true, 24.0, true, 3.5, null, {}, strike)
+							Vector2(signf(dash_vec.x) * 110.0, -60.0), true, true, 24.0, true, 3.5, null, {}, strike, center)
 						hit_nodes.append(e)
 			p.begin_step(dash_vec.x,94.0)
 			p._action_cd = 0.28
@@ -363,8 +369,7 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			p.begin_step(aim_dir.x,62.0)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
-				var e2d := e as Node2D
-				var to_e: Vector2 = (e2d.global_position + Vector2(0, -16)) - center
+				var to_e := (e as CaveEnemy).melee_target(center) - center
 				if to_e.length() <= reach_b and to_e.normalized().dot(aim_dir) > -0.15:
 					if not p.can_reach_enemy(e): continue
 					if e.has_method("add_bleed_stacks"):
@@ -372,7 +377,7 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 						if int(e.get("hp")) <= 0: continue
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.85)), armor_dmg * 1.35, pen + 1,
-							aim_dir * 210.0, true, true, 34.0, true, 4.4, null, {}, strike)
+							aim_dir * 210.0, true, true, 34.0, true, 4.4, null, {}, strike, center)
 						hit_nodes.append(e)
 			p._action_cd = 0.36
 
@@ -390,12 +395,12 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			Fx.directional_shake(p.get_tree(), aim_dir, 3.4, 0.10)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
-				var to_e2: Vector2 = ((e as Node2D).global_position + Vector2(0, -16)) - center
+				var to_e2: Vector2 = (e as CaveEnemy).melee_target(center) - center
 				if to_e2.length() <= reach_sw and to_e2.normalized().dot(aim_dir) > 0.35:
 					if not p.can_reach_enemy(e): continue
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.65)), armor_dmg * 1.4, pen + 1,
-							aim_dir * 230.0, true, true, 42.0, true, 3.8, null, {}, strike)
+							aim_dir * 230.0, true, true, 42.0, true, 3.8, null, {}, strike, center)
 						hit_nodes.append(e)
 			p._action_cd = 0.32
 
@@ -414,13 +419,13 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			Fx.directional_shake(p.get_tree(), Vector2(p.facing, 0.6).normalized(), 5.0, 0.14)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
-				var to_e3: Vector2 = ((e as Node2D).global_position + Vector2(0, -16)) - center
+				var to_e3: Vector2 = (e as CaveEnemy).melee_target(center) - center
 				if to_e3.length() <= reach_ax and to_e3.normalized().dot(aim_dir) > -0.1:
 					if not p.can_reach_enemy(e): continue
 					var low_bonus: float = 1.45 if (float(e.get("hp")) < float(e.get("max_hp")) * 0.4 or float(e.get("vulnerable_t")) > 0.0) else 1.0
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.90 * low_bonus)), armor_dmg * 1.6, pen + 1,
-							(aim_dir + Vector2(0, -0.3)).normalized() * 280.0, true, true, 58.0, true, 5.0, null, {}, strike)
+							(aim_dir + Vector2(0, -0.3)).normalized() * 280.0, true, true, 58.0, true, 5.0, null, {}, strike, center)
 						hit_nodes.append(e)
 			p._action_cd = 0.44
 
@@ -443,11 +448,11 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			Fx.directional_shake(p.get_tree(), Vector2(0, 1), 5.8, 0.16)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
-				if (e as Node2D).global_position.distance_to(shock_center) <= shock_radius:
+				if (e as CaveEnemy).melee_target(shock_center,0.0).distance_to(shock_center) <= shock_radius:
 					if not p.can_reach_enemy(e): continue
 					if e.has_method("take_combat_hit"):
 						e.call("take_combat_hit", int(round(base_dmg * 1.65)), armor_dmg * 2.4, pen + 1,
-							Vector2(p.facing * 110.0, -220.0), false, true, 68.0, true, 5.2, null, {}, strike)
+							Vector2(p.facing * 110.0, -220.0), false, true, 68.0, true, 5.2, null, {}, strike, center)
 						hit_nodes.append(e)
 					if e.has_method("apply_launch_airborne"):
 						e.call("apply_launch_airborne", 0.75, -230.0)
@@ -468,13 +473,13 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			Fx.directional_shake(p.get_tree(), rush_dir, 4.0, 0.12)
 			for e in p.get_tree().get_nodes_in_group("enemy"):
 				if not is_instance_valid(e) or int(e.get("hp")) <= 0: continue
-				var e2d := e as Node2D
-				var dx_s: float = e2d.global_position.x - p.global_position.x
-				if absf(e2d.global_position.y - p.global_position.y) < 34.0 and signf(dx_s) == c_dir and absf(dx_s) <= 134.0:
+				var offset := (e as CaveEnemy).melee_target(center) - center
+				var dx_s := offset.x
+				if absf(offset.y) < 34.0 and signf(dx_s) == c_dir and absf(dx_s) <= 134.0:
 					if not p.can_reach_enemy(e): continue
 					if e.has_method("take_combat_hit"):
 						var hres: Dictionary = e.call("take_combat_hit", int(round(base_dmg * 1.60)), armor_dmg * 1.35, pen + 1,
-							Vector2(c_dir * 260.0, -40.0), true, true, 38.0, true, 4.0, null, {}, strike)
+							Vector2(c_dir * 260.0, -40.0), true, true, 38.0, true, 4.0, null, {}, strike, center)
 						if not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
 							e.call("try_apply_wall_pin", c_dir, 1.60)
 						hit_nodes.append(e)
@@ -499,13 +504,16 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			AtmosphereEngine.flash(p.get_parent(), muzzle, Color("#6ee08a"), 54.0, 0.13)
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, muzzle, aim_dir, 6, Color("#8ef5a8"))
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 35.0, 0.0, subtype)
+			var volley_power := maxf(0.88,0.45*float(wdef.pellets))
+			var native := ItemDB.get_item(wdef.id)
 			for si in range(shots):
 				var ang_off: float = (float(si) - float(shots - 1) * 0.5) * 0.11 - 0.035 * absf(aim_dir.x) * signf(aim_dir.x)
-				var spr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(ang_off) * 480.0,
-					int(round(base_dmg * 0.88)), 85.0, Color("#6ee08a"), true, 0, 0, false, pen, armor_dmg, 0.25,
+				var spr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(ang_off) * (float(native.proj_speed)+20.0),
+					roundi(base_dmg * volley_power), 85.0, Color("#6ee08a"), true, 0, 0, false, pen, armor_dmg, maxf(0.25,native.crit_chance),
 					float(wdef.get("gravity_scale", 0.40)))
 				spr.air_drag = float(wdef.get("air_drag", 0.35))
 				spr.strike = strike
+				spr.poise_dmg = 9.0
 				spr.flight = Projectile.Flight.ARROW
 				spr.applies_mark = true
 				spr.apply_ranged_skill_gear(p, Vector2.ZERO, cartridge, tether, si < found)
@@ -535,13 +543,13 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			AtmosphereEngine.flash(p.get_parent(), muzzle, Color("#fae078"), 68.0, 0.16)
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, muzzle, aim_dir, 8, Color("#ffe89c"))
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 42.0, 0.22, subtype)
-			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(lb_lift) * 740.0,
+			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(lb_lift) * (float(ItemDB.get_item(wdef.id).proj_speed)+150.0),
 				int(round(base_dmg * 1.60 * float(lb_syn["dmg_mult"]))), 240.0, Color("#fae078"), true, 0,
-				int(wdef.get("pierce", 1)) + 2, false, pen + 1 + int(lb_syn["pen_bonus"]), armor_dmg * 1.5, 1.0, lb_grav, 0.0, 1.85)
+				int(wdef.get("pierce", 0)) + 2, false, pen + 1 + int(lb_syn["pen_bonus"]), armor_dmg * 1.5, 1.0, lb_grav, 0.0, 1.85)
 			lpr.air_drag = 0.18
 			lpr.strike = strike
 			lpr.flight = Projectile.Flight.ARROW
-			lpr.poise_dmg = 38.0
+			lpr.poise_dmg = 38.0 * float(wdef.get("poise_mult",1.0))
 			lpr.hitstop_dur = 0.052
 			lpr.shake_base = 3.6
 			lpr.apply_ranged_skill_gear(p, lb_syn.vel_add, cartridge, false, found > 0)
@@ -575,17 +583,17 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			if str(ml_syn["tag"]) != "":
 				CombatReadout.pop(p, &"combo")
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 46.0, 0.09, subtype, p.rig)
-			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir * 760.0,
+			var mpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir * (float(ItemDB.get_item(wdef.id).proj_speed)+120.0),
 				int(round(base_dmg * 1.38 * float(ml_syn["dmg_mult"]))), 300.0, Color("#fae078"), true, 0,
 				int(wdef.get("pierce", 0)) + 1, false, pen + 1 + int(ml_syn["pen_bonus"]), armor_dmg * 1.55, minf(1.0, 0.55 + float(ml_syn["crit_bonus"])), 0.09)
 			mpr.air_drag = 0.24
 			mpr.strike = strike
 			mpr.flight = Projectile.Flight.ROUND
 			mpr.applies_powder = true
-			mpr.poise_dmg = 48.0
+			mpr.poise_dmg = 48.0 * float(wdef.get("poise_mult",1.0))
 			mpr.hitstop_dur = 0.060
 			mpr.shake_base = 4.5
-			mpr.apply_ranged_skill_gear(p, ml_syn.vel_add, cartridge, false, found > 0)
+			mpr.apply_ranged_skill_gear(p, ml_syn.vel_add, cartridge, float(ml_syn.crit_bonus) >= 1.0, found > 0)
 			p.emit_weapon_noise(wdef)
 			p._action_cd = 0.46
 			return true
@@ -849,8 +857,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 
 	var hit_nodes: Array[Node] = []
 	for e in p.get_tree().get_nodes_in_group("enemy"):
-		var e2d := e as Node2D
-		var to_e: Vector2 = (e2d.global_position + Vector2(0, -16)) - center
+		var to_e := (e as CaveEnemy).melee_target(center) - center
 		var hit_r: float = float(e.get("hit_radius")) if e.get("hit_radius") != null else 16.0
 		var dot_ok: bool = (subtype == "flail") or (to_e.length() < 26.0) or (to_e.normalized().dot(aim_dir) > 0.05)
 		if to_e.length() <= reach + hit_r and dot_ok:
@@ -859,7 +866,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 			var fd: int = int(round(float(dmg) * dmg_m * (crit_mult if is_c else 1.0)))
 			var kvec: Vector2 = (to_e.normalized() if to_e.length() > 4.0 else aim_dir) * kb_v + Vector2(0.0, -65.0)
 			if e.has_method("take_combat_hit"):
-				e.call("take_combat_hit", fd, armor_dmg * 1.4, pen + 1, kvec, is_c, true, poise_v, true, 4.2)
+				e.call("take_combat_hit", fd, armor_dmg * 1.4, pen + 1, kvec, is_c, true, poise_v, true, 4.2,null,{},WeaponVfx.strike_for(subtype,true),center)
 			elif e.has_method("take_ballistic_hit"):
 				e.call("take_ballistic_hit", fd, armor_dmg * 1.4, pen + 1, kvec, is_c, true)
 			if stun_t > 0.0 and e.has_method("apply_stun"):

@@ -1,14 +1,10 @@
 """Build wearable and held atlases, with independent inventory art."""
 import json
+import subprocess
 from pathlib import Path
 from PIL import Image
-from . import armoury, held_illustrations, inventory_art, tailor
+from . import armoury, held_illustrations, inventory_art
 from .canvas import SPRITES, Canvas, strip, save, gem, INK, PARCH, BRASS, OAK, ICE
-
-if "." in __package__:
-    from ..build_hunter_art import STRIDES, OFFSETS, body_layer
-else:
-    from build_hunter_art import STRIDES, OFFSETS, body_layer
 
 TIERS = [
     ("#50444a","#927565","#d3ac82"), ("#3f5555","#788e83","#c3cbb0"),
@@ -68,39 +64,8 @@ def weapon_icon(pic,kind):
 
 
 def build_wardrobe():
-    # Keep the frame coordinates consumed by CharacterRig, including saved equipment rows.
-    sprites = Path(__file__).resolve().parents[2] / "assets/sprites/characters"
-    for slot, ids in ART["wear"].items():
-        atlas = Image.new("RGBA", (40*len(OFFSETS),48*len(ids)))
-        for row, identity in enumerate(ids):
-            pattern = tailor.WearPattern()
-            if slot == "helmet" and identity != "helm_leather":
-                tailor.helmet(pattern, identity, tailor.DRESS[slot][row])
-            elif slot == "armor" and identity != "arm_hunter_coat":
-                tailor.chest(pattern,row)
-            for i, (dx,dy) in enumerate(OFFSETS):
-                if identity in ("helm_leather","arm_hunter_coat"):
-                    cell = body_layer(i,3 if slot == "helmet" else 2)
-                elif slot == "legs":
-                    leg = tailor.WearPattern()
-                    tailor.legwear(leg,row,STRIDES[i])
-                    cell = leg.surface.im
-                else:
-                    cell = Image.new("RGBA",(40,48))
-                    cell.paste(pattern.surface.im,(2*dx,2*dy))
-                atlas.paste(cell,(40*i,48*row))
-        atlas.save(sprites / f"worn_{slot}.png")
-    strip([tailor.arm(row) for row in range(len(ART["wear"]["armor"]))]).save(sprites / "worn_sleeves.png")
-    for slot in ("bag","rig"):
-        atlas = Image.new("RGBA",(40*len(OFFSETS),6*48))
-        for tier in range(1,7):
-            pattern = tailor.WearPattern()
-            tailor.load_carriage(pattern,slot,tier)
-            for i,(dx,dy) in enumerate(OFFSETS):
-                cell = Image.new("RGBA",(40,48))
-                cell.paste(pattern.surface.im,(2*dx,2*dy))
-                atlas.paste(cell,(i*40,(tier-1)*48))
-        atlas.save(sprites / f"worn_{slot}.png")
+    # The legacy and guild outfits now share the same cut and joint definitions.
+    subprocess.run(["node", str(Path(__file__).with_name("guild.mjs")), "--wear-only"], check=True)
 
 
 def build():

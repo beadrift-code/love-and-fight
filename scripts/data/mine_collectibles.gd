@@ -10,7 +10,7 @@ const SOURCES := {
 const LEGACY_SOURCES := {
 	"ore_copper": "浅层铜矿脉", "ore_iron": "矿道铁矿脉", "ore_mithril": "秘银矿脉",
 	"ore_gold": "深层金矿脉", "ore_bloodstone": "深渊血晶矿脉",
-	"relic_chalice": "精英守卫的战利品袋", "relic_idol": "宝箱怪或菌窟腐化巨像",
+	"relic_chalice": "精英守卫的战利品袋", "relic_idol": "宝箱怪或菌窟的腐菌巨像",
 	"relic_abyss_core": "守坛骑士的战利品袋", "relic_painting": "猩红大公爵的战利品",
 	"relic_heart_of_moon": "守坛骑士的战利品"
 }
@@ -65,7 +65,7 @@ const FINDS := [
 	["tea_strainer", "银丝茶漏", 2, Vector2i.ONE, 2, 0.09, 32, "antique", "cellar",
 		"细丝编成的小漏斗恰好架在酒盏上。管家用它滤除香料酒里的丁香，盘口因此泛红。"],
 	["dose_spoon", "分厘药匙", 2, Vector2i.ONE, 2, 0.05, 24, "civil", "medical",
-		"两头匙碗一大一小，柄上刻着医师的剂量线。露娜还记得学徒配药时要把粉刮平。"],
+		"柄上的刻度磨花了。露娜还记得先生用指背把匙里的粉轻轻刮平。"],
 	["pump_gauge", "排水泵压力表", 3, Vector2i(1,2), 1, 0.62, 78, "ore", "tools",
 		"红针停在警戒线上，螺纹里卡着黑泥。抽水房失守时，值班机匠只来得及拧下这块表。"],
 	["chem_retort", "曲颈蒸馏甑", 3, Vector2i(2,1), 1, 0.38, 92, "civil", "medical",
@@ -138,7 +138,7 @@ static func index_chests(items: Dictionary) -> void:
 static func chest_source(category: String, title: String) -> String:
 	match title:
 		"浅层更衣柜": return "locker"
-		"红卡封存密库": return "vault"
+		"红卡封存密库", "始祖密室宝箱": return "vault"
 		"铁箍工具匣": return "tools"
 		"旧军械弹药箱": return "armory"
 		"炼金药剂木柜": return "medical"

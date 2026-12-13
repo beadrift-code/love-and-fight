@@ -71,7 +71,7 @@ static func delivery_plan(warehouse: GridInventory, item: ItemInstance, quantity
 	for place in places: left -= int(place.count)
 	if left > 0:
 		var room := warehouse.capacity_for_stack(item.def_id,left,item.insured,item)
-		if room > 0: places.append({"uid":0,"place":"宅邸仓库","count":room})
+		if room > 0: places.append({"uid":0,"place":"庄园仓库","count":room})
 	return places
 
 

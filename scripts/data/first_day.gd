@@ -6,15 +6,16 @@ const SEED := 202699
 const CORE := "relic_abyss_core"
 const EGG := "find_frostcellar_egg"
 const OPENING := 384
-const BUDGETS := [542,710,320,280,345,310]
+const BUDGETS := [640,800,320,280,345,310]
+const COMPETITION := [384,468,545,620]
 const OFFER := 28
 const EGG_MARKS := ["一线蓝釉","袖珍铰链","椭圆底托"]
 const EGG_SITES := [Vector2(.48,.27),Vector2(.72,.55),Vector2(.48,.83)]
 const STAGES := ["briefing", "rescue", "reunion", "tax", "auction", "receipt", "visitor", "reveal", "done"]
 const OBJECTIVES := {
 	"briefing":"听巴林报信", "rescue":"去东边竖井找薇薇安", "reunion":"与薇薇安交谈",
-	"tax":"听管家交代税期", "auction":"去楼上拍卖行拍卖封渊晶核", "receipt":"收起首拍结算单",
-	"visitor":"去楼下回收小屋见鉴定师", "reveal":"查看首单藏品",
+	"tax":"听管家交代税期", "auction":"上楼拍卖封渊晶核", "receipt":"收起首拍结算单",
+	"visitor":"到楼下回收小屋见鉴定师", "reveal":"查看首单藏品",
 }
 
 
@@ -96,7 +97,9 @@ static func finish_dialogue(expected: String) -> bool:
 			advance("tax")
 		"tax": advance("auction")
 		"receipt": advance("visitor")
-		"reveal": advance("done")
+		"reveal":
+			GameState.guide_state.story.porter_day = GameState.day
+			advance("done")
 		_: return false
 	if not SaveSystem.save_game():
 		GameState.load_save_dict(before)
@@ -125,19 +128,20 @@ static func dialogue() -> Array[Dictionary]:
 	var pages: Array[Dictionary] = []
 	match stage():
 		"briefing":
-			pages.append({"title":"数日后", "speaker":"鸦巢 · 第 1 日", "text":"雨夜借宿的薇薇安，三天前独自下了矿。"})
-			for words in ["领主，薇薇安女士从东边竖井下去，已经三天多没回来了。\n井底的人说，撤离闸那头还有灯亮着。",
-					"这身家伙先拿去。按住 Ctrl，把包里的铜罩拖进空槽。",
-					"背包下面那只小箱是你随身带的。值钱的小件拖进去，\n就算没撤出来也能保住。东边的竖井还开着，快去吧。"]:
+			pages.append({"title":"东井的灯", "speaker":"鸦巢 · 第 1 日", "text":"薇薇安下井，已经三天了。"})
+			for words in ["领主，东井口有薇薇安留下的玫瑰。\n昨晚，旧测站的撤离闸那头还有灯亮着。",
+					"行囊里有件哑铜消声罩。带上吧，别惊动井下的东西。",
+					"贵重的小件放进随身安全箱，没撤出来也能保住。\n顺着玫瑰记号走，带她回家。"]:
 				pages.append({"title":"东井的灯", "speaker":"巴林 · 老铁匠","portrait":"res://assets/sprites/portraits/market_merchants.png",
 					"square":true,"format":"dialogue","text":words})
-			pages.back().next = "查看行囊"
+			pages.back().next = "去东井" if GameState.guide_state.dismissed else "查看行囊"
 		"reunion":
 			pages.append({"title":"门廊重逢","speaker":"薇薇安","color":"#ed99ac","format":"dialogue",
-				"portrait":ItemDB.get_girl("vivian").portrait,"text":"你居然沿着那些记号找到了我。……这份人情，我会记着。","next":"回应"})
+				"portrait":ItemDB.get_girl("vivian").portrait,"text":"我就知道……你会来的。\n井下黑成那样……你真认出了我留下的玫瑰？","next":"回应"})
+			pages.append({"title":"门廊重逢","speaker":"领主","format":"dialogue",
+				"text":"最后一朵旁边，灯还亮着。走吧，门还给你留着。","next":"继续"})
 		"tax":
-			pages.append({"title":"门廊重逢","rose":true,"speaker":"薇薇安   好感 +%d" % int(GameState.guide_state.story.gain),
-				"portrait":ItemDB.get_girl("vivian").portrait,"color":"#ed99ac","format":"dialogue",
-				"text":"相处和选择会改变好感。可以在人物页查看她的心意。","next":"听管家汇报"})
+			pages.append({"title":"契约","rose":true,"speaker":"主契约生效 · 薇薇安好感 +%d" % int(GameState.guide_state.story.gain),
+				"format":"dialogue","text":"下次入井，可在空中再跳一次。\n交谈或赠礼可提升好感。数值在姓名旁。","next":"听管家汇报"})
 		_: return []
 	return pages

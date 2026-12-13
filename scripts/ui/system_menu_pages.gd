@@ -7,6 +7,7 @@ var tabs: Array[Button] = []
 var sliders := {}
 var readings := {}
 var settings_open := false
+var _languages := {}
 var _resolution: OptionButton
 var _drag_channel := ""
 
@@ -29,7 +30,7 @@ func build(front_caption: String) -> void:
 		button.button_pressed = tabs.is_empty()
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 22
-		InventorySkin.menu_caption(button)
+		InventorySkin.style_tab(button,tabs.is_empty())
 		button.pressed.connect(set_page.bind(not tabs.is_empty()))
 		tabs.append(button)
 	InventorySkin.rule(self)
@@ -49,6 +50,7 @@ func set_page(to_settings: bool, audible := true) -> void:
 		AudioManager.save_volumes()
 		_drag_channel = ""
 	settings_open = to_settings
+	for i in tabs.size(): InventorySkin.style_tab(tabs[i],i==int(to_settings))
 	tabs[0].set_pressed_no_signal(not to_settings)
 	tabs[1].set_pressed_no_signal(to_settings)
 	actions.visible = not to_settings
@@ -56,6 +58,8 @@ func set_page(to_settings: bool, audible := true) -> void:
 	if to_settings:
 		refresh_volumes()
 		_refresh_display()
+		for key: String in ["reduce_shake","reduce_flash"]:
+			_sync_switch(key)
 	if changed and audible:
 		AudioManager.play_sfx("sfx_page",-6.0,0.045)
 		tabs[int(to_settings)].grab_focus()
@@ -128,8 +132,10 @@ func _add_display_row() -> void:
 	_resolution.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_resolution.custom_minimum_size.y = 22
 	_resolution.accessibility_name = caption.text
-	_resolution.tooltip_text = "F11 切换 720p / 1080p。编辑器内运行请在游戏视图关闭「下次运行时嵌入游戏」。"
+	_resolution.tooltip_text = "按 F11 切换 720p 和 1080p。"
 	InventorySkin.menu_caption(_resolution)
+	InventorySkin.Chrome.key(_resolution)
+	InventorySkin.style_item_menu(_resolution.get_popup(),InventorySkin.WELL,InventorySkin.LINE,InventorySkin.GOLD)
 	for size: Vector2i in UiFeedback.WINDOW_SIZES:
 		_resolution.add_item("%d × %d" % [size.x,size.y])
 	line.add_child(_resolution)
@@ -148,9 +154,29 @@ func _refresh_display() -> void:
 		_resolution.text = "%d × %d" % [get_window().size.x,get_window().size.y]
 
 
+func _sync_switch(key: String) -> void:
+	var button := settings.find_child(key,true,false) as Button
+	var on := bool(AudioManager.get(key))
+	button.set_pressed_no_signal(on)
+	button.icon=InventorySkin.Chrome.icon("switch_on" if on else "switch_off")
+
+
 func _add_language_row() -> void:
 	var block := InventorySkin.column(settings, 4)
-	var label := InventorySkin.label(block, "语言")
+	var options := InventorySkin.row(block,4)
+	var label := InventorySkin.label(options, "战斗演出")
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for key: String in ["reduce_shake","reduce_flash"]:
+		var button := InventorySkin.action(options,"减震" if key=="reduce_shake" else "弱闪",func():
+			AudioManager.set(key,not bool(AudioManager.get(key)))
+			_sync_switch(key)
+			AudioManager.save_volumes())
+		button.name = key
+		button.tooltip_text = "减轻画面震动" if key == "reduce_shake" else "降低闪光亮度"
+		InventorySkin.menu_caption(button)
+		button.custom_minimum_size = Vector2(60,20)
+		button.toggle_mode = true
+		_sync_switch(key)
 	InventorySkin.menu_caption(label)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -158,7 +184,6 @@ func _add_language_row() -> void:
 	grid.add_theme_constant_override("v_separation", 4)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	block.add_child(grid)
-	var btns: Dictionary = {}
 	for pair in [["zh", "简体中文"], ["zh_tw", "繁體中文"], ["en", "English"], ["ja", "日本語"]]:
 		var code: String = pair[0]
 		var title: String = pair[1]
@@ -166,17 +191,24 @@ func _add_language_row() -> void:
 		b.toggle_mode = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 20
-		b.set_pressed_no_signal(Loc.lang == code)
-		btns[code] = b
-	Loc.language_changed.connect(func(l: String):
-		for code in btns.keys():
-			var btn: Button = btns[code]
-			if is_instance_valid(btn):
-				btn.set_pressed_no_signal(l == code))
+		b.name="Language_"+code
+		InventorySkin.menu_caption(b)
+		_languages[code]=b
+	_show_language(Loc.lang)
+	Loc.language_changed.connect(_show_language)
+
+
+func _show_language(active: String) -> void:
+	for code: String in _languages:
+		var button: Button=_languages[code]
+		button.set_pressed_no_signal(active==code)
+		button.icon=InventorySkin.Chrome.icon("check") if active==code else null
 
 
 func _pick_lang(target: String) -> void:
-	Loc.set_language(target)
+	# A second press on the current language does not emit language_changed.
+	if target==Loc.lang: _show_language(target)
+	else: Loc.set_language(target)
 	AudioManager.play_sfx("sfx_ui_click", -7.0, 0.04)
 
 

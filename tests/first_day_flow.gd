@@ -11,8 +11,10 @@ func check(ok: bool, message: String) -> void:
 
 func _ready() -> void:
 	await get_tree().process_frame
-	SaveSystem.save_path = "user://first_day_%d.json" % OS.get_process_id()
+	var campaign := OS.get_environment("LAF_CAMPAIGN_DIR")
+	SaveSystem.save_path = "user://first_day_%d.json" % OS.get_process_id() if campaign.is_empty() else campaign.path_join("campaign.json")
 	var path := SaveSystem.save_path
+	if not campaign.is_empty(): seed(460541)
 	GameState.reset_new_game()
 	var legacy := GameState.to_save_dict()
 	FirstDay.start()
@@ -41,7 +43,7 @@ func _ready() -> void:
 	tree.change_scene_to_file("res://scenes/ui/main_menu.tscn")
 	await tree.scene_changed
 	var menu := tree.current_scene
-	check(menu._first.text == "新的领地","fresh menu")
+	check(Loc.t(menu._first.text) == Loc.t("新的领地"),"fresh menu")
 	menu._first.pressed.emit()
 	await tree.scene_changed
 	var home := tree.current_scene as HomesteadScene
@@ -191,7 +193,7 @@ func _ready() -> void:
 		if home.story_modal.visible: break
 		await get_tree().process_frame
 	check(home._steward.frame == 5 and home.story_modal.visible,"handover")
-	check(home.story_modal._speaker_lbl.text=="领主" and not home.story_modal._accounts.visible,"dialogue before tax")
+	check(Loc.t(home.story_modal._speaker_lbl.text)==Loc.t("领主") and not home.story_modal._accounts.visible,"dialogue before tax")
 	home.story_modal._advance()
 	check(home._steward.texture.get_size()==Vector2(300,54) and home.story_modal._portrait_atlas.region.size==Vector2(104,104),"steward assets")
 	await capture("steward_talk")
@@ -230,14 +232,21 @@ func _ready() -> void:
 	home.queue_free()
 	await get_tree().process_frame
 	await _business()
-	SaveSystem.delete_save()
+	if campaign.is_empty(): SaveSystem.delete_save()
+	else:
+		check(SaveSystem.load_game() and GameState.day==2 and FirstDay.stage()=="done" and GameState.gold==1597,"Cold campaign handoff")
+		print("STORY HANDOFF | ",GameState.day," | ",GameState.gold," | ",GameState.business.profit)
 	print("FIRST DAY: %d failures" % failures)
 	AudioManager.quit_game(1 if failures else 0)
 
 
 func _business() -> void:
+	if not OS.get_environment("LAF_CAMPAIGN_DIR").is_empty():
+		# Match the queue and purses between strategies, vary them between maps.
+		var sample := maxi(1, int(OS.get_environment("LAF_COUNTER_SERIES")))
+		GameState.patron_seed = 104729*sample
 	var checkpoint := GameState.to_save_dict()
-	for choice in [[0.0,362],[0.10,399],[0.25,454]]:
+	for choice in [[0.0,587],[0.10,645],[0.25,734]]:
 		GameState.load_save_dict(checkpoint)
 		var starting := GameState.gold
 		var lots := EstateBusiness.lots()
@@ -245,7 +254,9 @@ func _business() -> void:
 		check(EstateBusiness.start_lot(lots[0],384).is_empty(),"start special sale")
 		check(EstateBusiness.record_bid().is_empty(),"first offer")
 		check(SaveSystem.load_game() and int(EstateBusiness.last_real_bid(EstateBusiness.auction()).amount)==384,"restore bid")
-		check(not EstateBusiness.record_bid().is_empty(),"waiting never raises a bid")
+		for amount in [468,545,620]:
+			check(EstateBusiness.record_bid().is_empty() and int(EstateBusiness.last_real_bid(EstateBusiness.auction()).amount)==amount,"Collector rivalry")
+		check(not EstateBusiness.record_bid().is_empty(),"waiting never spends a player raise")
 		if choice[0]>0:
 			check(EstateBusiness.shill_bid(choice[0]).accepted,"collector")
 		check(EstateBusiness.settle_lot().is_empty(),"hammer")
@@ -267,10 +278,11 @@ func _business() -> void:
 	for i in 32:
 		hall._process(4)
 		if hall.phase==AuctionModal.Phase.DECIDE: break
-	check(hall.phase==AuctionModal.Phase.DECIDE and hall.offer==384,"hammer decision")
+	check(hall.phase==AuctionModal.Phase.DECIDE and hall.offer==620,"hammer decision")
 	check("首拍保底" in hall._props.secondary and "号喊价" in hall._props.price_line and not hall._slip.visible,"first bid shows protection and paddle without a portrait")
 	await capture("decision")
-	for expected in [480,600]:
+	check(hall._ledger.is_visible_in_tree() and hall._ledger.entries.size()==4,"Anonymous bid history")
+	for expected in [775]:
 		hall._shill(0.25)
 		for i in 5:
 			hall._process(4)
@@ -278,7 +290,7 @@ func _business() -> void:
 		check(hall.offer==expected and hall._shill25.visible,"a real counteroffer requires a fresh decision")
 	await capture("raise")
 	hall._shill(0.25)
-	check(hall.offer==600 and not hall._shill25.visible and FirstDay.stage()=="auction","tutorial protects the last offer")
+	check(hall.offer==775 and not hall._shill25.visible and FirstDay.stage()=="auction","tutorial protects the last offer")
 	check(SaveSystem.load_game() and EstateBusiness.raises_left(EstateBusiness.auction())==0,"declined call survives reload")
 	hall._activate()
 	check(hall._props.hammer == 0 and not hall._props.sold and not hall._ledger.settled and hall._props.expression()==hall._props.HostPose.CALL,"hammer armed only on successful sale")
@@ -302,6 +314,11 @@ func _business() -> void:
 	shop._decline()
 	shop._activate()
 	shop._process(4)
+	shop._toggle_observation()
+	shop._card.examine(shop._card._site(0))
+	shop._card._process(1.0)
+	check(shop._card.found.size()==1 and shop._card.unknown and not shop._evidence.visible,"Free observation keeps the fixed first price")
+	await capture("free_lens")
 	shop._toggle_lens()
 	var unopened_gold := GameState.gold
 	check(shop._junior.visible and shop._senior.visible and not shop._card.revealed,"optional appraisal with both prices")
@@ -344,10 +361,9 @@ func _business() -> void:
 	shop._close_day_report()
 	check(SaveSystem.load_game() and FirstDay.stage()=="done" and GameState.current_guide_step_id()=="","complete")
 	check(EstateBusiness.next_visitor().is_empty() and int(EstateBusiness.visitor().number)==2,"ordinary visitors")
-	var projected := GameState.gold + 882 - EstateBusiness.current_tax_target(882-28)
-	# 600 accepted, 30 commission, 2 opening. After reselling the egg,
-	# the first season owes 1500 + floor((568 + 854) * .15).
-	check(projected==159 and EstateBusiness.current_tax_target(882-28)==1713,"first resale includes incremental tax")
+	var projected := GameState.gold + 441 - EstateBusiness.current_tax_target(441-28)
+	# 775 less 39 commission and 2 opening. The local trader offers half at level one.
+	check(projected==-75 and EstateBusiness.current_tax_target(441-28)==1672,"first resale includes incremental tax")
 	for item in GameState.stash.items.duplicate():
 		if item.def_id != FirstDay.EGG: continue
 		var quote := EstateBuyback.quote("furniture",0,item.uid)

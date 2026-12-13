@@ -33,9 +33,9 @@ func _ready() -> void:
 func present_first_sale(a: Dictionary) -> void:
 	var slip: Dictionary = a.settlement
 	_begin("灰鸦拍卖行 · 封渊晶核",int(a.day))
-	_headline("落槌净入账",int(slip.cash),"慧眼识珍",false,"")
+	_headline("钱袋净变化",int(slip.cash)-int(slip.opening)-int(slip.old_debt),"慧眼识珍",false,"")
 	_result_line("成交价",GameState.format_money(slip.price),"佣金 " + GameState.format_money(slip.fee))
-	_result_line("钱袋净变化",_signed(int(slip.cash)-int(slip.opening)-int(slip.old_debt)),"开场净支 " + GameState.format_money(slip.opening))
+	_result_line("落槌净入账",_signed(int(slip.cash)),"开场净支 " + GameState.format_money(slip.opening))
 	_finish("")
 
 
@@ -46,15 +46,17 @@ func present_first_purchase(v: Dictionary) -> void:
 	var art := InventorySkin.picture(mount,InventorySkin.item_preview(v.id),Vector2(76,96))
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var detail := InventorySkin.column(row,5)
+	detail.custom_minimum_size.x = 366
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	CounterSkin.label(detail,ItemDB.get_item(v.id).name,CounterSkin.RUBRIC).add_theme_font_size_override("font_size",18)
-	CounterSkin.label(detail,"蛋壳里藏着旧冰窖的袖珍模型。",CounterSkin.INK)
+	CounterSkin.label(detail,"壳里藏着一座空酒窖。转动底座，小门就开了。",CounterSkin.INK).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var quote := GameState.merchant_buyback_price(v.id,"furniture")
 	var paid := int(v.offer)+int(v.get("expert_fee",0))
 	CounterSkin.label(detail,"总支出 %s　基础估值 %s" % [GameState.format_money(paid),GameState.format_money(v.worth)],CounterSkin.INK)
-	CounterSkin.label(detail,"家具商回收 %s · 日结按最高报价计" % GameState.format_money(quote),CounterSkin.RUBRIC)
+	CounterSkin.label(detail,"家具商回收 %s · 陈列可为薇薇安的房间加 10 舒适度" % GameState.format_money(quote),CounterSkin.RUBRIC).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var remaining := GameState.gold + quote - EstateBusiness.current_tax_target(quote - int(v.offer))
 	var outcome := "可余" if remaining >= 0 else "尚缺"
-	CounterSkin.label(detail,"若现在卖出，预留税款后%s %s" % [outcome,GameState.format_money(absi(remaining))],CounterSkin.INK)
+	CounterSkin.label(detail,"若现在卖出，预留税款后%s %s" % [outcome,GameState.format_money(absi(remaining))],CounterSkin.INK).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_headline("基础差价（未变现）",int(v.worth)-paid,"捡漏",true,"")
 	_finish("")
 	_close.text = "收起藏品卡"
@@ -117,11 +119,8 @@ func _headline(caption: String, amount: int, verdict: String, gatehouse: bool, m
 	var stamp := InventorySkin.picture(_stamp,CounterSkin.seal(gatehouse),Vector2(26,29))
 	stamp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var words := CounterSkin.label(_stamp,verdict,CounterSkin.RUBRIC)
-	words.add_theme_font_size_override("font_size",24)
-	words.accessibility_name = "本场评语 · " + verdict
-	slot.custom_minimum_size = _stamp.get_combined_minimum_size()
-	_stamp.size = slot.custom_minimum_size
-	_stamp.pivot_offset = (_stamp.size * Vector2(0.5,1)).round()
+	words.accessibility_name = "本场评语 · %s" % verdict
+	Reveal.reserve_stamp(slot, _stamp, words, verdict, 150)
 	_stamp.modulate.a = 0.0
 
 

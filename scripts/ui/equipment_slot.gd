@@ -1,6 +1,8 @@
 class_name EquipmentSlot
 extends BaseButton
 
+const GearUI := preload("res://scripts/ui/gear_ui.gd")
+
 signal unequip_requested(key: String)
 signal part_transfer_requested(item: ItemInstance)
 signal fitting_finished(message: String, ok: bool)
@@ -14,6 +16,24 @@ var fitting_context := ""
 var open_weapon_page: Callable
 var _mouse_press := false
 var _mark: AtlasTexture
+
+
+func _ready() -> void:
+	add_to_group(&"inventory_drop_slot")
+
+
+func drop_rect() -> Rect2:
+	return get_global_rect()
+
+
+func preview_accepts(carried: ItemInstance) -> bool:
+	if not accepts(carried) or TarkovGridView.drag_state.has("socket_weapon"): return false
+	if not GearCraft.PARTS.has(carried.def_id): return true
+	return TarkovGridView.install_held_part(item,stash_access,true).ok
+
+
+func is_replacement(carried: ItemInstance) -> bool:
+	return item!=null and GearCraft.PARTS.has(carried.def_id) and item.sockets.has(GearCraft.PARTS[carried.def_id][1])
 
 
 func configure(slot_key: String, title: String) -> void:
@@ -47,20 +67,25 @@ func _draw() -> void:
 	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
 	var travel := Vector2.DOWN if down else Vector2.ZERO
 	if item == null:
-		InventorySkin.slot(self,box,InventorySkin.TILE.lightened(0.055) if hovered else InventorySkin.TILE)
+		InventorySkin.slot(self,box,GearUI.SLOT.lightened(0.055) if hovered else GearUI.SLOT)
 		draw_texture_rect(_mark,Rect2(((size-Vector2(16,16))/2).round() + travel,Vector2(16,16)),false,Color("#787084"))
 	else:
 		InventorySkin.item_slot(self,box,item)
-		InventorySkin.draw_item(self,item.def_id,Rect2(box.position + travel, box.size).grow(-2))
+		var frame := Rect2(box.position + travel,box.size).grow(-3)
+		var art := InventorySkin.item_preview(item.def_id)
+		if art != null and key in ["primary","secondary","helmet","armor","legs"]:
+			InventorySkin.draw_icon(self,art,frame,false,Color.WHITE,2.0)
+		else:
+			InventorySkin.draw_item(self,item.def_id,frame)
 		InventorySkin.condition_bar(self,box,item)
 		if item.insured:
-			draw_rect(Rect2(size.x-6,3,3,3),InventorySkin.SAFE)
-			draw_rect(Rect2(size.x-5,6,1,1),InventorySkin.SAFE)
+			draw_rect(Rect2(size.x-6,size.y-10,3,3),InventorySkin.SAFE)
+			draw_rect(Rect2(size.x-5,size.y-7,1,1),InventorySkin.SAFE)
 	if hovered:
 		var highlight := InventorySkin.GOLD
 		if not TarkovGridView.drag_state.is_empty():
 			var carried: ItemInstance = TarkovGridView.drag_state.inst
-			highlight = InventorySkin.SAFE if accepts(carried) else InventorySkin.DANGER
+			highlight = InventorySkin.SAFE if preview_accepts(carried) else InventorySkin.DANGER
 		InventorySkin.corners(self,box.grow(-1 if down else 0),highlight)
 
 

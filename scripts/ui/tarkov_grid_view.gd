@@ -1,5 +1,8 @@
 class_name TarkovGridView
 extends Control
+
+const Feedback := preload("res://scripts/ui/slot_feedback.gd")
+const GearUI := preload("res://scripts/ui/gear_ui.gd")
 ## Click to pick up/place. While held, the source cells stay reserved until a move commits.
 
 signal case_open_requested(item: ItemInstance)
@@ -30,6 +33,9 @@ var _reveal_uid := -1
 var _reveal_time := 0.0
 var _hover_cell := Vector2i(-1,-1)
 var _marked_item: ItemInstance
+var _was_dragging := false
+var _seen := {}
+var _arrivals := {}
 var _unknown := InventorySkin.symbol("sealed")
 
 
@@ -58,16 +64,27 @@ static func rotate_active_drag() -> bool:
 	return true
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_arrivals.clear()
+		_reveal_time = 0.0
+
+
 func _exit_tree() -> void:
 	if drag_state.get("source_view") == self: drag_state.clear()
 
 
 func bind_inventory(inv: GridInventory, target: GridInventory = null, cell := 18) -> void:
 	if inventory != inv:
-		if inventory != null and inventory.changed.is_connected(queue_redraw):
-			inventory.changed.disconnect(queue_redraw)
+		if inventory != null and inventory.changed.is_connected(_inventory_changed):
+			inventory.changed.disconnect(_inventory_changed)
 		inventory = inv
-		if inventory != null: inventory.changed.connect(queue_redraw)
+		_arrivals.clear()
+		_reveal_time = 0.0
+		_seen.clear()
+		if inventory != null:
+			inventory.changed.connect(_inventory_changed)
+			_observe(false)
 	quick_target_inv = target
 	cell_px = cell
 	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -76,6 +93,27 @@ func bind_inventory(inv: GridInventory, target: GridInventory = null, cell := 18
 	custom_minimum_size = Vector2(inv.cols*cell+2,inv.rows*cell+2) if inv != null else Vector2.ZERO
 	size = custom_minimum_size
 	reset_hover()
+
+
+func _inventory_changed() -> void:
+	# A merge can change a different UID from the one that was picked up.
+	if not drag_state.is_empty(): drag_state.erase("predictions")
+	_observe(is_visible_in_tree())
+	queue_redraw()
+
+
+func _observe(animate: bool) -> void:
+	var next := {}
+	for it in inventory.items:
+		if not it.searched: continue
+		var stamp := Vector3i(it.gx,it.gy,it.count)
+		next[it.uid] = stamp
+		# A discovery has its own quality-coloured sweep, not a second pickup flash.
+		if not animate or (it.uid==_reveal_uid and _reveal_time>0.0): continue
+		var before: Vector3i = _seen.get(it.uid,Vector3i(-1,-1,0))
+		if stamp.z>before.z or (drag_state.get("inst")==it and stamp!=before):
+			_arrivals[it.uid] = .48
+	_seen = next
 
 
 func reset_hover() -> void:
@@ -137,9 +175,18 @@ func _process(delta: float) -> void:
 	if _reveal_time > 0.0:
 		_reveal_time = maxf(0.0, _reveal_time - delta)
 		queue_redraw()
+	if not _arrivals.is_empty():
+		for uid in _arrivals.keys():
+			_arrivals[uid] -= delta
+			if _arrivals[uid]<=0: _arrivals.erase(uid)
+		queue_redraw()
 	var dragging := not drag_state.is_empty()
-	var hovered := is_mouse_over() if dragging else (get_viewport().gui_get_hovered_control() == self)
-	var cell := _cell_at(get_local_mouse_position()) if hovered else Vector2i(-1,-1)
+	if _was_dragging != dragging:
+		_was_dragging = dragging
+		queue_redraw()
+	var pointer: Vector2 = drag_state.get("pointer",get_global_mouse_position()) if dragging else get_global_mouse_position()
+	var hovered := contains_visible_point(pointer) if dragging else get_viewport().gui_get_hovered_control()==self
+	var cell := _cell_at(get_global_transform().affine_inverse()*pointer) if hovered else Vector2i(-1,-1)
 	var item := inventory.get_at(cell.x,cell.y) if cell.x>=0 else null
 	if not matches_category(item): item = null
 	if cell != _hover_cell or item != _marked_item or (hovered and dragging):
@@ -174,6 +221,7 @@ func _gui_input(event: InputEvent) -> void:
 	if not matches_category(inventory.get_at(cell.x, cell.y)): return
 	_hover_cell = cell
 	if event.button_index == MOUSE_BUTTON_LEFT:
+		var picking := drag_state.is_empty()
 		var hit := inventory.get_at(cell.x,cell.y)
 		if event.double_click and hit != null and inventory == GameState.stash and StashCases.TYPES.has(hit.def_id):
 			cancel_drag_restore()
@@ -189,6 +237,7 @@ func _gui_input(event: InputEvent) -> void:
 			_quick_transfer_at(cell.x,cell.y)
 		else:
 			_handle_left_click(cell.x,cell.y)
+		if picking and drag_state.get("source_view") == self: drag_state.fresh_press = true
 		accept_event()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
 		if not drag_state.is_empty(): rotate_active_drag()
@@ -213,6 +262,9 @@ func _try_commit_drag_release_globally(mpos := Vector2.INF) -> void:
 
 static func release_drag_at(source: Control, mpos: Vector2) -> void:
 	if drag_state.is_empty(): return
+	if drag_state.has("pending_drop"):
+		mpos = drag_state.pending_drop
+		drag_state.erase("pending_drop")
 	var root_win: Node = source.get_parent()
 	while root_win != null and not (root_win is CanvasLayer) and root_win.get_parent() != source.get_tree().root:
 		root_win = root_win.get_parent()
@@ -251,7 +303,7 @@ static func _find_equip_slot_at(node: Node, global_pt: Vector2) -> EquipmentSlot
 	if node == null: return null
 	if node is EquipmentSlot:
 		var es := node as EquipmentSlot
-		if es.is_visible_in_tree() and es.get_global_rect().has_point(global_pt):
+		if es.is_visible_in_tree() and es.drop_rect().has_point(global_pt):
 			return es
 	for ch in node.get_children():
 		var found := _find_equip_slot_at(ch, global_pt)
@@ -269,9 +321,9 @@ func rotate_hovered_item_in_place() -> bool:
 	return true
 
 
-func _reserved_at_home(item: ItemInstance) -> bool:
+func _reserved_at_home(item: ItemInstance, announce := true) -> bool:
 	if not FirstDay.reserved(item) or (not stash_access and FirstDay.stage() == "rescue"): return false
-	operation_denied.emit("封渊晶核已为救援和首拍留存")
+	if announce: operation_denied.emit("封渊晶核已为救援和首拍留存")
 	return true
 
 
@@ -311,20 +363,62 @@ static func is_fitting_drop(part: ItemInstance, weapon: ItemInstance) -> bool:
 	return weapon != null and GearCraft.PARTS.has(part.def_id) and ItemDB.get_item(weapon.def_id).cat == "weapon"
 
 
-static func install_held_part(weapon: ItemInstance, include_stash: bool) -> Dictionary:
+static func install_held_part(weapon: ItemInstance, include_stash: bool, preview := false) -> Dictionary:
+	if preview:
+		if weapon==null: return {"ok":false,"msg":""}
+		var predictions: Dictionary = drag_state.get_or_add("predictions",{})
+		var key := Vector2i(weapon.uid,int(include_stash))
+		if not predictions.has(key):
+			predictions[key] = _fit(weapon,include_stash,true)
+		return predictions[key]
+	return _fit(weapon,include_stash,false)
+
+
+static func _fit(weapon: ItemInstance, include_stash: bool, preview: bool) -> Dictionary:
 	if drag_state.has("socket_weapon"): return {"ok":false,"msg":"请先把配件拖回背包"}
 	var source_view := drag_state.get("source_view") as TarkovGridView
 	var origin: GridInventory = drag_state.get("source_inv")
 	var open_loot: GridInventory
 	if is_instance_valid(source_view) and source_view.loot_fitting_source and source_view.is_visible_in_tree():
 		if source_view.inventory == origin: open_loot = origin
-	var result := GameState.fit_part(weapon,drag_state.get("inst"),origin,include_stash,open_loot,true)
-	if result.ok: cancel_drag_restore()
+	var result := GameState.fit_part(weapon,drag_state.get("inst"),origin,include_stash,open_loot,true,preview)
+	if not preview and result.ok: cancel_drag_restore()
+	return result
+
+
+func drop_preview(cell: Vector2i) -> Dictionary:
+	var item: ItemInstance = drag_state.inst
+	var rot: bool = drag_state.cur_rot
+	var target := inventory.get_at(cell.x,cell.y)
+	var origin: Vector2i = cell - drag_state.grab_cell
+	var box := _rect_at(origin,item.get_size_for_rot(rot))
+	var result := {"box":box,"ok":false,"rotation":rot,"mark":"ok"}
+	if (target!=null and not target.searched) or not matches_category(target) or _reserved_at_home(target,false): return result
+	if drag_state.has("socket_weapon"):
+		# Detaching has stricter destination and spare-space rules than moving a loose part.
+		var predictions: Dictionary = drag_state.get_or_add("predictions",{})
+		var key := "%d/%d/%d" % [inventory.get_instance_id(),cell.x,cell.y]
+		if not predictions.has(key):
+			predictions[key] = GameState.remove_fitting_at(drag_state.socket_weapon,drag_state.socket_key,
+				item.uid,inventory,cell,stash_access,true)
+		result.ok = predictions[key].ok
+	elif is_fitting_drop(item,target):
+		result.box = _rect_at(Vector2i(target.gx,target.gy),target.get_size())
+		result.ok = not loot_fitting_source and install_held_part(target,stash_access,true).ok
+		result.mark = "swap" if target.sockets.has(GearCraft.PARTS[item.def_id][1]) else "add"
+	elif _merge_space(item,target)>0:
+		result.box = _rect_at(Vector2i(target.gx,target.gy),target.get_size())
+		result.rotation = target.rotated
+		result.mark = "add"
+		result.ok = true
+	else:
+		result.ok = inventory.can_place(item,origin.x,origin.y,rot)
 	return result
 
 
 func _handle_left_click(cx: int, cy: int) -> void:
 	var target := inventory.get_at(cx,cy)
+	if target!=null and not target.searched: return
 	if _reserved_at_home(target): return
 	if not matches_category(target): return
 	if drag_state.is_empty():
@@ -509,7 +603,7 @@ func highlight_core(core: ItemInstance) -> bool:
 
 func _draw() -> void:
 	if inventory == null: return
-	draw_rect(Rect2(Vector2.ZERO,custom_minimum_size),InventorySkin.INK)
+	draw_rect(Rect2(Vector2.ZERO,custom_minimum_size),GearUI.INK)
 	for y in inventory.rows:
 		for x in inventory.cols:
 			var cell := _rect_at(Vector2i(x,y))
@@ -517,53 +611,68 @@ func _draw() -> void:
 				InventorySkin.slot(self,cell,Color("#17282b"),Color("#54716b"))
 				draw_texture_rect(InventorySkin.symbol("safe"),Rect2(cell.get_center().floor()-Vector2(5,5),Vector2(10,10)),false,Color("#86ac9870"))
 			else:
-				InventorySkin.slot(self,cell,InventorySkin.WELL,InventorySkin.LINE)
+				InventorySkin.slot(self,cell,GearUI.RECESS,GearUI.SEAM)
 			if guide_cells.has_point(Vector2i(x,y)):
 				InventorySkin.slot(self,cell,Color("#315247"),InventorySkin.SAFE)
 			elif guide_blocked: InventorySkin.corners(self,cell,InventorySkin.DANGER)
 			if y >= inventory.rows-inventory.closed_rows or inventory.reserved_return.has_point(Vector2i(x,y)):
 				draw_line(cell.position+Vector2(2,2),cell.end-Vector2(2,2),InventorySkin.MUTED)
 	var picked: ItemInstance = drag_state.get("inst")
+	var wanted := GameState.Journal.wanted()
 	for it in inventory.items:
 		var box := _rect_at(Vector2i(it.gx,it.gy),it.get_size())
 		if not matches_category(it):
-			InventorySkin.slot(self, box, InventorySkin.INK, InventorySkin.LINE)
-			draw_line(box.position + Vector2(2, 2), box.end - Vector2(2, 2), InventorySkin.LINE)
+			InventorySkin.slot(self, box, GearUI.INK, GearUI.SEAM)
+			draw_line(box.position + Vector2(2, 2), box.end - Vector2(2, 2), GearUI.SEAM)
 			continue
 		if it==picked:
-			InventorySkin.slot(self,box,InventorySkin.WELL)
+			InventorySkin.slot(self,box,GearUI.RECESS)
+			InventorySkin.draw_item(self,it.def_id,box.grow(-2),it.rotated,Color("#ada5c044"))
 			InventorySkin.corners(self,box,InventorySkin.MUTED)
 		elif it.searched:
 			InventorySkin.item_slot(self,box,it)
 			var art_box := box.grow(-2)
+			if box.size.y>=16:
+				art_box.position.y += 1
+				art_box.size.y -= 1
 			if it.count > 1 and box.size.x >= 2 * box.size.y - 2:
 				art_box.size.x -= 5
 			InventorySkin.draw_item(self, it.def_id, art_box, it.rotated)
+			if it.def_id==wanted:
+				preload("res://scripts/ui/journal_ink.gd").glyph(self,box.position+Vector2(6,6),"quill",InventorySkin.GOLD)
 			if it.count > 1:
 				var count := str(it.count)
 				var offset := Vector2(box.end.x-2-InventorySkin.FONT.get_string_size(count,HORIZONTAL_ALIGNMENT_LEFT,-1,9).x,box.end.y-2).round()
-				draw_string_outline(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,9,2,InventorySkin.INK)
+				var span := box.end.x-offset.x
+				if box.size.y>=14 and span<box.size.x-2:
+					draw_rect(Rect2(offset.x-1,box.end.y-11,span,10),Color("#0b0e19cf"))
+				draw_string_outline(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,9,2,GearUI.INK)
 				draw_string(InventorySkin.FONT,offset,count,HORIZONTAL_ALIGNMENT_LEFT,-1,9,InventorySkin.PAPER)
 			else:
 				InventorySkin.condition_bar(self,box,it)
 			if not it.affixes.is_empty() and box.size.x>=20:
 				var key: String = it.affixes.back().id
-				var at := Rect2(box.position+Vector2(2,3),CombatMarks.BADGE_SIZE)
-				draw_rect(at,InventorySkin.INK)
+				var inset := Vector2(2,box.size.y-5-CombatMarks.BADGE_SIZE.y) if it.get_max_durability()>0 else Vector2(2,3)
+				var at := Rect2(box.position+inset,CombatMarks.BADGE_SIZE)
+				draw_rect(at,GearUI.INK)
 				draw_texture_rect_region(CombatMarks.BADGES,at,CombatMarks.badge_region(GearCraft.TRAIT_MARK[key]))
+			if picked!=null and not loot_fitting_source and is_fitting_drop(picked,it) and install_held_part(it,stash_access,true).ok:
+				Feedback.target(self,box,InventorySkin.SAFE,false)
 			if it.uid == opened_case_uid: InventorySkin.corners(self,box.grow(-1),InventorySkin.GOLD)
 			if it.insured: draw_rect(Rect2(box.end.x-4,box.position.y+2,2,2),InventorySkin.SAFE)
+			if _arrivals.has(it.uid):
+				Feedback.arrival(self,box,InventorySkin.SAFE if inventory!=GameState.safe_box else InventorySkin.GOLD,_arrivals[it.uid])
 			if it.uid == _reveal_uid and _reveal_time > 0.0:
 				var accent: Color = ItemDB.get_rarity_info(it.display_grade()).color
 				if inventory == GameState.safe_box:
 					accent = InventorySkin.SAFE
 					var latch := box.get_center().floor()
 					var lift := roundf(3 * smoothstep(0.28,0.46,_reveal_time))
-					draw_rect(Rect2(latch-Vector2(6,7),Vector2(12,14)),InventorySkin.INK)
+					draw_rect(Rect2(latch-Vector2(6,7),Vector2(12,14)),GearUI.INK)
 					draw_rect(Rect2(latch-Vector2(3,4+lift),Vector2(6,6)),accent,false,1)
 					draw_rect(Rect2(latch-Vector2(4,1),Vector2(8,6)),accent)
-					draw_rect(Rect2(latch,Vector2(1,3)),InventorySkin.INK)
-				elif it.display_grade() >= 5:
+					draw_rect(Rect2(latch,Vector2(1,3)),GearUI.INK)
+				elif it.display_grade() >= 5 and not AudioManager.reduce_flash:
 					var progress := 1.0 - _reveal_time/0.46
 					var glint := sin(PI*progress)
 					var shine := accent.lerp(Color.WHITE,0.64)
@@ -574,64 +683,20 @@ func _draw() -> void:
 						var point := (box.get_center()+ray*(box.size*0.5-Vector2.ONE*6)*progress).round()
 						draw_rect(Rect2(point-Vector2(1,0),Vector2(3,1)),Color(shine,glint))
 						draw_rect(Rect2(point-Vector2(0,2),Vector2(1,5)),Color(shine,glint))
+				else:
+					Feedback.arrival(self,box,accent,_reveal_time)
 				accent.a = clampf(_reveal_time / 0.22, 0.0, 1.0)
 				InventorySkin.corners(self, box.grow(-1.0), accent)
 		else:
-			var active := it.uid==searching_uid
-			var tile_bg := InventorySkin.TILE
-			if active:
-				# 久搜悬念脉动：仅使用中性暖金微光，不提前剧透品质颜色
-				var heat := clampf((search_elapsed - 1.0) / 1.4, 0.0, 1.0)
-				var pulse := 0.5 + 0.5 * sin(search_elapsed * (7.5 if search_elapsed >= 2.0 else 4.5))
-				tile_bg = Color("#403641").lerp(Color("#55443a"), heat * (0.35 + 0.45 * pulse))
-			InventorySkin.slot(self,box,tile_bg)
-			var side := minf(12,minf(box.size.x,box.size.y)-2)
-			var center := box.get_center()
-			if active:
-				# 搜打撤经典“无终点转圈放大镜”：图标绕心轻旋 + 旋转开放弧环
-				var orbit_r := minf(2.4, minf(box.size.x, box.size.y) * 0.12)
-				var orbit_ang := search_elapsed * 4.8
-				var icon_center := center + Vector2(cos(orbit_ang), sin(orbit_ang)) * orbit_r
-				var at := Rect2((icon_center - Vector2.ONE * side * 0.5).round(), Vector2.ONE * side)
-				draw_texture_rect(_unknown, at, false, InventorySkin.GOLD)
-				var arc_r := clampf(minf(box.size.x, box.size.y) * 0.34, 5.5, 13.0)
-				var spin := search_elapsed * 5.2
-				var arc_col := InventorySkin.GOLD
-				if search_elapsed >= 1.2:
-					var p2 := 0.5 + 0.5 * sin(search_elapsed * (8.5 if search_elapsed >= 2.0 else 5.0))
-					arc_col = InventorySkin.GOLD.lerp(Color("#fff0c2"), 0.25 + 0.45 * p2)
-					InventorySkin.corners(self, box.grow(-1.0), Color(arc_col.r, arc_col.g, arc_col.b, 0.45 + 0.45 * p2))
-				draw_arc(center, arc_r, spin, spin + PI * 1.15, 16, arc_col, 1.35, false)
-				if search_elapsed >= 2.0:
-					var inner_r := maxf(3.5, arc_r - 2.6)
-					draw_arc(center, inner_r, -spin * 1.35, -spin * 1.35 + PI * 0.85, 12, Color("#fff2cc", 0.78), 1.1, false)
-			else:
-				var at := Rect2((center - Vector2.ONE * side * 0.5).round(), Vector2.ONE * side)
-				draw_texture_rect(_unknown, at, false, InventorySkin.MUTED)
+			Feedback.seal(self,box,_unknown,it.uid==searching_uid,search_elapsed)
 	if _hover_cell.x<0 or (picked == null and has_focus() and UiFeedback.navigating): return
 	if picked == null:
 		var it := inventory.get_at(_hover_cell.x,_hover_cell.y)
 		if not matches_category(it): return
 		var hover := _rect_at(Vector2i(it.gx,it.gy),it.get_size()) if it != null else _rect_at(_hover_cell)
-		InventorySkin.corners(self,hover,InventorySkin.GOLD)
+		Feedback.target(self,hover,InventorySkin.GOLD,false)
 	else:
-		var rot: bool = drag_state.cur_rot
-		var origin: Vector2i = _hover_cell - drag_state.grab_cell
-		var footprint := _rect_at(origin,picked.get_size_for_rot(rot))
-		var fits := inventory.can_place(picked,origin.x,origin.y,rot)
-		var target := inventory.get_at(_hover_cell.x,_hover_cell.y)
-		if is_fitting_drop(picked,target):
-			footprint = _rect_at(Vector2i(target.gx,target.gy),target.get_size())
-			fits = not drag_state.has("socket_weapon") and not loot_fitting_source and GameState.fitting_problem(target,picked,true).is_empty()
-		elif _merge_space(picked,target) > 0:
-			footprint = _rect_at(Vector2i(target.gx,target.gy),target.get_size())
-			rot = target.rotated
-			fits = true
-		var color := InventorySkin.SAFE if fits else InventorySkin.DANGER
-		var visible_box := footprint.intersection(Rect2(Vector2.ZERO,custom_minimum_size))
-		draw_rect(visible_box,Color(color,0.23))
-		InventorySkin.corners(self,visible_box,color)
-		if not fits:
-			var center := _rect_at(_hover_cell).get_center().floor()
-			draw_line(center-Vector2(2,2),center+Vector2(2,2),color)
-			draw_line(center+Vector2(-2,2),center+Vector2(2,-2),color)
+		var preview := drop_preview(_hover_cell)
+		var color := InventorySkin.SAFE if preview.ok else InventorySkin.DANGER
+		var visible_box: Rect2 = preview.box.intersection(Rect2(Vector2.ZERO,custom_minimum_size))
+		Feedback.target(self,visible_box,color,true)

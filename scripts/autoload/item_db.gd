@@ -42,7 +42,7 @@ const BASE_ITEMS: Dictionary = {
 		"w": 2, "h": 3, "max_stack": 1, "weight": 2.0, "price": 580, "sell_value": 260,
 		"pick_power": 3, "mine_speed": 2.05, "noise": 58.0,
 		"icon": "res://assets/sprites/items/pick_mithril.png",
-		"desc": "镐力 3 · 镐尖嵌着旧月秘银纹路，落石声沉闷低微，连裂谷最硬的黑曜石也能切开。"
+		"desc": "镐力 3 · 能凿开黑曜石。镐柄上烙着两行工钱，算到末尾，伊格妮丝把总数平分了。"
 	},
 
 	# ==================== WEAPONS (Melee / Ranged / Magic) ====================
@@ -95,7 +95,7 @@ const BASE_ITEMS: Dictionary = {
 		"id":"ammo_arrow", "name":"灰羽箭矢", "cat":"ammo", "family":"短弓和长弓", "rarity":1, "req_rep":1,
 		"w":2, "h":1, "max_stack":60, "weight":0.025, "pack_weight":0.14, "price":2, "sell_value":1,
 		"pen_level":1, "dmg_mult":1.0, "armor_dmg_mult":1.0, "icon":"res://assets/sprites/items/ammo_arrow.svg",
-		"desc":"短弓与长弓共用。每支箭单独消耗，按 R 从胸挂或背包补充。"
+		"desc":"短弓与长弓共用。每支箭单独消耗，按 R 从装备袋或背包补充。"
 	},
 	"ammo_bolt": {
 		"id":"ammo_bolt", "name":"铜翎弩矢", "cat":"ammo", "family":"弩", "rarity":1, "req_rep":1,
@@ -177,21 +177,21 @@ const BASE_ITEMS: Dictionary = {
 		"w": 3, "h": 2, "max_stack": 1, "weight": 1.1, "price": 110, "sell_value": 45,
 		"grid_cols": 3, "grid_rows": 2, "reload_bonus": 0.12,
 		"icon": "res://assets/sprites/items/rig_scout.png",
-		"desc": "提供 3×2 快捷胸挂格（装弹药/药水），换弹提速 12%。"
+		"desc": "提供 3×2 快捷装备袋格（装弹药/药水），换弹提速 12%。"
 	},
 	"rig_hunter": {
-		"id": "rig_hunter", "name": "巡夜多囊胸带", "cat": "rig", "rarity": 3, "req_rep": 2,
+		"id": "rig_hunter", "name": "巡夜多囊装备袋", "cat": "rig", "rarity": 3, "req_rep": 2,
 		"w": 3, "h": 2, "max_stack": 1, "weight": 1.8, "price": 320, "sell_value": 145,
 		"grid_cols": 4, "grid_rows": 2, "reload_bonus": 0.25,
 		"icon": "res://assets/sprites/items/rig_hunter.png",
-		"desc": "提供 4×2 快捷胸挂格，换弹提速 25%。"
+		"desc": "提供 4×2 快捷装备袋格，换弹提速 25%。"
 	},
 	"rig_abyss_tactical": {
-		"id": "rig_abyss_tactical", "name": "勘探弹药胸带", "cat": "rig", "rarity": 5, "req_rep": 3,
+		"id": "rig_abyss_tactical", "name": "勘探弹药装备袋", "cat": "rig", "rarity": 5, "req_rep": 3,
 		"w": 3, "h": 2, "max_stack": 1, "weight": 2.4, "price": 620, "sell_value": 280,
 		"grid_cols": 4, "grid_rows": 3, "reload_bonus": 0.38,
 		"icon": "res://assets/sprites/items/rig_hunter.png",
-		"desc": "提供 4×3 超大战术胸挂格，换弹提速 38%！"
+		"desc": "提供 4×3 超大战术装备袋格，换弹提速 38%！"
 	},
 
 	# ==================== TACTICAL BACKPACKS (Resizes Backpack Grid!) ====================
@@ -234,13 +234,13 @@ const BASE_ITEMS: Dictionary = {
 		"id": "item_lockpick", "name": "秘银开锁器具", "cat": "tool", "rarity": 3, "req_rep": 1,
 		"w": 1, "h": 2, "max_stack": 10, "weight": 0.10, "price": 42, "sell_value": 18,
 		"icon": "res://assets/sprites/items/item_lockpick.png",
-		"desc": "可挂入钥匙串。细韧的秘银钩针，能撬开上锁暗匣、旧铁门与各层的应急撤离闸。"
+		"desc": "可挂入钥匙串，撬开普通锁箱和旧铁门。秘银钩针用旧了，针尾仍亮得像新月。"
 	},
 	"item_rope": {
 		"id": "item_rope", "name": "矿井攀爬索", "cat": "tool", "rarity": 1, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 30, "weight": 0.03, "price": 5, "sell_value": 2,
 		"icon": "res://assets/sprites/items/item_rope.png",
-		"desc": "垂直垂放攀爬（靠近按 W/S 上下）。浸过焦油的麻绳，潮湿竖井里也不容易打滑。"
+		"desc": "放下绳索，靠近后按 W/S 攀爬。浸过焦油的麻绳，潮湿竖井里也不容易打滑。"
 	},
 	"med_bandage": {
 		"id": "med_bandage", "name": "粗麻止血绷带", "cat": "consumable", "rarity": 1, "req_rep": 1,
@@ -267,7 +267,7 @@ const BASE_ITEMS: Dictionary = {
 		"id": "key_miner_foreman", "name": "工头室铁钥", "cat": "keycard", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 5, "weight": 0.08, "price": 120, "sell_value": 55,
 		"icon": "res://assets/sprites/items/key_miner_foreman.png",
-		"desc": "可挂入钥匙串（阵亡不掉）。五十年前矿难中失踪工头的旧铜钥，能直接拧开上锁暗匣与旧铁门。"
+		"desc": "可挂入钥匙串（阵亡不掉）。五十年前矿难中失踪工头的旧铁钥，能直接拧开上锁暗匣与旧铁门。"
 	},
 	"key_spider_sanctum": {
 		"id": "key_spider_sanctum", "name": "蛛穴祭司密匙", "cat": "keycard", "rarity": 3, "req_rep": 1,
@@ -285,7 +285,7 @@ const BASE_ITEMS: Dictionary = {
 		"id": "key_dungeon_gold", "name": "旧金库铜钥", "cat": "keycard", "rarity": 4, "req_rep": 2,
 		"w": 1, "h": 2, "max_stack": 3, "weight": 0.1, "price": 280, "sell_value": 140,
 		"icon": "res://assets/sprites/items/key_dungeon_gold.png",
-		"desc": "可挂入钥匙串（阵亡不掉）。刻着灰鸦旧徽的沉重金钥，可免去撬锁直接打开任意密室与保险箱。"
+		"desc": "可挂入钥匙串（阵亡不掉）。刻着灰鸦旧徽的铜钥，可直接开启普通锁门和上锁箱。"
 	},
 	"key_blood_cellar": {
 		"id": "key_blood_cellar", "name": "血族酒窖银钥", "cat": "keycard", "rarity": 5, "req_rep": 2,
@@ -297,7 +297,7 @@ const BASE_ITEMS: Dictionary = {
 		"id": "key_crimson_red", "name": "始祖密室纹章", "cat": "keycard", "rarity": 6, "req_rep": 3,
 		"w": 1, "h": 1, "max_stack": 3, "weight": 0.08, "price": 680, "sell_value": 340,
 		"icon": "res://assets/sprites/items/key_crimson_red.png",
-		"desc": "可挂入钥匙串（阵亡不掉）。浸过圣血与审判官指印的暗红门禁，唯一能叩开中深层「血族绝密宝库」的凭证。"
+		"desc": "可挂入钥匙串（阵亡不掉）。开启始祖密室时消耗一枚。纹章正面残留着审判官暗红的指印。"
 	},
 	"item_bomb": {
 		"id": "item_bomb", "name": "黑火药爆破弹", "cat": "tool", "rarity": 2, "req_rep": 1,
@@ -315,7 +315,7 @@ const BASE_ITEMS: Dictionary = {
 		"id": "pot_crimson_elixir", "name": "浓缩血髓合剂", "cat": "consumable", "rarity": 4, "req_rep": 2,
 		"w": 1, "h": 2, "max_stack": 3, "weight": 0.35, "price": 115, "sell_value": 52, "heal": 120, "cures": "all", "use_sec": 2.5,
 		"icon": "res://assets/sprites/items/pot_crimson_elixir.png",
-		"desc": "耗时 2.5s · 回复 120 生命、回满耐力并净化全部伤病。教会严禁流传的禁药，一瓶足以把半只脚踏进棺材的人拽回来。"
+		"desc": "耗时 2.5s · 回复 120 生命、回满体力并净化全部伤病。教会严禁流传的禁药，一瓶足以把半只脚踏进棺材的人拽回来。"
 	},
 	"pot_feather": {
 		"id": "pot_feather", "name": "羽落疾行灵药", "cat": "consumable", "rarity": 3, "req_rep": 1,
@@ -382,7 +382,7 @@ const BASE_ITEMS: Dictionary = {
 		"w": 2, "h": 3, "max_stack": 1, "weight": 4.2, "price": 660, "sell_value": 560, "buyback_tag": "antique",
 		"gift_affection": 22, "fav_girl": "luna",
 		"icon": "res://assets/sprites/items/relic_idol.png",
-		"desc": "面容模糊的纯金古像，触碰时有极轻的共鸣。露娜觉得它和那位失踪炼金术士桌上的摆件一模一样。"
+		"desc": "纯金小像的脸磨平了。底座粘着一角写满算式的薄纸，露娜一眼就认出了笔迹。"
 	},
 	"relic_abyss_core": {
 		"id": "relic_abyss_core", "name": "封渊晶核", "cat": "loot", "rarity": 5,
@@ -402,7 +402,7 @@ const BASE_ITEMS: Dictionary = {
 		"w": 2, "h": 3, "max_stack": 1, "weight": 2.4, "price": 2100, "sell_value": 1800, "buyback_tag": "antique",
 		"gift_affection": 36, "fav_girl": "any",
 		"icon": "res://assets/sprites/items/relic_heart_of_moon.png",
-		"desc": "三百年前坠入山谷的旧月残核。贴近它时，听见的不是神明低语，而是像极了远行之人终于归家后的心跳。"
+		"desc": "三百年前坠入山谷的旧月残核。把它贴在胸口，过一会儿，就分不清哪一声是自己的心跳了。"
 	},
 }
 
@@ -546,7 +546,7 @@ const GIRL_DEFS: Dictionary = {
 		"portrait": "res://assets/sprites/portraits/arachne_portraits.png",
 		"tint": Color(0.85, 0.72, 1.0, 1.0), "fav_gift": "gift_silk_amber", "reward_item": "wpn_scattergun",
 		"blessing_name": "秘银蛛丝悬停",
-		"blessing_desc": "钩爪射程 +45%，且钩爪倒挂洞顶时伤害 +25%！"
+		"blessing_desc": "钩爪射程 +45%，且钩爪连接时伤害 +25%。"
 	},
 	"luna": {
 		"id": "luna", "name": "露娜", "title": "星界史莱姆娘",
@@ -555,7 +555,7 @@ const GIRL_DEFS: Dictionary = {
 		"portrait": "res://assets/sprites/portraits/luna_portraits.png",
 		"tint": Color(0.68, 0.96, 1.0, 1.0), "fav_gift": "relic_idol", "reward_item": "bag_darkmoon",
 		"blessing_name": "胶质安全囊 & 溶甲酸液",
-		"blessing_desc": "安全箱扩容至 3×2（+2格死亡不掉），所有攻击额外+1穿甲！"
+		"blessing_desc": "安全箱扩至 3 列，可与图鉴增加的行数叠加。所有攻击穿甲 +1。"
 	},
 	"ignis": {
 		"id": "ignis", "name": "伊格妮丝", "title": "烬角龙娘",
@@ -573,17 +573,17 @@ const GIRL_DEFS: Dictionary = {
 		"portrait": "res://assets/sprites/portraits/celine_portraits.png",
 		"tint": Color(0.80, 0.88, 1.0, 1.0), "fav_gift": "relic_chalice", "reward_item": "wpn_mace_t4_inquisitor",
 		"blessing_name": "灵视透视 & 幽冥快撤",
-		"blessing_desc": "隔墙微光标出附近宝箱位置，所有固定撤离点撤离提速 35%。"
+		"blessing_desc": "隔墙微光标出附近宝箱位置，通风井、供电秘道和深渊圣坛撤离提速 35%。"
 	},
 }
 
 
 ## 暗区突围·无限核心弹道穿甲与护甲耐久计算公式
 ## 返回：{flesh_dmg: int, armor_wear: float, outcome: String ("pen"|"partial"|"block"|"unarmored")}
-# Rank and plate resistance compete for the same damage reduction. They never multiply.
+# Rank only nudges the resolved hit. Armor wear and penetration come from one calculation.
 static func rank_factor(attacking: int, defending: int) -> float:
 	var gap := clampi(attacking,1,6) - clampi(defending,1,6)
-	return 1.0 + clampi(gap,-3,3) * (0.15 if gap < 0 else 0.06)
+	return 1.0 + clampi(gap,-3,3) * 0.03
 
 
 static func ranked_hit(raw: float, wear: float, penetration: int, plate: int,
@@ -593,13 +593,8 @@ static func ranked_hit(raw: float, wear: float, penetration: int, plate: int,
 	var intact := clampf(current / maxf(capacity,0.01),0.0,1.0)
 	# Monster rank persists beneath armor. A hunter's protection comes from intact equipment.
 	var defense := maxi(defending,roundi(plate*intact))
-	var tier := rank_factor(attacking,maxi(defense,1))
-	var armor := plate * (0.45 + 0.55*intact)
-	if intact > 0 and plate > 0 and penetration < armor:
-		tier = minf(tier,1.0-minf(0.45,(armor-penetration)*0.15))
-	elif intact > 0 and penetration > attacking and tier < 1:
-		tier = minf(1.0,tier+0.05*minf(3,penetration-attacking))
-	result.flesh_dmg = maxi(1,roundi(raw*tier))
+	var factor := rank_factor(attacking,maxi(defense,1))
+	result.flesh_dmg = maxi(1,roundi(float(result.flesh_dmg)*factor))
 	return result
 
 
@@ -682,7 +677,8 @@ func calc_search_duration(inst: ItemInstance) -> float:
 	if inst == null:
 		return RARITY_META[1].search_sec
 	var grade := 0 if get_item(inst.def_id).get("cat") == "accessory" else inst.display_grade()
-	return get_rarity_info(grade).search_sec
+	var duration: float = get_rarity_info(grade).search_sec
+	return duration * (0.82 if GameState.armor_trait() == "explorer" else 1.0)
 
 
 func grade_name(grade: int, category: String) -> String:
@@ -740,6 +736,46 @@ func get_weapons_by_tier(min_t: int, max_t: int) -> Array[String]:
 			if r >= min_t and r <= max_t:
 				out.append(str(k))
 	return out
+
+
+func pick_random_weapon_by_tier(world_rng: RandomNumberGenerator, min_t: int, max_t: int) -> String:
+	# Choose the model stage, melee/ranged branch, and subtype before choosing a model.
+	# This prevents duplicate catalog entries from silently increasing a family's loot rate.
+	var by_tier: Dictionary = {}
+	for id: String in get_weapons_by_tier(min_t, max_t):
+		var data: Dictionary = get_item(id)
+		var tier := int(data.get("rarity", 1))
+		var weapon_type := "ranged" if data.get("wtype", "") == "ranged" else "melee"
+		var subtype := str(data.get("subtype", ""))
+		if not by_tier.has(tier): by_tier[tier] = {"melee": {}, "ranged": {}}
+		var tier_bucket: Dictionary = by_tier[tier]
+		var family_bucket: Dictionary = tier_bucket[weapon_type]
+		if not family_bucket.has(subtype): family_bucket[subtype] = []
+		var family_models: Array = family_bucket[subtype]
+		family_models.append(id)
+		family_bucket[subtype] = family_models
+		tier_bucket[weapon_type] = family_bucket
+		by_tier[tier] = tier_bucket
+	if by_tier.is_empty(): return ""
+	# Spend the same single world draw as the legacy model pick. Subtype rolls
+	# must not reshuffle later rooms, locks or collectible spawns on old seeds.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_rng.randi()
+	var tiers: Array = by_tier.keys()
+	tiers.sort()
+	var tier := int(tiers[rng.randi_range(0, tiers.size() - 1)])
+	var selected_tier_bucket: Dictionary = by_tier[tier]
+	var available_types: Array[String] = []
+	for weapon_type: String in ["melee", "ranged"]:
+		if not (selected_tier_bucket[weapon_type] as Dictionary).is_empty(): available_types.append(weapon_type)
+	var selected_type := available_types[rng.randi_range(0, available_types.size() - 1)]
+	var selected_family_bucket: Dictionary = selected_tier_bucket[selected_type]
+	var subtypes: Array = selected_family_bucket.keys()
+	subtypes.sort()
+	var subtype := str(subtypes[rng.randi_range(0, subtypes.size() - 1)])
+	var selected_models: Array = selected_family_bucket[subtype]
+	selected_models.sort()
+	return str(selected_models[rng.randi_range(0, selected_models.size() - 1)])
 
 
 func get_armors_by_tier(min_t: int, max_t: int) -> Array[String]:
@@ -820,7 +856,7 @@ func get_furniture_catalog() -> Array[String]:
 	var out: Array[String] = []
 	for fk in FURNITURE_DEFS.keys():
 		var fd: Dictionary = FURNITURE_DEFS[fk]
-		if bool(fd.get("abyss_only", false)) or str(fd.get("from_relic_id", "")) != "":
+		if fd.get("commission",false) or bool(fd.get("abyss_only", false)) or str(fd.get("from_relic_id", "")) != "":
 			continue
 		out.append(str(fk))
 	out.sort_custom(func(a: String, b: String) -> bool:

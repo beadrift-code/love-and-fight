@@ -29,7 +29,7 @@ static func build_all() -> Dictionary:
 		_acc("acc_shadow_cape", "影卫短篷", "cloak", Vector2i(2, 3), 620, "翻滚冷却 -40%，翻滚后 1.5 秒内下一击必暴 · 猩红王庭影卫遗留的黑绒短篷。", {"roll_cd_mult": 0.60, "roll_iframe_bonus": 0.16, "roll_crit_window": 1.5}),
 		_acc("acc_grapple_spool", "黄铜索线轴", "gear", Vector2i(2, 2), 300, "钩爪射程 +45% · 绕满细密秘银丝的黄铜线轴，收放几乎没有声响。", {"grapple_range_bonus": 0.45}),
 		_acc("acc_feather_pendant", "夜枭黑羽坠", "cloak", Vector2i(1, 2), 330, "下落重力降低 32% · 银托上嵌着一根不会沾灰的黑羽，令坠落缓如飘叶。", {"low_gravity": 0.32}),
-		_acc("acc_sprint_anklet", "旧银风纹环", "boot", Vector2i(1, 2), 290, "翻滚耐力消耗 -40%，移速 +10% · 刻着细碎风纹的旧银环，适合在狭窄矿道周旋。", {"roll_stam_mult": 0.60, "speed_bonus": 0.10}),
+		_acc("acc_sprint_anklet", "旧银风纹环", "boot", Vector2i(1, 2), 290, "翻滚体力消耗 -40%，移速 +10% · 刻着细碎风纹的旧银环，适合在狭窄矿道周旋。", {"roll_stam_mult": 0.60, "speed_bonus": 0.10}),
 		_acc("acc_wall_claws", "井壁铁爪", "gear", Vector2i(2, 2), 280, "贴壁自动缓降并重置摔落高度 · 早期探矿队用来攀爬竖井岩壁的铁爪。", {"wall_slide": true}),
 
 		# ==================== 防御、生存与免疫类 (12) ====================
@@ -68,11 +68,11 @@ static func build_all() -> Dictionary:
 		_acc("acc_treasure_sonar", "寻宝黄铜盘", "eye", Vector2i(2, 2), 450, "隔墙微光感知附近容器 · 指针从不指北，只会朝黑暗里藏着贵重物的方向轻颤。", {"chest_sonar": true}),
 		_acc("acc_lucky_charm", "双面残月币", "charm", Vector2i(1, 2), 840, "高阶遗物与奇物出现率 +60% · 一枚两面都刻着残月的古银币，不知换过多少主人的命。", {"loot_luck": 0.60}),
 		_acc("acc_master_lockpick", "三针暗锁戒", "ring", Vector2i(1, 2), 680, "撬锁提速 +80%，50% 概率不耗开锁器 · 戒托里藏着三根极细的秘银暗针。", {"lockpick_speed": 0.80, "lockpick_save": 0.50}),
-		_acc("acc_extract_beacon", "归航银棱柱", "gem", Vector2i(1, 2), 640, "所有撤离点撤离提速 45% · 刻满封渊坐标的冷银棱柱，让你在瘴气合拢前抢出几秒。", {"extract_speed": 0.45}),
+		_acc("acc_extract_beacon", "归航银棱柱", "gem", Vector2i(1, 2), 640, "通风井、供电秘道和深渊圣坛撤离提速 45% · 刻满封渊坐标的冷银棱柱，让你在瘴气合拢前抢出几秒。", {"extract_speed": 0.45}),
 		_acc("acc_pack_mule", "宽牛皮束腰", "gear", Vector2i(2, 3), 560, "最大负重上限 +18kg · 宽厚牛皮束腰，背起整幅古画也不至于喘不过气。", {"carry_bonus": 18.0}),
 		_acc("acc_bomb_satchel", "硫磺火药袋", "gear", Vector2i(2, 3), 580, "黑火药爆破弹威力与范围 +50% · 沾满硫磺味的旧帆布袋，专炸最厚的密室青砖。", {"blast_bonus": 0.50}),
 		_acc("acc_ore_magnet", "深井黑磁石", "gem", Vector2i(2, 2), 580, "挖矿 50% 概率双倍收获 · 矿渊天然生成的黑磁石，能把碎岩里的好矿全吸出来。", {"double_ore_chance": 0.50}),
-		_acc("acc_stamina_flask", "薄荷琉璃瓶", "bottle", Vector2i(2, 3), 350, "耐力上限 +40，回复速度 +35% · 瓶里晃着永远不会见底的淡绿薄荷露。", {"stamina_max_bonus": 40.0, "stamina_regen_bonus": 0.35}),
+		_acc("acc_stamina_flask", "薄荷琉璃瓶", "bottle", Vector2i(2, 3), 350, "体力上限 +40，回复速度 +35% · 瓶里晃着永远不会见底的淡绿薄荷露。", {"stamina_max_bonus": 40.0, "stamina_regen_bonus": 0.35}),
 
 		# ==================== 经济、社交与测绘类 (6) ====================
 		_acc("acc_discount_card", "黑市铜牌", "charm", Vector2i(1, 2), 420, "全镇三位商人处购物 8.5 折 · 边境黑市老主顾才认的暗纹铜牌。", {"shop_discount": 0.15}),

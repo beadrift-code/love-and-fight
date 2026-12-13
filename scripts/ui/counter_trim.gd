@@ -87,16 +87,16 @@ static func frame(kind: int, ornate := false, x := 0, y := 0, tint := Color.WHIT
 	return box
 
 
-static func mount(button: Button, kind: int, ornate := false) -> void:
+static func mount(button: Button, kind: int, ornate := false, x := 2, y := 1) -> void:
 	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	button.add_theme_stylebox_override("normal",frame(kind,ornate,2,1))
-	button.add_theme_stylebox_override("hover",frame(kind,ornate,2,1,Color(1.35,1.3,1.2)))
-	var press := frame(kind,ornate,2,1,Color(0.84,0.82,0.8),true)
+	button.add_theme_stylebox_override("normal",frame(kind,ornate,x,y))
+	button.add_theme_stylebox_override("hover",frame(kind,ornate,x,y,Color(1.35,1.3,1.2)))
+	var press := frame(kind,ornate,x,y,Color(0.84,0.82,0.8),true)
 	button.add_theme_stylebox_override("pressed",press)
 	button.add_theme_stylebox_override("hover_pressed",press)
-	button.add_theme_stylebox_override("disabled",frame(IRON,ornate,2,1,Color(0.8,0.8,0.8)))
+	button.add_theme_stylebox_override("disabled",frame(IRON,ornate,x,y,Color(0.8,0.8,0.8)))
 	# A lit metal edge, leaving the original fabric, icon and lettering visible.
-	var focus := frame(kind,ornate,2,1,Color(1.65,1.58,1.36)).duplicate() as StyleBoxTexture
+	var focus := frame(kind,ornate,x,y,Color(1.65,1.58,1.36)).duplicate() as StyleBoxTexture
 	focus.draw_center=false
 	button.add_theme_stylebox_override("focus",focus)
 	button.add_theme_color_override("font_disabled_color",Color("#988574"))

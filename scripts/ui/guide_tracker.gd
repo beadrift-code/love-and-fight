@@ -16,7 +16,7 @@ const STEP_META := {
 	"talk_vivian": {
 		"title": "与大厅里的薇薇安交谈",
 		"short": "薇薇安",
-		"vivian_tip": "门既已开，契约便算生效。十日之内，你需活着带回深渊里的东西——先去右侧竖井看看吧。",
+		"vivian_tip": "契约这就算定了。东边那口竖井，去看一眼吧。可得好好地回来。",
 	},
 	"enter_mine": {
 		"title": "整备随身行囊，前往右侧竖井下矿",
@@ -31,31 +31,31 @@ const STEP_META := {
 	"sell_loot": {
 		"title": "出售带回的战利品",
 		"short": "拍卖柜台",
-		"vivian_tip": "沾着矿尘的宝贝留着生锈可换不来子弹——可以在撤离回执上出售散货，也可以带去集市或拍卖柜台。",
+		"vivian_tip": "这堆宝贝，你打算留着落灰？\n撤离回执可卖散货。贵重物品可带去集市或拍卖柜台。",
 	},
 	"home_bond": {
 		"title": "添置家具或赠礼，加深契约",
 		"short": "客房 / 薇薇安",
-		"vivian_tip": "这间屋子未免太冷清了些。按 B 添件摆设，或者送份像样的礼物——心情好时，我给你的赐福也会更慷慨。",
+		"vivian_tip": "这么空的屋子，连只花瓶也没有？哄我高兴，赐福自然少不了你的。\n按 B 摆放家具，或赠送礼物。",
 	},
 	"go_deeper": {
-		"title": "十日将尽，向更深层深渊进发",
+		"title": "选择更深的矿层",
 		"short": "深渊竖井",
-		"vivian_tip": "你已经摸清这里的规矩了。剩下的日子，自己决定怎么活下去吧。",
+		"vivian_tip": "你已经摸清这里的规矩了。下一趟去多深，你自己定。",
 	},
 }
 
 const ONE_TIME_HINTS := {
 	"gift":["薇薇安","送对心意的礼物，好感会增加得更多。","#eda2b3"],
-	"hook":["深渊手记","钩索挂住岩壁后可以借力腾跃，再按一次松开。","#edc586"],
+	"hook":["深渊手记","钩爪挂住岩壁后可以借力腾跃，再按一次松开。","#edc586"],
 	"second_layer":["深渊手记","这里是第二矿层。打开矿图，先找一条能走的退路。","#edc586"],
-	"tab_stash": ["薇薇安", "宅邸仓库留在地面。随身背包和装备袋会带下矿，贵重小件可放入安全箱。", "#edc586"],
+	"tab_stash": ["薇薇安", "庄园仓库留在地面。随身背包和装备袋会带下矿，贵重小件可放入安全箱。", "#edc586"],
 	"auction": ["薇薇安", "选一件拍品，参考建议起拍价。起拍价过高容易流拍。", "#edc586"],
-	"build": ["薇薇安", "选择家具摆进客房可提升星级，住户越满意，赋予你的战斗契约越强。", "#edc586"],
+	"build": ["薇薇安", "客房星级越高，每天增加的好感越多。五星时，协助物资加倍。", "#edc586"],
 	"mine_loot": ["深渊手记", "靠近容器搜刮，留意撤离路线。", "#c8d6e8"],
-	"mine_combat": ["深渊手记", "左键攻击　空格跳　Shift 翻滚　K 招式　Z 近景", "#e8b4a0"],
+	"mine_combat": ["深渊手记", "左键攻击　空格跳　Shift 翻滚　K 招式", "#e8b4a0"],
 	"mine_extract": ["深渊手记", "贵重小件放安全箱，装不下先留每格价值高的。打开矿图选出口。", "#6ee08a"],
-	"church_debt": ["薇薇安", "教会的税单不等人，逾期未缴会加收滞纳金甚至查封门户。", "#e06c75"],
+	"church_debt": ["薇薇安", "快到缴税日了。去二楼账房核对税单，别等设施被封才筹钱。", "#e06c75"],
 }
 
 var _root: Control
@@ -165,7 +165,7 @@ func trigger_hint(hint_id: String, urgent: bool = false) -> void:
 	var h: Array = ONE_TIME_HINTS[hint_id]
 	var message := str(h[1])
 	if hint_id == "mine_combat" and UiFeedback.active_pad >= 0:
-		message = "RT 攻击 · B 翻滚 · ↑ 换弹 · → 切枪 · 按右摇杆变焦"
+		message = "RT 攻击 · B 翻滚 · ↑ 换弹 · → 切枪"
 	_banner_ref.show_line(str(h[0]), message, str(h[2]), 4.8, "", urgent)
 
 
@@ -211,7 +211,7 @@ func _build_ui() -> void:
 	_bar_panel.add_child(hb)
 
 	var icon := Label.new()
-	icon.text = "✦"
+	icon.text = "◆"
 	icon.add_theme_font_size_override("font_size", 10)
 	icon.add_theme_color_override("font_color", GOLD)
 	hb.add_child(icon)
@@ -319,7 +319,7 @@ func _rebuild_list() -> void:
 	for step in steps:
 		var done := GameState.is_guide_step_done(step)
 		if not FirstDay.stage().is_empty(): done = steps.find(step) < steps.find(current)
-		var mark := "✓ " if done else ("✦ " if step == current else "· ")
+		var mark := "● " if done else ("◆ " if step == current else "· ")
 		var label := InventorySkin.label(_list_box, "")
 		label.text = mark + Loc.t(_step_title(step))
 		label.add_theme_color_override("font_color", TEXT_DONE if done else (GOLD if step == current else Color("#b8aec4")))
