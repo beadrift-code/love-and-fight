@@ -21,6 +21,7 @@ const BARTERS := {
 	"smith_waybill": {"merchant":"smith", "needs":{"find_rail_waybill":2}, "out":"ammo_lead", "qty":15},
 	"alchemy_glass": {"merchant":"alchemy", "needs":{"find_eye_cup":1, "find_powder_fold":1}, "out":"pot_heal", "qty":1},
 	"alchemy_inhaler": {"merchant":"alchemy", "needs":{"find_ceramic_inhaler":1}, "out":"med_antidote", "qty":2},
+	"alchemy_extract": {"merchant":"alchemy", "needs":{"harvest_resin":1, "harvest_gland":1}, "out":"pot_heal", "qty":1},
 	"woodworker_tools": {"merchant":"furniture", "needs":{"find_scribing_awl":1}, "out":"item_platform", "qty":12},
 }
 

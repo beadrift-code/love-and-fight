@@ -4,7 +4,7 @@
     {"id":"steam_trap","name":"蒸汽疏水阀","value":96,"grams":780,"size":"2x1","stack":1,"lore":"「水还是汽？」排汽员隔着一层白垢拍了拍阀身，侧耳一听就知道了。","art":"bulb:iron@3,3,6,7 elbow:brass@1,2,4,5 tube:copper@8,4,3,4"},
     {"id":"graphite_crucible","name":"流嘴石墨坩埚","value":83,"grams":530,"size":"1x2","stack":1,"lore":"石墨壁内嵌着几粒青银，偏到一侧的流口正对试金房的条模。","art":"cup:dark@2,2,7,8 spout:dark@7,2,3,3 bead:silver@4,4,2,1"},
     {"id":"worm_pair","name":"卷尺蜗轮副","value":98,"grams":310,"size":"2x1","stack":1,"lore":"扯出足足一尺，窗里的数才肯跳一下。侧面的小铜轮倒是一直在转。","art":"gear:brass@4,2,6,6 spring:iron@1,6,7,3,24 rod:copper@7,6,3,2"},
-    {"id":"dovetail_gauge","name":"燕尾槽通止规","value":69,"grams":154,"size":"1x1","stack":2,"lore":"一头刻“通”，另一头点红漆。滑道槽磨到两端都能插入就该报废。","art":"bar:iron@2,4,7,4 wedge:silver@1,3,3,5,180 wedge:red@8,3,3,6"},
+    {"id":"dovetail_gauge","name":"燕尾槽通止规","value":69,"grams":154,"size":"1x1","stack":2,"lore":"一头刻「通」，另一头点红漆。滑道槽磨到两端都能插入就该报废。","art":"bar:iron@2,4,7,4 wedge:silver@1,3,3,5,180 wedge:red@8,3,3,6"},
     {"id":"burnisher_wheel","name":"玛瑙抛光轮","value":112,"grams":248,"size":"1x1","stack":1,"lore":"红褐轮面亮得能映出灯芯，印刷所曾借它压平矿脉图上的阴刻铜线。","art":"disk:red@2,2,7,7 ring:copper@3,3,5,5 hub:iron@5,4,3,3"},
     {"id":"signal_rattle","name":"绕轨巡检响锤","value":78,"grams":365,"size":"1x2","stack":1,"lore":"雾里看不见人。沿着铁轨摇两下，远处也响两下。","art":"frame:wood@2,2,7,6 lever:iron@3,3,5,4 rod:wood@5,7,2,4"},
     {"id":"pick_depth_stop","name":"手钻限深环","value":72,"grams":171,"size":"1x1","stack":2,"lore":"环内粘着第一层煤黑，锁紧螺丝的尖端专门错开了钻杆刻线。","art":"nut:iron@2,3,7,6 wingnut:brass@7,2,3,3 ruler:silver@3,6,5,2"},

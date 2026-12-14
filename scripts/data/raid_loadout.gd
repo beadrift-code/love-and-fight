@@ -40,9 +40,7 @@ static func prepare(id: String, insure := false, apply := false, displayed := {}
 	if not apply or not result.ok:
 		ItemInstance._next_uid = first_uid
 		return result
-	if insure:
-		for item: ItemInstance in plan.gear.values():
-			if item != null: item.insured = true
+	if insure: GameState.Cover.apply(plan.gear,true,false)
 	plan._commit(result.cost,result.premium)
 	result.msg = "%s已备好 · 花费 %s" % [PRESETS[id].name, GameState.format_money(result.cost)]
 	return result
@@ -171,7 +169,7 @@ func _buy(id: String, count: int, merchant: String) -> int:
 	if locked.is_empty() and not str(gate.get("reason","")).is_empty():
 		locked = "%s未解锁 · %s" % [data.name,gate.reason]
 	elif int(data.get("req_rep",1)) > GameState.get_merchant_level(merchant) and locked.is_empty():
-		locked = "%s需%s声望 %d" % [data.name,"巴林" if merchant == "smith" else "药商",int(data.req_rep)]
+		locked = "%s需%s声望 %d" % [data.name,"巴林" if merchant == "smith" else "鸦羽",int(data.req_rep)]
 	var cost := maxi(1,roundi(float(data.price)*count*(1.0-discount)))
 	purchases[merchant] += cost
 	return cost

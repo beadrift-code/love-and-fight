@@ -10,6 +10,7 @@
 # Export builds
 builds/
 export/
+exports/
 *.pck
 *.apk
 

@@ -1,14 +1,13 @@
 class_name PrologueCinematic
 extends CanvasLayer
-## 《门别闩》. No interactive hold. Dialogue, lighting and foley share the music clock.
+## Short title card. Ignition and the final lift latch follow the audio clock.
 signal finished
 
-const Stage := preload("res://scripts/ui/engraved_opening.gd")
-const Reel := preload("res://scripts/ui/unbolted_reel.gd")
-const FILM := "res://assets/cinema/unbolted.res"
+const Stage := preload("res://scripts/ui/vow_card.gd")
+const DURATION := 13.2
+const KEYS_EN := preload("res://assets/cinema/vow_echoes_en.mp3")
+const KEYS_CJK := preload("res://assets/cinema/vow_echoes.mp3")
 const FONT := preload("res://assets/fonts/fusion_pixel_12.ttf")
-const FPS := Reel.FPS
-const DURATION := Reel.DURATION
 
 var _stage: Stage
 var _bg := ColorRect.new()
@@ -72,15 +71,20 @@ func _update_language(_lang := "") -> void:
 	_skip.text = Loc.t("跳过 [B]" if UiFeedback.active_pad >= 0 else "跳过 [Esc]")
 	if is_instance_valid(_stage):
 		_stage.select_language(Loc.lang)
-		_stage.present(mini(int(_time * FPS),Reel.TOTAL-1))
+		_stage.present(_time)
+		if _tracks.size() == 2 and not _closing:
+			var effects := _tracks[1]
+			var stream := KEYS_EN if Loc.lang == "en" else KEYS_CJK
+			if effects.stream != stream:
+				effects.stream = stream
+				effects.play(_time)
 
 
-func _channel(file: String, bus: StringName) -> AudioStreamPlayer:
+func _channel(stream: AudioStream, bus: StringName) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	add_child(player)
 	player.bus = bus
-	if ResourceLoader.exists(file):
-		player.stream = load(file) as AudioStream
+	player.stream = stream
 	return player
 
 
@@ -102,16 +106,10 @@ func _begin() -> void:
 	_update_language()
 	_shade.hide()
 	_skip.show()
-	var movie: Reel
-	if ResourceLoader.exists(FILM):
-		movie = load(FILM) as Reel
 	_stage = Stage.new()
 	_bg.add_child(_stage)
 	_bg.move_child(_stage,0)
-	if not _stage.setup(movie,Loc.lang,AudioManager.reduce_shake or AudioManager.reduce_flash):
-		push_warning("Opening unavailable. Continuing to the first-day briefing.")
-		_finish_immediately()
-		return
+	_stage.setup(Loc.lang, AudioManager.reduce_shake or AudioManager.reduce_flash)
 	_old_bgm = AudioManager._current_bgm
 	_bgm_db = AudioManager._bgm_base_db
 	_old_amb = AudioManager._current_amb
@@ -122,9 +120,8 @@ func _begin() -> void:
 	AudioManager.stop_ambience()
 	_sound = not AudioManager.muted
 	if _sound:
-		_tracks.append(_channel("res://assets/cinema/opening_music.mp3",&"Music"))
-		_tracks.append(_channel("res://assets/cinema/opening_effects.mp3",&"Signals"))
-		_tracks.append(_channel("res://assets/cinema/opening_dialogue.mp3",&"Signals"))
+		_tracks.append(_channel(preload("res://assets/cinema/vow_score.mp3"),&"Music"))
+		_tracks.append(_channel(KEYS_EN if Loc.lang == "en" else KEYS_CJK,&"Signals"))
 		_latency = AudioServer.get_output_latency()
 		for p in _tracks:
 			if p.stream != null: p.play()
@@ -155,10 +152,7 @@ func _present(seconds: float) -> void:
 	if _time >= DURATION:
 		_finish_immediately()
 		return
-	if not _stage.present(int(_time * FPS)):
-		push_warning("Invalid opening frame. Continuing to the briefing.")
-		_finish_immediately()
-		return
+	_stage.present(_time)
 
 
 func _input(event: InputEvent) -> void:

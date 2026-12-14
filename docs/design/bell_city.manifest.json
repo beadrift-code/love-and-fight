@@ -1,0 +1,383 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "沉钟旧城。冷蓝色远景、暖色城防灯火与酒红营旗。按街面或平台基线锚定，碰撞由砖台和地图提供。",
+  "assets": [
+    {
+      "id": "bell_city_apothecary",
+      "role": "鸦医摊位与交易图",
+      "path": "assets/sprites/backgrounds/bell_city/apothecary.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "112x96",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 157,
+        "collision": "none",
+        "sha256": "541095e5726f2874f7ec5d4189c51a84941111d3a90f4d8a50a695bd565a2b01"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-e5a691ae-02d3-48e6-9c2c-9e6ffa4cd198.png",
+        "normalization": "FFmpeg crop and palette quantization. Green screen key, despill, binary alpha"
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_belfry",
+      "role": "地下钟楼及城市天际线",
+      "path": "assets/sprites/backgrounds/bell_city/belfry.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "960x480",
+        "anchor": "center",
+        "frames": 1,
+        "alpha": false,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 256,
+        "collision": "none",
+        "sha256": "2ccaa2ad3c5a5ab779fdafdd04fad25e85ce58d508c2e8c972c509c3cb29254d"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-908c6f13-912d-4942-b0f0-06cde1f54125.png",
+        "normalization": "FFmpeg crop and palette quantization. Opaque panorama"
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_bell",
+      "role": "可剪断的营门警钟",
+      "path": "assets/sprites/backgrounds/bell_city/bell.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "112x116",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 153,
+        "collision": "none",
+        "sha256": "fb1a66c2b935adb115b98093c99da2e101dfb31009aff74e02824f4e934c87a2"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-e5a691ae-02d3-48e6-9c2c-9e6ffa4cd198.png",
+        "normalization": "FFmpeg crop and palette quantization. Green screen key, despill, binary alpha"
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_camp",
+      "role": "补给营帐",
+      "path": "assets/sprites/backgrounds/bell_city/camp.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "368x192",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 160,
+        "collision": "none",
+        "sha256": "d6a516b93de72adfa76d92b4c61964333ead7c17a6085ec28de226e2241cb997"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-62e8cd6c-5d09-4d7c-bffa-b4e094401e98.png",
+        "normalization": "FFmpeg crop and palette quantization. Binary alpha cutoff 128"
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_chapel",
+      "role": "大礼拜堂",
+      "path": "assets/sprites/backgrounds/bell_city/chapel.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "368x248",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 153,
+        "collision": "none",
+        "sha256": "c97f74132c663f39dcea758c627e05d9a9c5bfdcb6b84a50e6c514e1be3c79fe"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-62e8cd6c-5d09-4d7c-bffa-b4e094401e98.png",
+        "normalization": "FFmpeg crop and palette quantization. Binary alpha cutoff 230. Remove neutral matte where G > 157 and abs(R-G)+abs(B-G) < 9 before palette quantization."
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_flag",
+      "role": "游荡者营旗",
+      "path": "assets/sprites/backgrounds/bell_city/flag.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "60x144",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 150,
+        "collision": "none",
+        "sha256": "42f32a954762447cbae1184d49404bb25b4d0de4e552d4d99e555765c5b1142a"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-e5a691ae-02d3-48e6-9c2c-9e6ffa4cd198.png",
+        "normalization": "FFmpeg crop and palette quantization. Green screen key, despill, binary alpha"
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_hall",
+      "role": "旧城街屋与中景屋脊",
+      "path": "assets/sprites/backgrounds/bell_city/hall.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "336x224",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 160,
+        "collision": "none",
+        "sha256": "1372c4dce7dc63e2b115bb55dde8d8017adf342afc7d4d482a24e6a74c096a0b"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-62e8cd6c-5d09-4d7c-bffa-b4e094401e98.png",
+        "normalization": "FFmpeg crop and palette quantization. Binary alpha cutoff 128"
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_keep",
+      "role": "营门及东侧堡垒",
+      "path": "assets/sprites/backgrounds/bell_city/keep.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "368x228",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 160,
+        "collision": "none",
+        "sha256": "9572d2d10d12af4679961c5cdd13e8eca6f6a55480b68d2c82f0f0e60df8f3b6"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-62e8cd6c-5d09-4d7c-bffa-b4e094401e98.png",
+        "normalization": "FFmpeg crop and palette quantization. Binary alpha cutoff 208. Remove neutral matte where G > 157 and abs(R-G)+abs(B-G) < 9 before palette quantization."
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_tower",
+      "role": "瞭望塔",
+      "path": "assets/sprites/backgrounds/bell_city/tower.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "168x240",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 157,
+        "collision": "none",
+        "sha256": "a985c56f08f7f08289e1c3d37a63391e4b22caa04f9fa2f38e9ab83d96e2238f"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-e5a691ae-02d3-48e6-9c2c-9e6ffa4cd198.png",
+        "normalization": "FFmpeg crop and palette quantization. Green screen key, despill, binary alpha"
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_coach",
+      "role": "灯车行货厢",
+      "path": "assets/sprites/backgrounds/bell_city/coach.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "112x48",
+        "anchor": "bottom-center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 118,
+        "collision": "none",
+        "sha256": "37975e3e4976e452c90eaeff7f92af3cb6a0565b810029f6ffa35e68b071f09f"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-73464dbf-b500-4acd-93d5-d20b7575b4d5.png",
+        "normalization": "FFmpeg crop, area scaling, binary alpha cutoff 160, 128 colors, no dithering."
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_wheel",
+      "role": "货车车轮",
+      "path": "assets/sprites/backgrounds/bell_city/wheel.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "26x26",
+        "anchor": "center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 94,
+        "collision": "none",
+        "sha256": "52117dee00c21e1dcdefbde51480843b1f731b471baa14a4e6d83a6f6295ee9a"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-73464dbf-b500-4acd-93d5-d20b7575b4d5.png",
+        "normalization": "FFmpeg crop, area scaling, binary alpha cutoff 160, 128 colors, no dithering."
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_guild",
+      "role": "灯车行纹章",
+      "path": "assets/sprites/backgrounds/bell_city/guild.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "40x40",
+        "anchor": "center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 112,
+        "collision": "none",
+        "sha256": "947c5be019ce82c59228a51409bfea331687c3f9f803ce8acff55edcc310160a"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-73464dbf-b500-4acd-93d5-d20b7575b4d5.png",
+        "normalization": "FFmpeg crop, area scaling, binary alpha cutoff 160, 128 colors, no dithering."
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    },
+    {
+      "id": "bell_city_raven",
+      "role": "赤鸦团纹章",
+      "path": "assets/sprites/backgrounds/bell_city/raven.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "38x42",
+        "anchor": "center",
+        "frames": 1,
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "colors": 115,
+        "collision": "none",
+        "sha256": "4c7832d6e7036edb51eab7bc51458c4e936b35cc12ae7a8bd8b2e0a49674bff7"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-73464dbf-b500-4acd-93d5-d20b7575b4d5.png",
+        "normalization": "FFmpeg crop, area scaling, binary alpha cutoff 160, 128 colors, no dithering."
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "in_engine_reviewed": true
+      }
+    }
+  ]
+}

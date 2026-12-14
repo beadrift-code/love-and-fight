@@ -89,8 +89,8 @@ func _draw() -> void:
 			var name_width := box.size.x - (64 if not suffix.is_empty() else 38)
 			draw_string(Face.FONT,p+Vector2(17,12),Loc.t(spec[0]),HORIZONTAL_ALIGNMENT_LEFT,name_width,9,G.SOFT if track==0 else G.WHITE)
 			if not suffix.is_empty():
-				draw_string(Face.FONT,Vector2(box.end.x-46,p.y+12),suffix,HORIZONTAL_ALIGNMENT_RIGHT,27,9,tone)
-			draw_string(Face.MENU_FONT,Vector2(box.end.x-16,p.y+13),mark,HORIZONTAL_ALIGNMENT_CENTER,14,12,delta)
+				draw_string(Face.FONT,Vector2(box.end.x-46,p.y+12),suffix,HORIZONTAL_ALIGNMENT_RIGHT,27,11 if track else 10,delta if mark in ["↑","↓"] else tone)
+			draw_string(Face.MENU_FONT,Vector2(box.end.x-16,p.y+13),mark,HORIZONTAL_ALIGNMENT_CENTER,14,14,delta)
 			if progress<1:
 				var edge := box.position.x+floorf(box.size.x*progress)
 				draw_rect(Rect2(edge,y,box.end.x-edge,18),Color(base,.84))

@@ -13,6 +13,7 @@ signal fitting_finished(message: String, ok: bool)
 signal carry_changed
 signal operation_denied(message: String)
 signal item_discarded(inst: ItemInstance)
+var drop_available: Callable
 signal item_hovered(info_text: String)
 
 var cell_px := 18
@@ -148,7 +149,7 @@ func matches_category(item: ItemInstance) -> bool:
 	match stash_category:
 		1: return not GameState.slot_for_item_cat(cat).is_empty()
 		2: return cat in ["ammo", "consumable", "tool", "keycard"]
-		3: return cat in ["loot", "gift", "corpse"]
+		3: return cat in ["loot", "material", "gift", "corpse"]
 		4: return cat == "mod"
 	return true
 
@@ -203,8 +204,8 @@ func _emit_item_tooltip(item: ItemInstance) -> void:
 		return
 	var data := ItemDB.get_item(item.def_id)
 	var dims := item.get_size()
-	var wear := " | 耐久 %.0f/%.0f" % [item.durability,item.get_max_durability()] if item.get_max_durability()>0 else ""
-	item_hovered.emit("%s ×%d (%d×%d | %.1fkg | %s%s)\n%s" % [
+	var wear := " · 耐久 %.0f/%.0f" % [item.durability,item.get_max_durability()] if item.get_max_durability()>0 else ""
+	item_hovered.emit("%s ×%d（%d×%d · %.1f kg · %s%s）\n%s" % [
 		data.get("name",item.def_id),item.count,dims.x,dims.y,
 		item.get_weight_kg(),GameState.format_money(item.unit_value()*item.count),wear,data.get("desc","")])
 
@@ -329,18 +330,23 @@ func _reserved_at_home(item: ItemInstance, announce := true) -> bool:
 
 func discard_hovered_item() -> bool:
 	if inventory == null: return false
-	if inventory == GameState.stash:
+	if stash_access or inventory == GameState.stash or not item_discarded.has_connections() or (drop_available.is_valid() and not drop_available.call()):
+		if drag_state.get("source_view") == self:
+			cancel_drag_restore()
+			operation_denied.emit("仓库内物品不可直接丢弃")
+			return true
 		if (get_viewport().gui_get_hovered_control() == self or is_mouse_over()) and pointed_item() != null:
 			operation_denied.emit("仓库内物品不可直接丢弃")
+			return true
 		return false
 	if not drag_state.is_empty():
 		if drag_state.get("source_view") == self:
 			var held: ItemInstance = drag_state.get("inst")
 			if held != null and held.searched and inventory.get_by_uid(held.uid) == held:
 				if _reserved_at_home(held): return false
-				cancel_drag_restore()
-				inventory.remove_by_uid(held.uid)
+				if inventory.remove_by_uid(held.uid) != held: return false
 				item_discarded.emit(held)
+				cancel_drag_restore()
 				AudioManager.play_sfx("sfx_pack",-6.0,0.1)
 				return true
 		return false
@@ -658,8 +664,10 @@ func _draw() -> void:
 				draw_texture_rect_region(CombatMarks.BADGES,at,CombatMarks.badge_region(GearCraft.TRAIT_MARK[key]))
 			if picked!=null and not loot_fitting_source and is_fitting_drop(picked,it) and install_held_part(it,stash_access,true).ok:
 				Feedback.target(self,box,InventorySkin.SAFE,false)
+			if guide_cells.has_point(Vector2i(it.gx,it.gy)):
+				InventorySkin.focus_brackets(self,box)
 			if it.uid == opened_case_uid: InventorySkin.corners(self,box.grow(-1),InventorySkin.GOLD)
-			if it.insured: draw_rect(Rect2(box.end.x-4,box.position.y+2,2,2),InventorySkin.SAFE)
+			if it.insured and it.cover_eligible(): draw_rect(Rect2(box.end.x-4,box.position.y+2,2,2),InventorySkin.SAFE if it.starter_cover else InventorySkin.GOLD)
 			if _arrivals.has(it.uid):
 				Feedback.arrival(self,box,InventorySkin.SAFE if inventory!=GameState.safe_box else InventorySkin.GOLD,_arrivals[it.uid])
 			if it.uid == _reveal_uid and _reveal_time > 0.0:

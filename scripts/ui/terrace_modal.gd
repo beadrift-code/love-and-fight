@@ -208,7 +208,22 @@ func enter(open_hall := false) -> void:
 	_select(0)
 	_sites[0].grab_focus()
 	if direct: _visit_hall()
+	elif hall_link.visible and not _guests.is_empty() and Hall.Salon.quote("supper",_guests[0]).ok and GameState.mark_guide_hint("supper_ready"):
+		_light_key(hall_link)
+	elif not GameState.has_guide_hint("terrace_ready"):
+		for i in Invest.IDS.size():
+			if Invest.quote(Invest.IDS[i]).ok:
+				GameState.mark_guide_hint("terrace_ready")
+				_light_key(_sites[i])
+				break
 	AudioManager.play_sfx("sfx_page")
+
+
+func _light_key(key: Button) -> void:
+	if AudioManager.reduce_flash: return
+	var pulse := key.create_tween().set_loops(2)
+	pulse.tween_property(key,"modulate",Color(1.55,1.35,1.08),.26)
+	pulse.tween_property(key,"modulate",Color.WHITE,.55)
 
 
 func _draw_site(b: Button, i: int) -> void:
@@ -308,7 +323,7 @@ func _refresh() -> void:
 
 func _cancel() -> void:
 	_load=-1
-	_progress.hide()
+	Ribbon.end_hold(_build,_progress)
 
 
 func _process(delta: float) -> void:

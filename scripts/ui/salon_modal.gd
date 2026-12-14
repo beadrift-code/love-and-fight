@@ -274,7 +274,7 @@ func _refresh() -> void:
 		2:
 			var spec := ItemDB.get_furniture(key)
 			title.text=Loc.t(spec.name)+"   ·   %d / 3"%(idx+1)
-			note.text=Loc.t("舒适 +%d")%int(spec.comfort)+"   ·   "+Loc.t("已放入装修库存" if built else "每款限订一件")
+			note.text=Loc.t("舒适 +%d")%int(spec.comfort)+"   ·   "+Loc.t("已收入家具箱" if built else "每款限订一件")
 			use.text="四向预览"
 			use.disabled=false
 	Ribbon.fit_line(title)
@@ -288,7 +288,7 @@ func _cycle(step: int) -> void:
 
 func _cancel() -> void:
 	timer=-1
-	progress.hide()
+	Ribbon.end_hold(pay,progress)
 
 
 func _notification(what: int) -> void:
@@ -382,7 +382,14 @@ func _inspect() -> void:
 		detail.set_meta("view","")
 		detail.texture=InventorySkin.item_preview(artifact())
 		heading.text=Loc.t(item.name)
-		story.text=Loc.t(item.get("source",""))+"\n\n"+Loc.t(item.get("desc",""))
+		var origin: Variant = GameState.museum_origins.get(artifact())
+		var memory := ""
+		if origin is Dictionary and origin.get("route") in RaidRoutes.ROUTES and origin.get("partners") is Array and str(origin.get("day")).is_valid_int():
+			memory = Loc.t("第 %d 夜")%int(origin.day)+" · "+Loc.t(RaidRoutes.ROUTES[origin.route].name)
+			for id in origin.partners:
+				if id is String and GameState.girls_state.has(id): memory+=" · "+Loc.t(ItemDB.get_girl(id).name)
+			memory+="\n\n"
+		story.text=memory+Loc.t(item.get("source",""))+"\n\n"+Loc.t(item.get("desc",""))
 	else:
 		detail.texture=InventorySkin.furniture_preview(_key())
 		heading.text=Loc.t(ItemDB.get_furniture(_key()).name)

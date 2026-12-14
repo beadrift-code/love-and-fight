@@ -1,0 +1,533 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "docs/design/38_矿井生物与盗匪实测.md",
+  "assets": [
+    {
+      "id": "inventory-icon-harvest_gland",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_gland.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_gland"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 8
+      },
+      "sha256": "4e94e481d4826868303efba93b7e6f554d752624093a3ce4006bd7aa68c49c9d"
+    },
+    {
+      "id": "inventory-icon-harvest_heart",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_heart.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_heart"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 8
+      },
+      "sha256": "c4818701390f6a3664787e2f57c207e9a148f3519594f0a5943c126364325e06"
+    },
+    {
+      "id": "inventory-icon-harvest_ivory",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_ivory.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_ivory"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 5
+      },
+      "sha256": "c6aa7753bcc3bc15da98c1b3ae2201f0ccfdc3599be4204dcdb879e2cba28ec0"
+    },
+    {
+      "id": "inventory-icon-harvest_jaw",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_jaw.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_jaw"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 7
+      },
+      "sha256": "afbb98329d004ad02563b8bfb532f46a8fe9d9f596d50012ee9a865310f38f4c"
+    },
+    {
+      "id": "inventory-icon-harvest_lens",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_lens.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_lens"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 9
+      },
+      "sha256": "b8f93a5d2126e30a6c2acac5b2c60c1c5bfeff781406d4fa21f5c910ef57420e"
+    },
+    {
+      "id": "inventory-icon-harvest_pact",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_pact.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_pact"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 9
+      },
+      "sha256": "169b44c5a772f396ce13b4f70a700e1f6d2b329bcc585c0a4f66ed9211f8f39c"
+    },
+    {
+      "id": "inventory-icon-harvest_pinion",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_pinion.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_pinion"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 7
+      },
+      "sha256": "60e43ff07e2e018fa547cb45b7178ec3e0e8761df86016ee8fd9cbc498e3ec22"
+    },
+    {
+      "id": "inventory-icon-harvest_plate",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_plate.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_plate"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 7
+      },
+      "sha256": "c0c3033ef29ffeed3094f5663971b7a52aa6c8f45dda8ad19eb415bf5d062f85"
+    },
+    {
+      "id": "inventory-icon-harvest_resin",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_resin.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_resin"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 11
+      },
+      "sha256": "fa78aea6460894b0c0f2b0d673d2f8270682c4c7aa8138e354dbf240eb3bc3d2"
+    },
+    {
+      "id": "inventory-icon-harvest_sac",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_sac.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_sac"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 6
+      },
+      "sha256": "075534d25a1a0da12901a73daa869c458abf6965c83443de7a0d3a8ec0bcd5dd"
+    },
+    {
+      "id": "inventory-icon-harvest_shade",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_shade.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_shade"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 6
+      },
+      "sha256": "32aab33ba7c8ee2b6f2634ead1fd085a10f6869062db494c8d8ef29c1a17a45f"
+    },
+    {
+      "id": "inventory-icon-harvest_silk",
+      "role": "inventory icon",
+      "path": "assets/sprites/items/harvest_silk.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_silk"
+      ],
+      "technical": {
+        "dimensions": "48x48",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 7
+      },
+      "sha256": "a136cb7015b272b241b0bdd11d4e8a8fb89b8cb4e957121a479c28c8a3f6c17f"
+    },
+    {
+      "id": "inspection-harvest_gland",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_gland.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_gland"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 10
+      },
+      "sha256": "97f4025eff93e07b57f22ef0235fa111e9201fa43b88aab9822a6f892d405680"
+    },
+    {
+      "id": "inspection-harvest_heart",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_heart.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_heart"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 7
+      },
+      "sha256": "b2571769d8835ad3b1e07cd60951c37674a89da1fc04e2db907716c47ce55f83"
+    },
+    {
+      "id": "inspection-harvest_ivory",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_ivory.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_ivory"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 7
+      },
+      "sha256": "cf789f29d695390780bc41cca95486448330ac9c1fb518169b57e90abd1a1fd5"
+    },
+    {
+      "id": "inspection-harvest_jaw",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_jaw.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_jaw"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 9
+      },
+      "sha256": "de26a40abfae386a988e201b93d6e9a287903bf52737a32a8aa0343a184cdc0a"
+    },
+    {
+      "id": "inspection-harvest_lens",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_lens.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_lens"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 12
+      },
+      "sha256": "f03d8f42087de6b0f567ecf189ef6cc4f294fec09db6943e774331f7a1bd0902"
+    },
+    {
+      "id": "inspection-harvest_pact",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_pact.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_pact"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 11
+      },
+      "sha256": "178b3afeaa1fd606cdf84e3b6c816b60326e64c37f3c22e97b74f37824fbb00b"
+    },
+    {
+      "id": "inspection-harvest_pinion",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_pinion.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_pinion"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 8
+      },
+      "sha256": "5c773e8c3b61abf2bbdb9c3d98ecfe22413729570400f0ad461357a02f3276c9"
+    },
+    {
+      "id": "inspection-harvest_plate",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_plate.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_plate"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 8
+      },
+      "sha256": "2221eeceebfba50890681a7466f3473485f15ba0b82ab9f244e9d29750dadc43"
+    },
+    {
+      "id": "inspection-harvest_resin",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_resin.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_resin"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 15
+      },
+      "sha256": "ddb11ae3422a0d224192f80e81cf8e16dca9a26d1260a1192b0bb7d9b3d096a1"
+    },
+    {
+      "id": "inspection-harvest_sac",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_sac.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_sac"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 8
+      },
+      "sha256": "379571fbfdebe958e39d3d1bde0aa7ef620d9c3368f8a63672fe70f460fa6f0f"
+    },
+    {
+      "id": "inspection-harvest_shade",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_shade.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_shade"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 6
+      },
+      "sha256": "943bfdc42e43a6926c7ccc30dc6c274fe18d839318013d2e90b7ac86189e8cfb"
+    },
+    {
+      "id": "inspection-harvest_silk",
+      "role": "inspection",
+      "path": "assets/sprites/items/inspection/harvest_silk.png",
+      "status": "integrated",
+      "variants": [
+        "harvest_silk"
+      ],
+      "technical": {
+        "dimensions": "144x144",
+        "alpha": true,
+        "anchor": "centre",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 12
+      },
+      "sha256": "a7b1016ed7e21628554300716575548fbdb321ed569646b394928864b1ec8f6e"
+    },
+    {
+      "id": "entrance-and-camp-mine_dens",
+      "role": "entrance and camp",
+      "path": "assets/sprites/monsters/mine_dens.png",
+      "status": "integrated",
+      "variants": [
+        "timber",
+        "cocoon",
+        "crypt",
+        "spores",
+        "rift",
+        "embers"
+      ],
+      "technical": {
+        "dimensions": "480x56",
+        "alpha": true,
+        "anchor": "bottom-centre",
+        "frames": 6,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 21
+      },
+      "sha256": "745eb7a19a698ccbd1a604470ae370cf531e30a4d2679e68b3bcca60ca12a525"
+    },
+    {
+      "id": "one-mutation-per-resident-mutation_mantles",
+      "role": "one mutation per resident",
+      "path": "assets/sprites/monsters/mutation_mantles.png",
+      "status": "integrated",
+      "variants": [
+        "blood",
+        "crystal",
+        "wraith",
+        "fungus",
+        "veteran",
+        "rage"
+      ],
+      "technical": {
+        "dimensions": "288x40",
+        "alpha": true,
+        "anchor": "chest",
+        "frames": 6,
+        "filtering": "nearest",
+        "collision": "none, presentation only",
+        "palette_count": 17
+      },
+      "sha256": "bdbdfcfbd37dd637de1faed4c809d07314b6caa1fc2970b630beb1cc4833b6d6"
+    }
+  ],
+  "source": {
+    "kind": "authored",
+    "url_or_tool": "python3 -m tools.pixel_art.mine_ecology",
+    "creator": "Love and Fight / Codex",
+    "created_at": "2026-12-14",
+    "license": "Original project artwork, no third-party source assets",
+    "attribution": "Project internal",
+    "prompt_or_source_record": "tools/pixel_art/mine_ecology.py"
+  },
+  "visual_locks": [
+    "integer grid",
+    "nearest neighbour",
+    "dark contour",
+    "warm highlights",
+    "transparent background"
+  ],
+  "verification": {
+    "native_scale_reviewed": true,
+    "in_engine_reviewed": true,
+    "technical_checks_passed": true,
+    "approved_by": "Pending player review",
+    "proof": "tests/mine_ecology_gallery.tscn"
+  }
+}

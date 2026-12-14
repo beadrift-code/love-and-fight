@@ -120,6 +120,13 @@ func _run() -> void:
 	var raid := await _wait_scene(MINE) as AbyssRaidScene
 	if raid == null: return _finish()
 	_check(GameState.gold == wallet-int(fare.fee) and is_equal_approx(GameState.raid_run_buffs.speed_bonus,0.10),"Deployment charges once and activates the date bonus")
+	var slime := CaveEnemy.new()
+	slime.kind="slime"
+	slime.tile_world=raid.tile_world
+	_check(slime.can_split(),"Slimes still split outside the rescue bridge")
+	slime.is_split_child=true
+	_check(not slime.can_split(),"Split offspring cannot split again")
+	slime.free()
 	_test_trap(raid)
 	_test_pad_chest(raid)
 	_set_up_rounds()
@@ -257,8 +264,16 @@ func _test_pad_chest(raid: AbyssRaidScene) -> void:
 		raid.loot_modal._process(raid.loot_modal._search_dur+0.1)
 		if chest.container.get_by_uid(target.uid) != null: _pad_tap(JOY_BUTTON_A)
 		_check(chest.container.get_by_uid(target.uid)==null and GameState.count_carried_item(target.def_id)>0,"Gamepad confirms and collects an identified item")
+		var carried: ItemInstance = GameState.backpack.items.front()
+		var grid := raid.loot_modal._bp_view
+		var original := carried.to_dict()
+		grid._handle_left_click(carried.gx,carried.gy)
+		raid._show_incoming(Vector2.LEFT)
+		_check(not TarkovGridView.drag_state.is_empty() and raid._flash_time>0 and raid._flash_direction==Vector2.LEFT,"Hit shows direction without swallowing drag")
 		_pad_tap(JOY_BUTTON_B)
-		_check(not raid.loot_modal.visible,"Gamepad returns from the chest to exploration")
+		raid._sync_locks()
+		_check(not raid.loot_modal.visible and not raid.player.controls_locked and TarkovGridView.drag_state.is_empty(),"One cancel returns control after a hit")
+		_check(GameState.backpack.get_by_uid(carried.uid)==carried and original==carried.to_dict(),"Dragged item remains intact after hit and close")
 		return
 	_check(false,"Missing accessible chest fixture")
 

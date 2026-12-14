@@ -38,6 +38,8 @@ static func spawn(parent: Node, world: TileWorld, pos: Vector2, p_item_id: Strin
 
 
 func _ready() -> void:
+	if item_id in ["ore_iron","ore_copper"] and not _waiting_for_player_to_leave:
+		add_to_group("fallen_ore")
 	z_index = 6
 	_spr = Sprite2D.new()
 	var idef: Dictionary = ItemDB.get_item(item_id)
@@ -98,7 +100,7 @@ func _physics_process(delta: float) -> void:
 						GameState.discover_item(item_id)
 						Fx.play_vfx(get_parent(), "hunter-pickup", global_position, 0.40)
 						AudioManager.play_sfx("sfx_fit", -5.0, 0.1)
-						Fx.float_text(get_parent(), global_position, "★ 直接装备 %s!" % str(idef_chk.get("name", item_id)), ItemDB.get_rarity_info(grade).color)
+						Fx.float_text(get_parent(), global_position, "已装备 %s" % str(idef_chk.get("name", item_id)), ItemDB.get_rarity_info(grade).color)
 						queue_free()
 						return
 					var rem: int

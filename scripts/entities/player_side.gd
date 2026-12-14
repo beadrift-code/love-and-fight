@@ -696,16 +696,35 @@ func _clear_step(requested: float) -> float:
 	return _approach_distance(signf(requested)*gap,true)
 
 
+# Stop voluntary lunges within reach. Equipping a longer weapon never pushes a target.
+func _attack_spacing() -> float:
+	var data := _melee_data if _melee_phase != MeleePhase.NONE else ItemDB.get_item(GameState.equipped_weapon)
+	var padding := 26.0
+	match str(data.get("subtype", "")):
+		"dagger", "shield": padding = 18.0
+		"axe", "mace": padding = 31.0
+		"flail": padding = 38.0
+		"spear": padding = 46.0
+		"shortbow", "longbow", "crossbow", "matchlock", "handcannon": return 46.0
+		"": return 10.0
+	var reach := float(data.get("reach",42.0)) if _melee_phase != MeleePhase.NONE else Moves.reach(data)
+	return minf(padding, maxf(10.0, reach - 6.0))
+
+
 func _approach_distance(requested: float, attacking: bool) -> float:
 	# The prologue viaduct is a walking tutorial. Its single slime must never gate the rescue.
 	if not attacking and tile_world != null and tile_world.viaduct: return requested
 	var gap := absf(requested)
+	var padding := _attack_spacing() if attacking else 0.0
 	for enemy in get_tree().get_nodes_in_group("enemy"):
 		if not enemy is CaveEnemy or enemy.hp <= 0 or enemy.tile_world != tile_world: continue
 		var offset: Vector2 = enemy.global_position-global_position
-		if absf(offset.x) >= 36.0+gap or absf(offset.y) > 26.0 or offset.x * requested <= 0: continue
+		if absf(offset.x) >= enemy.hit_radius+maxf(21.0,padding)+gap or absf(offset.y) > 26.0 or offset.x * requested <= 0: continue
 		if not attacking and (enemy.is_boss() or enemy.dormant_mimic): continue
-		var stop: float = clampf(enemy.hit_radius+10.0,19.0,36.0) if attacking else enemy.body_gap(offset.y)
+		var stop: float = enemy.body_gap(offset.y)
+		if attacking:
+			var base := clampf(enemy.hit_radius+10.0,19.0,36.0)
+			stop = base if enemy.is_boss() else lerpf(enemy.hit_radius+padding,base,smoothstep(9.0,26.0,absf(offset.y)))
 		if absf(offset.x) >= stop+gap or not can_reach_enemy(enemy): continue
 		gap = minf(gap,maxf(0.0,absf(offset.x)-stop))
 	return signf(requested)*gap
@@ -971,6 +990,9 @@ func _physics_process(delta: float) -> void:
 	if tile_world != null:
 		var ptc_r: Vector2i = tile_world.world_to_tile(global_position + Vector2(0, -14))
 		on_rope = (tile_world.get_tile(ptc_r.x, ptc_r.y) == TileWorld.T_ROPE)
+		# A one-way landing can interrupt a continuous climb by one tile.
+		if not on_rope and tile_world.is_platform(ptc_r.x,ptc_r.y):
+			on_rope = tile_world.get_tile(ptc_r.x,ptc_r.y-1)==TileWorld.T_ROPE and tile_world.get_tile(ptc_r.x,ptc_r.y+1)==TileWorld.T_ROPE
 
 	if _plunge_active:
 		_update_plunge_dive(delta)
@@ -996,6 +1018,9 @@ func _physics_process(delta: float) -> void:
 			charge_mult = 0.5 * (1.0 - _spin_progress())
 		var spd: float = BASE_MOVE_SPEED * enc_mult * med_mult * frac_mult * slow_mult * charge_mult * (1.0 + float(am["speed_bonus"]) + float(GameState.raid_run_buffs.get("speed_bonus", 0.0))) * (1.20 if GameState.feather_buff_time > 0.0 else 1.0)
 		var accel: float = 1150.0 if is_on_floor() else 780.0
+		if _ranged_release_left > 0 and is_on_floor() and move_x * cos(_ranged_release_angle) < 0:
+			# Respond faster to a deliberate backstep without forcing movement on a stationary shot.
+			accel *= 1.8
 		velocity.x = move_toward(velocity.x, move_x * spd, accel * delta)
 
 		if is_on_floor():
@@ -1060,6 +1085,13 @@ func _physics_process(delta: float) -> void:
 			velocity.x = _clear_step(velocity.x*delta)/maxf(0.0001,delta)
 		elif not is_zero_approx(move_x):
 			velocity.x = _approach_distance(velocity.x*delta,false)/maxf(0.0001,delta)
+	# The rescue bridge descends to the east. Let a player who missed
+	# the coffer retrace the single-tile stairs without learning a jump.
+	if tile_world != null and tile_world.viaduct and move_x < 0 and velocity.x < 0 and is_on_floor() and velocity.y >= 0 and not stepping and roll_timer <= 0:
+		var ahead := Vector2(velocity.x * delta, 0)
+		var up := Vector2.UP * (TileWorld.TILE_SIZE + 0.5)
+		if test_move(global_transform,ahead) and not test_move(global_transform,up,null,0.001) and not test_move(global_transform.translated(up),ahead):
+			global_position += up
 	move_and_slide()
 	var ground_dx := get_position_delta().x
 	if stepping and (_step_distance <= 0 or is_on_wall()):
@@ -1411,8 +1443,16 @@ func _update_grapple(delta: float, jump_just: bool, move_x: float) -> void:
 			grapple_tip = epos
 			var to_hook: Vector2 = epos - origin
 			var dist: float = to_hook.length()
-			if dist <= 28.0:
+			var stop := 28.0
+			var foe := _grapple_enemy as CaveEnemy
+			if foe != null:
+				var spacing := clampf(foe.hit_radius + _attack_spacing() + 4.0, 32.0, 64.0)
+				stop = lerpf(spacing, stop, smoothstep(10.0, 30.0, absf(to_hook.y)))
+			if dist <= stop:
+				if _grapple_pull_enemy and foe != null and foe.velocity.x * to_hook.x < 0:
+					foe.velocity.x *= 0.12
 				release_grapple(true)
+				if velocity.x * to_hook.x > 0: velocity.x *= 0.12
 				return
 			if _grapple_pull_enemy:
 				# 轻型怪直接拉向玩家身前，玩家顺势轻微前跨

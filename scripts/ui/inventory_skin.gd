@@ -403,3 +403,17 @@ static func set_money_box(box: HBoxContainer, copper: int, prefix: String = "") 
 	for item in split_coins(copper): tips.append(str(item.tip))
 	box.tooltip_text = prefix + GameState.format_money(copper)
 	box.accessibility_name = prefix + ("-" if copper<0 else "") + " ".join(tips)
+
+
+static func chevrons(canvas: Control, at: Vector2, tone := GOLD) -> void:
+	for offset in [0,7]:
+		for y in range(-3,4):
+			canvas.draw_rect(Rect2(at+Vector2(offset-2*absi(y),2*y),Vector2(4,2)),tone)
+
+
+static func focus_brackets(canvas: Control, box: Rect2, color := GOLD) -> void:
+	for x in [0,1]:
+		for y in [0,1]:
+			var origin := box.position + Vector2(x,y) * box.size
+			canvas.draw_rect(Rect2(origin-Vector2(7*x,2*y),Vector2(7,2)),color)
+			canvas.draw_rect(Rect2(origin-Vector2(2*x,7*y),Vector2(2,7)),color)

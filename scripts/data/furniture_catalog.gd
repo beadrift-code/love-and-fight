@@ -74,21 +74,33 @@ static func build_extra(items: Dictionary) -> Dictionary:
 	# Salon pieces are one-off commissions, kept out of the ordinary merchant's stock.
 	var salon := preload("res://scripts/data/estate_salon.gd")
 	var titles := ["绯羽鸣笼","霜枝流泉","瓶中夜堡"]
+	var descs := [
+		"哥特绯红 · 光源 +45。细银丝编成的尖顶鸟笼，偶有绯红残羽落在笼底，夜深时笼心会亮起微弱暖光。",
+		"幽光炼金 · 光源 +50。霜白水晶枝干托起一汪清泉，细碎冰光映满四壁，令潮湿石室也显得通透。",
+		"星象秘法 · 光源 +55。吹制玻璃瓶里微缩着灯火长明的暗夜古堡，每一扇小窗都映出安稳的暖芒。",
+	]
 	for i in salon.RARE.size():
 		var key: String=salon.RARE[i]
 		list.append(_f(key,titles[i],2,3,salon.COSTS[key],99,45+i*5,
 			["gothic_crimson","glow_alchemy","astral_mystic"][i],"light",
-			"res://assets/sprites/furniture/%s.png"%key,"稀有家具",{"commission":true,"luxury":true}))
+			"res://assets/sprites/furniture/%s.png"%key,descs[i],{"commission":true,"luxury":true}))
 	for d in list:
 		out[str(d["id"])] = d
-	var mounts := {"royal_orrery":"astral_mystic", "founder_watch":"gothic_crimson",
-		"rift_goblet":"gothic_crimson", "fossil_heart":"lava_hearth", "oldmoon_astrolabe":"astral_mystic",
-		"last_chime":"glow_alchemy", "homeward_musicbox":"spider_silk"}
+	var mounts := {
+		"royal_orrery": ["astral_mystic", "天球仪展座", "星象秘法 · 舒适 +65。擦拭一新的发条天球仪安放在胡桃木座上，黑铁行星在暖光下缓缓绕行。"],
+		"founder_watch": ["gothic_crimson", "领主怀表座", "哥特绯红 · 舒适 +65。初代领主怀表立在绒布展托里，静默的指针像替灰鸦家守着岁月。"],
+		"rift_goblet": ["gothic_crimson", "红宝杯展架", "哥特绯红 · 舒适 +65。封渊红宝杯置于黄铜展架之上，烛火穿过暗红杯壁，在墙面投出温润光影。"],
+		"fossil_heart": ["lava_hearth", "化石心碑座", "熔岩暖巢 · 舒适 +65。旧月化石心嵌在黑曜石基座里，靠近时仍能感到一丝沉稳的余温。"],
+		"oldmoon_astrolabe": ["astral_mystic", "旧月星盘座", "星象秘法 · 舒适 +65。架上展台的旧月星盘终于重见天光，黄铜刻度映出窗外山谷的星影。"],
+		"last_chime": ["glow_alchemy", "终祷钟悬架", "幽光炼金 · 舒适 +65。无声终祷钟悬在橡木小架上，风过窗棂时虽不作响，却让整间屋子格外宁静。"],
+		"homeward_musicbox": ["spider_silk", "归乡匣展台", "蛛丝暗阁 · 舒适 +65。归乡音乐匣摆在丝绒小台上，拨动发条便有细碎轻柔的旧调在房里回荡。"],
+	}
 	for stem: String in mounts:
 		var id := "furn_" + stem
 		var relic_id := "find_" + stem
 		var relic: Dictionary = items[relic_id]
+		var spec: Array = mounts[stem]
 		var height := 3 if stem == "royal_orrery" else 2
-		out[id] = _f(id, relic.name, 2, height, relic.sell_value, 99, 65, mounts[stem], "decor",
-			"res://assets/sprites/furniture/%s.png" % id, relic.desc, {"from_relic_id":relic_id, "luxury":true})
+		out[id] = _f(id, str(spec[1]), 2, height, relic.sell_value, 99, 65, str(spec[0]), "decor",
+			"res://assets/sprites/furniture/%s.png" % id, str(spec[2]), {"from_relic_id":relic_id, "luxury":true})
 	return out

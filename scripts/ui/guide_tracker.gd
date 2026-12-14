@@ -1,7 +1,7 @@
 class_name GuideTracker
 extends CanvasLayer
 ## 「有骨架、不保姆」6 步非强制契约指引条 + 屏幕边缘柔和路标 + 首次触达微提示分发器
-## - 左上角单行极简目标条（可展开看 6 步总览，可一键关闭，6 步全清自动退场）
+## - 左上角单行极简目标条（可展开看 6 步总览，可一键收起，6 步全清自动退场）
 ## - 仅在目标超出当前视野时显示屏幕边缘暗金小箭头，走近自动淡出
 ## - 支持乱序提前完成，绝不灰屏按头、绝不锁死任何功能
 
@@ -19,9 +19,9 @@ const STEP_META := {
 		"vivian_tip": "契约这就算定了。东边那口竖井，去看一眼吧。可得好好地回来。",
 	},
 	"enter_mine": {
-		"title": "整备随身行囊，前往右侧竖井下矿",
+		"title": "整备随身背包，前往东侧竖井下矿",
 		"short": "深渊竖井",
-		"vivian_tip": "把弹药和药品放进随身背包，从庄园东侧的竖井下矿。",
+		"vivian_tip": "弹药和绷带塞进背包，从东边竖井下吧。别空手往里闯。",
 	},
 	"extract_loot": {
 		"title": "在深渊搜刮宝物并活着撤离",
@@ -31,7 +31,7 @@ const STEP_META := {
 	"sell_loot": {
 		"title": "出售带回的战利品",
 		"short": "拍卖柜台",
-		"vivian_tip": "这堆宝贝，你打算留着落灰？\n撤离回执可卖散货。贵重物品可带去集市或拍卖柜台。",
+		"vivian_tip": "这堆宝贝，你打算留着落灰？\n散货直接在回执里出掉，值钱的留着上集市或拍卖厅。",
 	},
 	"home_bond": {
 		"title": "添置家具或赠礼，加深契约",
@@ -46,21 +46,24 @@ const STEP_META := {
 }
 
 const ONE_TIME_HINTS := {
-	"gift":["薇薇安","送对心意的礼物，好感会增加得更多。","#eda2b3"],
+	"gift":["薇薇安","投其所好比乱花钱管用，送对东西，人家自然记你一笔。","#eda2b3"],
 	"hook":["深渊手记","钩爪挂住岩壁后可以借力腾跃，再按一次松开。","#edc586"],
 	"second_layer":["深渊手记","这里是第二矿层。打开矿图，先找一条能走的退路。","#edc586"],
-	"tab_stash": ["薇薇安", "庄园仓库留在地面。随身背包和装备袋会带下矿，贵重小件可放入安全箱。", "#edc586"],
-	"auction": ["薇薇安", "选一件拍品，参考建议起拍价。起拍价过高容易流拍。", "#edc586"],
-	"build": ["薇薇安", "客房星级越高，每天增加的好感越多。五星时，协助物资加倍。", "#edc586"],
+	"tab_stash": ["深渊手记", "庄园仓库留在地面。随身背包和装备袋会带下矿，贵重小件可放入安全箱。", "#edc586"],
+	"auction": ["薇薇安", "挑件好货上拍，别把起拍价喊太高——冷了场可不好看。", "#edc586"],
+	"build": ["薇尔莉特", "客房星级越高，住客每天越舒心；布置到五星，每日协助物资也会翻倍。", "#edc586"],
+	"listen": ["巴林", "敲石头会招来矿兽。L 收灯，听脚步。", "#e4bd84"],
+	"bootprints": ["巴林", "昨夜井下有靴声。有人赶在咱们前面开箱。", "#e4bd84"],
 	"mine_loot": ["深渊手记", "靠近容器搜刮，留意撤离路线。", "#c8d6e8"],
-	"mine_combat": ["深渊手记", "左键攻击　空格跳　Shift 翻滚　K 招式", "#e8b4a0"],
+	"mine_combat": ["深渊手记", "左键攻击 · 空格跳 · Shift 翻滚 · K 招式", "#e8b4a0"],
 	"mine_extract": ["深渊手记", "贵重小件放安全箱，装不下先留每格价值高的。打开矿图选出口。", "#6ee08a"],
-	"church_debt": ["薇薇安", "快到缴税日了。去二楼账房核对税单，别等设施被封才筹钱。", "#e06c75"],
+	"church_debt": ["庄园管家", "税期将近，请尽早去二楼账房核对税单，别等教会封了设施才筹钱。", "#e06c75"],
 }
 
 var _root: Control
 var _bar_panel: PanelContainer
 var _title_lbl: Label
+var _fold_btn: Button
 var _expand_btn: Button
 var _list_panel: PanelContainer
 var _list_box: VBoxContainer
@@ -140,7 +143,16 @@ func show_mine_cargo(has_cargo: bool) -> void:
 	_refresh()
 
 
+func guiding_exit() -> bool:
+	return _in_mine and _last_step == "extract_loot"
+
+
 func _active_step() -> String:
+	if _in_mine and FirstDay.stage()=="done":
+		if GameState.day==2 and not GameState.guide_state.dismissed and not GameState.is_guide_step_done("extract_loot") \
+				and GameState.Journal.tracking().is_empty() and GameState.finale.get("trail","")=="":
+			return "extract_loot"
+		return ""
 	if FirstDay.stage() != "": return GameState.current_guide_step_id() if not _in_mine or FirstDay.stage() == "rescue" else ""
 	if not _in_mine: return GameState.current_guide_step_id()
 	if GameState.guide_state.get("dismissed", false) or GameState.is_guide_step_done("extract_loot"): return ""
@@ -164,6 +176,8 @@ func trigger_hint(hint_id: String, urgent: bool = false) -> void:
 		return
 	var h: Array = ONE_TIME_HINTS[hint_id]
 	var message := str(h[1])
+	if hint_id == "listen" and UiFeedback.active_pad >= 0:
+		message = "敲石头会招来矿兽。按右摇杆收灯，听脚步。"
 	if hint_id == "mine_combat" and UiFeedback.active_pad >= 0:
 		message = "RT 攻击 · B 翻滚 · ↑ 换弹 · → 切枪"
 	_banner_ref.show_line(str(h[0]), message, str(h[2]), 4.8, "", urgent)
@@ -203,7 +217,7 @@ func _build_ui() -> void:
 	_bar_panel = PanelContainer.new()
 	_bar_panel.position = Vector2(8.0, 42.0)
 	_bar_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_bar_panel.add_theme_stylebox_override("panel", _make_box_style(0.84, Color(0.93, 0.77, 0.52, 0.55)))
+	_bar_panel.add_theme_stylebox_override("panel", _make_box_style(0.84))
 	_root.add_child(_bar_panel)
 
 	var hb := HBoxContainer.new()
@@ -217,7 +231,7 @@ func _build_ui() -> void:
 	hb.add_child(icon)
 
 	_title_lbl = Label.new()
-	_title_lbl.add_theme_font_size_override("font_size", 10)
+	UiFeedback.reading_changed.connect(_resize_title)
 	_title_lbl.add_theme_color_override("font_color", TEXT_LIGHT)
 	hb.add_child(_title_lbl)
 
@@ -228,17 +242,17 @@ func _build_ui() -> void:
 		_list_panel.visible = _expanded)
 	hb.add_child(_expand_btn)
 
-	var close_btn := _make_tiny_btn("×", func():
-		GameState.dismiss_guide())
-	close_btn.tooltip_text = "隐藏新手指引"
-	hb.add_child(close_btn)
+	_fold_btn = _make_tiny_btn("−", func():
+		GameState.fold_guide(not GameState.guide_folded))
+	hb.add_child(_fold_btn)
 
 	# 可选展开的 6 步总览清单
 	_list_panel = PanelContainer.new()
-	_list_panel.position = Vector2(8.0, 66.0)
+	_bar_panel.resized.connect(_position_list)
+	_position_list()
 	_list_panel.visible = false
 	_list_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_list_panel.add_theme_stylebox_override("panel", _make_box_style(0.90, Color(0.55, 0.45, 0.65, 0.55)))
+	_list_panel.add_theme_stylebox_override("panel", _make_box_style(0.90))
 	_root.add_child(_list_panel)
 
 	_list_box = VBoxContainer.new()
@@ -255,17 +269,8 @@ func _build_ui() -> void:
 	_root.add_child(_edge_right)
 
 
-static func _make_box_style(bg_a: float, border_col: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.05, 0.10, bg_a)
-	sb.border_color = border_col
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(2)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 5
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
-	return sb
+static func _make_box_style(opacity: float) -> StyleBoxTexture:
+	return InventorySkin.Chrome.panel(7,4,true,Color(InventorySkin.WELL,opacity))
 
 
 static func _make_tiny_btn(txt: String, on_click: Callable) -> Button:
@@ -275,9 +280,7 @@ static func _make_tiny_btn(txt: String, on_click: Callable) -> Button:
 	b.add_theme_font_size_override("font_size", 9)
 	b.add_theme_color_override("font_color", GOLD_DIM)
 	b.add_theme_color_override("font_hover_color", GOLD)
-	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	InventorySkin.Chrome.key(b,false,false,1,1)
 	b.pressed.connect(on_click)
 	return b
 
@@ -287,7 +290,7 @@ static func _make_edge_pill(pos: Vector2) -> PanelContainer:
 	p.position = pos
 	p.visible = false
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", _make_box_style(0.76, Color(0.93, 0.77, 0.52, 0.50)))
+	p.add_theme_stylebox_override("panel", _make_box_style(0.76))
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", 10)
 	l.add_theme_color_override("font_color", GOLD)
@@ -297,11 +300,31 @@ static func _make_edge_pill(pos: Vector2) -> PanelContainer:
 
 
 func _refresh() -> void:
+	var folded := GameState.guide_folded
+	_title_lbl.visible = not folded
+	_expand_btn.visible = not folded and not _in_mine
+	_fold_btn.text = "+" if folded else "−"
+	_fold_btn.tooltip_text = "恢复指引" if folded else "隐藏新手指引"
+	_list_panel.visible = _expanded and not folded and not _in_mine
 	var current := _active_step()
 	_last_step = current
 	_title_lbl.text = _step_title(current)
-	if _expanded: _rebuild_list()
+	_resize_title()
+	if _expanded and not folded: _rebuild_list()
 	_sync_visibility()
+
+
+func _position_list() -> void:
+	_list_panel.position = _bar_panel.position + Vector2(0,maxf(24,_bar_panel.size.y+3))
+
+
+func _resize_title() -> void:
+	var px := UiFeedback.reading_size(10)
+	var width := _title_lbl.get_theme_font("font").get_string_size(Loc.t(_title_lbl.text),HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title_lbl.custom_minimum_size.x = minf(300,ceilf(width)+3)
+	_title_lbl.add_theme_font_size_override("font_size",px)
+	_bar_panel.reset_size()
 
 
 func _rebuild_list() -> void:
@@ -310,7 +333,7 @@ func _rebuild_list() -> void:
 		ch.queue_free()
 	var current := _active_step()
 	var steps: Array[String] = ["extract_loot"] if _in_mine else GameState.GUIDE_STEP_ORDER
-	if not FirstDay.stage().is_empty():
+	if FirstDay.stage() not in ["","done"]:
 		steps = []
 		for stage: String in ["briefing","rescue","reunion","tax","auction","visitor"]:
 			steps.append(stage)
@@ -318,7 +341,7 @@ func _rebuild_list() -> void:
 		if current == "reveal": current = "visitor"
 	for step in steps:
 		var done := GameState.is_guide_step_done(step)
-		if not FirstDay.stage().is_empty(): done = steps.find(step) < steps.find(current)
+		if FirstDay.stage() not in ["","done"]: done = steps.find(step) < steps.find(current)
 		var mark := "● " if done else ("◆ " if step == current else "· ")
 		var label := InventorySkin.label(_list_box, "")
 		label.text = mark + Loc.t(_step_title(step))

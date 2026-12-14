@@ -44,41 +44,26 @@ func _ready() -> void:
 		AudioManager.quit_game(1)
 		return
 	var screen := movie._stage
-	check(screen.PLATE.get_shader_uniform_list().size()>=14 and screen.LETTER.get_shader_uniform_list().size()>=8,"both shaders parsed")
+	check(screen.FOIL.get_shader_uniform_list().size()>=2,"foil shader parameters")
 	check(AudioManager._current_bgm.is_empty() and AudioManager._current_amb.is_empty(),"no music from underneath")
-	check(movie._tracks.size()==3,"music, effects, speech")
+	check(movie._tracks.size()==2,"score and echoes")
 	for i in movie._tracks.size():
 		var channel := movie._tracks[i]
-		check(channel.playing and channel.stream!=null and absf(channel.stream.get_length()-94.0)<.08,"94 second stem")
+		check(channel.playing and channel.stream!=null and absf(channel.stream.get_length()-13.2)<.08,"13.2 second stem")
 		check(channel.bus==(&"Music" if i==0 else &"Signals"),"volume control")
-	var time := Time.get_ticks_msec()
-	var covered := {}
-	for i in 2820:
-		movie._present((i+0.1)/30.0)
-		if not movie._active or screen._frame!=i:
-			check(false,"frame %d interrupted" % i)
-			break
-		for key in screen._plates: covered[key]=true
-		check(screen._plates.size()<=2,"too many plates")
-		if i in [400,715,741,1311,2206,2790]:
-			check(not movie._tracks[0].stream_paused,"uninterrupted score")
-	check(covered.size()==12,"all engravings used")
-	print("REEL 2820 frames, ",covered.size()," plates, ",Time.get_ticks_msec()-time," ms")
+	for i in 396:
+		movie._present(i/30.0)
+		check(movie._active and is_equal_approx(screen.foil.get_shader_parameter("seconds"), i/30.0),"clock at frame %d" % i)
+	var seen := {}
 	for language in ["en","zh_tw","ja","zh"]:
 		Loc.set_language(language,false)
+		check(movie._tracks[1].stream == (movie.KEYS_EN if language=="en" else movie.KEYS_CJK),"typed effects "+language)
 		check(screen.language==language,"language swap "+language)
 		check(movie._skip.position.x + maxf(movie._skip.size.x,movie._skip.get_combined_minimum_size().x)<=640,"skip bounds "+language)
-		for word in screen._words:
-			var area: Rect2 = word.rect
-			check(Rect2(0,80,1280,560).encloses(area),"mask bounds "+language)
-			check(word.mask.get_size()==Vector2i(area.size*Vector2(1,3)),"ink + two diffusions")
-		for t in [3.70,13.85,25.97,43.76,52.0,58.3,63.5,69.7,75.9,85.8,90.9]:
-			movie._present(t)
-			var any_visible := false
-			for rect in screen._lines:
-				if rect.visible and rect.texture!=null: any_visible = true
-			check(any_visible,"missing text %s at %.2f" % [language,t])
-	movie._present(94.0)
+		check(screen.texture.get_size()==Vector2(640,360),"title resolution")
+		seen[screen.texture] = true
+	check(seen.size()==4,"four distinct localized cards")
+	movie._present(13.2)
 	movie._finish_immediately()
 	check_finish(movie,1)
 	check(AudioManager._current_bgm=="bgm_hub" and AudioManager._current_amb=="amb_estate","hub restored")
@@ -86,7 +71,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	for action in ["keyboard","pad","button"]:
 		start(movie)
-		movie._present(0.04 if action=="keyboard" else 74.9)
+		movie._present(0.04 if action=="keyboard" else 7.2)
 		if action=="keyboard":
 			var esc := InputEventKey.new()
 			esc.keycode = KEY_ESCAPE
@@ -107,7 +92,7 @@ func _ready() -> void:
 	AudioManager.reduce_flash = true
 	start(movie)
 	check(movie._tracks.is_empty() and movie._stage.quiet,"silent reduced exposure")
-	for step in 94:
+	for step in 14:
 		movie._process(1.0)
 	check_finish(movie,5)
 	AudioManager.reduce_shake = shake

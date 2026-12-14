@@ -13,6 +13,8 @@ var _vitals: PanelContainer
 var _trail_panel: PanelContainer
 var _trail_label: Label
 var _trail_wait := 0.0
+var journal_in_reach := false
+var district_note := ""
 var journal_site := Vector2.INF
 var _trail_direction := Vector2.ZERO
 var _hp_bar: ColorRect = null
@@ -45,6 +47,8 @@ var _gap_seconds := 0.0
 var _time_lbl: Label = null
 var _pact_lbl: Label = null
 var _hint_lbl: Label = null
+var _shutter: TextureRect
+var _lamp_bind: Label
 var _help_panel: PanelContainer
 var _hotbar: HBoxContainer
 var _condition_row: HBoxContainer
@@ -249,7 +253,7 @@ func _build_hud() -> void:
 	else:
 		_estate_marks = InventorySkin.row(tl_v,4)
 		_estate_marks.add_child(_time_lbl)
-		_visitor_mark=InventorySkin.picture(_estate_marks,InventorySkin.item_icon("find_porter_badge"),Vector2(15,15),"门房来客")
+		_visitor_mark=InventorySkin.picture(_estate_marks,InventorySkin.item_icon("find_porter_badge"),Vector2(15,15),"回收小屋来客")
 		_auction_mark=InventorySkin.picture(_estate_marks,InventorySkin.item_icon("find_auction_gavel"),Vector2(15,15),"灰鸦拍卖日")
 		_bill_mark=InventorySkin.picture(_estate_marks,InventorySkin.item_icon("find_pay_envelope"),Vector2(15,15),"教会税期")
 		_tax_days = InventorySkin.label(_estate_marks,"",InventorySkin.SILVER)
@@ -264,13 +268,18 @@ func _build_hud() -> void:
 
 	_help_panel = PanelContainer.new()
 	_help_panel.position = Vector2(8, 333)
-	_help_panel.add_theme_stylebox_override("panel", _raid_frame(Color("#625966"), 2))
+	_help_panel.add_theme_stylebox_override("panel", InventorySkin.Chrome.panel(6,4,true,Color("#171927df")))
 	root.add_child(_help_panel)
 	var controls := InventorySkin.row(_help_panel)
 	# The whole playfield must accept aim and mining clicks. Esc / Start and F1
 	# still open the menu and help without a clickable corner overlay.
 	_help_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if is_raid_mode:
+		_shutter = InventorySkin.picture(controls,preload("res://assets/sprites/furniture/furn_amber_lamp.png"),Vector2(13,13))
+		_shutter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_lamp_bind = InventorySkin.label(controls,"L",InventorySkin.GOLD)
+		_lamp_bind.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var shortcuts := InventorySkin.label(controls, "Esc  ·  F1", InventorySkin.SILVER)
 	shortcuts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_lbl = InventorySkin.label(controls, "", InventorySkin.SILVER)
@@ -288,6 +297,13 @@ func _build_hud() -> void:
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.add_theme_color_override("font_color", Color("#fae078"))
 	root.add_child(_prompt_lbl)
+	var base_px := _prompt_lbl.get_theme_font_size("font_size")
+	var resize_prompt := func():
+		_prompt_lbl.add_theme_font_size_override("font_size",UiFeedback.reading_size(base_px))
+		_prompt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_prompt_lbl.reset_size()
+	UiFeedback.reading_changed.connect(resize_prompt)
+	resize_prompt.call()
 	_prompt_bag = InventorySkin.picture(_prompt_lbl,InventorySkin.symbol("bag"),Vector2(12,12))
 	_prompt_bag.hide()
 	_prompt_hold = ColorRect.new()
@@ -451,21 +467,36 @@ func _process(delta: float) -> void:
 			if journal_site.is_finite() and is_instance_valid(player_ref) and not note.is_empty() and note[1]<note[2]:
 				var delta_pos := journal_site-player_ref.position
 				var depth := roundi(journal_site.y / TileWorld.TILE_SIZE)-AbyssRaidScene.SURFACE_Y
-				text="     %s   %dm" % [note[0],depth]
-				if delta_pos.length()>30:
+				text="     %s   %s" % [note[0],Loc.t("深 %d m") % depth]
+				if journal_in_reach:
+					text="     %s   [%s]" % [note[0],"A" if UiFeedback.active_pad >= 0 else "E"]
+				elif delta_pos.length()>1:
 					_trail_direction=Vector2.RIGHT.rotated(snappedf(delta_pos.angle(),PI/4))
+			if not district_note.is_empty():
+				text="     "+Loc.t(district_note)
+				_trail_direction=Vector2.ZERO
+				_trail_label.add_theme_color_override("font_color",InventorySkin.GOLD)
 			if _trail_label.text!=text:
 				_trail_label.text=text
 				var font := _trail_label.get_theme_font("font")
 				var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,_trail_label.get_theme_font_size("font_size")).x
 				_trail_label.custom_minimum_size.x=clampf(ceilf(width)+6,64,227)
 			_trail_panel.queue_redraw()
-			_trail_panel.visible=_hotbar.visible and not note.is_empty()
+			_trail_panel.visible=_hotbar.visible and not text.is_empty()
 			_trail_panel.reset_size()
 	if is_instance_valid(_tax_days):
 		if _last_wallet - GameState.gold >= 100: _gap_seconds = 4.0
 		_last_wallet = GameState.gold
 		if visible: _gap_seconds = maxf(0.0,_gap_seconds-delta)
+	if is_instance_valid(_shutter) and is_instance_valid(player_ref):
+		var mine := player_ref.tile_world
+		var usable := mine!=null and mine.sight!=null and not _help_open
+		_shutter.visible = usable
+		_lamp_bind.visible = usable
+		if usable:
+			_lamp_bind.text = "R3" if UiFeedback.active_pad>=0 else "L"
+			_shutter.modulate = Color.WHITE if mine.sight.lamp else Color("677086")
+			_lamp_bind.modulate = _shutter.modulate
 	if _hint_lbl != null and _hint_lbl.visible: _update_control_hint()
 	_update_dynamic_labels()
 	if _hp_trail != null:
@@ -581,7 +612,7 @@ func _update_dynamic_labels() -> void:
 			if is_instance_valid(_estate_marks):
 				var today := GameState.day
 				var visit: Dictionary = GameState.business.get("visitor",{})
-				_visitor_mark.visible = FirstDay.stage() not in ["rescue","reunion","tax","auction","receipt"] and today>=2 and not (int(visit.get("day",0))==today and visit.get("done",false) and int(visit.get("number",1)) >= EstateBusiness.VISITS_PER_DAY)
+				_visitor_mark.visible = FirstDay.stage() not in ["rescue","reunion","tax","auction","receipt"] and today>=2 and not (int(visit.get("day",0))==today and EstateBusiness.gatehouse_closed(visit))
 				_auction_mark.visible = today%3==0 or FirstDay.special_auction()
 				_auction_mark.modulate = Color("#c87070") if EstateBusiness.is_overdue() else Color.WHITE
 				_auction_mark.tooltip_text = "税账逾期 · 教会暂禁拍卖" if EstateBusiness.is_overdue() else "灰鸦拍卖日"

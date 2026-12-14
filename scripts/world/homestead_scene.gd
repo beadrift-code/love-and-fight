@@ -41,6 +41,7 @@ var _npc_layer: Node2D = null
 var report_modal: RaidReportModal
 var lord_book := preload("res://scripts/ui/lord_journal_modal.gd").new()
 var _book_button: Button
+var _book_target := ""
 var _book_glyph := ""
 var _book_refresh := 0.0
 var tax_foreclosure: TaxForeclosureModal
@@ -125,7 +126,7 @@ func _ready() -> void:
 	_book_button=Button.new()
 	_book_button.name="JournalKey"
 	_book_button.visible=false
-	_book_button.pressed.connect(_open_journal)
+	_book_button.pressed.connect(func(): _open_journal(_book_target))
 	_book_button.text="     J"
 	_book_button.tooltip_text="领主手记"
 	_book_button.accessibility_name=_book_button.tooltip_text
@@ -526,11 +527,27 @@ func _after_raid_report() -> void:
 	_sync_player_lock()
 	_check_story_cutscenes()
 	_show_day_pacing_banner()
+	if _any_modal_open() or EstateBusiness.tax_days_left() <= 3 or FirstDay.stage() not in ["","done"]: return
+	var events := report_modal.city_events
+	for event in ["拔旗","毁约","劫车","暗取","送达","商契"]:
+		if event not in events: continue
+		if not GameState.mark_guide_hint("bell_return_"+event): return
+		var reply: String = {
+			"拔旗":"赤鸦旗倒了。营地那边，今夜怕是没人睡得着。",
+			"毁约":"灯车行把契书退回来了。上头划掉了您的名字。",
+			"劫车":"灯车行在打听，是谁截了那趟车。",
+			"暗取":"车上的封绳没断，货却少了。车夫还在点数呢。",
+			"送达":"灯车进站了。守夜人托我带声谢。",
+			"商契":"听说您跟灯车行签了约。路上可别失信。"
+		}[event]
+		story_banner.show_line("庄园管家",reply,"#edc586",4.0)
+		return
 
 
 func _show_day_pacing_banner() -> void:
 	if FirstDay.stage() == "done":
 		if EstateBusiness.tax_days_left() <= 3: guide_tracker.trigger_hint("church_debt")
+		elif GameState.day in [4,5] and not _any_modal_open(): guide_tracker.trigger_hint("bootprints")
 		return
 	if not FirstDay.stage().is_empty(): return
 	if DisplayServer.get_name().contains("headless") or story_banner == null or _any_modal_open():
@@ -558,13 +575,13 @@ func _show_day_pacing_banner() -> void:
 		urgent = gap > 0 and days <= 3
 	elif GameState.day == 1 and GameState.prologue_seen:
 		title = "第 1 日 · 初入鸦巢"
-		text = "第 30 天缴首季税，底税 %s。带回白绿藏品和矿石能抵税，散货也能卖钱。" % GameState.format_money(1500)
+		text = "第 30 天是首季税期，底税 %s。井下带回的寻常矿石和旧物都能抵税，散货也可以先变现。" % GameState.format_money(1500)
 	elif GameState.day == 2:
 		title = "第 2 日 · 整理收获"
-		text = "背包里的散货可以批量出售，贵重藏品可留到拍卖日。"
+		text = "寻常散货先出掉周转，成色好的旧物留到拍卖日更值钱。"
 	elif GameState.day == 3:
 		title = "第 3 日 · 工坊与契约"
-		text = "去工坊整备行囊，再选一位同伴缔结契约。"
+		text = "先去工坊备好随身装备，再挑一位信得过的住客结伴下井吧。"
 	if text != "":
 		seen.append(key)
 		GameState.guide_state["seen_hints"] = seen
@@ -673,7 +690,34 @@ func _process(delta: float) -> void:
 		_book_refresh=.4
 		_book_button.visible=GameState.Journal.enabled()
 		if _book_button.visible:
-			var glyph := "seal" if GameState.Journal.first_ready()!="" else "scroll"
+			var deliveries := GameState.Journal.ready_keys()
+			var glyph := "seal" if not deliveries.is_empty() else "scroll"
+			var tracked := GameState.Journal.tracking()
+			var cue := ""
+			_book_target = ""
+			if tracked!="" and not GameState.Journal.ready(tracked):
+				_book_target = tracked
+				cue = GameState.Journal.brief(tracked).get_slice("  ·  ",0)
+			elif not GameState.Journey.target().is_empty():
+				_book_target = "@wish"
+				cue = Loc.t(ItemDB.get_item(GameState.Journey.target()).name)
+			elif not deliveries.is_empty():
+				_book_target = "@ready" if deliveries.size()>1 else deliveries[0]
+				cue = Loc.t("可交付 %d")%deliveries.size()
+			elif FirstDay.stage()=="done" and GameState.day==2 and GameState.Journal.steps("vivian")==0:
+				_book_target = "vivian"
+				cue = Loc.t("最后一班列车")
+				if story_banner.visible_top()==INF and GameState.mark_guide_hint("last_tram"):
+					story_banner.show_line("薇薇安","那趟末班车的票根，可能还在驾驶舱。","#e5a6b2",4.0)
+					if not AudioManager.reduce_flash:
+						var glow := _book_button.create_tween().set_loops(2)
+						glow.tween_property(_book_button,"modulate",Color(1.38,1.23,1.08),.22)
+						glow.tween_property(_book_button,"modulate",Color.WHITE,.45)
+			_book_button.text = "     J" if cue=="" else "     J   "+cue
+			_book_button.clip_text = true
+			_book_button.size.x = 42 if cue=="" else clampf(_book_button.get_theme_font("font").get_string_size(_book_button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,_book_button.get_theme_font_size("font_size")).x+20,84,176)
+			_book_button.tooltip_text = Loc.t("领主手记")+"  "+cue
+			_book_button.accessibility_name = _book_button.tooltip_text
 			if glyph!=_book_glyph:
 				_book_glyph=glyph
 				_book_button.queue_redraw()
@@ -700,7 +744,9 @@ func _open_journal(person := "") -> void:
 		var near: String=_nearest_hotspot.get("kind","")
 		if near in ["girl","shop"]: person=_nearest_hotspot.param
 		elif near in ["auction","steward","gatehouse"]: person=near
-	lord_book.open_modal(person)
+	if person=="" and _book_button.visible: person=_book_target
+	if person=="@wish": workbench_modal.open_journal()
+	else: lord_book.open_modal(person)
 	_sync_player_lock()
 
 
@@ -936,7 +982,7 @@ func _play_first_day(retry := false) -> void:
 		elif not FirstDay.finish_dialogue(stage):
 			_play_first_day(true)
 		elif stage == "briefing" and not GameState.guide_state.dismissed:
-			inv_modal.open_modal(true)
+			inv_modal.open_gift()
 		elif stage == "reunion":
 			AudioManager.play_sfx("sfx_affection",-8.0,0.025)
 			_play_first_day()

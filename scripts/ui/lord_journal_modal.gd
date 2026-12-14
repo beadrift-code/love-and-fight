@@ -10,6 +10,8 @@ const PAGES := [["smith","alchemy","furniture","auction","gatehouse","steward"],
 	["smith0","smith1","alchemy0","alchemy1","furniture0","furniture1","bounty0","bounty1","bounty2"]]
 const HEADINGS := ["人物","伙伴","纪闻","委托"]
 var page: Control
+var _inbox := false
+var _offset := 0
 var tab := 0
 var key := ""
 var armed := ""
@@ -32,7 +34,9 @@ func _ready() -> void:
 
 func open_modal(person := "") -> void:
 	if not J.enabled(): return
-	var chosen := person
+	_inbox = person=="@ready"
+	_offset = 0
+	var chosen := J.first_ready() if _inbox else person
 	if chosen.is_empty(): chosen=J.tracking()
 	if chosen.is_empty(): chosen=J.first_ready()
 	if chosen.is_empty(): chosen=key if key!="" else "smith"
@@ -53,8 +57,13 @@ func _input(event: InputEvent) -> void:
 		else: close_modal()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
-		_select(PAGES[posmod(tab+(1 if event.button_index==JOY_BUTTON_RIGHT_SHOULDER else -1),4)][0])
+		_browse(PAGES[posmod(tab+(1 if event.button_index==JOY_BUTTON_RIGHT_SHOULDER else -1),4)][0])
 		get_viewport().set_input_as_handled()
+
+
+func _browse(person: String) -> void:
+	_inbox = false
+	_select(person)
 
 
 func _select(person: String) -> void:
@@ -120,10 +129,23 @@ func _render(stamp := false) -> void:
 		page.draw_rect(Rect2(34,319,144,3),G.INK)
 		page.draw_rect(Rect2(34,319,floori(144.0*fame/maxi(1,threshold)),2),G.GOLD)
 		for i in 3: page.draw_rect(Rect2(205,244+i,391,1),G.SEAM if i==1 else G.INK))
-	_text(title,67,26,105,24,G.GOLD)
+	var deliveries := J.ready_keys()
+	if _inbox and deliveries.is_empty(): _inbox=false
+	if _inbox:
+		if _offset>=deliveries.size(): _offset=0
+		var next := (_offset+9) % deliveries.size() if _offset+9<deliveries.size() else 0
+		var flip := _button(Loc.t("可交付 %d")%deliveries.size(),func():
+			if deliveries.size()<=9: _browse(key)
+			else:
+				_offset=next
+				_select(deliveries[next]),Rect2(66,26,112,24),true)
+		if deliveries.size()>9: flip.text+="  ›"
+		flip.name="Deliveries"
+	else:
+		_text(title,67,26,105,24,G.GOLD)
 	for i in PAGES.size():
-		var b := _button(HEADINGS[i],_select.bind(PAGES[i][0]),Rect2(196+i*89,26,84,24),tab==i)
-		G.style_tab(b,tab==i)
+		var b := _button(HEADINGS[i],_browse.bind(PAGES[i][0]),Rect2(196+i*89,26,84,24),tab==i)
+		G.style_tab(b,not _inbox and tab==i)
 		b.name="Tab"+str(i)
 		if i!=tab:
 			for quest: String in PAGES[i]:
@@ -133,8 +155,9 @@ func _render(stamp := false) -> void:
 	var close := G.close_button(page,close_modal,"关闭")
 	close.position=Vector2(581,26)
 	close.size=Vector2(24,24)
-	for i in PAGES[tab].size():
-		var k: String=PAGES[tab][i]
+	var roster: Array = deliveries.slice(_offset,_offset+9) if _inbox else PAGES[tab]
+	for i in roster.size():
+		var k: String=roster[i]
 		var active := key==k
 		var nameplate := Loc.t(J.PATHS[k][0]) if J.PATHS.has(k) else J.goal(k)
 		var btn := _button("",_select.bind(k),Rect2(32,65+i*25,147,23),active)
@@ -153,11 +176,11 @@ func _render(stamp := false) -> void:
 					var at:=Vector2(132-4*(chapters-j-1),20)
 					btn.draw_rect(Rect2(at,Vector2(3,2)),color if j<filled else G.INK))
 		# Job details stay on the right page, in the tooltip and in the accessible name.
-		var short_name := nameplate.get_slice(" · ",0) if tab==3 else nameplate
+		var short_name := nameplate.get_slice(" · ",0) if not J.PATHS.has(k) else nameplate
 		var cap := _text(short_name,56,65+i*25,111,21 if chapters else 22,G.WHITE if active else G.SOFT,tab!=3,tab==3)
 		if tab==3: cap.add_theme_constant_override("line_spacing",0)
 		cap.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		if active: _selected=btn
+		if active or (_inbox and i==0): _selected=btn
 	var township := _text(Loc.t(J.TOWNS[rank]),34,295,88,20,G.GOLD,false)
 	township.mouse_filter=Control.MOUSE_FILTER_PASS
 	township.tooltip_text=Loc.t(J.TOWNS[rank])+("  →  "+Loc.t(J.TOWNS[rank+1]) if rank<4 else "")
@@ -240,7 +263,7 @@ func _chapter(owner: String,tone: Color) -> void:
 		number="%d / %d" % [mini(J.steps(key)+1,J.LINES[key].size()),J.LINES[key].size()]
 		if key in J.TRADERS:
 			var lv := GameState.get_merchant_level(key)
-			status=Loc.t(J.RANKS[lv])
+			status=Loc.t(J.rank_name(key, lv))
 			var unit: int={"smith":4,"furniture":2}.get(key,1)
 			var amount := "%d" % (unit*J.perk(key))
 			if key in ["auction","gatehouse"]: amount+="%"
@@ -409,9 +432,17 @@ func _actions() -> void:
 		if not lock.is_empty() and key not in J.FRIENDS: message=Loc.t(lock)
 		elif lock!="" or row.is_empty() or row[0]!="wish": message=J.lead(key)
 	if not message.is_empty():
-		var hint := _text(message,205,287,386 if complete else 200,40,shade,true,true)
-		hint.tooltip_text=message
-		hint.mouse_filter=Control.MOUSE_FILTER_PASS
+		var split := message.split("\n",false,1)
+		if split.size()==2 and not complete and not message.begins_with("!"):
+			for i in 2:
+				var line := _text(split[i],205,287+i*19,198,19,G.SOFT if i==0 else shade)
+				line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+				line.tooltip_text=message
+				line.mouse_filter=Control.MOUSE_FILTER_PASS
+		else:
+			var hint := _text(message,205,287,386 if complete else 200,40,shade,true,true)
+			hint.tooltip_text=message
+			hint.mouse_filter=Control.MOUSE_FILTER_PASS
 	if complete:
 		if key in J.TRADERS or key in J.FRIENDS or key=="steward":
 			var total := Loc.t("累计声望 +%d") % J.steps(key)
@@ -434,8 +465,9 @@ func _actions() -> void:
 		_button(_destination("square"),_arm.bind("square"),Rect2(505,293,92,27)).name="Exhibit"
 	else:
 		var tracked := J.tracking()==key
-		var pin := _button("取消追踪" if tracked else "追踪",_pin,Rect2(410,293,90,27),tracked)
+		var pin := _button("取消追踪" if tracked else "追踪",_pin,Rect2(410,293,90,27),not tracked and not ready and lock.is_empty())
 		pin.name="Track"
+		if tracked: pin.add_theme_color_override("font_color",G.MINT)
 		pin.disabled=lock!=""
 		var accept := _button("交付" if handing else "领取",_arm.bind("goods") if handing else _collect.bind(""),Rect2(505,293,92,27),ready)
 		accept.disabled=not ready
@@ -509,6 +541,10 @@ func _arm(which: String) -> void:
 
 
 func _collect(which: String) -> void:
+	var delivered := J.brief(key).get_slice("  ·  ",0)
+	if J.steps(key)==0:
+		if key=="vivian": delivered=Loc.t("是这张，月牙形的剪口。")
+		elif key=="smith": delivered=Loc.t("好矿，够我开炉了。")
 	var old_town := J.town()
 	var last := J.index(key)+1
 	var tiers := key in J.FRIENDS or key in J.TRADERS or key=="steward"
@@ -527,8 +563,10 @@ func _collect(which: String) -> void:
 		if not old_gift and GameState.girls_state[key].reward_claimed:
 			_message=Loc.t("定情回礼")+"  "+Loc.t(ItemDB.get_item(ItemDB.get_girl(key).reward_item).name)
 	elif old_level and GameState.get_merchant_level(key)>old_level:
-		_message=Loc.t(J.RANKS[old_level])+"  →  "+Loc.t(J.RANKS[GameState.get_merchant_level(key)])
+		_message=Loc.t(J.rank_name(key, old_level))+"  →  "+Loc.t(J.rank_name(key, GameState.get_merchant_level(key)))
 	if J.town()>old_town:
 		_message+=("    " if J.done(key) else "\n")+Loc.t(J.TOWNS[old_town])+" → "+Loc.t(J.TOWNS[J.town()])
+	if not J.done(key) and not delivered.is_empty() and not "\n" in _message:
+		_message = delivered+"\n"+_message
 	AudioManager.play_sfx("sfx_wish_"+key if key in J.FRIENDS else "sfx_counter_seal",-6)
 	_render(true)

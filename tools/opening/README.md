@@ -1,13 +1,21 @@
-# 鸦巢 · 门别闩
+# 鸦巢 · 矿灯片头
 
-「新的领地」播放 94 秒全程配乐版，播完直接进入第一天「东井的灯」。Esc、手柄 B 或右上角按钮可以跳过。沿用存档中的 prologue_seen。薇薇安和片尾歌为英文，排版按简体、繁体、英语、日语分别制作。
+「新的领地」播放 13.2 秒暗金鸦徽与片名，随后进入第一天「东井的灯」。沿用 prologue_seen。Esc、手柄 B 或右上角按钮可跳过。减闪或减震时关闭闪烁、扫光与浮尘。
 
-## 当前开场
+简体文案为「地底埋藏着财富，也埋藏着它的主人。」。简体、繁体、英语、日语各使用一张 640×360 的像素字稿，红通道保存片名，绿通道保存箴言，蓝通道保存每个字相对第 6 秒的起始帧（30 fps）。scripts/ui/vow_card.gd 按语言选择字稿，vow.gdshader 按播放时间控制火光和文字。vow_score.mp3 走 Music，vow_echoes.mp3 和英文版 vow_echoes_en.mp3 走 Signals，按同一份帧表合成打字音效。没有旁白。
 
-- 游戏读 assets/cinema/unbolted.res 和 opening_music、opening_effects、opening_dialogue 三条 94 秒 MP3。原有 return_gate.png 和重逢音效仍用于实机救援。片中对白与环境音走 Signals，背景配乐走 Music。
-- scripts/ui/prologue_cinematic.gd 控制播放、切换语言与跳过。engraved_opening.gd 按音频时钟驱动 12 幅画和两层着色器。四种语言共用画面，只切换字迹。减闪或减震模式保留字幕和点灯，关闭浮尘、动态雨丝、火光明灭。
-- unbolted 目录保存排版、铜版画母版和声画制作代码。typeset.py 里的竖线标记停顿。仅使用游戏成品时无需安装制作工具。
-- 如需重建，在 macOS 上运行 bash tools/opening/unbolted/build.sh。使用环境变量 GODOT 和 FF 指定可执行文件。需要 Godot 4.7、支持 libmp3lame 的 FFmpeg、C++17、zlib、Python 3.9–3.12、Pillow 11 和系统字体宋体、Baskerville、Hiragino Mincho ProN。脚本会写入当前的游戏片头和三条音轨。用 tests/opening_flow.tscn 检查播放器，用 tests/first_day_flow.tscn 检查救援流程。
+如需重建，在 macOS 上使用 Python 3、NumPy、Pillow、FFmpeg 和项目自带的 Fusion Pixel 12。
+
+```sh
+FF=ffmpeg python3 tools/opening/title_card.py
+godot --headless --editor --import
+godot --headless --fixed-fps 60 res://tests/opening_flow.tscn
+LAF_CAMPAIGN_DIR="$(mktemp -d)" godot --headless --fixed-fps 60 res://tests/first_day_flow.tscn
+```
+
+## 历史版本 · 门别闩
+
+旧版 94 秒影片和三个音轨已从游戏移除。unbolted 下的母版仅供制作参考，勿在当前游戏目录执行旧的打包脚本。return_gate.png 仍用于首日救援。
 
 ## 历史版本 · 深渊也在凝视你
 

@@ -21,6 +21,7 @@ class Impact:
 var viewer: PlayerSide
 var _impacts: Dictionary = {}
 var _enemy_clocks: Dictionary = {}
+signal incoming_hit(direction: Vector2)
 var _arc_direction := Vector2.ZERO
 var _arc_left := 0.0
 var _hints: Array[StringName] = []
@@ -76,6 +77,7 @@ static func injury(player: PlayerSide, damage: int, mark: StringName, source_dir
 	display._add_impact(player, player.global_position + Vector2(0, -16), mark, damage, CombatMarks.ROSE)
 	display._arc_direction = source_direction.normalized()
 	display._arc_left = ARC_TIME
+	display.incoming_hit.emit(display._arc_direction)
 
 
 static func objective(actor: Node2D, mark: StringName) -> void:

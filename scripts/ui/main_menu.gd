@@ -51,7 +51,7 @@ func _menu_button(caption: String, action: Callable, primary := false) -> Button
 func _unhandled_input(event: InputEvent) -> void:
 	if _pages.settings_open and event.is_action_pressed("ui_cancel"):
 		_pages.set_page(false)
-		_first.grab_focus()
+		_pages.restore_front(_first)
 		get_viewport().set_input_as_handled()
 
 

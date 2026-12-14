@@ -9,6 +9,8 @@ var readings := {}
 var settings_open := false
 var _languages := {}
 var _resolution: OptionButton
+var _front_focus: Control
+var _reading: Button
 var _drag_channel := ""
 
 
@@ -39,13 +41,36 @@ func build(front_caption: String) -> void:
 	for channel: String in ["master","bgm","sfx"]:
 		_add_fader(channel,{"master":"主音量","bgm":"音乐","sfx":"音效"}[channel])
 	_add_display_row()
+	var line := InventorySkin.row(settings,6)
+	InventorySkin.menu_caption(InventorySkin.label(line,"阅读字号"))
+	_reading = InventorySkin.action(line,"",func(): UiFeedback.set_reading_level((UiFeedback.reading_level+1)%3))
+	_reading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reading.tooltip_text = "目标、交互和对话"
+	UiFeedback.reading_changed.connect(_preview_reading)
+	_preview_reading()
 	_add_language_row()
 	settings.hide()
 	refresh_volumes()
 
 
+func _preview_reading() -> void:
+	_reading.text = Loc.t(["标准","大号","特大"][UiFeedback.reading_level])
+	InventorySkin.menu_caption(_reading,UiFeedback.reading_size(11))
+
+
+func restore_front(fallback: Control = null) -> void:
+	if is_instance_valid(_front_focus) and _front_focus.is_visible_in_tree() and not (_front_focus is Button and _front_focus.disabled):
+		_front_focus.grab_focus()
+	elif fallback: fallback.grab_focus()
+	else: tabs[0].grab_focus()
+
+
 func set_page(to_settings: bool, audible := true) -> void:
 	var changed := settings_open != to_settings
+	if not audible: _front_focus = null
+	if to_settings and changed:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus and actions.is_ancestor_of(focus): _front_focus = focus
 	if changed and not _drag_channel.is_empty():
 		AudioManager.save_volumes()
 		_drag_channel = ""
@@ -62,7 +87,8 @@ func set_page(to_settings: bool, audible := true) -> void:
 			_sync_switch(key)
 	if changed and audible:
 		AudioManager.play_sfx("sfx_page",-6.0,0.045)
-		tabs[int(to_settings)].grab_focus()
+		if to_settings: tabs[1].grab_focus()
+		else: restore_front()
 
 
 func _unhandled_input(event: InputEvent) -> void:

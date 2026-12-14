@@ -11,6 +11,7 @@ var _panel: PanelContainer
 var _pages: Pages
 var _moves: VBoxContainer
 var _direct_moves := false
+var _guide_button: Button
 var _moves_focus: Button
 var _resume_btn: Button
 var _menu_btn: Button
@@ -55,6 +56,9 @@ func _ready() -> void:
 	_pages.build("游戏")
 	_resume_btn = _action(_pages.actions,"继续游戏",close_modal,true)
 	_moves_focus = _action(_pages.actions,"武器招式表　K",_show_moves)
+	_guide_button = _action(_pages.actions,"恢复指引",func():
+		GameState.fold_guide(false)
+		close_modal())
 	_menu_btn = _action(_pages.actions,"返回主菜单",_ask.bind("menu"))
 	_quit_btn = _action(_pages.actions,"退出游戏",_ask.bind("quit"))
 
@@ -89,6 +93,7 @@ func open_modal(raid_mode := false) -> void:
 	_header.show()
 	_panel.add_theme_stylebox_override("panel",InventorySkin.frame_style())
 	_leaving = false
+	_guide_button.visible = (GameState.guide_folded or GameState.guide_state.dismissed) and not GameState.GUIDE_STEP_ORDER.all(GameState.is_guide_step_done) and (FirstDay.stage()!="done" or GameState.day==2)
 	_confirm_action = ""
 	_confirm.hide()
 	_pages.show()
@@ -236,7 +241,7 @@ func _back() -> void:
 	elif _confirm.visible: _cancel()
 	elif _pages.settings_open:
 		_pages.set_page(false)
-		_resume_btn.grab_focus()
+		_pages.restore_front(_resume_btn)
 	else: close_modal()
 
 

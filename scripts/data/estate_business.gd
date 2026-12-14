@@ -31,7 +31,7 @@ const VISITOR_POOLS := {
 }
 const FACILITIES := {
 	"workshop":["铁匠工棚","ore_copper",180,"维修与投保折扣，仓库扩容"],
-	"winch":["蒸汽绞盘","ore_iron",220,"每级多寄 2 组，中层维护费减 2 银"],
+	"winch":["蒸汽绞盘","ore_iron",220,"每级多寄 2 组，中层维护费减 2\ued02"],
 	"clock":["庄园钟楼","ore_copper",260,"每级延后破晓 30 秒，预告拍卖偏好"],
 	"cellar":["温室酒窖","ore_iron",160,"每日药品，提高票房"],
 	"gate":["正门马道","ore_iron",200,"吸引更富裕的访客与买家"],
@@ -478,7 +478,7 @@ static func commission_due(a: Dictionary, price: int) -> int:
 
 static func start_lot(item: ItemInstance, opening: int) -> String:
 	var last := auction()
-	if is_overdue(): return "税账逾期未清 · 教会暂禁入席拍卖，请先到庄园账本补缴"
+	if is_overdue(): return "税账逾期未清 · 教会暂禁入席拍卖，请先到二楼账房补缴"
 	var special := FirstDay.special_auction()
 	if not special and FirstDay.reserved(item): return "这件拍品留给首拍专场"
 	if special and (FirstDay.stage() != "auction" or not FirstDay.reserved(item) or not FirstDay.secured() or opening != FirstDay.OPENING):
@@ -959,11 +959,26 @@ static func visitor() -> Dictionary:
 	return _make_visitor(1, _visitor_who_for_day(GameState.day))
 
 
+static func gatehouse_closed(v: Dictionary) -> bool:
+	return v.get("done",false) and (v.get("closed_early",false) or int(v.get("number",1)) >= VISITS_PER_DAY)
+
+
+static func close_gatehouse() -> String:
+	var v: Dictionary = GameState.business.get("visitor",{})
+	if FirstDay.special_guest() or v.get("first",false) or int(v.get("day",0))!=GameState.day or not v.get("done",false) or gatehouse_book().is_empty():
+		return "今日暂无下一位"
+	if gatehouse_closed(v): return ""
+	var before := GameState.to_save_dict()
+	v.closed_early = true
+	v.book_seen = false
+	return receipt(before,"")
+
+
 static func next_visitor() -> String:
 	if FirstDay.special_guest(): return "请先收起首单藏品卡"
 	var current := visitor()
 	var number := int(current.get("number", 1))
-	if not current.get("done", false) or number >= VISITS_PER_DAY: return "今日暂无下一位"
+	if not current.get("done", false) or gatehouse_closed(current): return "今日暂无下一位"
 	var before := GameState.to_save_dict()
 	var next := _make_visitor(number + 1, _next_visitor_who(number,int(current.who)))
 	next.welcomed = true
@@ -1303,7 +1318,7 @@ static func visit_action(action: String, negotiated := -1) -> String:
 				if GameState.gold < price-credit: return "钱币不足"
 				var contents: Array = v.get("contents",[{"id":v.id,"count":v.qty,"worth":v.worth}])
 				for entry: Dictionary in contents:
-					if not _counter_collectible(entry.id): return "来货不属于门房藏品"
+					if not _counter_collectible(entry.id): return "来货不属于回收小屋藏品"
 				if credit>0:
 					var book := gatehouse_book()
 					if book.is_empty(): return "未找到鉴定凭据"
@@ -1469,14 +1484,15 @@ static func apply_tax(selected: Array, available: int, close_season: bool) -> St
 		GameState.business.erase("penalty_day")
 	elif not GameState.business.has("deadline"):
 		GameState.business.deadline = GameState.day+5
-		var sealed_target := ""
-		for key in FACILITIES:
-			if level(key)>0:
-				sealed_target = key
-				break
-		GameState.business.sealed = sealed_target if not sealed_target.is_empty() else "stash"
+		GameState.business.sealed = seal_target()
 	refresh_seal()
 	return ""
+
+
+static func seal_target() -> String:
+	for key in FACILITIES:
+		if level(key)>0: return key
+	return "stash"
 
 
 static func refresh_seal() -> void:

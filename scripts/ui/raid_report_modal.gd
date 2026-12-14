@@ -1,6 +1,7 @@
 class_name RaidReportModal
 extends CanvasLayer
 
+const Cargo := preload("res://scripts/ui/raid_cargo.gd")
 const SALE := preload("res://scripts/ui/sale_confirmation.gd")
 
 signal closed
@@ -16,6 +17,9 @@ var _reveal: Tween
 var _estimate: int
 var _total: Label
 var _stamp: HBoxContainer
+var _deliveries: Button
+var _sale_cells := {}
+var _sale_counts := {}
 var _lead_find: Control
 var _body: VBoxContainer
 var _store: Button
@@ -31,6 +35,9 @@ var _tax_progress: Label
 var _auction_btn: Button
 var _auction_items := {}
 var _redeploy_btn: Button
+var _back_button: Button
+var _recommended: Button
+var city_events: Array = []
 
 
 func _ready() -> void:
@@ -46,7 +53,7 @@ func _ready() -> void:
 	shade.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := InventorySkin.panel()
-	panel.custom_minimum_size.x = 400
+	panel.custom_minimum_size.x = 512
 	center.add_child(panel)
 	_body = InventorySkin.column(panel,4)
 
@@ -59,6 +66,13 @@ func open_modal() -> void:
 		_body.remove_child(node)
 		node.queue_free()
 	_lead_find = null
+	_deliveries = null
+	_store = null
+	_sell = null
+	_recommended = null
+	city_events = report.get("bell_ledger",{}).get("events",[]).duplicate()
+	_sale_cells.clear()
+	_sale_counts.clear()
 	var success: bool = report.get("extracted",false)
 	var reveal_return := GameState.pending_return_chime
 	GameState.pending_return_chime = false
@@ -71,6 +85,13 @@ func open_modal() -> void:
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var title := InventorySkin.label(heading,"安全撤离" if success else "紧急救回",InventorySkin.GOLD if success else InventorySkin.DANGER)
 	InventorySkin.menu_caption(title)
+	if not success and report.has("lost_value"):
+		var cause := str(report.get("loss_cause",str(report.get("subtitle","")).get_slice("（",0)))
+		if not cause.is_empty():
+			title.text = Loc.t("紧急救回")+" · "+Loc.t(cause)
+			title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+			title.tooltip_text=title.text
+			title.mouse_filter=Control.MOUSE_FILTER_PASS
 	var night := "第 %d 夜" % int(report.get("day_completed",1))
 	if RaidRoutes.ROUTES.has(route_id):
 		night += " · " + str(RaidRoutes.ROUTES[route_id].name)
@@ -88,7 +109,7 @@ func open_modal() -> void:
 		claim.tooltip_text="\n".join(titles)
 		claim.pressed.connect(_claim_bounty.bind(claim))
 	InventorySkin.rule(_body)
-	var overview := InventorySkin.column(_body,4)
+	var overview := InventorySkin.column(_body,6)
 	var has_loss := not success and report.has("lost_value")
 	var has_harvest := success and report.has("finds")
 	if has_harvest:
@@ -102,7 +123,10 @@ func open_modal() -> void:
 	elif has_loss:
 		_estimate = int(report.lost_value)
 		_value_headline(overview,"损失物资总估值",_loss_verdict(_estimate,int(report.lost_items)),CounterSkin.RUBRIC)
-	var stats := InventorySkin.row(overview,8)
+	var stats := InventorySkin.row(head if has_harvest or has_loss else overview,8)
+	if has_harvest or has_loss:
+		head.move_child(stats,2)
+		stats.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if not has_harvest and not has_loss:
 		InventorySkin.label(stats,"保全估值" if report.has("finds") else "携具总值",InventorySkin.SILVER)
 		var money := InventorySkin.money_box(stats,int(report.get("finds_value",report.get("loot_value",0))))
@@ -110,12 +134,15 @@ func open_modal() -> void:
 	_metric(stats,"lantern","最深","%d m" % int(report.get("max_depth_m",0)))
 	_metric(stats,"pickaxe","采掘",str(int(report.get("blocks_mined",0))))
 	_metric(stats,"primary","讨伐",str(int(report.get("kills",0))))
-	if not success:
-		if not has_loss: InventorySkin.label(overview,"损失估值未留档",InventorySkin.MUTED)
+	if not success and not has_loss:
+		InventorySkin.label(overview,"损失估值未留档",InventorySkin.MUTED)
 		var loss := InventorySkin.label(overview,"%s · 遗失 %d 件" % [str(report.get("subtitle","")).get_slice("（",0),int(report.get("lost_items",0))],InventorySkin.DANGER)
 		loss.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if has_loss:
-		_protected_list(overview,report)
+		var grid := Cargo.new()
+		overview.add_child(grid)
+		grid.populate(report,reveal_return)
+		_lead_find=grid._lead_find
 	else:
 		_gallery(overview,report,success and reveal_return)
 	_receipt = ScrollContainer.new()
@@ -140,11 +167,29 @@ func open_modal() -> void:
 		if success:
 			InventorySkin.label(fares,"撤离费",InventorySkin.MUTED)
 			InventorySkin.money_box(fares,int(report.exit_fee))
+	var account: Dictionary=report.get("bell_ledger",{})
+	if not account.is_empty():
+		var road := InventorySkin.row(paper,5)
+		for key in ["guild","watch"]:
+			var crest := preload("res://assets/sprites/backgrounds/bell_city/guild.png") if key=="guild" else preload("res://assets/sprites/backgrounds/bell_city/raven.png")
+			InventorySkin.picture(road,crest,Vector2(18,18),"灯车行" if key=="guild" else "赤鸦团")
+			InventorySkin.label(road,"%+d"%int(account[key]),InventorySkin.DANGER if account[key]<0 else InventorySkin.SAFE)
+		for event in account.events: InventorySkin.label(road,Loc.t(event),InventorySkin.SILVER)
+		if account.fee>0: InventorySkin.money_box(road,int(account.fee))
+	var bought: Dictionary=report.get("city_buys",{})
+	if not bought.is_empty():
+		var trades := InventorySkin.row(paper,5)
+		InventorySkin.label(trades,"暗市支出",InventorySkin.MUTED)
+		var total := 0
+		for id: String in bought:
+			total+=int(bought[id])
+			InventorySkin.picture(trades,InventorySkin.item_icon(id),Vector2(20,18),ItemDB.get_item(id).name)
+		InventorySkin.money_box(trades,total)
 	if report.has("rescue_core"):
 		InventorySkin.heading(overview,"safe","薇薇安已获救 · 随身安全箱保全封渊晶核",InventorySkin.SAFE)
 		InventorySkin.heading(paper,"safe","与薇薇安共同撤离 · 随身安全箱保全封渊晶核",InventorySkin.SAFE)
 	if int(report.get("home_recovered",0)) > 0:
-		InventorySkin.heading(overview,"safe","救回 %d 件" % int(report.home_recovered),InventorySkin.SAFE)
+		if not has_loss: InventorySkin.heading(overview,"safe","救回 %d 件" % int(report.home_recovered),InventorySkin.SAFE)
 		InventorySkin.heading(paper,"safe","救援已送回 %d 件 · 请查收仓库或待领包裹" % int(report.home_recovered),InventorySkin.SAFE)
 	var last: Dictionary = report.get("shipment",{})
 	var receipts: Array = last.get("earlier",[]).duplicate()
@@ -174,26 +219,42 @@ func open_modal() -> void:
 		quote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	InventorySkin.rule(_body)
-	var actions := InventorySkin.row(_body,6)
+	var actions := InventorySkin.row(_body,8)
 	_sale_value = InventorySkin.money_box(actions)
-	_tax_progress = InventorySkin.label(_body, "", InventorySkin.GOLD)
+	var settlement := InventorySkin.row(_body,6)
+	_tax_progress = InventorySkin.label(settlement, "", InventorySkin.SILVER)
+	_tax_progress.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_tax_progress.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_tax_progress.mouse_filter = Control.MOUSE_FILTER_PASS
 	if report.has("finds"):
-		_store = InventorySkin.action(actions,"分类入库",_handle.bind(false),true)
+		_store = InventorySkin.action(actions,"分类入库",_handle.bind(false),success)
 		_store.tooltip_text = "把本趟带回的矿石与藏品优先送入相应专箱，余下放入仓库"
 		_sell = InventorySkin.action(actions,"出售散货",_handle.bind(true))
+		for event: Signal in [_sell.mouse_entered,_sell.mouse_exited,_sell.focus_entered,_sell.focus_exited]:
+			event.connect(_redraw_sale)
 		_sell.tooltip_text = "修复材料也会卖掉。出售本趟放进背包的白色至紫色散货，保留礼物、金色和红色藏品。"
 		_refresh_actions()
 	else:
 		# Reports from earlier saves have a total and no per-stack records.
 		_sell = InventorySkin.action(actions,"出售散货",_sell_legacy)
 		_sell.tooltip_text = EstateBuyback.BULK_HINT
-		_quote_legacy()
+		if success:
+			_quote_legacy()
+		else:
+			_sell.hide()
+			_sale_value.hide()
+			_show_tax_progress(0,0)
 	actions.move_child(_sale_value,-1)
+	if has_loss and int(report.get("claims",0))>0:
+		InventorySkin.heading(actions,"safe",Loc.t("已赔付 %d 件 · 保单失效")%int(report.claims),InventorySkin.GOLD)
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(space)
 	var back := InventorySkin.action(actions,"返回庄园",close_modal)
-	var flow_row := InventorySkin.row(_body, 6)
+	_back_button = back
+	for b in [_store,_sell,back]:
+		if is_instance_valid(b): b.custom_minimum_size.x = 88
+	var flow_row := InventorySkin.row(_body, 8)
 	if GameState.day>=2 and FirstDay.stage() in ["","done"] and not EstateBusiness.is_foreclosed():
 		var journal_title := "庄园志"
 		if report.has("tour_clear"): journal_title = "巡展达成"
@@ -203,16 +264,12 @@ func open_modal() -> void:
 			if _close_and_save(): journal_requested.emit())
 		journal.name = "EstateJournal"
 		journal.tooltip_text = "住客心愿 · 纹章 · 终章"
-		var person := GameState.Journal.first_ready()
-		if not person.is_empty():
-			var link := InventorySkin.action(flow_row,"    "+Loc.t(GameState.Journal.PATHS.get(person,["领主手记"])[0]),func():
-				if _close_and_save(): stories_requested.emit(person))
-			link.name="LordJournal"
-			link.tooltip_text=Loc.t("领主手记")+"  ·  "+GameState.Journal.goal(person)
-			link.accessibility_name=link.tooltip_text
-			link.custom_minimum_size=Vector2(72,21)
-			link.clip_text=true
-			link.draw.connect(func(): preload("res://scripts/ui/journal_ink.gd").glyph(link,Vector2(11,10),"seal",InventorySkin.SAFE))
+		_deliveries = InventorySkin.action(flow_row,"",_open_deliveries)
+		_deliveries.name="LordJournal"
+		_deliveries.clip_text=true
+		var ink := preload("res://scripts/ui/journal_ink.gd")
+		_deliveries.draw.connect(func(): ink.glyph(_deliveries,Vector2(11,10),"seal",InventorySkin.SAFE))
+		_refresh_deliveries()
 	var flow_spacer := Control.new()
 	flow_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	flow_row.add_child(flow_spacer)
@@ -223,14 +280,15 @@ func open_modal() -> void:
 			go_auction_requested.emit(item_uids), true)
 	_redeploy_btn = InventorySkin.action(flow_row, "准备再下井", func():
 		if _close_and_save():
-			redeploy_requested.emit())
+			redeploy_requested.emit(), not success)
 	_redeploy_btn.tooltip_text = "打开出征准备页"
 	_refresh_flow_shortcuts()
-	_notice = InventorySkin.label(_body,"",InventorySkin.SAFE)
+	_notice = InventorySkin.label(settlement,"",InventorySkin.SAFE)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_notice.hide()
 	show()
 	if _lead_find != null: _lead_find.grab_focus()
-	else: back.grab_focus()
+	else: (_recommended if _recommended != _sell else back).grab_focus()
 	if has_harvest or has_loss:
 		if reveal_return:
 			_reveal = Reveal.play(self,_estimate,_total,_stamp)
@@ -276,61 +334,6 @@ func _loss_verdict(value: int, count: int) -> String:
 	return "略有折损"
 
 
-func _protected_list(parent: Control, report: Dictionary) -> void:
-	var groups: Dictionary = report.protected_items.duplicate(true)
-	var freight := {}
-	var last: Dictionary = report.get("shipment",{})
-	if not last.is_empty():
-		var receipts: Array = last.get("earlier",[]).duplicate()
-		receipts.append(last)
-		for entry: Dictionary in receipts:
-			freight[entry.id] = int(freight.get(entry.id,0)) + int(entry.count)
-	groups["freight"] = freight
-	InventorySkin.heading(parent,"safe","已保全物资",InventorySkin.SAFE)
-	var scroll := ScrollContainer.new()
-	scroll.follow_focus = true
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	parent.add_child(scroll)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation",4)
-	grid.add_theme_constant_override("v_separation",2)
-	scroll.add_child(grid)
-	var headings := {"safe":"安全箱","keys":"钥匙串","fittings":"配件返还","freight":"索道已送达","insured":"投保保全"}
-	for kind: String in headings:
-		var items: Dictionary = groups.get(kind,{})
-		for id: String in items:
-			var title := "%s ×%d" % [ItemDB.get_item(id).name,items[id]]
-			var tile := PanelContainer.new()
-			grid.add_child(tile)
-			tile.focus_mode = Control.FOCUS_ALL
-			tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var normal := InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE,1,2)
-			var focused := InventorySkin.flat(InventorySkin.WELL,InventorySkin.SAFE,1,2)
-			tile.add_theme_stylebox_override("panel",normal)
-			tile.focus_entered.connect(func(): tile.add_theme_stylebox_override("panel",focused))
-			tile.focus_exited.connect(func(): tile.add_theme_stylebox_override("panel",normal))
-			var row := InventorySkin.row(tile,5)
-			InventorySkin.picture(row,InventorySkin.item_icon(id),Vector2(26,26))
-			var text := InventorySkin.column(row,0)
-			text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var name_tag := InventorySkin.label(text,title)
-			InventorySkin.menu_caption(name_tag)
-			name_tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			InventorySkin.label(text,headings[kind],InventorySkin.SAFE)
-			tile.tooltip_text = title + " · " + headings[kind]
-			tile.accessibility_name = tile.tooltip_text
-			if _lead_find == null: _lead_find = tile
-	if grid.get_child_count()==0:
-		scroll.hide()
-		InventorySkin.label(parent,"没有保住物资",InventorySkin.MUTED)
-	else:
-		var rows := mini(3,ceili(grid.get_child_count()/2.0))
-		var tile := grid.get_child(0) as Control
-		scroll.custom_minimum_size.y = rows * tile.get_combined_minimum_size().y + (rows-1)*2
-
-
 func _finish_reveal() -> void:
 	if _reveal == null: return
 	_reveal.kill()
@@ -365,70 +368,53 @@ func _gallery(parent: Control, report: Dictionary, celebrate: bool) -> void:
 		var qb := ItemDB.get_item_rarity(b)
 		if qa != qb: return qa > qb
 		return int(ItemDB.get_item(a).sell_value)*int(counts[a]) > int(ItemDB.get_item(b).sell_value)*int(counts[b]))
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	scroll.custom_minimum_size.y = 87 if ids.size()>4 else 63
-	parent.add_child(scroll)
+	# Fit every distinct find on the same slip. Reserve the header and action
+	# rows first, then choose the largest integral pitch that fits the tray.
+	var pitch := 40
+	var budget := 96 if report.get("home_recovered",0)>0 or report.has("rescue_core") else 120
+	while pitch>8 and ceili(float(ids.size()) / floori(480.0/pitch))*pitch>budget:
+		pitch-=1
+	var columns := mini(ids.size(),floori(480.0/pitch))
+	var rows := ceili(float(ids.size())/columns)
+	columns = ceili(float(ids.size())/rows)
+	var tray := PanelContainer.new()
+	tray.add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.INK,InventorySkin.LINE,4,4))
+	parent.add_child(tray)
 	var grid := GridContainer.new()
-	grid.columns = mini(4,ids.size())
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL if ids.size() > 1 else Control.SIZE_SHRINK_CENTER
-	grid.add_theme_constant_override("h_separation",4)
-	grid.add_theme_constant_override("v_separation",3)
-	scroll.add_child(grid)
-	var caption := InventorySkin.label(parent,"")
+	grid.name = "ReturnGrid"
+	grid.columns = columns
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation",2)
+	grid.add_theme_constant_override("v_separation",2)
+	tray.add_child(grid)
+	var info := InventorySkin.row(parent,6)
+	InventorySkin.picture(info,InventorySkin.symbol("bag"),Vector2(14,14))
+	var caption := InventorySkin.label(info,"")
 	InventorySkin.menu_caption(caption)
+	caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	var price := InventorySkin.money_box(info)
 	var group := ButtonGroup.new()
 	for id: String in ids:
 		var item := ItemDB.get_item(id)
 		var color: Color = ItemDB.get_rarity_info(ItemDB.get_item_rarity(id)).color
-		var cell := InventorySkin.action(grid,"")
-		cell.custom_minimum_size = Vector2(82,60)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.toggle_mode = true
-		cell.button_group = group
-		cell.add_theme_stylebox_override("normal",InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE.lerp(color,0.60),2,2))
-		var highlighted := InventorySkin.flat(InventorySkin.TILE,color,2,2)
-		cell.add_theme_stylebox_override("pressed",highlighted)
-		cell.add_theme_stylebox_override("hover_pressed",highlighted)
-		cell.add_theme_stylebox_override("hover",InventorySkin.flat(InventorySkin.TILE,InventorySkin.SILVER,2,2))
-		cell.tooltip_text = "%s ×%d · %s" % [item.name,counts[id],GameState.format_money(int(values.get(id,int(item.sell_value)*int(counts[id]))))]
-		if id in reds: cell.tooltip_text += " · 首次带回"
-		cell.accessibility_name = cell.tooltip_text
-		var art := InventorySkin.picture(cell,InventorySkin.item_preview(id),Vector2.ZERO)
-		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		art.offset_top = 4
-		art.offset_bottom = -4
-		if counts[id] > 1:
-			var quantity := InventorySkin.label(cell,"×%d" % counts[id])
-			quantity.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			quantity.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			quantity.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-			quantity.offset_right = -3
-			quantity.offset_bottom = -2
-		if id in reds:
-			var seal := InventorySkin.label(cell,"新",Color("#ffe0b1"))
-			seal.position = Vector2(3,3)
-			seal.add_theme_stylebox_override("normal",InventorySkin.flat(Color("#693247"),Color("#d58786"),2,0))
+		var cell := Cargo.item_button(grid,group,pitch)
+		_sale_cells[id]=cell
+		var title := "%s  ×%d" % [Loc.t(item.name),counts[id]]
+		if id in reds: title += Loc.t(" · 首次带回")
+		var value := int(values.get(id,int(item.sell_value)*int(counts[id])))
+		cell.accessibility_name=title+" · "+GameState.format_money(value)
 		var select := func():
-			cell.button_pressed = true
-			caption.text = cell.tooltip_text
+			cell.button_pressed=true
+			caption.text=title
 			caption.add_theme_color_override("font_color",color)
-		cell.pressed.connect(select)
-		cell.focus_entered.connect(select)
-		if _lead_find == null:
-			_lead_find = cell
-			select.call()
-		var index := cell.get_index()
-		if celebrate and index < 4:
-			art.modulate = Color(0.38,0.33,0.31)
-			art.offset_top += 4
-			art.offset_bottom += 4
-			var reveal := art.create_tween()
-			reveal.tween_interval(0.06 + 0.1 * index)
-			reveal.tween_property(art,"modulate",Color.WHITE,0.16)
-			reveal.parallel().tween_property(art,"offset_top",4,0.16)
-			reveal.parallel().tween_property(art,"offset_bottom",-4,0.16)
+			InventorySkin.set_money_box(price,value)
+		var amount: int = counts[id]
+		var first := id in reds
+		cell.draw.connect(func():
+			var selling := is_instance_valid(_sell) and not _sell.disabled and (_sell.is_hovered() or _sell.has_focus())
+			Cargo.draw_find(cell,id,color,amount,first,InventorySkin.GOLD,selling,int(_sale_counts.get(id,0))))
+		_lead_find=Cargo.bind_find(cell,select,celebrate,_lead_find)
 
 
 func _claim_bounty(claim: Button) -> void:
@@ -445,20 +431,54 @@ func _claim_bounty(claim: Button) -> void:
 	UiFeedback.result(claim,result.ok,"sfx_coin")
 
 
+func _refresh_deliveries() -> void:
+	if not is_instance_valid(_deliveries): return
+	var tasks := GameState.Journal.ready_keys()
+	_deliveries.visible = not tasks.is_empty()
+	if tasks.is_empty(): return
+	var person: String = GameState.Journal.PATHS.get(tasks[0],["领主手记"])[0]
+	_deliveries.text="    "+(Loc.t("可交付 %d")%tasks.size() if tasks.size()>1 else Loc.t(person))
+	_deliveries.tooltip_text=Loc.t("领主手记")+" · "+GameState.Journal.goal(tasks[0])
+	_deliveries.accessibility_name=_deliveries.tooltip_text
+	_deliveries.custom_minimum_size=Vector2(100 if tasks.size()>1 else 72,21)
+
+
+func _open_deliveries() -> void:
+	var tasks := GameState.Journal.ready_keys()
+	if tasks.is_empty(): return _refresh_deliveries()
+	if _close_and_save(): stories_requested.emit("@ready" if tasks.size()>1 else tasks[0])
+
+
+func _redraw_sale() -> void:
+	for cell: Button in _sale_cells.values(): cell.queue_redraw()
+
+
 func _refresh_actions() -> void:
+	_refresh_deliveries()
 	_store_quote = GameState.handle_return_finds(false)
 	_cash_quote = GameState.handle_return_finds(true)
 	_store.disabled = EstateBusiness.is_foreclosed() or _store_quote.count == 0
+	_sale_counts.clear()
+	for line: Dictionary in _cash_quote.lines:
+		var id: String = line.item.def_id
+		_sale_counts[id] = int(_sale_counts.get(id,0))+int(line.count)
+	_sell.text = Loc.t("可卖散货") + (" ×%d"%_cash_quote.count if _cash_quote.count>0 else "")
+	_redraw_sale()
 	_sell.disabled = _cash_quote.count == 0
 	InventorySkin.set_money_box(_sale_value,int(_cash_quote.coins))
 	_sale_value.visible = not _sell.disabled
 	_show_tax_progress(int(_cash_quote.coins),int(_cash_quote.basis))
 	if EstateBusiness.is_foreclosed(): _sell.disabled = true
+	# Hide empty actions on both outcomes. Keep blocked actions with actual cargo visible.
+	_store.visible = _store_quote.count > 0
+	_sell.visible = _cash_quote.count > 0
+	_sale_value.visible = _sell.visible and not _sell.disabled
 
 
 func _show_tax_progress(proceeds: int, basis: int) -> void:
 	_tax_progress.visible = not GameState.seen_ending and FirstDay.stage() not in ["rescue","reunion","tax"]
 	var gap := EstateBusiness.funding_gap()
+	var after_sale := 0
 	if EstateBusiness.is_foreclosed():
 		_tax_progress.text = "教会已查封庄园"
 	elif gap == 0:
@@ -466,12 +486,17 @@ func _show_tax_progress(proceeds: int, basis: int) -> void:
 	else:
 		_tax_progress.text = "税款还差 %s" % GameState.format_money(gap)
 		if proceeds > 0:
-			var after_sale := EstateBusiness.funding_gap(proceeds,proceeds-basis)
-			_tax_progress.text += " · 卖出散货后还差 %s" % GameState.format_money(after_sale) if after_sale > 0 else " · 卖出散货即可筹足"
+			after_sale = EstateBusiness.funding_gap(proceeds,proceeds-basis)
+			_tax_progress.text += "  →  "+GameState.format_money(after_sale) if after_sale > 0 else " · 卖出散货即可筹足"
 
 	var earned := int(GameState.last_raid_report.get("freight_earned",0))
 	if earned>0 and EstateBusiness.freight_cap()>0 and int(GameState.business.get("freight_day",0))==int(GameState.last_raid_report.get("day_completed",-1)):
 		_tax_progress.text += " · 本趟抵税 %s" % GameState.format_money(earned)
+
+
+	_tax_progress.tooltip_text = _tax_progress.text
+	if after_sale>0:
+		_tax_progress.tooltip_text = "税款还差 %s" % GameState.format_money(gap) + " · 卖出散货后还差 %s" % GameState.format_money(after_sale)
 
 
 func _return_auction_items() -> Dictionary:
@@ -508,7 +533,28 @@ func _refresh_flow_shortcuts() -> void:
 		_auction_btn.accessibility_name = _auction_btn.text
 	if _redeploy_btn != null:
 		_redeploy_btn.visible = FirstDay.stage() not in ["reunion","tax"] and not EstateBusiness.is_foreclosed()
-		_redeploy_btn.get_parent().visible = _redeploy_btn.visible or _auction_btn.visible
+		_redeploy_btn.get_parent().visible = _redeploy_btn.visible or _auction_btn.visible or (_deliveries!=null and _deliveries.visible)
+	_highlight_next()
+
+
+func _highlight_next() -> void:
+	_recommended = _back_button
+	if FirstDay.stage() in ["reunion","tax"]:
+		_recommended = _back_button
+	elif _deliveries and _deliveries.visible:
+		_recommended = _deliveries
+	elif _tax_progress.visible and _sell.visible and not _sell.disabled and (EstateBusiness.tax_days_left()<=3 or EstateBusiness.is_overdue()) and EstateBusiness.funding_gap()>0:
+		_recommended = _sell
+	elif not GameState.last_raid_report.get("extracted",false) and _redeploy_btn.visible:
+		_recommended = _redeploy_btn
+	elif _auction_btn.visible and not EstateBusiness.is_overdue() and EstateBusiness.next_auction_day()==GameState.day:
+		_recommended = _auction_btn
+	elif _store and _store.visible and not _store.disabled:
+		_recommended = _store
+	elif _redeploy_btn.visible:
+		_recommended = _redeploy_btn
+	for button in [_back_button,_auction_btn,_redeploy_btn,_store,_sell,_deliveries]:
+		if button: InventorySkin.style_key(button,button==_recommended)
 
 
 func _handle(sell: bool) -> void:
@@ -550,6 +596,7 @@ func _settle_legacy(shown: Dictionary) -> void:
 		_notice.text = result.msg
 		_notice.show()
 		_quote_legacy()
+		_highlight_next()
 		return
 	close_modal()
 

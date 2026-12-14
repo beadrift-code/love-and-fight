@@ -128,14 +128,14 @@ func _wishes() -> void:
 	var present_here: bool = GameState.girls_state.get(selected,{}).get("status","") in ["settled","visiting"]
 	if _confirm_uid>=0:
 		_key(controls,"Offer","确认送出 ×1",_commit,true)
-		_key(controls,"Cancel","留着",_switch.bind(selected,false,"Offer"))
+		_key(controls,"Cancel","取消",_switch.bind(selected,false,"Offer"))
 	elif specimen!=null and present_here:
 		_key(controls,"Offer","赠予 · 好感 +30",_ask.bind(specimen.uid),true)
 		InventorySkin.label(controls,"入住 · 舒适 +12",Gear.SOFT)
 	else:
 		var tracked := Journey.target()==id
 		if specimen!=null: InventorySkin.label(controls,"等她来访",Gear.GOLD)
-		_key(controls,"Track","取消标记" if tracked else "标记货源",_track,tracked)
+		_key(controls,"Track","取消追踪" if tracked else "追踪",_track,tracked)
 		InventorySkin.label(controls,"矿图 · 琥珀色",Gear.SOFT)
 
 

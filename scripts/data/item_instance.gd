@@ -26,6 +26,7 @@ var rotated: bool = false
 var gx: int = 0
 var gy: int = 0
 var insured: bool = false
+var starter_cover := false
 var issued := false  # Free expedition supplies keep their origin independently of insurance.
 var durability: float = -1.0  # -1 = 无耐久消耗；>=0 表示护甲/头盔当前耐久
 var searched: bool = true     # 摸箱容器中初始为 false，搜索读条完成后变为 true
@@ -43,6 +44,16 @@ static func create(p_def_id: String, p_count: int = 1, p_insured: bool = false, 
 	if d.has("max_durability"):
 		inst.durability = float(d["max_durability"])
 	return inst
+
+
+static func starter(id: String) -> ItemInstance:
+	var item := create(id,1,true)
+	item.starter_cover=true
+	return item
+
+
+func cover_eligible() -> bool:
+	return _lookup_def(def_id).get("cat","") not in ["ammo","tool","consumable"]
 
 
 static func _lookup_def(p_def_id: String) -> Dictionary:
@@ -157,6 +168,7 @@ func magazine_capacity(excluding_slots: Array = [], fitting_bonus := 0) -> int:
 func split_off(amount: int) -> ItemInstance:
 	var part := ItemInstance.create(def_id, amount, insured, searched)
 	part.durability = durability
+	part.starter_cover = starter_cover
 	part.issued = issued
 	part.for_auction = for_auction
 	part.rotated = rotated
@@ -186,7 +198,7 @@ func take_units(amount: int) -> int:
 
 
 func can_stack_with(other: ItemInstance) -> bool:
-	return def_id == other.def_id and for_auction == other.for_auction and searched == other.searched and issued == other.issued and insured == other.insured and durability == other.durability
+	return def_id == other.def_id and for_auction == other.for_auction and searched == other.searched and issued == other.issued and starter_cover == other.starter_cover and insured == other.insured and durability == other.durability
 
 
 func get_max_durability() -> float:
@@ -214,7 +226,7 @@ func to_dict() -> Dictionary:
 		"rotated": rotated,
 		"gx": gx,
 		"gy": gy,
-		"insured": insured,
+		"insured": insured, "starter_cover":starter_cover,
 		"durability": durability,
 		"searched": searched,
 		"raid_count": raid_count,
@@ -257,6 +269,7 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	inst.gx = int(d.get("gx", 0))
 	inst.gy = int(d.get("gy", 0))
 	inst.insured = bool(d.get("insured", false))
+	inst.starter_cover = inst.insured and bool(d.get("starter_cover",false))
 	inst.issued = bool(d.get("issued", false))
 	inst.for_auction = bool(d.get("for_auction", false))
 	inst.durability = float(d.get("durability", -1.0))

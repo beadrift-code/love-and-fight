@@ -9,11 +9,16 @@ const PATHS := {
 	"auction":["拍卖管事","靠门的买家"], "gatehouse":["驻店鉴定师","掌眼"],
 	"vivian":["薇薇安","最后一班列车"],"arachne":["阿拉克涅","星线"],"luna":["露娜","第一滴晨露"],
 	"ignis":["伊格妮丝","炉心之名"],"celine":["赛琳","无名唱诗班"],"steward":["庄园管家","父亲的工契"],
-	"market":["生意","钟楼重响"], "events":["限时","限时"], "survey":["寻访","矿道勘察"]
+	"market":["生意","钟楼重响"], "events":["限时","节庆委托"], "survey":["寻访","矿道勘察"]
 }
 const TRADE_REWARD := 120
 const BOND_REWARD := 20
 const RANKS := ["","陌生","熟客","可信之人","挚友","盟友","生死之交"]
+const SMITH_RANKS := ["","老熟人","老主顾","可信之人","挚友","盟友","生死之交"]
+
+static func rank_name(key: String, level: int) -> String:
+	var table: Array = SMITH_RANKS if key == "smith" else RANKS
+	return str(table[clampi(level, 0, table.size() - 1)])
 const TOWNS := ["破败领地","矿区小镇","繁荣领地","商贸中心","王国名城"]
 const THRESHOLDS := [0,5,18,40,75]
 const SITES := [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,22,23,25,26,27,28,29,32,34]
@@ -23,7 +28,7 @@ const ENDINGS := {
 	"arachne":["find_oldmoon_astrolabe","把帘子拉上试试。瞧，星星全落在咱俩枕头上了。","广场上那群孩子，一人扯住一根线。瞧，又牵出个新星座。"],
 	"luna":["find_votive_ladle","明早咱俩比比，看谁先在窗台上找到第一滴露水！","我把小勺挂在井边了。再低一点……好啦，这下小个子也够得着！"],
 	"ignis":["find_graphite_crucible","这炉小火，刚够暖两双手。","搭档，往街那头看。我爹的炉火，又照到那儿了！"],
-	"celine":["find_choir_rosette","您回来时，我会在门边轻轻哼那一段。","石阶上又有人唱起了他们的名字。"],
+	"celine":["find_choir_rosette","你回来时，我会在门边轻轻哼那一段。","石阶上又有人唱起了他们的名字。"],
 	"steward":["find_founder_watch","老爷的信，我收进书桌了。钥匙只给自家人。","信已贴在广场上。工契也一户户送还了，各家的钥匙，各家收着。"]
 }
 const MEMORIES := {"vivian":9,"arachne":15,"luna":15,"ignis":4,"celine":25}
@@ -418,13 +423,18 @@ static func lead(k: String) -> String:
 	return ""
 
 
+static func ready_keys() -> Array[String]:
+	var result: Array[String] = []
+	var candidates := [tracking()] + PATHS.keys() + GameState.contracts.keys()
+	for i in mini(3,GameState.active_quests.size()): candidates.append("bounty"+str(i))
+	for k: String in candidates:
+		if not k in result and ready(k): result.append(k)
+	return result
+
+
 static func first_ready() -> String:
-	if ready(tracking()): return tracking()
-	for k: String in PATHS:
-		if ready(k): return k
-	for k: String in GameState.contracts:
-		if ready(k): return k
-	return ""
+	var pending := ready_keys()
+	return pending[0] if not pending.is_empty() else ""
 
 static func earn(kind: String, amount := 1, person := "") -> void:
 	if amount<=0 or not enabled(): return

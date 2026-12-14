@@ -82,7 +82,7 @@ func refresh(value: int, art: Texture2D) -> void:
 	spendable.text=GameState.format_money(value)
 	locked.text=GameState.format_money(Terrace.reserve())
 	quote_tip=Loc.t("现金")+"  "+GameState.format_money(GameState.gold)+"\n"
-	quote_tip+=Loc.t("已留出本季税款、拍卖欠费和 10 金周转金")
+	quote_tip+=Loc.t("已留出本季税款、拍卖欠费和 10\ued01 周转金")
 	for text in [spendable,locked]:
 		text.tooltip_text=quote_tip
 		text.accessibility_name=(Loc.t("可用余款") if text==spendable else Loc.t("预留"))+" "+text.text
@@ -118,6 +118,16 @@ static func decorate(button: Button, symbol: String, help := "") -> void:
 
 
 static func hold_fill(button: Button, fill: ColorRect, fraction: float) -> void:
+	if not fill.has_meta("original_caption"):
+		fill.set_meta("original_caption",button.text)
+		button.text = Loc.t("松开取消")
 	fill.show()
 	fill.position=Vector2(3,button.size.y-5)
 	fill.size=Vector2(roundf((button.size.x-6)*clampf(fraction,0,1)),3)
+
+
+static func end_hold(button: Button, fill: ColorRect) -> void:
+	fill.hide()
+	if fill.has_meta("original_caption"):
+		button.text = fill.get_meta("original_caption")
+		fill.remove_meta("original_caption")

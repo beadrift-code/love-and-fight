@@ -74,6 +74,7 @@ var active_quests: Array[Dictionary] = []
 var displayed_trophies: Array[String] = []
 var discovered_items: Dictionary = {}
 var museum_collection: Dictionary = {}
+var museum_origins: Dictionary = {}
 const MUSEUM_SURVEY := 20
 const MUSEUM_STASH := 80
 const MUSEUM_SAFE := 180
@@ -111,6 +112,8 @@ var home_parcels: Array[ItemInstance] = []
 const Contracts := preload("res://scripts/data/merchant_contracts.gd")
 const Journal := preload("res://scripts/data/lord_journal.gd")
 var journal: Dictionary = Journal.blank()
+# The two Old City factions and the first night a defeated captain can return.
+var bell_pacts := {"guild":0,"watch":0,"return_day":0}
 var contracts := {}
 var merchant_spent: Dictionary = {"smith": 0, "furniture": 0, "alchemy": 0}
 var daily_black_market: Array[Dictionary] = []
@@ -149,7 +152,7 @@ func _ready() -> void:
 
 
 const DEFAULT_ROOMS := [
-	{"idx": 0, "name": "领主主宅大厅", "unlocked": true, "unlock_cost": 0, "tx": 82, "ty": 25, "tw": 18, "th": 8, "wallpaper": "manor_stone", "resident_id": "player"},
+	{"idx": 0, "name": "领主宅大厅", "unlocked": true, "unlock_cost": 0, "tx": 82, "ty": 25, "tw": 18, "th": 8, "wallpaper": "manor_stone", "resident_id": "player"},
 	{"idx": 1, "name": "东翼绯红客室", "unlocked": true, "unlock_cost": 0, "tx": 102, "ty": 25, "tw": 18, "th": 8, "wallpaper": "gothic_crimson", "resident_id": ""},
 	{"idx": 2, "name": "二层西翼星月阁楼", "unlocked": false, "unlock_cost": 320, "tx": 82, "ty": 16, "tw": 18, "th": 8, "wallpaper": "astral_mystic", "resident_id": ""},
 	{"idx": 3, "name": "二层东翼绯红密室", "unlocked": false, "unlock_cost": 420, "tx": 102, "ty": 16, "tw": 18, "th": 8, "wallpaper": "lava_hearth", "resident_id": ""},
@@ -181,14 +184,14 @@ func reset_new_game() -> void:
 	pending_raid_settlement.clear()
 	current_raid_modifiers.clear()
 
-	equip_slots["primary"] = ItemInstance.create("wpn_shortsword", 1, true)
-	equip_slots["secondary"] = ItemInstance.create("wpn_crossbow", 1, true)
-	equip_slots["pickaxe"] = ItemInstance.create("pick_copper", 1, true)
-	equip_slots["helmet"] = ItemInstance.create("helm_leather", 1, true)
-	equip_slots["armor"] = ItemInstance.create("arm_hunter_coat", 1, true)
-	equip_slots["legs"] = ItemInstance.create("legs_t1_cloth", 1, true)
-	equip_slots["rig"] = ItemInstance.create("rig_scout", 1, true)
-	equip_slots["bag"] = ItemInstance.create("bag_delver", 1, true)
+	equip_slots["primary"] = ItemInstance.starter("wpn_shortsword")
+	equip_slots["secondary"] = ItemInstance.starter("wpn_crossbow")
+	equip_slots["pickaxe"] = ItemInstance.starter("pick_copper")
+	equip_slots["helmet"] = ItemInstance.starter("helm_leather")
+	equip_slots["armor"] = ItemInstance.starter("arm_hunter_coat")
+	equip_slots["legs"] = ItemInstance.starter("legs_t1_cloth")
+	equip_slots["rig"] = ItemInstance.starter("rig_scout")
+	equip_slots["bag"] = ItemInstance.starter("bag_delver")
 	equip_slots["acc1"] = null
 	equip_slots["acc2"] = null
 	equip_slots["acc3"] = null
@@ -201,12 +204,14 @@ func reset_new_game() -> void:
 	displayed_trophies = []
 	discovered_items = {}
 	museum_collection = {}
+	museum_origins = {}
 	discovered_mobs = {}
 	discovered_lore = {}
 	known_combat_marks = {}
 	prologue_seen = false
 	seen_ending = false
 	finale = {"kills":{},"returned":false}
+	guide_folded = false
 	guide_state = {
 		"dismissed": false,
 		"completed_steps": [],
@@ -253,6 +258,7 @@ func reset_new_game() -> void:
 	active_quests.clear()
 	_roll_daily_quests()
 	journal = Journal.blank()
+	bell_pacts={"guild":0,"watch":0,"return_day":0}
 	contracts.clear()
 	Contracts.renew(contracts,day)
 
@@ -726,7 +732,7 @@ func remove_fitting_at(gear: ItemInstance, slot: String, uid: int, dest: GridInv
 		return {"ok":false,"msg":"插槽内容已变化"}
 	var carried := [backpack,rig_inv,safe_box]
 	if include_stash: carried.append(stash)
-	if dest not in carried: return {"ok":false,"msg":"请把配件拖到随身物品栏"}
+	if dest not in carried: return {"ok":false,"msg":"请把配件拖到随身背包"}
 	return _move_socket_part(gear,slot,dest,cell,include_stash,null,null,preview_only)
 
 
@@ -807,10 +813,17 @@ func reforge_cost(item: ItemInstance, master: bool) -> int:
 	return base - Journal.perk("smith")*4
 
 
+func reforge_material(master: bool) -> String:
+	if not master: return "ore_iron"
+	if count_all_owned("ore_bloodstone") == 0 and count_all_owned("harvest_shade") > 0:
+		return "harvest_shade"
+	return "ore_bloodstone"
+
+
 func reforge_gear(item: ItemInstance, master: bool) -> Dictionary:
 	if not owned_gear().has(item): return {"ok":false,"msg":"请先收取装备"}
 	var cost := reforge_cost(item, master)
-	var ore := "ore_bloodstone" if master else "ore_iron"
+	var ore := reforge_material(master)
 	if gold < cost or count_all_owned(ore) < 1: return {"ok":false,"msg":"钱币或矿石不足"}
 	var before := to_save_dict()
 	var rng := RandomNumberGenerator.new()
@@ -859,7 +872,7 @@ func owned_grids(include_stash := true, attach_empty_cases := true) -> Array[Gri
 
 func relief_status() -> String:
 	if relief_day == day: return "今日已领取"
-	if gold >= 80: return "持币低于 8 银可领"
+	if gold >= 80: return "持币低于 8\ued02 可领"
 	for item: ItemInstance in stash.items + home_parcels:
 		if ItemDB.get_item(item.def_id).get("cat") == "weapon" and item.durability != 0: return "仓库仍有可用武器"
 	return ""
@@ -921,6 +934,17 @@ func consume_any_owned(def_id: String, amount: int) -> int:
 
 
 const ORE_RECIPES := {
+	"recover_gland": {"out":"pot_feather", "qty":1, "ores":{"harvest_gland":2}},
+	"recover_resin": {"out":"med_bandage", "qty":1, "ores":{"harvest_resin":1}},
+	"recover_pinion": {"out":"item_lockpick", "qty":1, "ores":{"harvest_pinion":1}},
+	"recover_silk": {"out":"item_rope", "qty":4, "ores":{"harvest_silk":1}},
+	"recover_ivory": {"out":"med_splint", "qty":1, "ores":{"harvest_ivory":2}},
+	"recover_jaw": {"out":"ore_iron", "qty":1, "ores":{"harvest_jaw":1}},
+	"recover_sac": {"out":"med_antidote", "qty":1, "ores":{"harvest_sac":2}},
+	"recover_lens": {"out":"ore_mithril", "qty":1, "ores":{"harvest_lens":3}},
+	"recover_plate": {"out":"ore_iron", "qty":1, "ores":{"harvest_plate":2}},
+	"recover_pact": {"out":"ore_bloodstone", "qty":1, "ores":{"harvest_pact":3}},
+	"recover_heart": {"out":"ore_iron", "qty":2, "ores":{"harvest_heart":1}},
 	"forge_pommel":{"out":"mod_lead_pommel","qty":1,"ores":{"ore_iron":2}},
 	"forge_string":{"out":"mod_shadow_string","qty":1,"ores":{"ore_iron":1,"ore_mithril":1}},
 	"forge_shroud":{"out":"mod_brass_shroud","qty":1,"ores":{"ore_copper":3,"ore_mithril":1}},
@@ -1185,7 +1209,7 @@ func convert_relic_to_furniture(relic_item_id: String) -> Dictionary:
 	furniture_bag[target_fid] = int(furniture_bag.get(target_fid, 0)) + 1
 	furniture_changed.emit()
 	state_changed.emit()
-	return {"ok": true, "furn_id": target_fid, "msg": "已将【%s】精工装裱为【%s】放入装修背包！" % [
+	return {"ok": true, "furn_id": target_fid, "msg": "已将【%s】精工装裱为【%s】，已收入家具箱。" % [
 		str(ItemDB.get_item(relic_item_id).get("name", "")),
 		str(ItemDB.get_furniture(target_fid).get("name", ""))
 	]}
@@ -1816,7 +1840,7 @@ func repair_terms() -> String:
 	for slot in ["helmet","armor","legs"]:
 		var piece: ItemInstance = equip_slots[slot]
 		if has_starter_repair_discount(piece) and repair_weight(piece)>0:
-			return "首季收益不足 35 金时，投保的初始护甲维修半价。"
+			return "首季收益不足 35\ued01 时，投保的初始护甲维修半价。"
 	return "修复已穿戴护甲的耐久。"
 
 
@@ -1825,6 +1849,26 @@ func get_repair_all_cost() -> int:
 	for slot in ["helmet","armor","legs"]: cost += repair_weight(equip_slots[slot])
 	var disc: float = float(get_accessory_modifiers()["repair_discount"])
 	return maxi(0, int(round(float(cost) * (1.0-0.15*EstateBusiness.level("workshop")) * (1.0 - clampf(disc, 0.0, 0.50)))))
+
+
+func patch_equipped() -> Dictionary:
+	var piece: ItemInstance
+	var loss := 0.0
+	for slot in ["armor","helmet","legs"]:
+		var worn: ItemInstance = equip_slots[slot]
+		if worn==null or repair_weight(worn)==0: continue
+		var gap := worn.get_max_durability()-worn.durability
+		if gap>loss:
+			loss = gap
+			piece = worn
+	if piece==null: return {"ok":false,"msg":equipment_service_status(true)}
+	var missing := missing_material({"harvest_plate":1})
+	if not missing.is_empty(): return {"ok":false,"msg":missing}
+	consume_any_owned("harvest_plate",1)
+	var restored := minf(12.0,loss)
+	piece.durability += restored
+	state_changed.emit()
+	return {"ok":true,"msg":"耐久恢复 +%d"%ceili(restored)}
 
 
 func repair_all_equipped() -> Dictionary:
@@ -1852,38 +1896,37 @@ func repair_all_equipped() -> Dictionary:
 	return {"ok": true, "msg": "已花 %s 将头盔、胸甲与腿甲全部修复至满耐久！" % format_money(cost)}
 
 
-## 战前一键投保当前所有未投保装备（按估值 12% 收费）
+const Cover := preload("res://scripts/data/raid_cover.gd")
+
+
 func get_insure_all_cost() -> int:
 	return insurance_for(equip_slots)
 
 
 func insurance_for(slots: Dictionary) -> int:
-	var cost: int = 0
-	for inst: ItemInstance in slots.values():
-		if inst != null and not inst.insured:
-			var def := ItemDB.get_item(inst.def_id)
-			var p := int(def.get("price",80))
-			if not inst.affixes.is_empty() or not inst.sockets.is_empty(): p += maxi(0,inst.unit_value()-int(def.get("sell_value",0)))
-			cost += maxi(10, int(round(float(p) * 0.12)))
-	var disc: float = float(get_accessory_modifiers()["insure_discount"])
-	return maxi(0, int(round(float(cost) * (1.0-0.15*EstateBusiness.level("workshop")) * (1.0 - clampf(disc, 0.0, 0.75)))))
+	return Cover.quote(slots).gear_cost
 
 
 func insure_all_equipped() -> Dictionary:
-	var cost: int = get_insure_all_cost()
-	if cost <= 0:
-		return {"ok": false, "msg": equipment_service_status(false)}
-	if gold < cost:
-		return {"ok": false, "msg": "钱币不足（投保需 %s）" % format_money(cost)}
+	return buy_cover(Cover.quote(equip_slots),true,false)
+
+
+func buy_cover(shown: Dictionary,gear: bool,parts: bool,save := false) -> Dictionary:
+	var offer := Cover.quote(equip_slots)
+	if shown!=offer: return {"ok":false,"msg":"装备或报价有变，请核对当前配装"}
+	var cost := Cover.cost(offer,gear,parts)
+	if cost<=0: return {"ok":false,"msg":equipment_service_status(false)}
+	if gold<cost: return {"ok":false,"msg":"钱币不足（投保需 %s）"%format_money(cost)}
+	var prior := to_save_dict() if save else {}
 	EstateBusiness.ledger(-cost,"装备投保",false)
 	add_gold(-cost)
-	add_merchant_spent("smith", cost)
-	for k in equip_slots.keys():
-		var inst: ItemInstance = equip_slots[k]
-		if inst != null:
-			inst.insured = true
+	add_merchant_spent("smith",cost)
+	Cover.apply(equip_slots,gear,parts)
+	if save and not SaveSystem.save_game():
+		load_save_dict(prior)
+		return {"ok":false,"msg":"存档失败，未扣款"}
 	state_changed.emit()
-	return {"ok": true, "msg": "已花 %s 投保。阵亡时保留已投保的穿戴装备。" % format_money(cost)}
+	return {"ok":true,"msg":"已投保 · 赔付一次后失效"}
 
 
 # ==============================================================================
@@ -2063,7 +2106,7 @@ func buy_furniture(furn_id: String) -> Dictionary:
 	add_merchant_spent("furniture", price)
 	furniture_bag[furn_id] = int(furniture_bag.get(furn_id, 0)) + 1
 	furniture_changed.emit()
-	return {"ok": true, "msg": "已购入【%s】放入装修背包（按 B 键摆放）" % str(fdef.get("name", ""))}
+	return {"ok": true, "msg": "已购入【%s】，已收入家具箱（按 B 摆放）" % str(fdef.get("name", ""))}
 
 
 func room_expansion_cost(room_idx: int, use_materials: bool) -> int:
@@ -2429,8 +2472,14 @@ func _settle_raid_finds(extracted: bool, finds: Array = []) -> Array[String]:
 			finds.append(entry)
 			if extracted:
 				discover_item(item.def_id)
-				if not museum_collection.has(item.def_id) and ItemDB.get_item_rarity(item.def_id) == 6:
-					first_reds.append(item.def_id)
+				if not museum_collection.has(item.def_id):
+					if ItemDB.get_item_rarity(item.def_id) == 6: first_reds.append(item.def_id)
+					if ItemDB.get_item(item.def_id).get("cat")=="loot":
+						var partners: Array[String] = []
+						for id in [active_partner_id,secondary_partner_id]:
+							if id!="" and has_partner_active(id) and girls_state.get(id,{}).get("pact_unlocked",false):
+								partners.append(id)
+						museum_origins[item.def_id] = {"day":day,"route":raid_route,"partners":partners}
 				museum_collection[item.def_id] = int(museum_collection.get(item.def_id, 0)) + item.raid_count
 		var bare_value := item.unit_value() if extracted and item.raid_count > 0 and entry.is_empty() else 0
 		for part: Dictionary in item.sockets.values():
@@ -2454,6 +2503,8 @@ func _raid_receipt(extracted: bool, exit_fee: int, recovered: Array[Dictionary] 
 	var value := 0
 	for entry in finds: value += int(entry.value)
 	return {"extracted":extracted,"route":raid_route,"entry_fee":raid_entry_fee,"exit_fee":exit_fee,
+		"bell_ledger":raid_run_buffs.get("bell_ledger",{}).duplicate(true),
+		"city_buys":raid_run_buffs.get("city_buys",{}).duplicate(),
 		"shipment":raid_shipment.duplicate(true),"finds":finds,"finds_value":value,"first_reds":first_reds,"home_recovered":home_qty}
 
 
@@ -2683,84 +2734,30 @@ func retry_raid_settlement() -> Dictionary:
 	return last_raid_report
 
 
-# Snapshot the returned kit before replacement tools or carrier resizing change its layout.
-func _record_kept(group: Dictionary, item: ItemInstance) -> void:
-	group[item.def_id] = int(group.get(item.def_id,0)) + item.count
-	for part: Dictionary in item.sockets.values():
-		group[part.def_id] = int(group.get(part.def_id,0)) + 1
-
-
 func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: int) -> Dictionary:
 	if not pending_raid_settlement.is_empty(): return retry_raid_settlement()
 	var prior := to_save_dict()
-	var lost: Array[ItemInstance] = []
-	var lost_count: int = 0
-	var insured_fittings := 0
-	var lost_value := 0
-	var kept := {"safe":{}, "keys":{}, "insured":{}, "fittings":{}}
-	for item in safe_box.items: _record_kept(kept.safe,item)
-	for item in keychain.items: _record_kept(kept.keys,item)
-	for inv_ref in [backpack, rig_inv]:
-		var surv: Array[ItemInstance] = []
-		for it in inv_ref.items:
-			if it.insured:
-				surv.append(it)
-				_record_kept(kept.insured,it)
-			else:
-				lost.append(it)
-		inv_ref.items = surv
-		inv_ref.changed.emit()
-
-	# Uninsured non-starter equipped gear drops; insured gear returns cleanly!
-	for slot_k in equip_slots.keys():
-		var eq: ItemInstance = equip_slots.get(slot_k)
-		if eq == null: continue
-		if slot_k in ["primary","secondary"]:
-			var mag := primary_mag if slot_k == "primary" else secondary_mag
-			var rounds := int(mag.count)
-			if rounds > 0:
-				if eq.insured:
-					kept.insured[mag.ammo_id] = int(kept.insured.get(mag.ammo_id,0)) + rounds
-				else:
-					lost_value += rounds * int(ItemDB.get_item(mag.ammo_id).sell_value)
-					lost_count += rounds
-					mag.count = 0
-		if eq.insured:
-			_record_kept(kept.insured,eq)
-		else:
-			lost.append(eq)
-			equip_slots[slot_k] = null
-	for item in lost:
-		lost_count += item.count
-		for slot: String in item.sockets.keys():
-			var record: Dictionary = item.sockets[slot]
-			if not record.get("insured",false):
-				lost_count += 1
-				continue
-			var fitting := ItemInstance.from_dict(record)
-			_record_kept(kept.fittings,fitting)
-			item.sockets.erase(slot)
-			var boxes := StashCases.case_plan(stash,fitting.def_id,1,fitting)
-			if boxes.is_empty(): store_at_home(fitting)
-			else: stash.get_by_uid(boxes[0].uid).case_inventory().try_place_instance_auto(fitting)
-			insured_fittings += 1
-		lost_value += item.count * item.unit_value()
+	var cover := Cover.new()
+	var outcome := cover.resolve(true)
+	var lost_count := int(outcome.lost_items)
+	var insured_fittings := cover.returned
 	# Guarantee starter fallback tools so player is never soft-locked
 	_restore_hands()
 	if equip_slots["primary"] == null:
-		equip_slots["primary"] = ItemInstance.create("wpn_shortsword", 1, true)
+		equip_slots["primary"] = ItemInstance.starter("wpn_shortsword")
 	if equip_slots["pickaxe"] == null:
-		equip_slots["pickaxe"] = ItemInstance.create("pick_copper", 1, true)
+		equip_slots["pickaxe"] = ItemInstance.starter("pick_copper")
 	if equip_slots["bag"] == null:
-		equip_slots["bag"] = ItemInstance.create("bag_delver", 1, true)
+		equip_slots["bag"] = ItemInstance.starter("bag_delver")
 	if equip_slots["rig"] == null:
-		equip_slots["rig"] = ItemInstance.create("rig_scout", 1, true)
+		equip_slots["rig"] = ItemInstance.starter("rig_scout")
 	var recovered := _refresh_container_capacities()
 	pending_return_chime = true
 	last_raid_report = _raid_receipt(false,0,recovered)
+	last_raid_report.merge(outcome)
 	last_raid_report.merge({
 		"title": "深渊失陷 · 紧急救回",
-		"lost_value":lost_value,"protected_items":kept,
+		"loss_cause":cause,
 		"subtitle": "%s（安全箱与已投保装备已保全，遗失 %d 件未投保物资）" % [cause, lost_count],
 		"kills": kills, "blocks_mined": blocks_mined, "max_depth_m": max_depth_m,
 		"loot_value": safe_box.total_sell_value(), "lost_items": lost_count, "day_completed": day,
@@ -2877,7 +2874,7 @@ func to_save_dict() -> Dictionary:
 	for item in home_parcels:
 		parcels_out.append(item.to_dict())
 	return {
-		"version": 6, "business": business.duplicate(true), "patron_seed":patron_seed, "relief_day": relief_day, "raid_route": raid_route, "home_parcels": parcels_out, "day": day, "gold": gold,
+		"version": 6, "cover_version":1, "business": business.duplicate(true), "patron_seed":patron_seed, "relief_day": relief_day, "raid_route": raid_route, "home_parcels": parcels_out, "day": day, "gold": gold,
 		"ward_used": ward_used, "raid_entry_fee":raid_entry_fee, "raid_shipment":raid_shipment.duplicate(true),
 		"equip_slots": eq_out,
 		"primary_mag": primary_mag.duplicate(),
@@ -2895,6 +2892,7 @@ func to_save_dict() -> Dictionary:
 		"merchant_spent": merchant_spent.duplicate(true),
 		"contracts": contracts.duplicate(true),
 		"journal": journal.duplicate(true),
+		"bell_pacts":bell_pacts.duplicate(),
 		"furniture_bag": furniture_bag.duplicate(true),
 		"lair_rooms": lair_rooms.duplicate(true),
 		"manor_decor": manor_decor.duplicate(true),
@@ -2911,6 +2909,7 @@ func to_save_dict() -> Dictionary:
 		"displayed_trophies": displayed_trophies.duplicate(),
 		"last_raid_report": last_raid_report.duplicate(true),
 		"museum_collection": museum_collection.duplicate(),
+		"museum_origins": museum_origins.duplicate(true),
 		"discovered_items": discovered_items.duplicate(true),
 		"discovered_mobs": discovered_mobs.duplicate(true),
 		"discovered_lore": discovered_lore.duplicate(true),
@@ -2986,6 +2985,7 @@ func _apply_snapshot(d: Dictionary) -> bool:
 	last_raid_report = d.last_raid_report.duplicate(true) if d.get("last_raid_report") is Dictionary else {}
 	raid_entry_fee = maxi(0,int(d.get("raid_entry_fee",0)))
 	raid_shipment = d.raid_shipment.duplicate(true) if d.get("raid_shipment") is Dictionary else {}
+	museum_origins = d.museum_origins.duplicate(true) if d.get("museum_origins") is Dictionary else {}
 	museum_collection = d.museum_collection.duplicate() if d.get("museum_collection") is Dictionary else {}
 	day = maxi(1, int(d.get("day", 1)))
 	relief_day = clampi(int(d.get("relief_day",0)),0,day)
@@ -3023,6 +3023,10 @@ func _apply_snapshot(d: Dictionary) -> bool:
 		if not girls_state.has(k): girls_state[k]={}
 		girls_state[k].merge(d.girls_state[k],true)
 	journal = d.get("journal",Journal.blank()).duplicate(true)
+	var ties = d.get("bell_pacts",{})
+	if not ties is Dictionary: ties={}
+	bell_pacts={"guild":clampi(int(ties.get("guild",0)),-3,3),"watch":clampi(int(ties.get("watch",0)),-3,3),
+		"return_day":maxi(0,int(ties.get("return_day",0)))}
 	contracts = d.get("contracts",{}).duplicate(true)
 	Contracts.renew(contracts,day)
 	if d.has("merchant_spent") and d["merchant_spent"] is Dictionary:
@@ -3072,6 +3076,7 @@ func _apply_snapshot(d: Dictionary) -> bool:
 	EstateBusiness.refresh_seal()
 	_restore_hands()
 	_upgrade_magazines()
+	if not d.has("cover_version"): Cover.migrate_starters()
 	if d.has("furniture_bag") and d["furniture_bag"] is Dictionary:
 		furniture_bag = (d["furniture_bag"] as Dictionary).duplicate(true)
 	if d.has("lair_rooms") and d["lair_rooms"] is Array:
@@ -3118,6 +3123,7 @@ func _apply_snapshot(d: Dictionary) -> bool:
 	finale = Finale.from_save(d)
 	if d.get("guide_state") is Dictionary:
 		var gs: Dictionary = d["guide_state"]
+		guide_folded = false
 		guide_state = {
 			"dismissed": bool(gs.get("dismissed", false)),
 			"completed_steps": (gs.get("completed_steps", []) as Array).duplicate(),
@@ -3200,6 +3206,14 @@ func mark_guide_hint(hint_id: String) -> bool:
 	arr.append(hint_id)
 	guide_state["seen_hints"] = arr
 	return true
+
+
+var guide_folded := false
+
+func fold_guide(folded: bool) -> void:
+	guide_folded = folded
+	if not folded: guide_state.dismissed = false
+	state_changed.emit()
 
 
 func dismiss_guide() -> void:

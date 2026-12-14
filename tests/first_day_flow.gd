@@ -50,12 +50,24 @@ func _ready() -> void:
 	check(FirstDay.stage()=="briefing","new campaign from menu")
 	await tree.process_frame
 	if home.prologue_cinematic.visible: home.prologue_cinematic._finish_immediately()
-	home.story_modal._advance()
-	await capture("briefing")
-	check(home.story_modal.visible and not home._girl_ai.has("vivian"),"briefing precedes rescue")
-	home.story_modal._finish_now()
+	var opening := home.story_modal
+	check(opening.visible and not home._girl_ai.has("vivian"),"briefing precedes rescue")
+	check(opening._steps.size()==3,"Open directly on a three-line conversation")
+	var lines := ["小子，薇薇安下东井已经三天没上来，井口只留了朵玫瑰……","我这就下去看看。","早猜到你要去。这套家伙给你备好了，井下黑，顺着玫瑰找——务必活着带她回来。"]
+	for turn in 3:
+		var speaker := "领主" if turn==1 else "巴林 · 老铁匠"
+		check(Loc.t(opening._speaker_lbl.text)==Loc.t(speaker) and Loc.t(opening._body_lbl.text)==Loc.t(lines[turn]),"Opening line %d"%turn)
+		check(opening._portrait_rect.is_visible_in_tree() and opening._portrait_rect.flip_h==(turn==1),"Portrait faces speaker %d"%turn)
+		check(not home.inv_modal.visible and FirstDay.stage()=="briefing","No early handoff")
+		await capture(["briefing","reply","offer"][turn])
+		opening._next_btn.pressed.emit()
+	check(not opening.visible and GameState.backpack.count_def("mod_brass_shroud")==1,"Handoff exactly once")
+	await capture("first_pack")
 	check(home.inv_modal.visible and FirstDay.stage() == "rescue","briefing opens inventory")
-	home.inv_modal._slot_widgets.primary._activate()
+	check(home.inv_modal._gift and not home.inv_modal._stash_box.visible,"Only the gift handoff hides the warehouse")
+	check(home.inv_modal._bp_view.selected_item().def_id=="mod_brass_shroud","Controller starts on gift")
+	check(home.inv_modal._socket_widgets[0].guided,"Matching destination highlighted")
+	check(not home.inv_modal._pack.get_global_rect().intersects(home.inv_modal._equipment.get_global_rect()),"Tutorial panels do not overlap")
 	check(home.inv_modal._weapon_page.visible,"primary details")
 	await capture("gear")
 	var pack: LootContentsView = home.inv_modal._bp_view
@@ -64,13 +76,30 @@ func _ready() -> void:
 	pack._handle_left_click(cell.x,cell.y)
 	var socket: WeaponSocketSlot = home.inv_modal._socket_widgets[0]
 	socket.drop_held_item()
-	check(socket.item != null and socket.item.uid==part.uid and "55%" in home.inv_modal._weapon_notice.text,"drag fitting")
+	check(socket.item != null and socket.item.uid==part.uid and "55%" in socket.get_meta("effect").text and not "55%" in home.inv_modal._weapon_notice.text and not socket.guided,"drag fitting")
+	await capture("fitted")
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
 	socket._gui_input(press)
 	pack._handle_left_click(cell.x,cell.y)
 	check(GameState.backpack.get_by_uid(part.uid)!=null and socket.item==null,"drag back")
+	pack._quick_transfer_at(cell.x,cell.y)
+	check(GameState.backpack.get_by_uid(part.uid)!=null and GameState.backpack.count_def(part.def_id)==1 and GameState.stash.get_by_uid(part.uid)==null,"No transfer into hidden warehouse")
+	pack.grab_focus()
+	for down in [true,false]:
+		var accept := InputEventAction.new()
+		accept.action = "ui_accept"
+		accept.pressed = down
+		pack._gui_input(accept)
+	check(socket.item!=null and socket.item.uid==part.uid,"Confirm on selected gift fits the same part")
+	socket._gui_input(press)
+	pack._handle_left_click(cell.x,cell.y)
+	home.inv_modal._close_weapon_page()
+	check(home.inv_modal._stash_box.visible and not pack.quick_transfer_override.is_valid(),"Back restores full inventory")
+	home.inv_modal.close_modal()
+	home.inv_modal.open_modal(true)
+	check(not home.inv_modal._gift and home.inv_modal._stash_box.visible and home.inv_modal._equipment_overview.visible,"Tab stays in full mode")
 	home.inv_modal.close_modal()
 	home._update_guide_target()
 	home.guide_tracker._rebuild_list()
@@ -90,6 +119,14 @@ func _ready() -> void:
 	await tree.process_frame
 	check(raid.cam.zoom == TileWorld.WORLD_ZOOM and raid.cam.zoom == Vector2.ONE * 0.5, "Rescue keeps normal exploration zoom")
 	check(raid.chests.size()==1 and raid.extractions.size()==1,"station and gate")
+	var enemies := tree.get_nodes_in_group("enemy")
+	check(enemies.size()==1 and enemies[0] is CaveEnemy and enemies[0].kind=="slime","Single bridge encounter")
+	if enemies.size()==1:
+		var slime := enemies[0] as CaveEnemy
+		check(not slime.can_split(),"No second wave while learning to secure the core")
+		slime.take_damage(slime.max_hp*10,Vector2.ZERO)
+		await tree.process_frame
+		check(raid.kills_count==1 and tree.get_nodes_in_group("enemy").is_empty(),"Clear path after bridge combat")
 	var gate: Dictionary = raid.extractions[0]
 	var landing := raid.player.global_position
 	raid.player.global_position = gate.pos
@@ -99,7 +136,23 @@ func _ready() -> void:
 	check(station.title=="旧测站遗物箱" and GameState.safe_box.cols==2 and GameState.safe_box.rows==2,"distinct station and four personal slots")
 	check(station.spr.texture == raid.ROSE_COFFER and station.spr.frame == 0,"closed rose coffer")
 	if walk:
+		check("旧测站遗物箱" in raid.hud.context_prompt or "旧测站遗物箱" in raid._interaction_hint(raid._nearby_interaction(gate.pos-Vector2(0,14)),1.),"Missing core points to the station")
+		await hold_direction(KEY_A,123)
+		print("BRIDGE | return west ",raid.player.position/16.0)
+		check(raid.player.position.x <= station.pos.x+32,"Can walk back to the coffer without jumping")
 		raid.player.global_position = landing
+		raid.player.velocity = Vector2.ZERO
+		await hold_direction(KEY_A,75)
+		check(raid.player.is_on_floor() and raid.player.position.x>76*16 and raid.player.position.x<77*16,"West arch stops the player")
+		check(not raid.tile_world.damage_tile(134,16,1000,4).broken,"Pick cannot open a hole under Vivian")
+		raid.tile_world.explode_at(gate.pos,3.0)
+		check(raid.tile_world.get_tile(134,16)==TileWorld.T_MOSS_COBBLE,"Explosion cannot undermine the gate")
+		raid.player.global_position = Vector2(gate.pos.x,430*16)
+		raid.player.velocity = Vector2(0,500)
+		for i in 10: await tree.physics_frame
+		check(absf(raid.player.position.y-gate.pos.y)<2 and raid.player.is_on_floor(),"Recover out-of-bounds feet on the bridge")
+		raid.player.global_position = landing
+		raid.player.velocity = Vector2.ZERO
 		await walk_east(raid.player,station.pos.x)
 	else:
 		raid.player.global_position = station.pos
@@ -114,6 +167,7 @@ func _ready() -> void:
 	check(core.searched,"search")
 	await capture("vault")
 	var modal: LootContainerModal = raid.loot_modal
+	check(modal._box_view.guide_cells.has_point(Vector2i(core.gx,core.gy)) and modal._sb_view.guide_cells.has_area(),"Identified core and destination are both marked")
 	for i in 4:
 		GameState.safe_box.place_instance(ItemInstance.create("med_bandage"),i%2,i/2,false)
 	check(modal._sb_view.highlight_core(core),"no space")
@@ -126,6 +180,7 @@ func _ready() -> void:
 	check(AudioManager._last_play_ms.has("sfx_safe_lock"),"safe lock cue")
 	AudioManager.muted = was_muted
 	check(FirstDay.secured() and station.container.items.is_empty(),"drag into safe")
+	check(not modal._box_view.guide_cells.has_area() and not modal._sb_view.guide_cells.has_area(),"Guidance clears after lock")
 	await capture("secured")
 	check(station.spr.frame == 2,"empty rose coffer")
 	modal.close_modal()
@@ -145,14 +200,31 @@ func _ready() -> void:
 			if GameState.backpack.get_by_uid(uid) != null: break
 		var recovered := GameState.backpack.get_by_uid(uid)
 		check(recovered != null,"recover core without walking away")
-		if recovered != null: GameState.backpack.transfer_to(recovered,GameState.safe_box)
-	if walk: await walk_east(raid.player,gate.pos.x)
+		raid._update_rescue_target()
+		check(not raid.guide_tracker._point.is_finite() and "Tab" in raid.guide_tracker._objective,"Secure cargo before pointing at Vivian")
+		if recovered != null:
+			await hold_direction(KEY_D,220)
+			print("BRIDGE | past Vivian ",raid.player.position/16.0," floor ",raid.player.is_on_floor())
+			check(raid.player.is_on_floor() and raid.player.position.x>gate.pos.x and raid.player.position.x<139*16 and absf(raid.player.position.y-gate.pos.y)<1,"Hold right past Vivian with the core still in the backpack")
+			raid._try_interact_in_raid()
+			var bag := raid.inv_modal
+			check(bag.visible and not raid._escort and not gate.active,"At the wall, interaction opens inventory without skipping rescue")
+			check(bag._bp_view.guide_cells.has_point(Vector2i(recovered.gx,recovered.gy)) and bag._sb_view.guide_cells.has_area(),"Show both source and destination")
+			bag._bp_view._handle_left_click(recovered.gx,recovered.gy)
+			bag._sb_view._handle_left_click(0,0)
+			bag.close_modal()
+			check(FirstDay.secured(),"Secure the same core through inventory")
 	else: raid.player.global_position = gate.pos
 	raid._try_interact_in_raid()
 	check(raid._escort and not gate.active,"escort before exit")
+	if DisplayServer.get_name() != "headless":
+		for tick in 16: await tree.physics_frame
 	await capture("gate")
 	raid._try_interact_in_raid()
 	check(gate.active,"normal extraction")
+	for i in 10: await tree.physics_frame
+	check(gate.active and gate.progress>0,"Boarding continues at the right wall")
+	check(raid.hud.exit_meter.visible and not raid.guide_tracker.visible and raid.hud.context_prompt.is_empty(),"One boarding signal replaces the open-gate objective")
 	raid.queue_free()
 	await get_tree().process_frame
 	var protected_state := GameState.to_save_dict()
@@ -311,6 +383,7 @@ func _business() -> void:
 	shop._activate()
 	shop._process(4)
 	check(shop._props.object==AuctionModal.PARCEL and not shop._main.disabled and shop.offer==28,"hidden egg, blind purchase available")
+	await capture("parcel")
 	shop._decline()
 	shop._activate()
 	shop._process(4)
@@ -375,6 +448,17 @@ func _business() -> void:
 
 # Exercise collision and proximity on the authored route. The screenshot
 # runner positions the camera directly to avoid hundreds of rendered frames.
+func hold_direction(code: Key, ticks: int) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	Input.parse_input_event(event)
+	for i in ticks: await get_tree().physics_frame
+	event.pressed = false
+	Input.parse_input_event(event)
+	for i in 8: await get_tree().physics_frame
+
+
 func walk_east(body: PlayerSide, destination: float) -> void:
 	var event := InputEventKey.new()
 	event.keycode = KEY_D
@@ -393,5 +477,5 @@ func capture(label: String) -> void:
 	var folder := OS.get_environment("LAF_GUIDE_CAPTURE")
 	if DisplayServer.get_name() == "headless" or folder.is_empty(): return
 	for i in 14: await get_tree().process_frame
-	await RenderingServer.frame_post_draw
+	RenderingServer.force_draw(false)
 	get_viewport().get_texture().get_image().save_png(folder.path_join(label+".png"))

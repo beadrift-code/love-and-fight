@@ -16,7 +16,7 @@ var camera_floor := Vector2.ZERO
 var stock := MenuButton.new()
 var wallpapers := MenuButton.new()
 const WALLS := ["manor_stone","gothic_crimson","spider_silk","glow_alchemy","lava_hearth","astral_mystic"]
-const STATION_LABELS := {"stash":"主宅仓库","workbench":"主宅工坊","gallery":"藏品陈列台"}
+const STATION_LABELS := {"stash":"庄园仓库","workbench":"庄园工坊","gallery":"藏品陈列台"}
 var hint: Label
 var edit_button: Button
 var undo_button: Button

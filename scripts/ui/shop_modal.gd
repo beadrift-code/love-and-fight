@@ -278,6 +278,9 @@ func _focus_section() -> void:
 
 
 func close_modal() -> void:
+	if has_node("CoverDialog"):
+		$CoverDialog.close_dialog()
+		return
 	if has_node("SaleConfirmation"):
 		$SaleConfirmation._finish(false)
 		return
@@ -378,7 +381,7 @@ func _header() -> void:
 		_rep.max_value=100
 		_rep.value=roundf(100*maxf(trade,story))
 		_rep.tooltip_text=Loc.t("人物故事  %d / %d")%[chapters,2*lvl]+"\n"+Loc.t("交易进度  %d / %d")%[spent,1800 if lvl==2 else 600]
-	_rank.text = Loc.t(GameState.Journal.RANKS[lvl])
+	_rank.text = Loc.t(GameState.Journal.rank_name(shop_kind, lvl))
 	_merchant.tooltip_text = _rep.tooltip_text
 	_merchant.mouse_filter = Control.MOUSE_FILTER_PASS
 	InventorySkin.set_money_box(_gold_box, GameState.gold)
@@ -472,11 +475,11 @@ func _catalogue() -> void:
 					"desc":"扩建后可布置家具，邀请居民入住。"})
 		"service":
 			_add({"key":"relief","type":"relief","name":"矿工救急装","price":0,
-				"art":InventorySkin.item_preview("pick_relief_iron"), "desc":"领地救济镐、巡夜剑、8 支火把与 2 条绷带。持币低于 8 银且库中无武器时，每日可领一次，已有物资补足至配给数。"})
+				"art":InventorySkin.item_preview("pick_relief_iron"), "desc":"救济镐、巡夜剑、8 火把与 2 绷带。\n持币低于 8\ued02 且无武器时每日可领一次，已有物资补足配给。"})
 			_add({"key":"repair","type":"repair","name":"维修装备","price":GameState.get_repair_all_cost(),
 				"art":InventorySkin.item_preview(GameState.equip_slots.armor.def_id) if GameState.equip_slots.armor!=null else InventorySkin.symbol("armor"), "desc":GameState.repair_terms()})
-			_add({"key":"insure","type":"insure","name":"装备投保","price":GameState.get_insure_all_cost(),
-				"art":InventorySkin.symbol("safe"), "desc":"为当前可投保的装备办理保险。"})
+			_add({"key":"insure","type":"insure","name":"装备投保","price":0,
+				"art":InventorySkin.symbol("safe"), "desc":"仅保穿戴装备 · 配件单保 · 赔付一次"})
 		"sell":
 			_show_sources()
 			for it in EstateBuyback.storage(_source).items:
@@ -499,7 +502,7 @@ func _show_contracts() -> void:
 		progress=Loc.t("晋阶还差 %d 章") % left
 		if level<3: progress+="  "+Loc.t("或 %d 交易进度") % [(600 if level==1 else 1800)-total]
 	var head := InventorySkin.row(_board,5)
-	var title := InventorySkin.heading(head,"scale",Loc.t(GameState.Journal.RANKS[level])+"  ·  "+progress)
+	var title := InventorySkin.heading(head,"scale",Loc.t(GameState.Journal.rank_name(shop_kind, level))+"  ·  "+progress)
 	title.get_parent().size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	InventorySkin.menu_caption(title)
 	if GameState.Journal.enabled():
@@ -595,7 +598,7 @@ func refresh_shop(select_first := true) -> void:
 	_source_picker.visible = _section == "sell"
 	_shelf_label.text = "每份限购一次" if _section == "black" else ""
 	if _section == "sell":
-		var bonus: String = {"furniture":"古董 +20%", "alchemy":"矿石 +20%", "smith":"装备 +10%"}.get(shop_kind, "")
+		var bonus: String = {"furniture":"收古董 +20%", "alchemy":"收矿石 +20%", "smith":"收装备 +10%"}.get(shop_kind, "")
 		_shelf_label.text = Loc.t("选中后确认") + ("" if bonus.is_empty() else " · " + Loc.t(bonus))
 	var armor_shelf := shop_kind=="smith" and _section=="stock" and _smith_filter=="armor"
 	for picker in _armor_filters: picker.visible = armor_shelf
@@ -626,9 +629,15 @@ func _select(key: String) -> void:
 		_raise=-2
 		_reveal=create_tween()
 		_reveal.tween_method(_lift,-2,0,.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_service_gear.visible = offer.get("type")=="repair"
+	_service_gear.visible = offer.get("type") in ["repair","insure"]
 	_inspect.visible = not _service_gear.visible
-	if _service_gear.visible: GearUI.armor_condition(_service_gear,true)
+	if offer.get("type")=="repair": GearUI.armor_condition(_service_gear,true)
+	elif offer.get("type")=="insure":
+		var policies := GameState.Cover.quote(GameState.equip_slots)
+		InventorySkin.label(_service_gear,Loc.t("待保装备")+"  ×%d"%policies.gear.size(),InventorySkin.SILVER)
+		InventorySkin.label(_service_gear,Loc.t("待保配件")+"  ×%d"%policies.parts.size(),InventorySkin.SILVER)
+		InventorySkin.label(_service_gear,"赔付一次后失效",InventorySkin.GOLD)
+		InventorySkin.label(_service_gear,"配件单保 · 弹药与补给不赔",InventorySkin.SILVER)
 	_inspect.queue_redraw()
 	_inspection.move_child(_facts, 0 if offer.get("type") == "sell" else 1)
 	_stats_scroll.scroll_vertical = 0
@@ -658,7 +667,7 @@ func _select(key: String) -> void:
 		_layout_inspection()
 		return
 	_action.show()
-	_item_name.text = "耐久" if _service_gear.visible else offer.name
+	_item_name.text = "耐久" if offer.type=="repair" else offer.name
 	_item_name.add_theme_color_override("font_color", offer.color)
 	_facts.tooltip_text = offer.get("desc","")
 	_item_name.tooltip_text = str(offer.name) + ("\n" + _facts.tooltip_text if not _facts.tooltip_text.is_empty() else "")
@@ -703,7 +712,8 @@ func _select(key: String) -> void:
 		"sell": verb = "售出此件" if offer.qty == 1 else "售出此组"
 		"black": verb = "购入特价"
 		"relief": verb = "领取救济"
-		"insure","repair": verb = offer.name
+		"repair": verb = offer.name
+		"insure": verb = "阵亡保全"
 		"room": verb = "扩建"
 	var unavailable := ""
 	if offer.get("sold", false): unavailable = "今日已售罄"
@@ -716,7 +726,10 @@ func _select(key: String) -> void:
 			_facts.text = _summary.text + "\n" + _facts.text
 			_facts.tooltip_text = _facts.text
 	elif offer.type == "relief": unavailable = GameState.relief_status()
-	elif _section == "service" and offer.price == 0: unavailable = GameState.equipment_service_status(key == "repair")
+	elif offer.type == "insure":
+		var pending := GameState.Cover.quote(GameState.equip_slots)
+		if pending.gear.is_empty() and pending.parts.is_empty(): unavailable = GameState.equipment_service_status(false)
+	elif _section == "service" and offer.price == 0: unavailable = GameState.equipment_service_status(true)
 	elif _section != "sell" and GameState.gold < offer.price: unavailable = "钱币不足"
 	elif not GameState.missing_material(needs).is_empty(): unavailable = "材料不足"
 	_action.disabled = not unavailable.is_empty()
@@ -862,6 +875,9 @@ func _transact() -> void:
 	if offer.locked or offer.get("sold",false) or (offer.type != "sell" and offer.price > GameState.gold):
 		refresh_shop()
 		return
+	if offer.type=="insure":
+		preload("res://scripts/ui/cover_dialog.gd").open(self,refresh_shop)
+		return
 	var before := GameState.to_save_dict()
 	var res: Dictionary
 	var bark := "buy"
@@ -889,9 +905,6 @@ func _transact() -> void:
 		"repair":
 			res = GameState.repair_all_equipped()
 			bark = "repair"
-		"insure":
-			res = GameState.insure_all_equipped()
-			bark = "insure"
 	if res.get("ok",false) and offer.type!="relief" and not SaveSystem.save_game():
 		GameState.load_save_dict(before)
 		GameState.gold_changed.emit(GameState.gold)

@@ -7,7 +7,7 @@ enum Page { QUICK, DETAILS, SHOP }
 const TRAITS := preload("res://scripts/ui/gear_trait_row.gd")
 const SIGNS := preload("res://scripts/ui/armor_marks.gd")
 const CAT_LABELS := {
-	"mod":"武器配件",
+	"mod":"武器配件", "material":"矿井材料",
 	"weapon": "武器", "helmet": "头盔", "armor": "胸甲", "legs": "腿甲",
 	"bag": "背囊", "rig": "装备袋", "pickaxe": "矿镐", "ammo": "弹药",
 	"tool": "工具", "consumable": "补给", "keycard": "秘钥",
@@ -34,7 +34,7 @@ static func category(data: Dictionary) -> String:
 
 
 static func has_details(data: Dictionary) -> bool:
-	return data.cat in GearCraft.ROLLABLE or (data.cat in ["bag","rig","ammo","loot","pickaxe","consumable","accessory","keycard","tool","gift"] and not str(data.get("desc","")).is_empty())
+	return data.cat in GearCraft.ROLLABLE or (data.cat in ["bag","rig","ammo","loot","material","pickaxe","consumable","accessory","keycard","tool","gift"] and not str(data.get("desc","")).is_empty())
 
 
 static func brief_description(data: Dictionary) -> String:
@@ -75,7 +75,8 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 	if inst != null:
 		var warnings := PackedStringArray()
 		if inst.issued: warnings.append("配给 · 不可出售")
-		if inst.insured: warnings.append("已投保")
+		if inst.starter_cover: warnings.append("新手常保")
+		elif inst.insured and inst.cover_eligible(): warnings.append("赔付一次")
 		if not warnings.is_empty(): _line("    ".join(warnings),GearUI.MINT,max_w)
 	if page == Page.DETAILS:
 		if damaged: _line("破损 · 修复后生效",GearUI.LOSS,max_w)
@@ -199,7 +200,7 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 			InventorySkin.label(row,{"bleed":"止血","poison":"清毒","fracture":"正骨","all":"净化 · 回满体力"}.get(d.cures,""),GearUI.GOLD)
 	elif cat=="accessory":
 		_line(brief_description(d),GearUI.MINT,max_w)
-	elif cat in ["consumable","tool","gift","keycard"]:
+	elif cat in ["consumable","tool","gift","keycard","material"]:
 		_line(brief_description(d),GearUI.WHITE,max_w)
 	elif cat=="loot":
 		var uses := GameState.collectible_uses(def_id,true)
@@ -240,7 +241,7 @@ func _weapon_notes(d: Dictionary, inst: ItemInstance, width: int) -> void:
 
 
 func _notes(def_id: String, d: Dictionary, width: int, compact: bool) -> void:
-	if d.cat=="loot":
+	if d.cat in ["loot","material"]:
 		var uses := GameState.collectible_uses(def_id,compact)
 		if not uses.is_empty(): _line(uses,GearUI.MINT,width)
 	var flavor := _extract_flavor(d)

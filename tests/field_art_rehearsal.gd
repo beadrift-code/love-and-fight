@@ -67,7 +67,11 @@ func _ready() -> void:
 		raid._kill_rng.seed = seeds[1]
 		var enemy := CaveEnemy.spawn(raid.entity_layer,raid.tile_world,raid.player.position,kind)
 		enemy.is_split_child = true
+		enemy.hp = 0
 		enemy._die()
+		if kind=="spore_bomber":
+			check(enemy._rupturing and raid.chests.size()==n,"A bursting sac cannot drop a second bag before the flash ends")
+			enemy._physics_process(EnemyAttackPattern.RUPTURE_TIME+.01)
 		var bag: Dictionary = raid.chests.back()
 		check(raid.chests.size() == n+1 and bag.cat=="corpse" and not bag.container.items.is_empty(),kind+" one bag")
 		check(bag.container.items.all(func(it): return not it.searched and it.raid_count==it.count),kind+" hidden provenance")

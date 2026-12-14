@@ -46,6 +46,12 @@ const SHOULDERS := [
 	Vector2(4, -18), Vector2(0, -24), Vector2(-4,-22), Vector2(4,-24), Vector2(2,-18),
 ]
 
+# A visiting miner wears their own kit, independent of the hero's equipment UI.
+var outfit: Dictionary = {}
+
+func _equipment() -> Dictionary:
+	return GameState.equip_slots if outfit.is_empty() else outfit
+
 var anim_state: int = AnimState.IDLE
 var facing: int = 1
 var aim_angle: float = 0.0
@@ -208,17 +214,17 @@ func _set_pose(pose: int) -> void:
 
 
 func _update_equipment() -> void:
-	var armor: ItemInstance = GameState.equip_slots.get("armor")
-	var helmet: ItemInstance = GameState.equip_slots.get("helmet")
-	var greaves: ItemInstance = GameState.equip_slots.get("legs")
+	var armor: ItemInstance = _equipment().get("armor")
+	var helmet: ItemInstance = _equipment().get("helmet")
+	var greaves: ItemInstance = _equipment().get("legs")
 	_wear(Part.HELMET, helmet)
 	var shirt := _layers[Part.SHIRT]
 	var fitted := helmet != null and helmet.def_id != "helm_leather"
 	shirt.frame_coords = Vector2i(shirt.frame_coords.x, SHIRT_UNDER_HELMET if fitted else Part.SHIRT)
 	_wear(Part.PLATE, armor)
 	_wear(Part.GAITERS, greaves)
-	_wear(Part.BAG, GameState.equip_slots.get("bag"))
-	_wear(Part.RIG, GameState.equip_slots.get("rig"))
+	_wear(Part.BAG, _equipment().get("bag"))
+	_wear(Part.RIG, _equipment().get("rig"))
 	var coat := _layers[Part.PLATE]
 	for sleeve in [_sleeve,_upper_sleeve,_hook_sleeve]:
 		sleeve.visible = coat.visible
@@ -519,7 +525,7 @@ func get_lamp_origin(holding_torch: bool) -> Vector2:
 
 
 func headlamp_strength() -> float:
-	var helmet: ItemInstance = GameState.equip_slots.get("helmet")
+	var helmet: ItemInstance = _equipment().get("helmet")
 	if helmet == null or helmet.durability<=0 or helmet.def_id not in HEADLAMP_HELMETS: return 0.0
 	return float(ItemDB.get_item(helmet.def_id).get("light_bonus", 0.0))
 
@@ -1149,7 +1155,7 @@ func update_rig(delta: float, state: int, side: int, world_angle: float, reloadi
 		shine = 1.0 - _windup / _windup_max
 	elif _charge_ratio > 0.12 and not _guard_stance:
 		shine = clampf(_charge_ratio, 0.0, 1.0)
-	var equipped: ItemInstance = GameState.equip_slots.primary
+	var equipped: ItemInstance = _equipment().get("primary")
 	_relic_grade = _held_tier
 	if _held_tier > 0 and equipped != null and equipped.def_id == _held_id:
 		_relic_grade = maxi(_held_tier,equipped.quality)

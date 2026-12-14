@@ -13,7 +13,8 @@ var phase := Phase.BOARDING
 var fraction := 0.0
 var remaining := 0.0
 var _icon := -1
-var _east_gate := false
+var _risk := false
+var _beat := 0.0
 var _bearing := RaidMapOverlay.Bearing.new()
 
 
@@ -28,9 +29,10 @@ func _init() -> void:
 	hide()
 
 
-func track(exit: Dictionary, to_exit: Vector2, speed: float, returning: bool) -> void:
+func track(exit: Dictionary, to_exit: Vector2, speed: float, returning: bool, risk := false, beat := 0.0) -> void:
+	_risk = risk and not returning
+	_beat = beat
 	phase = Phase.RETURNING if returning else Phase.BOARDING
-	_east_gate = str(exit.get("id","")) == "rescue" and not returning
 	fraction = clampf(float(exit.progress)/maxf(0.1,exit.duration),0,1)
 	remaining = float(exit.hit_recovery_left) if returning else maxf(0,exit.duration-exit.progress)/speed
 	_icon = RaidMapOverlay.MARK_KINDS.find(exit.kind)
@@ -49,11 +51,7 @@ func _clock() -> String:
 
 func _draw() -> void:
 	var accent := MINT if phase==Phase.BOARDING else BRASS
-	if _east_gate and remaining > 0.0 and remaining <= 3.0:
-		var clock := "00:00:0%d" % ceili(remaining)
-		draw_rect(Rect2(65,-21,76,19),Color("#1b0a16ed"))
-		draw_rect(Rect2(67,-3,72,1),Color("#cc7a4c"))
-		draw_string(FONT,Vector2(65,-7),clock,HORIZONTAL_ALIGNMENT_CENTER,76,12,Color("#ff8464"))
+	if _risk: accent = Color("#ff667c").lerp(Color("#ffdfa0"),_beat)
 	if phase==Phase.RETURNING and remaining <= 0.5: accent = CORAL
 	draw_rect(Rect2(2,0,202,26),INK)
 	draw_rect(Rect2(0,2,206,22),INK)
@@ -68,7 +66,7 @@ func _draw() -> void:
 	draw_rect(Rect2(92,10,68,6),Color("#4b414b"))
 	var filled := floori(68*fraction)
 	if filled > 0:
-		var tint := MINT if phase==Phase.BOARDING else Color("#c9965d")
+		var tint := accent if phase==Phase.BOARDING else Color("#c9965d")
 		draw_rect(Rect2(92,10,filled,6),tint.darkened(0.19))
 		draw_rect(Rect2(92,10,filled,2),tint)
 		draw_rect(Rect2(91+filled,10,1,6),Color("#fff0ce"))

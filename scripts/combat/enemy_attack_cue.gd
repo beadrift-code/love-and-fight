@@ -111,10 +111,13 @@ func refresh(enemy: CaveEnemy) -> void:
 	var striking := enemy._strike_pose > 0.0 or enemy._bat_dive > 0.0
 	var channel := enemy._shell_heal_t > 0.0 or (enemy.kind == "boss_warden" and not enemy._active_boss_nodes.is_empty())
 	var field := enemy._fuse_t > 0.0 or enemy._lightning_t > 0.0 or enemy._queen_landing.is_finite()
-	visible = ((striking and not charging and not field) or (enemy.is_boss() and (charging or striking or channel or field or recovery))) and not enemy.dormant_mimic and is_instance_valid(enemy._observer)
+	visible = (charging or striking or field or channel or recovery or enemy._swing_left>0) and not enemy.dormant_mimic and is_instance_valid(enemy._observer)
 	if not visible: return
 	var eyes := enemy._observer.global_position + Vector2(0, -16)
 	_sees_body = EnemyAttackPattern.clear_segment(enemy.tile_world, eyes, enemy.global_position + Vector2(0, enemy._rest_y))
+	if not enemy.is_boss() and not _sees_body and not enemy._blink_pending:
+		hide()
+		return
 	_rim.visible = _sees_body and (striking or (enemy.is_boss() and (charging or channel)))
 	_rim.transform = _source.transform
 	_rim.flip_h = _source.flip_h
@@ -132,6 +135,11 @@ func _draw() -> void:
 		_draw_impact()
 		return
 	if not is_instance_valid(_enemy) or not is_instance_valid(_enemy._observer): return
+	if _enemy._close_cast or _enemy._swing_left>0:
+		var flash := WARNING.intensity(_enemy._telegraph_t,.21) if _enemy._close_cast else _enemy._swing_left/.14
+		WARNING.oval(self,_enemy.swing_center(),Vector2.ONE*_enemy.swing_radius(),flash*.85)
+		if _enemy._swing_left>0: _paint_flourish(4+clampi(int((.14-_enemy._swing_left)*40),0,5))
+		return
 	if _enemy._queen_landing.is_finite():
 		var landing := to_local(_enemy._queen_landing)
 		var progress := 1.0 - _enemy._telegraph_t / CaveEnemy.QUEEN_POUNCE_TIME
@@ -262,8 +270,6 @@ func _draw_paths(progress: float) -> void:
 		_draw_mending(progress, _enemy._heal_target)
 	var pulse := _locked_flash()
 	if pulse <= 0.0: return
-	if _enemy.kind == "shadow_assassin":
-		WARNING.oval(self, CaveEnemy.CONTACT_CENTER, Vector2.ONE * (_enemy.hit_radius + CaveEnemy.CONTACT_PADDING), pulse * 0.62)
 	for velocity in _enemy._shot_velocities:
 		_draw_projectile_path(velocity, pulse)
 

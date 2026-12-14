@@ -2,6 +2,7 @@ class_name TileWorld
 extends Node2D
 ## 统一 16×16 横版瓦片世界：支持可破坏地形、镐力门槛、4 阶裂纹叠加、单向木平台、火把动态照明与炸药破墙。
 
+signal topology_changed(cell: Vector2i)
 signal tile_mined(tx: int, ty: int, tile_id: int, world_pos: Vector2)
 signal noise_emitted(world_pos: Vector2, radius: float)
 
@@ -92,6 +93,10 @@ var height: int = 180
 var destructible: bool = true
 var grapple_anchors: Dictionary[Vector2i, bool] = {}
 var ambient_light_floor := Color.BLACK
+const MineSight := preload("res://scripts/world/mine_sight.gd")
+var sight: MineSight
+# Crews belong to this physical space, never to a suspended boss room.
+var rivals: Array[CaveEnemy] = []
 var viaduct := false  # Solid backing beneath the bridge is drawn by the arcade instead.
 var enable_lighting: bool = false
 
@@ -199,6 +204,7 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 	width = w
 	height = h
 	destructible = is_destructible
+	viaduct = false
 	enable_lighting = use_lights and DisplayServer.get_name() != "headless"
 	_fg_grid.resize(width * height)
 	_building = defer_drawing
@@ -338,6 +344,15 @@ func _build_tileset() -> TileSet:
 				if one_way:
 					data.set_collision_polygon_one_way(layer, 0, true)
 					data.set_collision_polygon_one_way_margin(layer, 0, 2.0)
+
+	# The arcade artwork replaces only the pixels. Erasing these cells also
+	# removes the collision polygons at both bridge ends and below the deck.
+	var rock: Vector2i = TILE_META[T_BEDROCK].atlas
+	src.create_alternative_tile(rock, 1)
+	var backing := src.get_tile_data(rock, 1)
+	backing.modulate = Color.TRANSPARENT
+	backing.add_collision_polygon(0)
+	backing.set_collision_polygon_points(0, 0, full_box)
 
 	# Register background walls (no collision)
 	for bg_id in BG_ATLAS.keys():
@@ -489,7 +504,10 @@ func finish_generation() -> void:
 
 
 func _draw_foreground(pos: Vector2i, tid: int) -> void:
-	if tid == T_EMPTY or (viaduct and tid == T_BEDROCK):
+	if viaduct and tid == T_BEDROCK:
+		fg_layer.set_cell(pos, 0, TILE_META[T_BEDROCK].atlas, 1)
+		return
+	if tid == T_EMPTY:
 		fg_layer.erase_cell(pos)
 		return
 	var ac: Vector2i = TILE_META[tid]["atlas"]
@@ -565,6 +583,7 @@ func set_tile(tx: int, ty: int, tid: int) -> void:
 	crack_layer.erase_cell(pos)
 	if old == tid: return
 	terrain_revision += 1
+	topology_changed.emit(pos)
 	_dirty_lighting(pos)
 	_remove_light(key)
 	if tid != T_EMPTY: _add_light(pos, tid)
@@ -624,7 +643,7 @@ func damage_tile(tx: int, ty: int, dmg: float, pick_power: int, emit_noise_r: fl
 	if not destructible or not in_bounds(tx, ty):
 		return {"hit": false, "broken": false}
 	var tid: int = get_tile(tx, ty)
-	if tid == T_EMPTY or not TILE_META.has(tid):
+	if tid == T_EMPTY or not TILE_META.has(tid) or (viaduct and tid in [T_MOSS_COBBLE, T_BEDROCK]):
 		return {"hit": false, "broken": false}
 	var m: Dictionary = TILE_META[tid]
 	var req_p: int = int(m.get("power", 1))
@@ -673,7 +692,7 @@ func explode_at(world_pos: Vector2, radius_tiles: float = 3.2, blast_power: int 
 				if not in_bounds(tx, ty):
 					continue
 				var tid: int = get_tile(tx, ty)
-				if tid == T_EMPTY or tid == T_BEDROCK or tid == T_MANOR_BRICK:
+				if tid == T_EMPTY or tid == T_BEDROCK or tid == T_MANOR_BRICK or (viaduct and tid == T_MOSS_COBBLE):
 					continue
 				var res: Dictionary = damage_tile(tx, ty, 180.0, blast_power, 0.0)
 				if bool(res.get("broken", false)):

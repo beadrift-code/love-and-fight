@@ -141,6 +141,7 @@ func _ready() -> void:
 	content.move_child(hint,-1)
 	_pointer = InventoryPointer.new()
 	_pointer.pack_grid = _bp_view
+	_pointer.discovery = treasure_card
 	_pointer.beside_window = true
 	root.add_child(_pointer)
 	_transfer = WeaponTransferPanel.new()
@@ -156,6 +157,7 @@ func _grid(parent: Control, grid := TarkovGridView.new()) -> TarkovGridView:
 	grid.fitting_finished.connect(_on_direct_fit)
 	grid.carry_changed.connect(_refresh_status)
 	grid.operation_denied.connect(func(msg: String): _announce(msg,InventorySkin.GOLD))
+	grid.drop_available = func(): return item_dropped_to_world.has_connections()
 	grid.item_discarded.connect(func(it: ItemInstance): item_dropped_to_world.emit(it))
 	parent.add_child(grid)
 	return grid
@@ -307,6 +309,8 @@ func _refresh_status() -> void:
 	_status_lbl.add_theme_color_override("font_color",InventorySkin.SAFE if unknown == 0 else InventorySkin.GOLD)
 	_refresh_fitting_actions()
 	_update_loot_guide()
+	# Taking everything remains possible, but the safe box is the first lesson.
+	GearUI.style_key(_take_all, can_take and not _guide_highlight_safe)
 
 
 func _refresh_fitting_actions() -> void:
@@ -347,10 +351,14 @@ func _update_loot_guide() -> void:
 	if _guide_bar == null:
 		return
 	var was_vis := _guide_bar.visible
+	for grid in [_bp_view,_box_view]:
+		if grid.guide_cells.has_area():
+			grid.guide_cells = Rect2i()
+			grid.queue_redraw()
+	_safe_heading.add_theme_color_override("font_color",InventorySkin.SAFE)
 	_guide_highlight_safe = false
-	if bool(GameState.guide_state.get("dismissed", false)):
+	if FirstDay.stage() != "rescue" and bool(GameState.guide_state.get("dismissed", false)):
 		_guide_bar.visible = false
-		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
 		return
 	if FirstDay.stage() == "rescue":
 		var uid := FirstDay.core_uid()
@@ -358,20 +366,26 @@ func _update_loot_guide() -> void:
 		if core == null and container_inv != null: core = container_inv.get_by_uid(uid)
 		var secured := FirstDay.secured()
 		var blocked := _sb_view.highlight_core(null if secured else core)
+		if not secured and core != null and core.searched:
+			var origin: TarkovGridView = _bp_view if GameState.backpack.get_by_uid(uid) != null else _box_view
+			origin.guide_cells = Rect2i(Vector2i(core.gx,core.gy),core.get_size())
+			origin.queue_redraw()
 		_guide_bar.show()
 		_guide_lbl.add_theme_color_override("font_color",InventorySkin.SAFE if secured else InventorySkin.GOLD)
 		if secured:
 			_guide_lbl.text = "已锁入 · 撤离失败仍保留"
 			GameState.mark_guide_hint("learned_safe_box")
 		elif GameState.rig_inv.get_by_uid(uid) != null: _guide_lbl.text = "打开行囊，从装备袋拖进随身安全箱"
-		elif core == null: _guide_lbl.text = "捡回封渊晶核"
-		elif not core.searched: _guide_lbl.text = "正在鉴定旧测站遗物箱里的藏品"
+		elif core == null:
+			_guide_bar.hide()
+			return
+		elif not core.searched: _guide_lbl.text = "正在鉴定"
 		else:
 			_guide_highlight_safe = true
-			_guide_lbl.text = "随身安全箱需要相邻两格，请先腾出位置" if blocked else "把晶核拖进随身安全箱"
+			_guide_lbl.text = "请腾出相邻两格" if blocked else "把晶核拖进随身安全箱"
 		return
 	if _packing_tip and container_inv != null and not container_inv.items.is_empty():
-		_guide_lbl.text = "先把小件拖进安全箱。比较战利品的每格估值，再把想留下的换进行囊。"
+		_guide_lbl.text = "背包已满 · 小件可放安全箱"
 		_guide_lbl.add_theme_color_override("font_color",InventorySkin.GOLD)
 		_guide_bar.show()
 		if not was_vis: _fit_panel.call_deferred()
@@ -380,7 +394,7 @@ func _update_loot_guide() -> void:
 	if gold_in_safe and not GameState.has_guide_hint("learned_safe_box"):
 		GameState.mark_guide_hint("learned_safe_box")
 		_guide_bar.visible = true
-		_guide_lbl.text = "已存入安全箱。关掉窗口，循着绿烟走，到撤离点按 [E]。"
+		_guide_lbl.text = "已锁入 · 撤离失败仍保留"
 		_guide_lbl.add_theme_color_override("font_color", Color("#6ee08a"))
 		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
 		if not was_vis: _fit_panel.call_deferred()
@@ -393,10 +407,10 @@ func _update_loot_guide() -> void:
 	_guide_bar.visible = true
 	if gold_waiting:
 		_guide_highlight_safe = true
-		_guide_lbl.text = "发现贵重物品。拖进左下方的安全箱，撤离失败也能保住。"
+		_guide_lbl.text = "贵重物品可放入安全箱"
 		_guide_lbl.add_theme_color_override("font_color", Color("#fae078"))
 	else:
-		_guide_lbl.text = "按 [E] 鉴定或收取一件。「全取」只收已鉴定的物品。"
+		_guide_lbl.text = "全取仅收已鉴定物品"
 		_guide_lbl.add_theme_color_override("font_color", InventorySkin.GOLD)
 		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE)
 	if not was_vis:
@@ -414,7 +428,7 @@ func _process(delta: float) -> void:
 	if not visible: return
 	if _guide_highlight_safe:
 		_guide_pulse += delta * 5.0
-		var p := 0.5 + 0.5 * sin(_guide_pulse)
+		var p := 0.5 if AudioManager.reduce_flash else 0.5 + 0.5 * sin(_guide_pulse)
 		_safe_heading.add_theme_color_override("font_color", InventorySkin.SAFE.lerp(Color("#fae078"), p))
 		_sb_view.modulate = Color(1.0 + p * 0.14, 1.0 + p * 0.12, 1.0, 1.0)
 	else:
@@ -564,6 +578,10 @@ func _input(event: InputEvent) -> void:
 				for view: TarkovGridView in [_bp_view,_sb_view,_box_view]:
 					if view.rotate_hovered_item_in_place(): break
 		KEY_X, KEY_DELETE:
+			if not item_dropped_to_world.has_connections():
+				TarkovGridView.cancel_drag_restore()
+				get_viewport().set_input_as_handled()
+				return
 			for view: TarkovGridView in [_bp_view, _sb_view, _box_view]:
 				if view.discard_hovered_item():
 					_refresh_status()

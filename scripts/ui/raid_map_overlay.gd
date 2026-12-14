@@ -18,7 +18,8 @@ class Bearing extends Control:
 	func _draw() -> void:
 		var at := (size * 0.5).floor()
 		if direction.is_zero_approx():
-			draw_rect(Rect2(at - Vector2(2, 2), Vector2(5, 5)), InventorySkin.GOLD, false)
+			draw_rect(Rect2(at - Vector2(4,4),Vector2(9,9)),InventorySkin.SAFE,false)
+			draw_rect(Rect2(at - Vector2.ONE,Vector2(3,3)),InventorySkin.SAFE)
 			return
 		var unit := Vector2.RIGHT.rotated(snappedf(direction.angle(), PI / 4.0))
 		var tip := (at + unit * 5).round()
@@ -58,8 +59,12 @@ class MapView extends Control:
 
 		var at := view_point(player_tile).floor()
 		if rect.grow(-2).has_point(at):
-			draw_rect(Rect2(at - Vector2(2, 2), Vector2(5, 5)), Color("#2d1727"))
-			draw_rect(Rect2(at - Vector2.ONE, Vector2(3, 3)), PLAYER)
+			# Leave the destination readable when the player stands on its marker.
+			if not active.is_empty() and rect.grow(-10).has_point(at) and at.distance_to(view_point(active.tile)) < 6.0:
+				InventorySkin.corners(self,Rect2(at-Vector2(10,10),Vector2(21,21)),PLAYER)
+			else:
+				draw_rect(Rect2(at - Vector2(2,2), Vector2(5,5)), InventorySkin.INK)
+				draw_rect(Rect2(at - Vector2.ONE,Vector2(3,3)), PLAYER)
 
 	func _draw_pin(pin: Dictionary, rect: Rect2) -> void:
 		var at := view_point(pin.tile).floor()
@@ -101,6 +106,14 @@ var explored_count := 0
 var full_map_open := false
 var _raid: bool
 var _bounds: Vector2i
+var district_column := 0
+var _district_counts := [0,0]
+
+func _district() -> Rect2i:
+	if district_column==0: return Rect2i(Vector2i.ZERO,_bounds)
+	if _player.x<district_column: return Rect2i(0,0,district_column,_bounds.y)
+	return Rect2i(district_column,20,_bounds.x-district_column,120)
+
 var _image: Image
 var _texture: ImageTexture
 var _colors: Array[Color] = []
@@ -111,6 +124,7 @@ var _panel: PanelContainer
 var _info: Label
 var _icons := {}
 var _routes := {}
+var _return_gate := {}
 var _route_list: VBoxContainer
 var _route_widgets := {}
 var _zoom_label: Label
@@ -319,14 +333,14 @@ func _map_action(action: int) -> void:
 			_center = _player
 			_zoom = 2
 		3:
-			_center = _bounds / 2
+			_center = _district().get_center()
 			_zoom = 1
 		4:
 			toggle_full_map()
 			return
 	_zoom_label.text = "×%d" % _zoom
 	if previous != _zoom and action != 3: UiFeedback.focus_tick()
-	_frame(_full, _center, _bounds / _zoom)
+	_frame(_full, _center, _district().size / _zoom)
 	_center = _full.region.get_center()
 
 func _map_input(event: InputEvent) -> void:
@@ -345,7 +359,7 @@ func _map_input(event: InputEvent) -> void:
 			var fraction: Vector2 = (event.position - rect.position) / rect.size
 			var anchor := Vector2(_full.region.position) + fraction * Vector2(_full.region.size)
 			_zoom = mini(8, _zoom * 2) if event.button_index == MOUSE_BUTTON_WHEEL_UP else maxi(1, _zoom / 2)
-			var span := _bounds / _zoom
+			var span := _district().size / _zoom
 			if span == _full.region.size: return
 			_zoom_label.text = "×%d" % _zoom
 			UiFeedback.focus_tick()
@@ -364,8 +378,9 @@ func _map_input(event: InputEvent) -> void:
 		_full.accept_event()
 
 func _frame(view: MapView, center: Vector2i, span: Vector2i) -> void:
-	span = span.clamp(Vector2i.ONE, _bounds)
-	view.region = Rect2i((center - span / 2).clamp(Vector2i.ZERO, _bounds - span), span)
+	var area := _district()
+	span = span.clamp(Vector2i.ONE, area.size)
+	view.region = Rect2i((center - span / 2).clamp(area.position, area.end - span), span)
 	view.queue_redraw()
 
 func _remember(x: int, y: int) -> bool:
@@ -374,7 +389,9 @@ func _remember(x: int, y: int) -> bool:
 	var sky := tile == TileWorld.T_EMPTY and tile_world.get_bg(x, y) == TileWorld.BG_NONE
 	var value := 255 if sky else tile + 1
 	if explored[index] == value: return false
-	if explored[index] == 0: explored_count += 1
+	if explored[index] == 0:
+		explored_count += 1
+		_district_counts[int(district_column>0 and x>=district_column)]+=1
 	explored[index] = value
 	_image.set_pixel(x, y, Color("#67657a") if sky else _colors[tile])
 	return true
@@ -382,9 +399,15 @@ func _remember(x: int, y: int) -> bool:
 func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, radius: int = 12) -> void:
 	_player = player_tile
 	var changed := false
+	var eye := player_tile + Vector2i.UP
+	if tile_world.sight != null:
+		radius = mini(radius, ceili(tile_world.sight.reveal_radius) + maxi(0,radius-12))
 	for y in range(maxi(0, _player.y - radius), mini(_bounds.y, _player.y + radius + 1)):
 		for x in range(maxi(0, _player.x - radius), mini(_bounds.x, _player.x + radius + 1)):
-			if Vector2i(x, y).distance_squared_to(_player) <= radius * radius and _remember(x, y):
+			var at := Vector2i(x,y)
+			if at.distance_squared_to(_player) > radius * radius: continue
+			if tile_world.sight != null and not tile_world.sight.surveys(tile_world,eye,at): continue
+			if _remember(x,y):
 				changed = true
 	if changed: _texture.update(_image)
 	var pins: Array[Dictionary] = []
@@ -397,6 +420,7 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 		if MineContainerCatalog.is_concealed(tile_world, chest): continue
 		var pt := tile_world.world_to_tile(chest.pos)
 		if not tile_world.in_bounds(pt.x, pt.y): continue
+		if not _district().has_point(pt): continue
 		var known: bool = chest.opened
 		var remaining := 0
 		if known:
@@ -404,7 +428,8 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 			remaining = stock.items.size()
 			if remaining == 0: continue
 		var sensed: bool = not known and (chest.get("guild",false) or (GameState.divination_active_today and chest.cat in ["high", "locked_safe", "locked_vault", "puzzle_vault", "boss_room"]))
-		if not known and explored[pt.y * _bounds.x + pt.x] == 0 and not sonar and not sensed: continue
+		var seen := pt + Vector2i.UP if tile_world.sight != null and pt.y>0 else pt
+		if not known and explored[seen.y * _bounds.x + seen.x] == 0 and not sonar and not sensed: continue
 		var label := str(chest.get("title", "宝箱"))
 		if known: label += " · 余 %d 组" % remaining
 		# Highlight possible sources only. Never inspect a sealed inventory or unmask fog.
@@ -420,12 +445,19 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 				label += " · 心愿货源"
 		pins.append({"tile": pt, "label": label, "icon": _icons.get("opened" if known else "chest"), "sensed": sensed,"tint":marker})
 	_routes.clear()
+	_return_gate.clear()
 	for ext in extractions:
 		var tile := tile_world.world_to_tile(ext.pos)
 		var label := str(ext.get("name", ext.get("label", "")))
 		var kind: String = ext.get("kind", "")
 		if not _raid:
 			pins.append({"tile":tile, "label":label, "color":CHEST if kind in ["shop","coach","gate"] else SPECIAL_EXIT})
+			continue
+		if not _district().has_point(tile): continue
+		if kind=="passage":
+			if ext.get("return_gate",false) and (_return_gate.is_empty() or tile.distance_squared_to(_player)<_return_gate.tile.distance_squared_to(_player)):
+				_return_gate={"tile":tile,"kind":"passage","name":label}
+			pins.append({"tile":tile,"label":label,"color":Color("#94ebe2")})
 			continue
 		if kind == "boss_gate":
 			if tile_world.in_bounds(tile.x,tile.y) and explored[tile.y * _bounds.x + tile.x] != 0:
@@ -454,7 +486,7 @@ func reveal_around(player_tile: Vector2i, extractions: Array, chests: Array, rad
 	_frame(_mini, _player, Vector2i(88, 58))
 	if _raid:
 		_update_guidance()
-		_info.text = "已探 %.1f%%" % (100.0 * explored_count / (_bounds.x * _bounds.y))
+		_info.text = "已探 %.1f%%" % (100.0 * _district_counts[int(_district().position.x>0)] / _district().get_area())
 		_info.tooltip_text = "点选标记可追踪撤离点"
 		_info.mouse_filter = Control.MOUSE_FILTER_PASS
 	else:
@@ -486,7 +518,7 @@ func _update_guidance() -> void:
 			if distance < best:
 				best = distance
 				choice = route
-		if choice.is_empty(): choice = fallback
+		if choice.is_empty(): choice = fallback if _return_gate.is_empty() else _return_gate
 	var target: Dictionary = _routes.get(choice.get("via", ""), choice)
 	_guide_id = target.get("id", "")
 	for view: MapView in [_mini, _full]:
@@ -498,9 +530,15 @@ func _update_guidance() -> void:
 		var offset := Vector2(Vector2i(target.tile) - _player)
 		_bearing.direction = offset
 		_bearing.queue_redraw()
-		_guide_icon.texture = _icons[target.kind]
+		_guide_icon.texture = InventorySkin.symbol("lantern") if target.kind=="passage" else _icons[target.kind]
 		var distance := "%d m" % roundi(offset.length())
-		_guide_label.text = distance if target.get("ready", true) else "%s  %s" % [target.detail,distance]
+		var condition := str(target.get("detail",""))
+		if target.get("ready",true) and target.kind=="paid_cart": condition=condition.get_slice(" · ",0)
+		elif target.get("ready",true) and target.kind!="power_gate" and target.kind!="power_switch": condition=""
+		if target.kind=="passage": condition=Loc.t(target.name)
+		_guide_label.text = distance if condition.is_empty() else "%s  %s" % [condition,distance]
+		var arrived: bool = offset.is_zero_approx() and target.get("ready",true)
+		_guide_label.add_theme_color_override("font_color",InventorySkin.SAFE if arrived else InventorySkin.PAPER)
 		_guide_label.mouse_filter = Control.MOUSE_FILTER_PASS
 		_guide_label.tooltip_text = "%s · %s" % [str(target.name),str(target.get("detail",""))]
 		_guide_label.accessibility_name = "%s · %s" % [_guide_label.tooltip_text,distance]

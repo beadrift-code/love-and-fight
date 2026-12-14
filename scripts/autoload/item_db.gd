@@ -21,7 +21,7 @@ const BASE_ITEMS: Dictionary = {
 		"id":"pick_relief_iron", "name":"领地救济镐", "cat":"pickaxe", "rarity":1, "req_rep":1,
 		"w":2, "h":3, "max_stack":1, "weight":2.1, "price":0, "sell_value":0,
 		"pick_power":1, "mine_speed":1.0, "noise":56.0, "icon":"res://assets/sprites/items/pick_relief_iron.png",
-		"desc":"巴林打在旧铁上的鸦印，是庄园矿工救济库的记号。"
+		"desc":"镐力 1 · 巴林打在旧铁上的鸦印，是庄园矿工救济库的记号（救济配发，不可售卖）。"
 	},
 	"pick_copper": {
 		"id": "pick_copper", "name": "锈蚀铜镐", "cat": "pickaxe", "rarity": 1, "req_rep": 1,
@@ -247,21 +247,21 @@ const BASE_ITEMS: Dictionary = {
 		"w": 1, "h": 1, "max_stack": 6, "weight": 0.12, "price": 24, "sell_value": 10,
 		"heal": 18, "cures": "bleed", "use_sec": 1.3,
 		"icon": "res://assets/sprites/items/med_bandage.png",
-		"desc": "耗时 1.3s · 止住【流血】并回复 18 生命。灰布卷上还带着鸦羽药房淡淡的苦艾味。"
+		"desc": "耗时 1.3 秒 · 止住【流血】并回复 18 生命。灰布卷上还带着鸦羽药房淡淡的苦艾味。"
 	},
 	"med_splint": {
 		"id": "med_splint", "name": "橡木正骨夹板", "cat": "consumable", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 2, "max_stack": 4, "weight": 0.22, "price": 38, "sell_value": 16,
 		"heal": 20, "cures": "fracture", "use_sec": 1.9,
 		"icon": "res://assets/sprites/items/med_splint.png",
-		"desc": "耗时 1.9s · 固定【骨折】并回复 20 生命。在断桥摔折腿时，这是逃出瘴气的唯一指望。"
+		"desc": "耗时 1.9 秒 · 固定【骨折】并回复 20 生命。在断桥摔折腿时，这是逃出瘴气的唯一指望。"
 	},
 	"med_antidote": {
 		"id": "med_antidote", "name": "草药清毒剂", "cat": "consumable", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 5, "weight": 0.18, "price": 42, "sell_value": 18,
 		"heal": 25, "cures": "poison", "use_sec": 1.5,
 		"icon": "res://assets/sprites/items/med_antidote.png",
-		"desc": "耗时 1.5s · 清除【孢子中毒】并回复 25 生命。咽下去像吞了一口生锈铁水，但真能保命。"
+		"desc": "耗时 1.5 秒 · 清除【孢子中毒】并回复 25 生命。咽下去像吞了一口生锈铁水，但真能保命。"
 	},
 	"key_miner_foreman": {
 		"id": "key_miner_foreman", "name": "工头室铁钥", "cat": "keycard", "rarity": 2, "req_rep": 1,
@@ -309,13 +309,13 @@ const BASE_ITEMS: Dictionary = {
 		"id": "pot_heal", "name": "猩红愈合药剂", "cat": "consumable", "rarity": 2, "req_rep": 1,
 		"w": 1, "h": 1, "max_stack": 5, "weight": 0.28, "price": 45, "sell_value": 20, "heal": 55, "use_sec": 2.1,
 		"icon": "res://assets/sprites/items/pot_heal.png",
-		"desc": "耗时 2.1s · 回复 55 生命（翻滚可中断）。用血苔与烈酒熬成的浓稠药液，喝完喉咙火辣辣地发烫。"
+		"desc": "耗时 2.1 秒 · 回复 55 生命（翻滚可中断）。用血苔与烈酒熬成的浓稠药液，喝完喉咙火辣辣地发烫。"
 	},
 	"pot_crimson_elixir": {
 		"id": "pot_crimson_elixir", "name": "浓缩血髓合剂", "cat": "consumable", "rarity": 4, "req_rep": 2,
 		"w": 1, "h": 2, "max_stack": 3, "weight": 0.35, "price": 115, "sell_value": 52, "heal": 120, "cures": "all", "use_sec": 2.5,
 		"icon": "res://assets/sprites/items/pot_crimson_elixir.png",
-		"desc": "耗时 2.5s · 回复 120 生命、回满体力并净化全部伤病。教会严禁流传的禁药，一瓶足以把半只脚踏进棺材的人拽回来。"
+		"desc": "耗时 2.5 秒 · 回复 120 生命、回满体力并净化全部伤病。教会严禁流传的禁药，一瓶足以把半只脚踏进棺材的人拽回来。"
 	},
 	"pot_feather": {
 		"id": "pot_feather", "name": "羽落疾行灵药", "cat": "consumable", "rarity": 3, "req_rep": 1,
@@ -347,7 +347,7 @@ const BASE_ITEMS: Dictionary = {
 		"id": "ore_gold", "name": "古脉金矿", "cat": "loot", "rarity": 4,
 		"w": 1, "h": 1, "max_stack": 8, "weight": 0.55, "price": 98, "sell_value": 82, "buyback_tag": "ore",
 		"icon": "res://assets/sprites/items/ore_gold.png",
-		"desc": "沉甸甸的深层富金矿脉。塞进背包的那一刻很痛快，爬出矿井时却重得让人怀疑人生。"
+		"desc": "沉甸甸的深层富金矿脉。塞进囊中时令人心喜，攀出竖井时却沉得让人喘不过气。"
 	},
 	"ore_bloodstone": {
 		"id": "ore_bloodstone", "name": "深渊血晶", "cat": "loot", "rarity": 5,
@@ -395,7 +395,7 @@ const BASE_ITEMS: Dictionary = {
 		"w": 3, "h": 4, "max_stack": 1, "weight": 6.2, "price": 1580, "sell_value": 1350, "buyback_tag": "antique",
 		"gift_affection": 30, "fav_girl": "vivian",
 		"icon": "res://assets/sprites/items/relic_painting.png",
-		"desc": "猩红王庭陷落前的家族肖像，画框背面被人拿餐刀刻着一行小字：“屋子太大了，点满蜡烛还是冷。”薇尔莉特愿出高价，也可改装成镇宅挂画。"
+		"desc": "猩红王庭陷落前的家族肖像，画框背面被人拿餐刀刻着一行小字：「屋子太大了，点满蜡烛还是冷。」薇尔莉特愿出高价，也可改装成镇宅挂画。"
 	},
 	"relic_heart_of_moon": {
 		"id": "relic_heart_of_moon", "name": "暗月之心", "cat": "loot", "rarity": 6,
@@ -510,7 +510,7 @@ const BASE_FURNITURE_DEFS: Dictionary = {
 		"id": "furn_spider_loom", "name": "暗木纺丝机", "tw": 2, "th": 2, "price": 175, "req_rep": 1,
 		"comfort": 30, "theme": "spider_silk", "role": "light", "ceiling": false,
 		"sprite": "res://assets/sprites/furniture/furn_spider_loom.png",
-		"desc": "蛛丝暗阁 · 光源 +30。绷着微光紫丝的精巧暗木织机。"
+		"desc": "蛛丝暗阁 · 光源 +30。绷着微光紫丝的暗木纺丝机，丝线在暗处泛着柔和紫晕，可作室内微光。"
 	},
 	"furn_gargoyle": {
 		"id": "furn_gargoyle", "name": "石像鬼立柱", "tw": 1, "th": 2, "price": 110, "req_rep": 1,
@@ -643,6 +643,7 @@ func _init() -> void:
 		for k in (d as Dictionary).keys():
 			ITEMS[str(k)] = (d as Dictionary)[k]
 	MineCollectibles.index_chests(ITEMS)
+	ITEMS.merge(preload("res://scripts/data/mine_harvest.gd").items())
 	for id: String in EstateCollection.GIFTS:
 		var gift: Array = EstateCollection.GIFTS[id]
 		ITEMS[id].fav_girl = gift[0]

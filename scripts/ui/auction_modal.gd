@@ -32,12 +32,14 @@ const LOT_PAGE_SIZE := 6
 var _leave: Button
 var _change_lot: Button
 var _close_session: Button
+var _close_until := 0.0
 var _hold_lot: Button
 var _catalogue: Label
 var _welcome: PanelContainer
 var _shelf: GridContainer
 var _shelf_note: Label
 var _pages: HBoxContainer
+var _balance_slip: Label
 var _page_label: Label
 var _previous: Button
 var _next: Button
@@ -147,7 +149,8 @@ func _ready() -> void:
 	_stage.add_child(_desk)
 	_day = _label(_desk,"",Rect2(62 if gatehouse else 13,3,174 if gatehouse else 74,24))
 	_wallet = _label(_desk,"",Rect2(456,3,109,24))
-	for plaque in [_day,_wallet]:
+	_balance_slip = _label(_desk,"",Rect2(242,3,208,24))
+	for plaque in [_day,_wallet,_balance_slip]:
 		plaque.add_theme_stylebox_override("normal",Trim.frame(Trim.WALNUT))
 		plaque.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_leave = _button("离席",Rect2(573,3,54,24),close_modal)
@@ -215,8 +218,8 @@ func _ready() -> void:
 		_increase = _button("+",Rect2(575,252,20,21),_adjust_bid.bind(1))
 		_junior = _button("初级",Rect2(65,326,78,27),_appraise.bind(1))
 		_senior = _button("资深",Rect2(149,326,78,27),_appraise.bind(2))
-		_junior.tooltip_text = "开镜后，下一处物痕会泛金光。最多收 6 铜。"
-		_senior.tooltip_text = "鉴定师会指出物痕并估价，最多收 36 铜。买下时可用一半鉴定费抵货款，货款至少付 1 铜。"
+		_junior.tooltip_text = "开镜后，下一处物痕会泛金光。最多收 6\ued03。"
+		_senior.tooltip_text = "鉴定师会指出物痕并估价，最多收 36\ued03。买下时可用一半鉴定费抵货款，货款至少付 1\ued03。"
 		_decrease.tooltip_text = "降低报价，按住 Shift 微调"
 		_increase.tooltip_text = "提高报价，按住 Shift 微调"
 	if gatehouse:
@@ -231,6 +234,9 @@ func _ready() -> void:
 		_close_session.tooltip_text = "现在收盘，本场剩余的拍卖名额作废。"
 		_change_lot = _button("重选拍品",Rect2(31,321,105,27),_prepare_lots)
 		_build_welcome()
+	else:
+		_close_session = _button("提前打烊",Rect2(145,3,90,24),_end_session)
+		_close_session.tooltip_text = "今日不再接客。暂时离开请选离席。"
 	_day_report = DayReport.new() if gatehouse else preload("res://scripts/ui/auction_session_report.gd").new()
 	_stage.add_child(_day_report)
 	_day_report.dismissed.connect(_close_day_report)
@@ -291,6 +297,7 @@ func close_modal() -> void:
 
 
 func _start() -> void:
+	_close_until = 0.0
 	_close_observation()
 	_props.reset_lot()
 	_day_report.hide()
@@ -361,7 +368,7 @@ func _prepare_lots() -> void:
 	_warning = ""
 	result = ""
 	var next_day := EstateBusiness.next_auction_day()
-	if EstateBusiness.is_overdue(): result = "税账逾期，请先到庄园账本补缴"
+	if EstateBusiness.is_overdue(): result = "税账逾期，请先到二楼账房补缴"
 	elif next_day != GameState.day: result = "下次开拍 · 第 %d 天" % next_day
 	_ledger.clear()
 	_lots = EstateBusiness.lots()
@@ -542,7 +549,17 @@ func _show_first_receipt() -> bool:
 
 
 func _end_session() -> void:
-	if gatehouse or phase not in [Phase.DONE,Phase.WELCOME] or _day_report.visible: return
+	if phase not in [Phase.DONE,Phase.WELCOME] or _day_report.visible: return
+	if gatehouse:
+		if phase != Phase.DONE or not _close_session.visible: return
+		if _close_until <= _clock:
+			_close_until = _clock + 3.0
+			_close_session.text = "确认打烊"
+			return
+		_close_until = 0.0
+		_warning = EstateBusiness.close_gatehouse()
+		_refresh()
+		return
 	_warning = EstateBusiness.close_session()
 	if not _warning.is_empty():
 		if phase==Phase.WELCOME: _shelf_note.text = _warning
@@ -609,10 +626,11 @@ func _close_day_report() -> void:
 
 func _has_next_guest() -> bool:
 	var current := EstateBusiness.visitor()
-	return current.get("done",false) and int(current.get("number",1)) < EstateBusiness.VISITS_PER_DAY
+	return current.get("done",false) and not EstateBusiness.gatehouse_closed(current)
 
 
 func _activate() -> void:
+	_close_until = 0.0
 	if _show_first_receipt(): return
 	_warning = ""
 	if phase == Phase.DONE:
@@ -704,6 +722,19 @@ func _finish_price_edit() -> void:
 		UiFeedback.focus_tick()
 
 
+func _highlight_counter_action() -> void:
+	# Let the player inspect an unknown parcel before highlighting a purchase.
+	var primary := _main
+	if gatehouse and _parcel_mode() and phase == Phase.OFFER:
+		if _experts or _card.visible:
+			primary = null
+		elif _look.visible and _card.found.is_empty():
+			primary = _look
+	for button: Button in [_main,_look,_lens,_junior,_senior]:
+		if button != null and button.visible:
+			InventorySkin.Chrome.key(button,button==primary and not button.disabled,false,2,1)
+
+
 func _on_price_changed() -> void:
 	if gatehouse or phase != Phase.PREPARE or _lots.is_empty(): return
 	var total := _price.value()
@@ -711,13 +742,14 @@ func _on_price_changed() -> void:
 	var floor_price := EstateBusiness.min_opening(base)
 	var due := EstateBusiness.opening_cost()+(int(GameState.business.get("fees",0)) if EstateBusiness.auction().is_empty() else 0)
 	_main.disabled = total < floor_price or GameState.gold < due
+	InventorySkin.Chrome.key(_main,not _main.disabled,false,2,1)
 	# Show the cost and consequence before committing a lot.
 	var rate := EstateBusiness.commission_percent(_lots[_selected])
 	var note := "开场应付 %s · 佣金 5%% · 建议起拍 %s" % [GameState.format_money(due),GameState.format_money(recommended)]
 	if rate>5:
 		note = "本场再次转卖 · 佣金 %d%% · 建议起拍 %s" % [rate,GameState.format_money(recommended)]
 	if FirstDay.special_auction():
-		note = "开场 %s　·　出价后可追价或落槌" % GameState.format_money(due)
+		note = Loc.t("开场 %s　·　佣金 %d%%") % [GameState.format_money(due),rate]
 	if GameState.gold < due:
 		note = "开场还差 %s · 可去集市出售散货" % GameState.format_money(due-GameState.gold)
 	if total < 0: note = "各栏请填写整数"
@@ -856,6 +888,9 @@ func _seat_visitor() -> void:
 func _process(delta: float) -> void:
 	if not visible: return
 	_clock += delta
+	if _close_until > 0 and _clock >= _close_until:
+		_close_until = 0.0
+		_close_session.text = "提前打烊"
 	var was_wrapped := _props.wrapped()
 	if _props.advance(delta):
 		# The transaction is already durable. Reveal the receipt only on impact.
@@ -936,13 +971,39 @@ func _layout_request() -> void:
 	_props.cash = GameState.format_money(offer) if trading else ""
 	_props.aside = _warning
 	if trading:
-		var label := str(ItemDB.get_item(_card.item_id).name)
-		_speech.text = "我想收一件%s。" % label
-		_speech.text += "\n就按 %s 成交吧。" % GameState.format_money(offer) if _negotiated else "\n我出 %s，现结。" % GameState.format_money(offer)
+		var label := Loc.t(str(ItemDB.get_item(_card.item_id).name))
+		var rl: Array = Patrons.request_lines(int(_seller.portrait))
+		_speech.text = Loc.t(str(rl[0])) % label
+		_speech.text += (Loc.t(str(rl[2])) if _negotiated else Loc.t(str(rl[1]))) % GameState.format_money(offer)
 		_main.tooltip_text = "交货后余 "+GameState.format_money(GameState.gold+offer)
 	else:
 		_speech.text = result
 		if _accepted: _speech.text += "\n"+GameState.format_money(offer)
+
+
+func _show_running_total() -> void:
+	_balance_slip.hide()
+	if FirstDay.stage() not in ["","done"]: return
+	var cash := 0
+	var count := 0
+	if gatehouse:
+		var book := EstateBusiness.gatehouse_book()
+		if book.is_empty(): return
+		cash=int(book.received)-int(book.spent)
+		count=int(book.bought)+int(book.sold)+int(book.passed)
+	else:
+		var a := EstateBusiness.auction()
+		if int(a.get("day",-1))!=GameState.day: return
+		var lots: Array = a.get("history",[]).duplicate()
+		if a.has("settlement"): lots.append(a)
+		for lot: Dictionary in lots:
+			var receipt: Dictionary = lot.get("settlement",{})
+			if not receipt.has("opening"): return
+			cash += int(receipt.cash)-int(receipt.opening)-int(receipt.old_debt)
+			count+=1
+	if count<1: return
+	_balance_slip.text = "%d/%d   " % [count,EstateBusiness.VISITS_PER_DAY if gatehouse else EstateBusiness.LOTS_PER_SESSION] + Loc.t("已结净收支")+" "+("−" if cash<0 else "+")+GameState.format_money(absi(cash))
+	_balance_slip.show()
 
 
 func _refresh() -> void:
@@ -952,9 +1013,14 @@ func _refresh() -> void:
 		_bust.dress(_seller)
 		_pose_bust()
 	_day.text = "第 %d 天" % GameState.day
-	if gatehouse and GameState.day >= 2:
+	if gatehouse:
+		_close_session.visible = phase==Phase.DONE and _has_next_guest() and not EstateBusiness.visitor().get("first",false) and not EstateBusiness.gatehouse_book().is_empty()
+		_close_session.text = "确认打烊" if _close_until > _clock else "提前打烊"
+		_day.size.x = 79 if _close_session.visible else 174
+	if gatehouse and GameState.day >= 2 and not _close_session.visible:
 		_day.text += " · 来客 %d / %d" % [int(EstateBusiness.visitor().get("number",1)),EstateBusiness.VISITS_PER_DAY]
 	_wallet.text = GameState.format_money(GameState.gold)
+	_show_running_total()
 	var prep := phase == Phase.PREPARE
 	var trading := gatehouse and phase == Phase.OFFER
 	var deciding := not gatehouse and phase == Phase.DECIDE
@@ -1030,6 +1096,8 @@ func _refresh() -> void:
 	_props.funded = -1.0
 	_props.marker = Vector2(-1,-1)
 	_props.trace = ""
+	if deciding and can_raise and not gatehouse and not EstateBusiness.auction().get("first",false):
+		_props.terms = "追高流拍扣 %s" % GameState.format_money(EstateBusiness.auction().fee)
 	if deciding and can_raise and EstateBusiness.auction().get("live_floor",false):
 		_props.terms = ("试探保留上次出价 · 追高流拍扣 %s" if _shill10.visible else "已试探 · 追高流拍扣 %s") % GameState.format_money(EstateBusiness.auction().fee)
 	if gatehouse:
@@ -1052,6 +1120,7 @@ func _refresh() -> void:
 		_speech.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_speech.text = result if not result.is_empty() else "摇铃，请下一位进来。"
 		if not _warning.is_empty(): _speech.text = _warning
+	_highlight_counter_action()
 	_painting.queue_redraw()
 	if _show_first_receipt(): return
 	if visible and phase in [Phase.DECIDE, Phase.DONE]:

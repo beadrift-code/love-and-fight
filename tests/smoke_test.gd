@@ -203,7 +203,15 @@ func _test_market_counters() -> void:
 	shop._transact()
 	_assert(GameState.get_repair_all_cost() == 0 and shop._action.disabled, "A repaired outfit closes the repair quote")
 	shop._select("insure")
-	shop._transact()
+	var premium := GameState.get_insure_all_cost()
+	var before_purchase := GameState.gold
+	shop._action.pressed.emit()
+	var policy := shop.get_node("CoverDialog")
+	policy._gear.button_pressed=true
+	_assert(premium>0 and GameState.gold==before_purchase and not sec_after.insured, "Smith previews gear before charging")
+	policy._buy.pressed.emit()
+	policy.close_dialog()
+	_assert(GameState.gold==before_purchase-premium and sec_after.insured, "Smith charges exactly once on confirmation")
 	_assert(GameState.get_insure_all_cost() == 0 and shop._action.disabled, "Equipped gear can be insured at the counter")
 
 	shop.open_shop("alchemy")
@@ -1217,7 +1225,7 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 	sniper._combat_art(CaveEnemy.Pose.PREPARE)
 	sniper._hitstop_t = 0.04
 	sniper._physics_process(0.02)
-	_assert(not sniper._cue.visible and is_equal_approx(sniper._telegraph_t, 0.80), "Hitstop preserves the windup without a warning overlay")
+	_assert(sniper._cue.visible and is_equal_approx(sniper._telegraph_t, 0.80), "Hitstop preserves the windup and its cue")
 	sniper.apply_stun(0.5)
 	_assert(not sniper._cue.visible and sniper._telegraph_t == 0 and sniper._shot_velocities.is_empty(), "Stun removes the cue and the pending shot on the same tick")
 	var hopper := CaveEnemy.spawn(arena, world, target + Vector2(12, 0), "slime")
@@ -1300,15 +1308,22 @@ func _test_enemy_attack_cues(raid: AbyssRaidScene) -> void:
 	for gap: float in [55.0, 53.0]:
 		var spore := CaveEnemy.spawn(arena, world, Vector2(320, 180), "spore_bomber")
 		player.global_position = spore.global_position + Vector2.RIGHT * gap
+		player._invuln_timer = 0.0
 		GameState.poison_time = 0.0
 		spore._trigger_spore_self_destruct()
 		_assert((GameState.poison_time > 0) == (gap <= EnemyAttackPattern.FUSE_RADIUS), "The moving spore warning uses the player's actual poison blast radius")
+	var evaded := CaveEnemy.spawn(arena, world, Vector2(320, 180), "spore_bomber")
+	player._invuln_timer = 0.2
+	GameState.poison_time = 0
+	evaded._trigger_spore_self_destruct()
+	_assert(GameState.poison_time==0, "Dodging the blast also avoids the poison")
+	player._invuln_timer = 0
 	var sac := CaveEnemy.spawn(arena, world, Vector2(320, 180), "spore_bomber")
 	player.global_position = sac.global_position + Vector2(48, 0)
 	GameState.poison_time = 0.0
 	sac.take_ballistic_hit(500, 80, 6, Vector2.RIGHT * 120, false, false)
 	sac._physics_process(EnemyAttackPattern.RUPTURE_TIME - 0.05)
-	_assert(sac._rupturing and not sac._cue.visible and not sac.is_in_group("enemy") and GameState.poison_time == 0, "A dead sac keeps its fuse without a warning overlay")
+	_assert(sac._rupturing and sac._cue.visible and not sac.is_in_group("enemy") and GameState.poison_time == 0, "A dead sac warns until the last fuse tick")
 	player.global_position.x += 24.0
 	sac._physics_process(0.06)
 	_assert(sac.is_queued_for_deletion() and GameState.poison_time == 0, "A hunter can leave the marked area before the ruptured sac explodes")

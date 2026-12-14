@@ -71,7 +71,7 @@ func present(book: Dictionary) -> void:
 	_headline(caption,value,EstateBusiness.gatehouse_verdict(book),true,"未留账")
 	if recorded:
 		var net := int(book.received)-int(book.spent)+int(book.stock_in)-int(book.stock_out)
-		_result_line("预估净盈亏",_signed(net),"收货 %d　供货 %d　送客 %d" % [book.bought,book.sold,book.passed])
+		_result_line("预估盈亏 · 未兑现",_signed(net),"收货 %d　供货 %d　送客 %d" % [book.bought,book.sold,book.passed])
 		if partial: CounterSkin.label(_overview,"旧账缺页 · 从第 %d 位来客起计" % book.first,CounterSkin.RUBRIC)
 		CounterSkin.label(_details,"盈利  %s　　亏损及费用  %s" % [GameState.format_money(book.gain),GameState.format_money(book.loss)],CounterSkin.INK)
 		InventorySkin.rule(_details)

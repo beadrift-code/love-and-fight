@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "鸦巢竖井调度室。640×360 逻辑画面，横版剖面图，暖灯、冷蓝拱桥、熔岩圣所沿中央竖井排列。站名、票价、锁和升降灯由游戏绘制。",
+  "assets": [
+    {
+      "id": "shaft_atlas",
+      "role": "矿层选择底图",
+      "path": "assets/sprites/ui/shaft_atlas.png",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "400x240", "anchor": "top-left", "frames": 1, "alpha": false,
+        "filtering": "nearest", "mipmaps": false, "colors": 192, "collision": "none",
+        "sha256": "f902e4d4e1ec42e7640743b9d2df5e98e703c2f938ffbe09a5e8e965cc6b4284"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-14",
+        "license": "OpenAI generated output for this project. No external game art used.",
+        "prompt_or_source_record": "exec-169f419f-de01-461e-8a8b-0d6bb0077e57.png · Original 5:3 medieval mine cutaway, three vertically connected landmarks, no labels or UI.",
+        "normalization": "FFmpeg Lanczos 400x240, 192 colors, no dithering, lossless RGB PNG"
+      },
+      "verification": {
+        "native_scale_reviewed": true, "in_engine_reviewed": true, "technical_checks_passed": true
+      }
+    }
+  ]
+}

@@ -40,7 +40,8 @@ func _run() -> void:
 	var player := raid.player
 	var meter := raid.hud.exit_meter
 	var cart: Dictionary = raid.extractions.filter(func(e): return e.id == "ext_rail")[0]
-	player.position = cart.pos + Vector2(-64,-1)
+	# Start just beyond interaction range so the shorter counter step ends near x = -34.
+	player.position = cart.pos + Vector2(-49,-1)
 	player.set_hotbar_slot(0)
 	raid.cam.position_smoothing_enabled = false
 	raid.cam.reset_smoothing()

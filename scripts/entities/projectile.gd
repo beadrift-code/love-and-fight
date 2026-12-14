@@ -30,6 +30,8 @@ var damage: int = 18
 var armor_dmg: float = 10.0
 var pen_level: int = 1
 var from_mob := false
+var crew := 0
+var prey: CharacterBody2D
 var attack_rank := 0
 var hit_cause := "怪物投射物"
 var _arena_shot := false
@@ -341,9 +343,11 @@ func _physics_process(delta: float) -> void:
 			vel.y += EnemyAttackPattern.GRAVITY * gravity_scale * delta
 			rotation = vel.angle()
 	if is_homing and not from_player:
-		var pns: Array[Node] = get_tree().get_nodes_in_group("player")
-		if not pns.is_empty():
-			var tgt: Vector2 = (pns[0] as Node2D).global_position + HOSTILE_TARGET_OFFSET
+		var focus := prey if is_instance_valid(prey) else null
+		if focus == null and (tile_world==null or tile_world.sight==null):
+			focus = get_tree().get_first_node_in_group("player") as PlayerSide
+		if focus != null and (tile_world==null or tile_world.sight==null or tile_world.first_wall(global_position,focus.global_position+HOSTILE_TARGET_OFFSET)==TileWorld.NO_WALL):
+			var tgt: Vector2 = focus.global_position + HOSTILE_TARGET_OFFSET
 			var want: Vector2 = (tgt - global_position).normalized() * vel.length()
 			vel = vel.lerp(want, clampf(delta * 3.2, 0.0, 1.0))
 			rotation = vel.angle()
@@ -462,6 +466,7 @@ func _physics_process(delta: float) -> void:
 				var hres: Dictionary = e.call("take_combat_hit", final_d, armor_dmg, pen_level,
 					vel.normalized() * knockback, is_crit, true, poise_dmg, false, shake_base, gear, spent_round, strike, nearest)
 				if hres.get("outcome") == "dead": continue
+				if hres.get("caught",false): pierce_left = 0
 				if applies_wall_pin and not bool(hres.get("killed", false)) and e.has_method("try_apply_wall_pin"):
 					e.call("try_apply_wall_pin", vel.x, 1.60)
 				if shooter != null and is_instance_valid(shooter) and shooter.has_method("notify_landed_hit"):
@@ -481,9 +486,20 @@ func _physics_process(delta: float) -> void:
 				queue_free()
 				return
 	else:
-		for p in get_tree().get_nodes_in_group("player"):
-			var p2d := p as Node2D
-			if global_position.distance_to(p2d.global_position + HOSTILE_TARGET_OFFSET) <= HOSTILE_HIT_RADIUS:
+		var hunter := get_tree().get_first_node_in_group("player") as PlayerSide
+		var player_hit := Vector2.INF
+		if hunter!=null:
+			var center := hunter.global_position+HOSTILE_TARGET_OFFSET
+			var nearest := global_position
+			if tile_world != null and tile_world.sight != null:
+				nearest = Geometry2D.get_closest_point_to_segment(center,previous,global_position)
+			if center.distance_squared_to(nearest) <= HOSTILE_HIT_RADIUS*HOSTILE_HIT_RADIUS:
+				player_hit = nearest
+		if (from_mob or crew>0) and tile_world!=null and tile_world.sight!=null and _hit_competitor(previous,player_hit): return
+		if player_hit.is_finite():
+			var p: Node = hunter
+			var p2d := hunter
+			if tile_world==null or tile_world.sight==null or tile_world.first_wall(player_hit,p2d.global_position+HOSTILE_TARGET_OFFSET)==TileWorld.NO_WALL:
 				# Perfect Parry reflects enemy projectiles back at 2x damage!
 				if p.has_method("is_parry_active") and bool(p.call("is_parry_active")):
 					p.call("on_parry_success", null)
@@ -508,12 +524,34 @@ func _physics_process(delta: float) -> void:
 				elif p.has_method("take_damage"):
 					p.call("take_damage", damage, vel.normalized() * knockback, hit_cause)
 				if landed:
+					if is_instance_valid(shooter) and shooter is CaveEnemy and shooter.habit!=null:
+						shooter.habit.landed()
 					if _heal_shooter_on_hit > 0 and is_instance_valid(shooter) and shooter is CaveEnemy and shooter.hp > 0:
 						shooter.restore_arena_health(_heal_shooter_on_hit)
 					if is_web_slow and p.get("slow_timer") != null: p.set("slow_timer", 3.5)
 					if strike == WeaponVfx.Strike.PLAIN: Fx.play_vfx(get_parent(), "hunter-impact", global_position, 0.34)
 				queue_free()
 				return
+
+
+# The first opposing body on the swept segment intercepts the shot. A party
+# retains its identity even if the shooter has already left the scene.
+func _hit_competitor(previous: Vector2, player_hit: Vector2) -> bool:
+	var closest: CaveEnemy
+	var distance := previous.distance_squared_to(player_hit)
+	var candidates: Array = tile_world.rivals if crew==0 else get_tree().get_nodes_in_group("enemy")
+	for body in candidates:
+		var other := body as CaveEnemy
+		if other==null or other.hp<=0 or other.crew==crew or other.is_boss() or other.tile_world!=tile_world or other.is_queued_for_deletion(): continue
+		var hit := other.closest_projectile_point(previous,global_position,1.0)
+		var d := hit.distance_squared_to(previous)
+		if d>=distance or not other.projectile_reaches(hit,1.0) or not tile_world.can_reach_enemy(hit,other): continue
+		distance = d
+		closest = other
+	if closest==null: return false
+	closest.crossfire(damage,armor_dmg,pen_level,vel.normalized()*knockback)
+	queue_free()
+	return true
 
 
 # Multiple enemies can intersect the first frame or a long frame. Resolve them

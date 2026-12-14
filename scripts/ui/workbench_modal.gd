@@ -285,7 +285,13 @@ func _forge_page(recipes: bool) -> void:
 
 
 func _recipes() -> void:
+	var ready: Array[String] = []
+	var other: Array[String] = []
 	for id: String in GameState.ORE_RECIPES:
+		var ingredients: Dictionary = GameState.ORE_RECIPES[id].ores
+		if GameState.missing_material(ingredients).is_empty(): ready.append(id)
+		elif not id.begins_with("recover_") or GameState.count_all_owned(ingredients.keys()[0]) > 0: other.append(id)
+	for id: String in ready + other:
 		var recipe: Dictionary = GameState.ORE_RECIPES[id]
 		var row := InventorySkin.row(_card(_list_box),6)
 		InventorySkin.picture(row,InventorySkin.item_preview(recipe.out),Vector2(38,30))
@@ -394,7 +400,8 @@ func _show_result(item: ItemInstance, can_fit: bool) -> void:
 	changes.add_theme_constant_override("v_separation",2)
 	bottom.add_child(changes)
 	for change in _forge_changes:
-		InventorySkin.label(changes,change.text,GearUI.MINT if change.improved else GearUI.LOSS)
+		var diff := InventorySkin.label(changes,change.text,GearUI.MINT if change.improved else GearUI.LOSS)
+		diff.add_theme_font_size_override("font_size",11)
 	var resume := GearUI.action(bottom,"查看插槽" if can_fit else "返回装备",func():
 		_last_forge_uid = -1
 		_forge_page(false))
@@ -410,16 +417,17 @@ func _reforge_choices(item: ItemInstance) -> void:
 	if GameState.Journal.smith_final_blow():
 		InventorySkin.label(title,"这次普通重铸免工费",GearUI.MINT)
 	elif saved>0:
-		InventorySkin.label(title,Loc.t("巴林减免 %d 铜")%saved,GearUI.MINT)
+		InventorySkin.label(title,Loc.t("巴林减免 %d\ued03")%saved,GearUI.MINT)
 	GearUI.spring(title)
 	if item.quality>=3: InventorySkin.label(title,"必定降品" if item.quality==6 else "可能降品",GearUI.LOSS)
 	var options := InventorySkin.row(_forge_footer,6)
+	var primary_available := true
 	for master: bool in [false,true]:
 		var choice := GearUI.inset(options,7,5)
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var content := InventorySkin.column(choice,4)
 		var row := InventorySkin.row(content,6)
-		var ore := "ore_bloodstone" if master else "ore_iron"
+		var ore := GameState.reforge_material(master)
 		var cost := GameState.reforge_cost(item,master)
 		var btn := GearUI.action(row,"精炼重铸" if master else "普通重铸",Callable(),true)
 		btn.custom_minimum_size = Vector2(84,22)
@@ -447,6 +455,8 @@ func _reforge_choices(item: ItemInstance) -> void:
 			var price := InventorySkin.money_box(row,cost)
 			if GameState.gold<cost: price.modulate = GearUI.LOSS
 		btn.disabled = GameState.gold<cost or missing
+		GearUI.style_key(btn,primary_available and not btn.disabled)
+		if not btn.disabled: primary_available = false
 		if btn.disabled: btn.tooltip_text = "缺少 " + str(ItemDB.get_item(ore).name) if missing else "钱币不足"
 		var warning := EstateBusiness.development_warning(cost) if not btn.disabled else ""
 		if not warning.is_empty(): btn.tooltip_text += "\n"+warning
@@ -1013,7 +1023,8 @@ func _loadouts() -> void:
 	var insurance := CheckBox.new()
 	GearUI.style_key(insurance)
 	insurance.set_meta("bench_action","insurance")
-	insurance.text = "投保"
+	insurance.text = "装备投保"
+	insurance.tooltip_text="仅保穿戴装备 · 配件单保 · 赔付一次"
 	insurance.add_theme_font_size_override("font_size",9)
 	insurance.button_pressed = _with_insurance
 	footer.add_child(insurance)
@@ -1031,7 +1042,7 @@ func _loadouts() -> void:
 	if not quote.ok:
 		InventorySkin.label(_forge_footer,quote.msg,InventorySkin.DANGER)
 	elif _with_insurance:
-		InventorySkin.label(_forge_footer,"含保费 %s" % GameState.format_money(quote.premium),InventorySkin.MUTED)
+		InventorySkin.label(_forge_footer,Loc.t("含保费 %s") % GameState.format_money(quote.premium)+" · "+Loc.t("仅保穿戴装备 · 配件单保 · 赔付一次"),InventorySkin.MUTED)
 
 
 func _loadout_routes(parent: Control, routes: Dictionary) -> void:
@@ -1195,16 +1206,16 @@ func _accounts_page(account: Control) -> void:
 		var seals := Desk.label(freight,"运货抵税 %s / %s" % [GameState.format_money(credit),GameState.format_money(cap)],Desk.BRASS)
 		seals.name = "FreightSeals"
 		seals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		seals.tooltip_text = "第 2 至 29 天，收益不足 35 金时，每趟带回新捡的白色或绿色藏品、矿石，每种抵税 20 铜，最多算两种。已抵的照算。"
+		seals.tooltip_text = "第 2–29 天收益不足 35\ued01 时，每趟带回新捡白/绿藏品或矿石，\n每种抵税 20\ued03（最多 2 种），已抵部分仍有效。"
 		if EstateBusiness.next_tax_day()==60:
 			var sales := EstateBusiness.freight_progress()
-			seals.tooltip_text = "第 31 至 59 天，带回本趟新捡的白色或绿色藏品、矿石。\n每种抵税 40 铜，每趟最多 3 种。\n两季销售净额累计满 55 金后不再新增抵税，已抵的仍有效。\n销售净额为卖货收入减去收回的本金。"
+			seals.tooltip_text = "第 31–59 天，每趟新捡白/绿藏品或矿石每种抵税 40\ued03（最多 3 种）。\n两季销售净额满 55\ued01 后停增，已抵部分仍有效。\n销售净额 = 卖货收入 − 收回本金。"
 			if sales>=EstateBusiness.RECOVERY_SALES_LIMIT or credit==cap:
 				seals.text="运货已结 · 已抵 %s" % GameState.format_money(credit)
 			else:
 				Desk.label(freight,"销售净额 %s / %s" % [GameState.format_money(sales),GameState.format_money(EstateBusiness.RECOVERY_SALES_LIMIT)],Desk.QUIET)
 		elif EstateBusiness.next_tax_day()==90:
-			seals.tooltip_text="第 61 至 89 天，带回本趟新捡的矿石或藏品。\n每种抵税 80 铜，每趟最多 2 种。\n抵税上限取决于上季的销售净额和赏金。"
+			seals.tooltip_text="第 61–89 天，每趟新捡矿石或藏品每种抵税 80\ued03（最多 2 种）。\n抵税上限取决于上季销售净额与赏金。"
 		seals.mouse_filter = Control.MOUSE_FILTER_STOP
 	var debt := int(GameState.business.get("arrears",0))
 	var due_today := EstateBusiness.tax_due_today()
@@ -1228,7 +1239,7 @@ func _accounts_page(account: Control) -> void:
 			notice.tooltip_text = "每日 %s 至 %s，累计最多 %s。补缴后恢复拍卖。" % [GameState.format_money(10),GameState.format_money(250),GameState.format_money(1500)]
 			notice.mouse_filter = Control.MOUSE_FILTER_PASS
 		if GameState.business.get("sealed","")=="stash":
-			Desk.label(account,"主仓底行暂停存入",Desk.RED)
+			Desk.label(account,"仓库底行暂停存入",Desk.RED)
 		if payable>GameState.gold:
 			var goods_list := EstateBusiness.collateral()
 			if not goods_list.is_empty():
@@ -1274,7 +1285,7 @@ func _facility_page(parent: Control, key: String) -> void:
 	var preview_rank := rank if sealed_here else mini(2,rank+1)
 	var benefit: String = {
 		"workshop":Loc.t("修甲、投保减 %d%% · 库房 +%d 行") % [15*preview_rank,preview_rank],
-		"winch":Loc.t("古墓维护 %s · 货运 %d 件") % [GameState.format_money(RaidRoutes.CRYPT_FARE-20*preview_rank),1+2*preview_rank],
+		"winch":Loc.t("中层维护 %s · 索道货运 %d 组") % [GameState.format_money(RaidRoutes.CRYPT_FARE-20*preview_rank),1+2*preview_rank],
 		"clock":Loc.t("破晓延后 %d 秒 · 可查看下场偏好") % (30*preview_rank),
 		"cellar":Loc.t("绷带、解毒剂每日各 %d 份 · 票房 +%d%%") % [preview_rank,[20,45][preview_rank-1]],
 		"gate":Loc.t("珍品机会提升 · 新场买家预算 +%d%%") % (25*preview_rank),
@@ -1364,3 +1375,11 @@ func _armor_bench(parent: Control) -> void:
 	repair_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	repair_btn.disabled = cost<=0 or GameState.gold<cost
 	repair_btn.tooltip_text = GameState.repair_terms()
+	if GameState.count_all_owned("harvest_plate")>0:
+		var patch := GearUI.action(tray,"残甲修补",func():
+			var before := GameState.to_save_dict()
+			var result := GameState.patch_equipped()
+			_estate_result(EstateBusiness.receipt(before,result.msg) if result.ok else result.msg))
+		InventorySkin.menu_caption(patch)
+		patch.disabled = cost<=0
+		patch.tooltip_text = "消耗一块深渊残甲，修复受损最多的护具，最多恢复 12 点耐久。"

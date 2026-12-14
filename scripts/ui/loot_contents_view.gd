@@ -25,10 +25,19 @@ func _cancel_press() -> void:
 	queue_redraw()
 
 
+func select_item(item: ItemInstance) -> void:
+	if item == null or inventory == null or inventory.get_by_uid(item.uid) != item: return
+	_cursor = item
+	_keep_selection_visible()
+	queue_redraw()
+
+
 func selected_item() -> ItemInstance:
 	if inventory == null: return null
-	if _cursor != null and inventory.get_by_uid(_cursor.uid) == _cursor and matches_category(_cursor):
-		return _cursor
+	if _cursor != null:
+		# Moving through an equipment socket may recreate the instance with the same UID.
+		_cursor = inventory.get_by_uid(_cursor.uid)
+		if _cursor != null and matches_category(_cursor): return _cursor
 	_cursor = null
 	var first := inventory.rows * inventory.cols
 	for item in inventory.items:

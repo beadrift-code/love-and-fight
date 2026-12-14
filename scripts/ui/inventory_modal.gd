@@ -12,6 +12,9 @@ signal restock_requested
 signal item_dropped_to_world(inst: ItemInstance)
 
 var show_stash := false
+# Only the handoff uses this layout. Tab and the equipment back button restore the full estate.
+var _gift := false
+var _gift_confirm := false
 var _root: Control
 var _shade: ColorRect
 var _pack: PanelContainer
@@ -64,6 +67,8 @@ var _watched: Array[GridInventory] = []
 var _notice_left := 0.0
 var _last_grid: LootContentsView
 var _transfer_origin: Control
+var _help_text: Label
+const HOME_CONTROLS := "左键取放　R 旋转　右键穿戴 / 使用\nShift 快移　Alt＋右键拆分\n中键 / F2 检视　Ctrl 查看插槽"
 const CONTROLS := "左键取放　R 旋转　右键穿戴 / 使用\nShift 快移　Alt＋右键拆分　X 丢弃\n中键 / F2 检视　Ctrl 查看插槽"
 
 
@@ -111,6 +116,7 @@ func _grid(parent: Control, name_: String) -> LootContentsView:
 	grid.weapon_page_requested.connect(_open_weapon_page.bind(grid))
 	grid.fitting_finished.connect(_on_direct_fit)
 	grid.operation_denied.connect(_show_notice)
+	grid.drop_available = func(): return item_dropped_to_world.has_connections()
 	grid.item_discarded.connect(func(it: ItemInstance): item_dropped_to_world.emit(it))
 	parent.add_child(grid)
 	grid.accessibility_name = name_
@@ -126,6 +132,7 @@ func _build_pack() -> void:
 	GearUI.title(head,"bag","随身背包")
 	_bp_dims = InventorySkin.label(head,"",InventorySkin.MUTED)
 	var hint := InventorySkin.label(content,CONTROLS,InventorySkin.SILVER)
+	_help_text = hint
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = 196
 	_help = GearUI.disclosure(head,"?",hint,"背包操作 · F1")
@@ -172,7 +179,7 @@ func _build_pack() -> void:
 	_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_info_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_info_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	_info_lbl.tooltip_text = CONTROLS
+	_info_lbl.tooltip_text = HOME_CONTROLS if show_stash else CONTROLS
 	_worth_box = InventorySkin.money_box(foot, 0)
 	content.move_child(hint,-1)
 
@@ -191,7 +198,7 @@ func _build_stash() -> void:
 	category.add_theme_font_size_override("font_size", 9)
 	GearUI.style_key(category)
 	category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for title in ["全部", "装备", "弹药补给", "矿石藏品", "配件"]:
+	for title in ["全部", "装备", "弹药补给", "材料藏品", "配件"]:
 		category.add_item(title)
 	category.item_selected.connect(_select_stash_category)
 	toolbar.add_child(category)
@@ -370,6 +377,42 @@ func _refresh_style(status: PackedStringArray) -> void:
 	_style.accessibility_name = _style.tooltip_text
 
 
+func open_gift() -> void:
+	open_modal(true)
+	var primary: ItemInstance = GameState.equip_slots.get("primary")
+	if primary == null or primary.def_id != "wpn_mlock_t1_rust" or FirstDay.stage() != "rescue": return
+	if GearCraft.sockets_for(ItemDB.get_item(primary.def_id)).is_empty(): return
+	for part in GameState.backpack.items:
+		if part.def_id != "mod_brass_shroud": continue
+		_gift = true
+		_pointer.guided_fitting = true
+		_bp_view.quick_transfer_override = _gift_transfer
+		_bp_view.select_item(part)
+		_shade.color.a = .67
+		_stash_box.hide()
+		_open_weapon_page(primary,_slot_widgets.primary)
+		_bp_view.focus_neighbor_right = _bp_view.get_path_to(_socket_widgets[0])
+		_bp_view.grab_focus()
+		_position_panels()
+		return
+
+
+func _gift_transfer(_item: ItemInstance) -> void:
+	_show_notice("返回装备页查看仓库")
+
+
+func _end_gift() -> void:
+	if not _gift: return
+	_gift = false
+	_pointer.guided_fitting = false
+	_bp_view.quick_transfer_override = Callable()
+	_bp_view.focus_neighbor_right = _bp_view.get_path_to(_stash_view)
+	_stash_box.visible = show_stash
+	_shade.color.a = .56
+	_notice_left = 0
+	_restore_hint()
+
+
 func _open_weapon_page(weapon: ItemInstance, anchor: Control) -> void:
 	var sockets := GearCraft.sockets_for(ItemDB.get_item(weapon.def_id))
 	if sockets.is_empty(): return
@@ -444,8 +487,11 @@ func _refresh_weapon_page() -> void:
 	_attachment_count.text = "插槽 %d/%d" % [_page_weapon.sockets.size(),_socket_widgets.size()]
 	_weapon_notice.text = "拖入安装 · 拖回背包卸下"
 	_weapon_notice.add_theme_color_override("font_color",GearUI.SOFT)
-	var teaching: bool = FirstDay.stage() == "rescue" and not GameState.guide_state.dismissed and _page_weapon.def_id == "wpn_mlock_t1_rust"
-	if teaching: _weapon_notice.text = "把行囊里的哑铜消声罩拖进空槽"
+	var teaching := _gift and GameState.backpack.count_def("mod_brass_shroud") > 0
+	if teaching:
+		_gift_confirm = UiFeedback.navigating or UiFeedback.active_pad >= 0
+		_weapon_notice.text = "确认装配" if _gift_confirm else "拖入亮槽"
+		_weapon_notice.add_theme_color_override("font_color",InventorySkin.GOLD)
 	_weapon_mag.visible = capacity > 0
 	if capacity > 0:
 		var mag := GameState.loaded_magazine(_page_weapon)
@@ -456,8 +502,14 @@ func _refresh_weapon_page() -> void:
 		effect.visible = socket.item != null
 		effect.text = ItemDB.get_item(socket.item.def_id).desc if socket.item != null else ""
 		effect.tooltip_text = effect.text
-		if teaching and socket.item != null and socket.item.def_id == "mod_brass_shroud":
-			_weapon_notice.text = str(GearCraft.PARTS[socket.item.def_id][5]) + " · 拖回背包可取下"
+		if _gift:
+			socket.guided = teaching and socket.item == null
+			var fitted := socket.item != null
+			var fill := Color("#183032") if fitted else Color("#44302a")
+			socket.plate.add_theme_stylebox_override("panel",InventorySkin.Chrome.panel(3,3,true,fill))
+			if fitted:
+				_weapon_notice.text = "已装配 · 拖回可取下"
+				_weapon_notice.add_theme_color_override("font_color",InventorySkin.SAFE)
 		var name_label: Label = socket.get_meta("caption_label")
 		name_label.text = "空槽" if socket.item == null else ItemDB.get_item(socket.item.def_id).name
 		name_label.tooltip_text = name_label.text
@@ -465,6 +517,7 @@ func _refresh_weapon_page() -> void:
 
 
 func _close_weapon_page() -> void:
+	_end_gift()
 	_ctrl_page = false
 	_page_weapon = null
 	_weapon_page.hide()
@@ -485,10 +538,12 @@ func _position_panels() -> void:
 	var center := _stash_box.get_combined_minimum_size()
 	var right := _equipment.get_combined_minimum_size()
 	var height := maxf(296,maxf(left.y,right.y))
-	if show_stash: height = maxf(height,center.y)
+	if _gift: right.x = maxf(right.x,184)
+	if _stash_box.visible: height = maxf(height,center.y)
 	var y := floorf((screen.y-height)*0.5)
 	var spacing := minf(8,floorf((screen.x-left.x-right.x-center.x)/4))
 	var edge := maxf(2,spacing) if show_stash else 8.0
+	if _gift: edge = maxf(4,floorf((screen.x-left.x-right.x-28)*.5))
 	_pack.size = Vector2(left.x,height)
 	_equipment.size = Vector2(right.x,height)
 	_stash_box.size = Vector2(center.x,height)
@@ -505,6 +560,11 @@ func _open_transfer(item: ItemInstance, origin: Control) -> void:
 
 func _open_item_actions(item: ItemInstance, view: LootContentsView) -> void:
 	if not item.searched: return
+	if _gift and view == _bp_view and item.def_id == "mod_brass_shroud" and _socket_widgets[0].guided:
+		view._handle_left_click(item.gx,item.gy)
+		_socket_widgets[0].drop_held_item()
+		if not TarkovGridView.drag_state.is_empty(): TarkovGridView.cancel_drag_restore()
+		return
 	if ItemDB.get_item(item.def_id).cat == "weapon":
 		_open_weapon_page(item,view)
 		return
@@ -541,6 +601,7 @@ func open_modal(include_stash: bool) -> void:
 	_transfer.dismiss()
 	_help.button_pressed = false
 	show_stash = include_stash
+	_help_text.text = HOME_CONTROLS if show_stash else CONTROLS
 	if _page_weapon != null: _close_weapon_page()
 	for slot: EquipmentSlot in _slot_widgets.values(): slot.stash_access = show_stash
 	for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:
@@ -552,7 +613,7 @@ func open_modal(include_stash: bool) -> void:
 	refresh_ui()
 	_bp_view.focus_neighbor_right = _bp_view.get_path_to(_stash_view if show_stash else _slot_widgets.primary)
 	_stash_view.focus_neighbor_left = _stash_view.get_path_to(_bp_view)
-	if FirstDay.stage() == "rescue" and show_stash and not GameState.guide_state.dismissed: _slot_widgets.primary.grab_focus()
+	if FirstDay.stage() == "rescue" and show_stash: _slot_widgets.primary.grab_focus()
 	elif is_instance_valid(_last_grid) and _last_grid.selected_item() != null: _restore_focus(_last_grid)
 	else: _restore_focus()
 	for inv: GridInventory in [GameState.backpack,GameState.rig_inv,GameState.safe_box,GameState.keychain,GameState.stash]:
@@ -562,11 +623,15 @@ func open_modal(include_stash: bool) -> void:
 
 
 func close_modal() -> void:
+	if has_node("CoverDialog"):
+		$CoverDialog.close_dialog()
+		return
 	if has_node("SaleConfirmation"):
 		$SaleConfirmation._finish(false)
 		return
 	_transfer.dismiss()
 	if _cases.visible: _cases.close_panel()
+	if _gift: _close_weapon_page()
 	TarkovGridView.cancel_drag_restore()
 	_pointer.dismiss()
 	for inv in _watched: inv.changed.disconnect(_refresh_totals)
@@ -592,9 +657,9 @@ func refresh_ui() -> void:
 	_kc_view.bind_inventory(GameState.keychain,GameState.backpack,15 if GameState.keychain.cols>=3 else 17)
 	_stash_view.bind_inventory(GameState.stash,GameState.backpack,18)
 	_stash_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_stash_box.visible = show_stash
+	_stash_box.visible = show_stash and not _gift
 	_parcels_btn.visible = not GameState.home_parcels.is_empty()
-	_parcels_btn.text = "领取暂存物品（%d 组）" % GameState.home_parcels.size()
+	_parcels_btn.text = "领取待领包裹（%d 组）" % GameState.home_parcels.size()
 	var level := GameState.stash_level
 	_expand_button.visible = level < GameState.STASH_UPGRADE_COSTS.size()
 	_expand_warning.hide()
@@ -632,21 +697,46 @@ func refresh_ui() -> void:
 	_partner.tooltip_text = "契约同伴 · %s" % partner
 	_partner.accessibility_name = _partner.tooltip_text
 	_partner.mouse_filter = Control.MOUSE_FILTER_PASS
-	var cost := GameState.get_insure_all_cost()
-	_insure_btn.text = GameState.equipment_service_status(false) if cost<=0 else "投保 %s" % GameState.format_money(cost)
-	_insure_btn.disabled = cost<=0 or GameState.gold<cost
+	_insure_btn.text="阵亡保全"
+	_insure_btn.tooltip_text="配件单保 · 弹药与补给不赔"
 	_refresh_totals()
 	_position_panels()
 	_position_panels.call_deferred()
 
 
 func _refresh_guide() -> void:
-	var intro: bool = FirstDay.stage()=="rescue" and not GameState.guide_state.dismissed
+	var intro: bool = FirstDay.stage()=="rescue"
+	_stash_box.modulate = Color("#b0a8ab") if intro and show_stash else Color.WHITE
+	_bp_view.guide_cells = Rect2i()
+	_rig_view.guide_cells = Rect2i()
+	if _gift and _page_weapon != null and _page_weapon.sockets.is_empty():
+		for item in GameState.backpack.items:
+			if item.def_id == "mod_brass_shroud":
+				_bp_view.guide_cells = Rect2i(Vector2i(item.gx,item.gy),item.get_size())
+				break
+	if _gift and not _socket_widgets.is_empty():
+		var target := _socket_widgets[0]
+		var can_fit := _bp_view.guide_cells.has_area() and target.item == null
+		if target.guided != can_fit:
+			target.guided = can_fit
+			_refresh_weapon_page()
+			target.queue_redraw()
+	if not intro or _gift: _sb_view.highlight_core(null)
 	_safe_label.custom_minimum_size.x = 53 if intro else 30
 	_safe_label.text = "随身安全箱" if intro else ("Safe" if Loc.is_english() else "安全箱")
+	if _gift:
+		if _notice_left <= 0:
+			_info_lbl.text = "随身估值"
+			_info_lbl.add_theme_color_override("font_color",InventorySkin.MUTED)
+		return
 	if intro and _notice_left <= 0:
 		var core := GameState.backpack.get_by_uid(FirstDay.core_uid())
-		if core == null: core = GameState.rig_inv.get_by_uid(FirstDay.core_uid())
+		var source := _bp_view
+		if core == null:
+			core = GameState.rig_inv.get_by_uid(FirstDay.core_uid())
+			source = _rig_view
+		if core != null:
+			source.guide_cells = Rect2i(Vector2i(core.gx,core.gy),core.get_size())
 		var blocked := _sb_view.highlight_core(core)
 		if core != null:
 			_info_lbl.text = "请腾出相邻两格" if blocked else "晶核拖入安全箱"
@@ -684,7 +774,7 @@ func _refresh_totals() -> void:
 
 func _restore_hint() -> void:
 	_info_lbl.text = "随身估值"
-	_info_lbl.tooltip_text = CONTROLS
+	_info_lbl.tooltip_text = HOME_CONTROLS if show_stash else CONTROLS
 	_info_lbl.add_theme_color_override("font_color",InventorySkin.MUTED)
 	_refresh_guide()
 
@@ -697,14 +787,18 @@ func _show_notice(message: String) -> void:
 
 
 func _on_direct_fit(message: String, ok: bool) -> void:
-	if ok: refresh_ui()
+	if ok:
+		refresh_ui()
+		if _gift and _bp_view.guide_cells.has_area():
+			var cell := _bp_view.guide_cells.position
+			_bp_view.select_item(GameState.backpack.get_at(cell.x,cell.y))
 	if _page_weapon == null:
 		_show_notice(message)
 		if ok: _info_lbl.add_theme_color_override("font_color",InventorySkin.SAFE)
 	else:
 		_restore_hint()
 		_notice_left = 2.5
-		if not (ok and FirstDay.stage()=="rescue"):
+		if not (ok and _gift):
 			_weapon_notice.text = message
 		_weapon_notice.add_theme_color_override("font_color",InventorySkin.SAFE if ok else InventorySkin.GOLD)
 
@@ -713,7 +807,7 @@ func _check_ctrl_page() -> void:
 	if not _ctrl_down:
 		if _ctrl_page and TarkovGridView.drag_state.is_empty(): _close_weapon_page()
 		return
-	if _page_weapon or _cases.visible or _transfer.visible or has_node("SaleConfirmation") or not TarkovGridView.drag_state.is_empty(): return
+	if _page_weapon or _cases.visible or _transfer.visible or has_node("SaleConfirmation") or has_node("CoverDialog") or not TarkovGridView.drag_state.is_empty(): return
 	var target := get_viewport().gui_get_hovered_control()
 	var weapon: ItemInstance
 	if target is EquipmentSlot:
@@ -731,6 +825,11 @@ func _check_ctrl_page() -> void:
 
 func _process(delta: float) -> void:
 	if not visible: return
+	if _gift and _notice_left <= 0 and not _socket_widgets.is_empty() and _socket_widgets[0].guided:
+		var confirm := UiFeedback.navigating or UiFeedback.active_pad >= 0
+		if confirm != _gift_confirm:
+			_gift_confirm = confirm
+			_weapon_notice.text = "确认装配" if confirm else "拖入亮槽"
 	if _ctrl_down and not Input.is_key_pressed(KEY_CTRL): _ctrl_down = false
 	if _ctrl_down or _ctrl_page: _check_ctrl_page()
 	_doll.update_equipment_preview(delta)
@@ -767,10 +866,10 @@ func _unequip_slot(key: String) -> void:
 
 
 func _on_insure_all() -> void:
-	var result := GameState.insure_all_equipped()
-	_show_notice(str(result.get("msg","")))
-	if result.get("ok",false): AudioManager.play_sfx("sfx_coin",-4.0,0.08)
-	refresh_ui()
+	if not show_stash: return
+	TarkovGridView.cancel_drag_restore()
+	_pointer.dismiss()
+	preload("res://scripts/ui/cover_dialog.gd").open(self,refresh_ui)
 
 
 func _collect_parcels() -> void:
@@ -792,6 +891,7 @@ func _settle_sale(shown: Dictionary) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if has_node("CoverDialog"): return
 	if visible and event is InputEventKey and event.keycode==KEY_CTRL and not event.echo:
 		_ctrl_down = event.pressed
 		_check_ctrl_page()
@@ -821,6 +921,11 @@ func _input(event: InputEvent) -> void:
 				for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:
 					if view.is_visible_in_tree() and view.rotate_hovered_item_in_place(): break
 		KEY_X, KEY_DELETE:
+			if show_stash or not item_dropped_to_world.has_connections():
+				TarkovGridView.cancel_drag_restore()
+				_show_notice("仓库内物品不可直接丢弃")
+				get_viewport().set_input_as_handled()
+				return
 			var discarded := false
 			for view: TarkovGridView in [_bp_view, _rig_view, _sb_view, _kc_view]:
 				if view.is_visible_in_tree() and view.discard_hovered_item():

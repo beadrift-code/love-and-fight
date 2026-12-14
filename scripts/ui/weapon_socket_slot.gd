@@ -3,6 +3,7 @@ extends EquipmentSlot
 
 var _outline: Texture2D
 
+var guided := false
 var plate: PanelContainer
 var _settle: Tween
 var _remaining := 0.0
@@ -57,7 +58,7 @@ func refresh() -> void:
 		_settle = create_tween()
 		_settle.tween_method(_pulse,.48,0.0,.48)
 	accessibility_name = caption + (" · 空槽" if item == null else " · "+str(ItemDB.get_item(item.def_id).name))
-	fitting_context = "拖到物品栏卸下"
+	fitting_context = "拖到背包卸下"
 	tooltip_text = fitting_context if item != null else "拖入对应配件"
 	queue_redraw()
 
@@ -100,6 +101,11 @@ func _draw() -> void:
 	else:
 		InventorySkin.slot(self,box,GearUI.SLOT,GearUI.SEAM)
 		InventorySkin.draw_icon(self,_outline,box.grow(-4),false,Color(0.75,0.73,0.85,0.48),2.0,true)
+	if guided and TarkovGridView.drag_state.is_empty():
+		InventorySkin.focus_brackets(self,box)
+		InventorySkin.chevrons(self,Vector2(-19,floorf(size.y*.5)))
+	if item!=null and not held and item.insured:
+		draw_texture_rect(InventorySkin.symbol("safe"),Rect2(size.x-12,1,11,11),false,InventorySkin.GOLD)
 	if _remaining>0.0:
 		preload("res://scripts/ui/slot_feedback.gd").arrival(self,box,InventorySkin.SAFE if item!=null else InventorySkin.GOLD,_remaining)
 	if is_hovered() or has_focus():

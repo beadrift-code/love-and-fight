@@ -11,6 +11,7 @@ var _standard: StyleBox
 var _panel: PanelContainer
 var _accounts := GridContainer.new()
 var _skip_btn := Button.new()
+var _dialogue_skip := Button.new()
 var _content_row := HBoxContainer.new()
 var _dimmer: ColorRect
 var _title_lbl: Label = null
@@ -81,6 +82,14 @@ func _build_ui() -> void:
 	skip_btn.text = "跳过 [Esc]"
 	skip_btn.pressed.connect(_finish_now)
 	top_bar.add_child(skip_btn)
+	_dialogue_skip.text = skip_btn.text
+	_dialogue_skip.flat = true
+	_dialogue_skip.modulate.a = .78
+	_dialogue_skip.pressed.connect(_finish_now)
+	root.add_child(_dialogue_skip)
+	_dialogue_skip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_dialogue_skip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_dialogue_skip.position += Vector2(-12,10)
 
 	var content_row := _content_row
 	content_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -90,7 +99,6 @@ func _build_ui() -> void:
 	_portrait_rect = TextureRect.new()
 	_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_portrait_rect.custom_minimum_size = Vector2(78, 98)
 	_portrait_atlas = AtlasTexture.new()
 	_portrait_rect.texture = _portrait_atlas
 	_portrait_rect.visible = false
@@ -107,6 +115,7 @@ func _build_ui() -> void:
 	_letter = InventorySkin.picture(name_row,InventorySkin.item_icon("find_pay_envelope"),Vector2(15,15))
 	_speaker_lbl = Label.new()
 	_speaker_lbl.add_theme_font_size_override("font_size", 11)
+	_speaker_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_row.add_child(_speaker_lbl)
 
 	_body_lbl = Label.new()
@@ -133,6 +142,7 @@ func _build_ui() -> void:
 	_next_btn = Button.new()
 	_next_btn.text = "继续 [Space]"
 	_next_btn.pressed.connect(_advance)
+	InventorySkin.Chrome.key(_next_btn,true)
 	footer.add_child(_next_btn)
 
 
@@ -157,36 +167,60 @@ func _render_step() -> void:
 	var dialogue: bool = st.get("format","") == "dialogue"
 	var letter: bool = st.get("format","") == "letter"
 	var accounts: bool = st.get("format","") == "accounts"
+	var opening := dialogue and FirstDay.stage() == "briefing"
+	var first_line := opening and _idx == 0 and _steps.size() > 1
+	_dialogue_skip.visible = opening
+	_title_lbl.get_parent().visible = not opening
 	_skip_btn.visible = not accounts
+	_panel.accessibility_name = str(st.get("title",_title_lbl.text))
 	_content_row.visible = not accounts
 	_accounts.visible = accounts
-	_panel.offset_left = -173 if accounts else -265
-	_panel.offset_right = 173 if accounts else 265
+	var half_width := 173 if accounts else 265
+	if opening: half_width = 218 + 20*UiFeedback.reading_level
+	_panel.offset_left = -half_width
+	_panel.offset_right = half_width
 	var campaign: bool = accounts or st.get("speaker") == "庄园管家" or letter or FirstDay.stage() in ["briefing","reunion","tax"]
-	_rose.visible = st.get("rose",false)
+	_rose.visible = st.get("rose",false) or first_line
 	_letter.visible = letter
 	_panel.add_theme_stylebox_override("panel",CounterSkin.frame(CounterSkin.OAK,14,9) if campaign else _standard)
 	_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_panel.offset_top = 8 if letter else (33 if dialogue else -115)
+	_panel.offset_top = (8 if letter else (33 if dialogue else -115)) - 20*UiFeedback.reading_level
+	if opening: _panel.offset_top = 51 - 22*UiFeedback.reading_level
 	_panel.offset_bottom = 170 if letter else (163 if dialogue else 115)
 	_dimmer.color.a = 0.16 if letter else (0.32 if dialogue else 0.84)
+	var reply := bool(st.get("reply",false))
+	_content_row.move_child(_portrait_rect,1 if reply else 0)
+	_portrait_rect.flip_h = reply
 	_portrait_rect.custom_minimum_size = Vector2(96,96) if letter else (Vector2(64,64) if dialogue else Vector2(78,98))
-	_body_lbl.add_theme_font_size_override("font_size", 12 if campaign else 9)
+	_speaker_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if reply else HORIZONTAL_ALIGNMENT_LEFT
+	_body_lbl.horizontal_alignment = _speaker_lbl.horizontal_alignment
+	_body_lbl.add_theme_font_size_override("font_size", UiFeedback.reading_size(13 if opening else (12 if campaign else 9)))
 	_title_lbl.text = str(st.get("title", _title_lbl.text))
 	_speaker_lbl.text = str(st.get("speaker", ""))
 	_speaker_lbl.add_theme_color_override("font_color", Color(str(st.get("color", "#edc586"))))
 	_body_lbl.text = str(st.get("text", ""))
+	# Use the pause in the opening line without editing the translated dialogue key.
+	var short_line := first_line and Loc.lang in ["zh","zh_tw"] and not reply
+	_body_lbl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if short_line else Control.SIZE_FILL
+	_body_lbl.custom_minimum_size.x = 0
+	if short_line:
+		var line := Loc.t(_body_lbl.text)
+		var pause := line.rfind("，")
+		if pause > 0:
+			var px := _body_lbl.get_theme_font_size("font_size")
+			var width := _body_lbl.get_theme_font("font").get_string_size(line.left(pause+1),HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+			_body_lbl.custom_minimum_size.x = minf(ceilf(width)+1,2*half_width-108)
 	var ppath: String = str(st.get("portrait", ""))
 	if ppath != "" and ResourceLoader.exists(ppath):
 		_portrait_atlas.atlas = load(ppath) as Texture2D
 		var cell := _portrait_atlas.atlas.get_height()
-		_portrait_atlas.region = Rect2(0,0,cell,cell) if st.get("square",false) else Rect2(0,0,128,160)
+		_portrait_atlas.region = st.get("portrait_region",Rect2(0,0,cell,cell) if st.get("square",false) else Rect2(0,0,128,160))
 		_portrait_atlas.filter_clip = true
-		_portrait_rect.visible = true
+		_portrait_rect.show()
 	else:
-		_portrait_rect.visible = false
+		_portrait_rect.hide()
 	var is_last: bool = (_idx >= _steps.size() - 1)
-	_hint_lbl.text = "%d / %d" % [_idx + 1, _steps.size()]
+	_hint_lbl.text = "" if opening else "%d / %d" % [_idx + 1, _steps.size()]
 	var action := "继续" if not is_last else "启程"
 	_hint_lbl.add_theme_font_size_override("font_size", 10 if accounts else 8)
 	_title_lbl.add_theme_font_size_override("font_size", 14 if accounts else 9)

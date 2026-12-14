@@ -1,6 +1,8 @@
 extends Node
 ## Tactile cues follow native button events, including controls built after a modal opens.
 
+signal reading_changed
+var reading_level := 0
 var navigating := false
 var active_pad := -1
 var _hovered_id := 0
@@ -13,12 +15,12 @@ const WINDOW_SIZES := [Vector2i(640,360), Vector2i(1280,720), Vector2i(1920,1080
 func _ready() -> void:
 	preload("res://scripts/ui/pixel_chrome.gd").install()
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if DisplayServer.get_name() != "headless":
-		var cfg := ConfigFile.new()
-		if cfg.load(SIZE_FILE) == OK:
-			var saved = cfg.get_value("display","size")
-			if saved is Vector2i and saved in WINDOW_SIZES:
-				apply_window_size(saved, false)
+	var cfg := ConfigFile.new()
+	if cfg.load(SIZE_FILE) == OK:
+		set_reading_level(int(cfg.get_value("display","reading",0)),false)
+		var saved = cfg.get_value("display","size",Vector2i.ZERO)
+		if saved is Vector2i and saved in WINDOW_SIZES:
+			apply_window_size(saved, false)
 	_ensure_pad_binding(&"ui_accept", JOY_BUTTON_A)
 	_ensure_pad_binding(&"ui_cancel", JOY_BUTTON_B)
 	get_tree().node_added.connect(_on_node_added)
@@ -45,10 +47,25 @@ func apply_window_size(size: Vector2i, remember := true) -> bool:
 		var border := window.position - window.get_position_with_decorations()
 		window.position = work.position + ((work.size - frame) / 2).max(Vector2i.ZERO) + border
 	if remember:
-		var cfg := ConfigFile.new()
-		cfg.set_value("display","size",size)
-		if cfg.save(SIZE_FILE) != OK: push_warning("画面尺寸仅在本次运行中生效")
+		_remember("size",size)
 	return true
+
+
+func _remember(key: String, value: Variant) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SIZE_FILE)
+	cfg.set_value("display",key,value)
+	if cfg.save(SIZE_FILE) != OK: push_warning("Display setting could not be saved")
+
+
+func reading_size(base: int) -> int:
+	return base + 2*reading_level
+
+
+func set_reading_level(index: int, remember := true) -> void:
+	reading_level = clampi(index,0,2)
+	if remember: _remember("reading",reading_level)
+	reading_changed.emit()
 
 
 func _ensure_pad_binding(action: StringName, code: JoyButton) -> void:

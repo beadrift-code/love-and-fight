@@ -9,6 +9,8 @@ var _speaker_lbl: Label = null
 var _text_lbl: Label = null
 
 var _queue: Array[Dictionary] = []
+var _deferred := false
+var _current := {}
 var _timer: float = 0.0
 var _active: bool = false
 var compact := false
@@ -81,6 +83,24 @@ func _ready() -> void:
 	_text_lbl.add_theme_font_size_override("font_size", 9)
 	_text_lbl.add_theme_color_override("font_color", Color("#eae2e8"))
 	vb.add_child(_text_lbl)
+	UiFeedback.reading_changed.connect(_resize_caption)
+	_resize_caption()
+
+
+func _resize_caption() -> void:
+	for label in [_speaker_lbl,_text_lbl]:
+		label.add_theme_font_size_override("font_size",UiFeedback.reading_size(9))
+	if compact:
+		_panel.offset_left = -104 - 32*UiFeedback.reading_level
+		_panel.offset_right = -_panel.offset_left
+		_panel.offset_top = -39 - 8*UiFeedback.reading_level
+	else:
+		_panel.offset_top = -78 - 14*UiFeedback.reading_level
+
+
+func defer_routine(blocked: bool) -> void:
+	_deferred = blocked
+	_panel.visible = _active and (not blocked or _current.get("urgent",false))
 
 
 func show_line(speaker: String, text: String, color_hex: String = "#edc586", duration: float = 4.6, portrait_path: String = "", urgent: bool = false) -> void:
@@ -92,9 +112,12 @@ func show_line(speaker: String, text: String, color_hex: String = "#edc586", dur
 		"color": color_hex,
 		"dur": duration,
 		"portrait": portrait_path,
+		"urgent": urgent,
 	}
 	if urgent:
-		_queue.clear()
+		if _active and not _current.urgent and _timer > 0.45:
+			_current.dur = maxf(1.5,_timer)
+			_queue.push_front(_current)
 		_display(entry)
 	elif not _active:
 		_display(entry)
@@ -105,6 +128,7 @@ func show_line(speaker: String, text: String, color_hex: String = "#edc586", dur
 
 func _display(entry: Dictionary) -> void:
 	_active = true
+	_current = entry
 	_timer = float(entry.get("dur", 4.6))
 	_speaker_lbl.text = str(entry.get("speaker", ""))
 	_speaker_lbl.visible = not _speaker_lbl.text.is_empty()
@@ -119,7 +143,7 @@ func _display(entry: Dictionary) -> void:
 	else:
 		_portrait_rect.visible = false
 	_panel.modulate.a = 1.0
-	_panel.visible = true
+	defer_routine(_deferred)
 
 
 func visible_top() -> float:
@@ -127,7 +151,7 @@ func visible_top() -> float:
 
 
 func _process(delta: float) -> void:
-	if not _active or not visible:
+	if not _active or not visible or not _panel.visible:
 		return
 	_timer -= delta
 	if _timer <= 0.45 and _timer > 0.0:

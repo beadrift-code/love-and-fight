@@ -51,7 +51,7 @@
     {"id":"bookbinders_bone","name":"折书骨刀","value":21,"grams":66,"size":"1x1","stack":3,"lore":"牛骨片一端圆一端尖，书铺给教堂修赞美诗集时留下了它。","art":"blade:bone@2,2,6,8,20 ring:leather@7,7,3,2"},
     {"id":"ticket_counter","name":"拨珠计客器","value":35,"grams":128,"size":"1x1","stack":2,"lore":"弧形铁环上只余九颗木珠，车厢空出一个座位就往回拨一颗。","art":"arch:iron@2,2,8,7 beads:wood@2,4,3,5 beads:brass@6,3,3,4 base:iron@2,8,8,2"},
     {"id":"luggage_scale","name":"信封弹簧秤","value":33,"grams":160,"size":"1x2","stack":2,"lore":"寄信人最不爱看这道红线。夹上信，指针一挨到它，就得再买一枚邮票。","art":"ring:iron@4,1,3,3 tube:brass@4,3,4,6 ruler:paper@5,4,2,4 jaw:iron@5,8,3,3"},
-    {"id":"type_case_drawer","name":"活字小字匣","value":25,"grams":210,"size":"2x1","stack":2,"lore":"斜隔板让手指能挑起最后一枚铅字，匣底只剩倒印的一个“归”字。","art":"case:wood@1,4,9,5 grid:wood@2,5,7,3 type:silver@6,6,2,2"},
+    {"id":"type_case_drawer","name":"活字小字匣","value":25,"grams":210,"size":"2x1","stack":2,"lore":"斜隔板让手指能挑起最后一枚铅字，匣底只剩倒印的一个「归」字。","art":"case:wood@1,4,9,5 grid:wood@2,5,7,3 type:silver@6,6,2,2"},
     {"id":"slate_tablet","name":"学徒石板","value":24,"grams":265,"size":"2x1","stack":2,"lore":"矿工夜校的石板角上系着抹布，板面还看得出没擦干净的进位记号。","art":"plate:dark@2,2,7,7 frame:wood@2,2,7,7 strokes:ivory@3,4,4,3 cloth:linen@7,7,3,3"},
     {"id":"blotter_rocker","name":"弧底吸墨器","value":34,"grams":223,"size":"2x1","stack":2,"lore":"驿站的规矩，盖了章，吸墨器来回滚两趟。换下来的纸红得像张喜帖。","art":"bowl:wood@1,5,9,4,180 band:paper@2,7,7,2 knob:dark@4,2,4,4"},
     {"id":"letter_balance_pan","name":"信秤托盘","value":29,"grams":170,"size":"1x1","stack":2,"lore":"椭圆盘边压着一个缺口，长信封搁在这里就不会从桌角滑落。","art":"dish:brass@2,3,8,5 column:iron@5,6,2,3 base:wood@3,8,5,2"}
@@ -66,7 +66,7 @@
     {"id":"lamp_wick_lift","name":"灯芯升降齿钮","value":31,"grams":82,"size":"1x1","stack":3,"lore":"小铜轮咬着扁芯的边缘，值夜人只消转半格便能把灯焰压低。","art":"gear:brass@2,4,5,5 ruler:iron@5,2,3,7 knob:wood@7,5,3,3"},
     {"id":"points_key","name":"扳道员方孔钥","value":39,"grams":245,"size":"1x2","stack":2,"lore":"本线道岔钥匙，须亲手交班。不得留在窗台。","art":"rim:iron@2,1,6,5 rod:iron@5,5,3,6,-18 band:brass@5,8,3,2"},
     {"id":"brass_linejack","name":"话务插塞","value":35,"grams":78,"size":"1x1","stack":3,"lore":"「接井口？找底下带红圈的那排。」","art":"pin:brass@2,1,4,6,-30 tube:dark@5,5,4,5,-30 band:red@4,5,4,1"},
-    {"id":"train_sealpress","name":"货运封钳模","value":29,"grams":138,"size":"1x1","stack":3,"lore":"圆模的“往”字是反刻，压到铅封上才读得正。","art":"disk:iron@2,3,7,5 rod:iron@6,6,3,4,-22 arrow:brass@4,4,3,2"},
+    {"id":"train_sealpress","name":"货运封钳模","value":29,"grams":138,"size":"1x1","stack":3,"lore":"圆模的「往」字是反刻，压到铅封上才读得正。","art":"disk:iron@2,3,7,5 rod:iron@6,6,3,4,-22 arrow:brass@4,4,3,2"},
     {"id":"gauge_glass","name":"锅炉液位管","value":40,"grams":190,"size":"1x2","stack":2,"lore":"两道红漆之间的透明带就是安全水位，管底还粘着一层矿泉水垢。","art":"tube:glass@4,1,4,9 band:red@4,3,4,1 band:red@4,7,4,1 nut:brass@3,9,6,2"},
     {"id":"lamp_hook_bracket","name":"车厢折灯臂","value":25,"grams":175,"size":"1x1","stack":2,"lore":"铰链折回时会卡进墙座，货物堆得再高也碰不到油灯。","art":"plate:iron@2,2,3,7 lever:brass@4,5,5,3,-23 hook:iron@7,3,4,4"},
     {"id":"chain_tensioner","name":"门链花篮螺丝","value":34,"grams":254,"size":"1x2","stack":2,"lore":"中间的长孔能插进一根钉子，守备队借它把松垂的库门链绷直。","art":"loop:iron@3,2,5,7 bolt:brass@4,1,3,3 hook:iron@5,8,3,3"},

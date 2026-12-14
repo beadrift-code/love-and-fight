@@ -5,6 +5,9 @@ const Invest := preload("res://scripts/data/estate_terrace.gd")
 const ART := preload("res://assets/sprites/terrace/works.png")
 const GATE := preload("res://assets/sprites/furniture/furn_glow_lantern.png")
 var time := 0.0
+var _glimmer := 0.0
+var _check_left := 0.0
+var _lit := false
 
 
 func _ready() -> void:
@@ -14,6 +17,17 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree(): return
 	time+=delta
+	_glimmer=maxf(0,_glimmer-delta)
+	_check_left-=delta
+	if not _lit and _check_left<=0 and not AudioManager.reduce_flash:
+		_check_left=.5
+		_lit=GameState.has_guide_hint("terrace_door")
+		var point := get_global_transform_with_canvas()*Vector2(0,-48)
+		if not _lit and get_viewport_rect().grow(-32).has_point(point) and get_parent().get_parent() is HomesteadScene:
+			var street := get_parent().get_parent() as HomesteadScene
+			if street.hud.visible and Invest.IDS.any(func(id): return Invest.quote(id).ok):
+				_lit=GameState.mark_guide_hint("terrace_door")
+				_glimmer=2.2
 	queue_redraw()
 
 
@@ -38,6 +52,12 @@ func _draw() -> void:
 		draw_rect(Rect2(-22,-50,46,1),Color("#eca957"))
 		draw_rect(Rect2(-19,-53,40,3),Color("#975f37"))
 	draw_texture_rect_region(ART,Rect2(-17,y,34,34),Rect2(672,0,336,336),Color.WHITE if sky else Color("#f6dbb2"))
+	if _glimmer>0:
+		for side in [-1,1]:
+			var star := Vector2(side*22,roundf(y+12+sin(time*5)*5))
+			var glow := Color("#ffeab3",minf(1,_glimmer*2))
+			draw_rect(Rect2(star-Vector2(1,5),Vector2(2,10)),glow)
+			draw_rect(Rect2(star-Vector2(4,1),Vector2(8,2)),glow)
 	if sky:
 		for k in 5:
 			var a := time*.89+k*TAU/5

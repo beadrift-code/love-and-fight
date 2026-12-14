@@ -91,6 +91,8 @@ if __name__ == "__main__":
         [r"UI CONTROLS: 0 failures"])
     run(engine, "主菜单、暂停与设置交互通过", ["--fixed-fps", "30", "--quit-after", "600", "res://tests/system_menu_rehearsal.tscn"],
         [r"SYSTEM MENU: 0 failures"])
+    run(engine, "庄园物品保护和整页收获布局通过", ["--fixed-fps", "60", "--quit-after", "1000", "res://tests/ui_continuity.tscn"],
+        [r"UI CONTINUITY .* 0 failures"])
     run(engine, "装备、商店、工坊与搜箱交互通过", ["--quit-after", "1200", "res://tests/field_ui_rehearsal.tscn"],
         [r"FIELD UI: 0 failures"])
     run(engine, "头灯朝向与柜台整幅人像通过", ["--fixed-fps", "60", "--quit-after", "1500", "res://tests/headlamp_patron_flow.tscn"],
@@ -112,6 +114,14 @@ if __name__ == "__main__":
         [r"WEAPON BALANCE .* 70 weapons .* 0 failures"])
     run(engine, "矿内反击、装填和撤离受击反馈通过", ["--fixed-fps", "60", "--quit-after", "800", "res://tests/mine_feedback_flow.tscn"],
         [r"MINE FEEDBACK .* 0 failures"])
+    run(engine, "沉钟旧城入口、回程、警报与排水渠通过", ["--fixed-fps", "60", "--quit-after", "650", "res://tests/bell_city_flow.tscn"],
+        [r"BELL DISTRICT \| \d+ checks \| 0 failures"])
+    run(engine, "矿井视野、搜刮竞争与战利品归属通过", ["--fixed-fps", "60", "--quit-after", "16000", "res://tests/rivals_flow.tscn"],
+        [r"RIVALS \| \d+ checks \| 0 failures"])
+    run(engine, "深层盗匪协作、伏击与护送通过", ["--fixed-fps", "60", "--quit-after", "7500", "res://tests/deep_rivals_flow.tscn"],
+        [r"DEEP CREWS \| \d+ checks \| 0 failures"])
+    run(engine, "矿井生态、巢穴、异变与材料回归通过", ["--fixed-fps", "60", "--quit-after", "6500", "res://tests/mine_ecology_flow.tscn"],
+        [r"MINE ECOLOGY \| \d+ checks \| 0 failures"])
     run(engine, "招式、灯光与商人委托回归通过", ["--fixed-fps", "60", "--quit-after", "1000", "res://tests/combat_contract_flow.tscn"],
         [r"COMBAT CONTRACT FLOW .* 0 failures"])
     run(engine, "领主手记、人物故事与跨日交付通过", ["--fixed-fps", "60", "--quit-after", "2600", "res://tests/lord_journal_flow.tscn"],

@@ -35,7 +35,7 @@ const TRAIT_NOTES := {
 }
 const DURABILITY := {"light":0.85,"medium":1.0,"heavy":1.15}
 const REPAIR := {"light":0.80,"medium":1.0,"heavy":1.2}
-const RESONANCE := "两件 · 受击磨损 −5%　 三件 · 移速再 +2%"
+const RESONANCE := "两件 · 受击磨损 −5% · 三件 · 移速再 +2%"
 
 const ARMOR_TIER_LORE: Dictionary = {
 	1: "矿镇流民与老矿工缝补的粗制防具，聊胜于无。",
@@ -91,42 +91,42 @@ static func build_all() -> Dictionary:
 			"w": 3, "h": 3, "max_stack": 1, "weight": 0.9, "price": 70, "sell_value": 30,
 			"grid_cols": 4, "grid_rows": 4, "carry_bonus": 0.0,
 			"icon": "res://assets/sprites/items/ico_bag_t1.png",
-			"desc": "容量 4×4 (16格) · 负重上限 +0kg\n矿镇最常见的粗布挎包，缝线磨得发白。"
+			"desc": "容量 4×4（16 格） · 负重上限 +0 kg\n矿镇最常见的粗布挎包，缝线磨得发白。"
 		},
 		{
 			"id": "bag_delver", "name": "矿工帆布行囊", "cat": "bag", "rarity": 2, "req_rep": 1,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 1.5, "price": 160, "sell_value": 72,
 			"grid_cols": 6, "grid_rows": 5, "carry_bonus": 4.0,
 			"icon": "res://assets/sprites/items/ico_bag_t2.png",
-			"desc": "容量 6×5 (30格) · 负重上限 +4kg\n加厚蜡布底衬，背矿石也不易磨破。"
+			"desc": "容量 6×5（30 格） · 负重上限 +4 kg\n加厚蜡布底衬，背矿石也不易磨破。"
 		},
 		{
 			"id": "bag_t3_tactical", "name": "勘探员背囊", "cat": "bag", "rarity": 3, "req_rep": 1,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 2.0, "price": 310, "sell_value": 140,
 			"grid_cols": 7, "grid_rows": 5, "carry_bonus": 8.0,
 			"icon": "res://assets/sprites/items/ico_bag_t3.png",
-			"desc": "容量 7×5 (35格) · 负重上限 +8kg\n北境测绘队制式皮背囊，内侧有黄铜扣件。"
+			"desc": "容量 7×5（35 格） · 负重上限 +8 kg\n北境测绘队制式皮背囊，内侧有黄铜扣件。"
 		},
 		{
 			"id": "bag_darkmoon", "name": "灰鸦远行皮囊", "cat": "bag", "rarity": 4, "req_rep": 2,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 2.6, "price": 480, "sell_value": 220,
 			"grid_cols": 8, "grid_rows": 6, "carry_bonus": 13.0,
 			"icon": "res://assets/sprites/items/ico_bag_t4.png",
-			"desc": "容量 8×6 (48格) · 负重上限 +13kg\n露娜在袋口缝了块布条。上头写着「回家要带的」，底下只填了你的名字。"
+			"desc": "容量 8×6（48 格） · 负重上限 +13 kg\n露娜在袋口缝了块布条。上头写着「回家要带的」，底下只填了你的名字。"
 		},
 		{
 			"id": "bag_abyss_expedition", "name": "地底勘探重囊", "cat": "bag", "rarity": 5, "req_rep": 3,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 3.2, "price": 860, "sell_value": 410,
 			"grid_cols": 9, "grid_rows": 7, "carry_bonus": 19.0,
 			"icon": "res://assets/sprites/items/ico_bag_t5.png",
-			"desc": "容量 9×7 (63格) · 负重上限 +19kg\n带铁木背架的重型远征囊，专为深层搬运打造。"
+			"desc": "容量 9×7（63 格） · 负重上限 +19 kg\n带铁木背架的重型远征囊，专为深层搬运打造。"
 		},
 		{
 			"id": "bag_t6_void_pack", "name": "织影秘囊", "cat": "bag", "rarity": 6, "req_rep": 3,
 			"w": 3, "h": 3, "max_stack": 1, "weight": 2.5, "price": 1460, "sell_value": 720,
 			"grid_cols": 10, "grid_rows": 7, "carry_bonus": 28.0,
 			"icon": "res://assets/sprites/items/ico_bag_t6.png",
-			"desc": "容量 10×7 (70格) · 负重上限 +28kg\n内衬缝有微弱空间折纹的传世皮囊。"
+			"desc": "容量 10×7（70 格） · 负重上限 +28 kg\n内衬缝有微弱空间折纹的传世皮囊。"
 		},
 
 		# ==================== 6 阶随身胸带 / 弹药袋 (RIGS, T1~T6) ====================
@@ -135,42 +135,42 @@ static func build_all() -> Dictionary:
 			"w": 3, "h": 2, "max_stack": 1, "weight": 1.0, "price": 100, "sell_value": 45,
 			"grid_cols": 3, "grid_rows": 2, "reload_bonus": 0.10, "med_speed_bonus": 0.05,
 			"icon": "res://assets/sprites/items/ico_rig_t1.png",
-			"desc": "快取 3×2 (6格) · 换弹 +10% · 用药 +5%"
+			"desc": "快取 3×2（6 格） · 换弹 +10% · 用药 +5%"
 		},
 		{
 			"id": "rig_t2_bandolier", "name": "矿工多囊腰带", "cat": "rig", "rarity": 2, "req_rep": 1,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 1.4, "price": 200, "sell_value": 92,
 			"grid_cols": 4, "grid_rows": 2, "reload_bonus": 0.18, "med_speed_bonus": 0.10,
 			"icon": "res://assets/sprites/items/ico_rig_t2.png",
-			"desc": "快取 4×2 (8格) · 换弹 +18% · 用药 +10%"
+			"desc": "快取 4×2（8 格） · 换弹 +18% · 用药 +10%"
 		},
 		{
 			"id": "rig_hunter", "name": "巡夜多囊装备袋", "cat": "rig", "rarity": 3, "req_rep": 2,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 1.8, "price": 340, "sell_value": 155,
 			"grid_cols": 4, "grid_rows": 3, "reload_bonus": 0.25, "med_speed_bonus": 0.16,
 			"icon": "res://assets/sprites/items/ico_rig_t3.png",
-			"desc": "快取 4×3 (12格) · 换弹 +25% · 用药 +16%"
+			"desc": "快取 4×3（12 格） · 换弹 +25% · 用药 +16%"
 		},
 		{
 			"id": "rig_t4_commando", "name": "审判官装备袋", "cat": "rig", "rarity": 4, "req_rep": 2,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 2.1, "price": 520, "sell_value": 240,
 			"grid_cols": 5, "grid_rows": 3, "reload_bonus": 0.32, "med_speed_bonus": 0.22,
 			"icon": "res://assets/sprites/items/ico_rig_t4.png",
-			"desc": "快取 5×3 (15格) · 换弹 +32% · 用药 +22%"
+			"desc": "快取 5×3（15 格） · 换弹 +32% · 用药 +22%"
 		},
 		{
 			"id": "rig_abyss_tactical", "name": "勘探弹药装备袋", "cat": "rig", "rarity": 5, "req_rep": 3,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 2.4, "price": 760, "sell_value": 360,
 			"grid_cols": 6, "grid_rows": 3, "reload_bonus": 0.40, "med_speed_bonus": 0.28,
 			"icon": "res://assets/sprites/items/ico_rig_t5.png",
-			"desc": "快取 6×3 (18格) · 换弹 +40% · 用药 +28%"
+			"desc": "快取 6×3（18 格） · 换弹 +40% · 用药 +28%"
 		},
 		{
 			"id": "rig_t6_sovereign", "name": "封渊军械装备袋", "cat": "rig", "rarity": 6, "req_rep": 3,
 			"w": 3, "h": 2, "max_stack": 1, "weight": 2.2, "price": 1280, "sell_value": 620,
 			"grid_cols": 6, "grid_rows": 4, "reload_bonus": 0.50, "med_speed_bonus": 0.36,
 			"icon": "res://assets/sprites/items/ico_rig_t6.png",
-			"desc": "快取 6×4 (24格) · 换弹 +50% · 用药 +36%"
+			"desc": "快取 6×4（24 格） · 换弹 +50% · 用药 +36%"
 		},
 	]
 	for d in list:

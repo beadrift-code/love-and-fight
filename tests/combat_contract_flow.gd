@@ -252,6 +252,7 @@ func _field() -> void:
 	_motion(p)
 	_moves(p)
 	_contact(p)
+	_spacing(p)
 	_move_key(KEY_K,true)
 	_move_key(KEY_K,false)
 	_check(raid.pause_modal._moves.visible and get_tree().paused and p.controls_locked,"K opens and pauses the live raid")
@@ -345,6 +346,73 @@ func _motion(p: PlayerSide) -> void:
 	p._physics_process(1.0/60)
 
 
+func _spacing(p: PlayerSide) -> void:
+	var origin := p.position
+	var primary: ItemInstance = GameState.equip_slots.primary
+	var stamina := GameState.stamina
+	var previous := 0.0
+	for id in ["wpn_dag_t1_shiv","wpn_shortsword","wpn_mace_t1_club","wpn_spear_t1_pike"]:
+		GameState.equip_slots.primary = ItemInstance.create(id)
+		GameState.stamina = stamina
+		p._cancel_melee_swing()
+		p._combo_step = 0
+		var foe := CaveEnemy.spawn(p.get_parent(),p.tile_world,origin+Vector2(90,0),"skeleton")
+		p._attack_with_weapon(foe.position - Vector2(0,19))
+		var distance := 90.0 - p._approach_distance(90,true)
+		_check(distance > previous and distance < 90.0,"Increasing stopping distance for " + id)
+		previous = distance
+		foe.position.x = origin.x + distance
+		p._poll_melee_hits()
+		_check(p._melee_hit_ids.has(foe.get_instance_id()),"Hits at lunge limit for " + id)
+		foe.free()
+	p._cancel_melee_swing()
+	p._step_distance = 0
+	GameState.equip_slots.primary = primary
+	GameState.stamina = stamina
+	var front := CaveEnemy.spawn(p.get_parent(),p.tile_world,origin+Vector2(36,0),"skeleton")
+	var rear := CaveEnemy.spawn(p.get_parent(),p.tile_world,origin+Vector2(39,0),"skeleton")
+	front._act_cd = 8
+	rear._act_cd = 8
+	for i in 45:
+		front._physics_process(1.0/60)
+		rear._physics_process(1.0/60)
+	_check(rear.position.x-front.position.x >= front.hit_radius+rear.hit_radius,"Two pursuers leave room on the same side")
+	rear.free()
+	for pull in [true,false]:
+		front.position = origin + Vector2(36,0)
+		front.velocity = Vector2(-340,0)
+		p.grapple_active = true
+		p._grapple_enemy = front
+		p._grapple_pull_enemy = pull
+		p.velocity = Vector2(365,0)
+		p._update_grapple(1.0/60,false,0)
+		_check(not p.grapple_active and p.velocity.x < 50 and (not pull or front.velocity.x > -50),"Enemy hook brakes before overlap")
+	p.velocity = Vector2.ZERO
+	p._slingshot_t = 0
+	# Pin the hunter against a wall, then roll through both pursuers.
+	var wall := floori(origin.x / 16.0) - 1
+	for y in range(27,33): p.tile_world.set_tile(wall,y,TileWorld.T_STONE)
+	rear = CaveEnemy.spawn(p.get_parent(),p.tile_world,origin+Vector2(67,0),"skeleton")
+	rear._act_cd = 8
+	front.velocity = Vector2.ZERO
+	p._hitstop_t = 0
+	p._roll_cd = 0
+	GameState.stamina = GameState.get_max_stamina()
+	_move_key(KEY_D,true)
+	_check(p.try_dodge_roll(),"Roll starts in the corner")
+	for i in 18:
+		p._physics_process(1.0/60)
+		front._physics_process(1.0/60)
+		rear._physics_process(1.0/60)
+	_move_key(KEY_D,false)
+	_check(p.position.x > maxf(front.position.x,rear.position.x),"Roll escapes two pursuers at a wall")
+	for y in range(27,33): p.tile_world.set_tile(wall,y,TileWorld.T_EMPTY)
+	rear.free()
+	front.free()
+	p.switch_battlefield(p.tile_world,origin)
+	GameState.stamina = stamina
+
+
 func _contact(p: PlayerSide) -> void:
 	var origin := p.position
 	p.switch_battlefield(p.tile_world,origin)
@@ -353,10 +421,19 @@ func _contact(p: PlayerSide) -> void:
 	enemy._observer = p
 	enemy._act_cd = 8.0
 	var before := GameState.hp
-	var gap := enemy.hit_radius + 6.0
+	var gap := enemy.hit_radius + 17.0
 	for i in 55: enemy._physics_process(1.0/60)
 	_check(absf(enemy.position.x - origin.x - gap) < 0.1,"Pursuit stops within contact range without crossing the player")
-	_check(GameState.hp < before,"A touching enemy still deals contact damage")
+	_check(GameState.hp == before,"Mere contact cannot keep damaging the hunter")
+	enemy._act_cd = 0
+	for i in 12: enemy._physics_process(1.0/60)
+	_check(enemy._close_cast and before==GameState.hp,"Close swing commits before damage")
+	for i in 12: enemy._physics_process(1.0/60)
+	_check(GameState.hp < before,"A committed close swing hits once")
+	var struck := GameState.hp
+	p._invuln_timer = 0
+	for i in 35: enemy._physics_process(1.0/60)
+	_check(GameState.hp==struck,"Recovery remains safe even without player invulnerability")
 	_check(p._approach_distance(4,false) < 0.1 and p._approach_distance(-4,false) == -4,"Walking cannot crowd an enemy and retreat is free")
 	enemy.position = origin + Vector2(-2,-13)
 	enemy.velocity = Vector2(0,150)

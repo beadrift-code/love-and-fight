@@ -26,8 +26,8 @@ static func start() -> void:
 	GameState.girls_state.vivian.pact_unlocked = false
 	GameState.current_visitor_id = ""
 	GameState.active_partner_id = ""
-	GameState.equip_slots.primary = ItemInstance.create("wpn_mlock_t1_rust",1,true)
-	GameState.equip_slots.secondary = ItemInstance.create("wpn_shortsword",1,true)
+	GameState.equip_slots.primary = ItemInstance.starter("wpn_mlock_t1_rust")
+	GameState.equip_slots.secondary = ItemInstance.starter("wpn_shortsword")
 	GameState.primary_mag = {"count":2,"ammo_id":"ammo_lead"}
 	GameState.rig_inv.consume_def("ammo_bolt",30,true)
 	GameState.rig_inv.add_item_auto("ammo_lead",30)
@@ -128,13 +128,13 @@ static func dialogue() -> Array[Dictionary]:
 	var pages: Array[Dictionary] = []
 	match stage():
 		"briefing":
-			pages.append({"title":"东井的灯", "speaker":"鸦巢 · 第 1 日", "text":"薇薇安下井，已经三天了。"})
-			for words in ["领主，东井口有薇薇安留下的玫瑰。\n昨晚，旧测站的撤离闸那头还有灯亮着。",
-					"行囊里有件哑铜消声罩。带上吧，别惊动井下的东西。",
-					"贵重的小件放进随身安全箱，没撤出来也能保住。\n顺着玫瑰记号走，带她回家。"]:
-				pages.append({"title":"东井的灯", "speaker":"巴林 · 老铁匠","portrait":"res://assets/sprites/portraits/market_merchants.png",
-					"square":true,"format":"dialogue","text":words})
-			pages.back().next = "去东井" if GameState.guide_state.dismissed else "查看行囊"
+			var balin := {"title":"东井的灯","speaker":"巴林 · 老铁匠","format":"dialogue",
+				"portrait":"res://assets/sprites/portraits/market_merchants.png","square":true}
+			pages.append(balin.merged({"text":"小子，薇薇安下东井已经三天没上来，井口只留了朵玫瑰……","next":"回应"}))
+			pages.append({"title":"东井的灯","speaker":"领主","format":"dialogue","color":"#a9d4ea",
+				"portrait":"res://assets/sprites/portraits/manor_cast.png","portrait_region":Rect2(86,42,128,128),
+				"reply":true,"text":"我这就下去看看。"})
+			pages.append(balin.merged({"text":"早猜到你要去。这套家伙给你备好了，井下黑，顺着玫瑰找——务必活着带她回来。","next":"接过装备"}))
 		"reunion":
 			pages.append({"title":"门廊重逢","speaker":"薇薇安","color":"#ed99ac","format":"dialogue",
 				"portrait":ItemDB.get_girl("vivian").portrait,"text":"我就知道……你会来的。\n井下黑成那样……你真认出了我留下的玫瑰？","next":"回应"})
@@ -142,6 +142,6 @@ static func dialogue() -> Array[Dictionary]:
 				"text":"最后一朵旁边，灯还亮着。走吧，门还给你留着。","next":"继续"})
 		"tax":
 			pages.append({"title":"契约","rose":true,"speaker":"主契约生效 · 薇薇安好感 +%d" % int(GameState.guide_state.story.gain),
-				"format":"dialogue","text":"下次入井，可在空中再跳一次。\n交谈或赠礼可提升好感。数值在姓名旁。","next":"听管家汇报"})
+				"format":"dialogue","text":"下次下井，可在空中再借力一跃。\n日常交谈或赠礼，都能加深彼此羁绊。","next":"听管家汇报"})
 		_: return []
 	return pages

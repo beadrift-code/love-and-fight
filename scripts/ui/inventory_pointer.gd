@@ -18,6 +18,7 @@ var _bank: Control
 var equipment_panel: Control
 var pack_panel: Control
 var beside_window := false
+var guided_fitting := false
 var _values: Label
 var _price_box: HBoxContainer
 var _stats: ItemCardStats
@@ -92,6 +93,8 @@ func _ready() -> void:
 	dismiss()
 
 
+var discovery: Control
+
 func dismiss() -> void:
 	_tip_source = null
 	_tip_item = null
@@ -159,7 +162,7 @@ func _present(item: ItemInstance,slot: EquipmentSlot) -> void:
 		if capacity==1 and font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,9).x > width-16:
 			caption = Loc.t(_kind.text).replace(" · ","·")+" %.2fkg" % item.get_weight_kg()
 		_metadata.text = caption
-		_painting_height = 98 if data.cat in ["armor","helmet","legs","bag","rig","loot"] else 76
+		_painting_height = 98 if data.cat in ["armor","helmet","legs","bag","rig","loot","material"] else 76
 	_price_box.visible = base_value > 0
 	if base_value > 0:
 		InventorySkin.set_money_box(_price_box, base_value)
@@ -316,11 +319,19 @@ func _process(delta: float) -> void:
 		_targets.clear()
 		_drag_id = ""
 		queue_redraw()
+	if is_instance_valid(discovery) and discovery.is_visible_in_tree():
+		_card.hide()
+		_tip_item = null
+		return
 	var item: ItemInstance
 	if in_window:
 		if grid is LootContentsView and focused_item: item = grid.selected_item()
 		elif grid != null: item = grid.pointed_item()
 		elif slot != null: item = slot.item
+	# The gift and socket already have inline details. Keep both drag endpoints exposed.
+	if guided_fitting and (slot is WeaponSocketSlot or (item != null and item.def_id == "mod_brass_shroud")):
+		dismiss()
+		return
 	if not in_window or (item == null and slot == null):
 		_tip_source = null
 		_tip_item = null
@@ -357,6 +368,10 @@ func _process(delta: float) -> void:
 
 
 func _position_card(mouse: Vector2, owner_panel: Control, beside_item := false) -> void:
+	# A full trait list plus the insurance line can leave less than the normal margin.
+	if not _hero.visible and _stats.visible and _card.size.y > size.y - 6:
+		_stats.add_theme_constant_override("separation",1)
+		_card.reset_size()
 	if _hero.visible:
 		# Reserve the actual height of translated text before allocating the painting.
 		var text_height := _card.get_minimum_size().y - _hero.custom_minimum_size.y

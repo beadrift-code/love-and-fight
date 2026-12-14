@@ -113,11 +113,14 @@ func rescue() -> void:
 	await talk()
 	if not home.inv_modal.visible: await fail("no gear")
 	var inv = home.inv_modal
-	inv._slot_widgets.primary._activate()
+	if film: await frames(58)
+	if not inv._weapon_page.visible or inv._stash_box.visible: await fail("gift layout")
+	if film: await frames(45)
 	var part: ItemInstance = GameState.backpack.items.back()
 	inv._bp_view._handle_left_click(part.gx,part.gy)
 	inv._socket_widgets[0].drop_held_item()
 	await frames(8)
+	if film: await frames(50)
 	inv.close_modal()
 	await street(home.STREET.SHAFT_X,"raid_elevator")
 	for i in 200:
@@ -136,9 +139,11 @@ func rescue() -> void:
 		await frames(1)
 	if not core.searched: await fail("search")
 	var modal = raid.loot_modal
+	if film: await frames(38)
 	modal._box_view._handle_left_click(core.gx,core.gy)
 	modal._sb_view._handle_left_click(0,0)
 	await frames(10)
+	if film: await frames(44)
 	modal.close_modal()
 	await walk(raid.extractions[0].pos.x)
 	await tap(KEY_E)
@@ -146,6 +151,7 @@ func rescue() -> void:
 	await tap(KEY_E)
 	if not raid.extractions[0].active: await fail("gate")
 	await arrive()
+	if film: await frames(105)
 	home.report_modal.close_modal()
 	await talk()
 	for i in 180:

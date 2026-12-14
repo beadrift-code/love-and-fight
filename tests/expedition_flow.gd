@@ -128,7 +128,7 @@ func _search_native_find(raid: AbyssRaidScene, id: String) -> bool:
 
 
 func _fight_guard(raid: AbyssRaidScene) -> String:
-	# The first vault has a real guard and a three-tile vestibule with a solid floor.
+	# The first vault has a real guard and a solid vestibule with a ledge over any open shaft.
 	var guard: CaveEnemy
 	for node in raid.entity_layer.get_children():
 		if node is CaveEnemy and node.kind == "skeleton":

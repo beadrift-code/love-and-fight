@@ -17,6 +17,7 @@ static func run(host: Node, check: Callable) -> void:
 	_death_and_next_run(host,check)
 	_insured_overflow(check)
 	_loss_appraisal(host,check)
+	_cover_contract(check)
 	_equipment_appraisal(check)
 	_overlapping_interactions(host,check)
 	_museum_milestones(check)
@@ -290,7 +291,7 @@ static func _death_and_next_run(host: Node, check: Callable) -> void:
 	raid._on_player_died("守坛骑士")
 	var report := GameState.last_raid_report
 	var returned_part := GameState.stash.get_by_uid(parts_box.uid).case_inventory().get_by_uid(fitting.uid)
-	check.call(GameState.equip_slots.pickaxe.def_id=="pick_copper" and GameState.equip_slots.pickaxe.insured and returned_part != null and returned_part.insured,
+	check.call(GameState.equip_slots.pickaxe.def_id=="pick_copper" and GameState.equip_slots.pickaxe.insured and returned_part != null and not returned_part.insured,
 		"Defeat replaces an uninsured mithril pick with the starter pick and recovers the individually insured fitting from the lost gun")
 	check.call(gear.ok and entrance.ok and sent.ok and raid.returned and not report.extracted and report.route=="abyss" and report.entry_fee==0 and report.exit_fee==0
 		and report.finds.size()==2 and report.first_reds.is_empty() and GameState.museum_collection.is_empty(),
@@ -348,24 +349,96 @@ static func _loss_appraisal(host: Node, check: Callable) -> void:
 	var expected := gun.unit_value()-insured.unit_value()+3*int(ItemDB.get_item("ore_iron").sell_value)+3
 	var report := GameState.fail_raid_death("试验",0,0,12)
 	var kept: Dictionary = report.protected_items
-	check.call(report.lost_value==expected and report.lost_items==8 and kept.safe.ore_iron==2 and kept.insured.ore_iron==1
-		and kept.fittings[insured.def_id]==1 and kept.keys.key_dungeon_gold==1 and not kept.insured.has("wpn_shortsword"),
+	var losses: Dictionary = report.losses
+	var total := 0
+	for line: Dictionary in losses.values(): total+=int(line.value)
+	check.call(losses.size()==4 and losses[gun.def_id].qty==1 and losses[lost_mod.def_id].value==lost_mod.unit_value()
+		and losses.ammo_lead.qty==3 and losses.ore_iron.qty==3 and not losses.has(insured.def_id) and total==expected,
+		"Loss lines split fitted parts and loaded rounds without double counting insured returns")
+	check.call(report.lost_value==expected and report.lost_items==8 and kept.safe.ore_iron==2 and kept.claimed.ore_iron==1
+		and kept.fittings[insured.def_id]==1 and kept.keys.key_dungeon_gold==1 and not kept.starter.has("wpn_shortsword"),
 		"Death snapshot prices actual lost gun, attached uninsured fitting, ammo and ore, with protected stock and replacements separated")
 	var slip := RaidReportModal.new()
 	host.add_child(slip)
 	slip.open_modal()
+	var lost_grid := slip.find_child("LostGrid",true,false)
+	var kept_grid := slip.find_child("KeptGrid",true,false)
+	check.call(lost_grid!=null and lost_grid.get_child_count()==4 and kept_grid!=null and kept_grid.get_child_count()==3,
+		"One cell per distinct item, including ore on both sides")
 	check.call(slip._total.text==GameState.format_money(0) and slip._stamp.modulate.a==0,"Live loss receipt begins with the number alone")
 	slip._reveal.custom_step(0.92)
 	check.call(slip._stamp.modulate.a==0 and slip._total.text==GameState.format_money(expected),"Loss amount settles before verdict is visible")
 	slip._reveal.custom_step(0.55)
 	check.call(slip._stamp.modulate.a==1 and not GameState.pending_return_chime,"Loss verdict lands once")
-	check.call(SaveSystem.load_game() and GameState.last_raid_report.lost_value==expected and GameState.last_raid_report.protected_items==JSON.parse_string(JSON.stringify(kept)),
+	check.call(SaveSystem.load_game() and GameState.last_raid_report.lost_value==expected and GameState.last_raid_report.protected_items==JSON.parse_string(JSON.stringify(kept))
+		and GameState.last_raid_report.losses==JSON.parse_string(JSON.stringify(losses)),
 		"Death valuations and kept manifest survive save/load")
 	slip.open_modal()
 	check.call(slip._reveal==null and slip._total.text==GameState.format_money(expected) and slip._stamp.modulate.a==1,"Reviewing the saved loss receipt shows final values immediately")
 	slip.free()
 	var next := GameState.fail_raid_death("试验",0,0,0)
-	check.call(next.lost_items==0 and next.lost_value==0,"Returning with protected equipment alone records zero actual loss")
+	check.call(next.lost_items==1 and next.losses.ore_iron.qty==1 and next.protected_items.safe.ore_iron==2,"A prior payout expires, while safe storage remains protected")
+
+
+static func _cover_contract(check: Callable) -> void:
+	GameState.reset_new_game()
+	GameState.prologue_seen=true
+	GameState.gold=10000
+	GameState.rig_inv.clear()
+	GameState.backpack.clear()
+	GameState.safe_box.clear()
+	var gun := ItemInstance.create("wpn_mlock_t5_dragoon")
+	GameState.equip_slots.primary=gun
+	var bare := GameState.get_insure_all_cost()
+	var part := ItemInstance.create("mod_brass_shroud")
+	gun.sockets.muzzle=part.to_dict()
+	var quote := GameState.Cover.quote(GameState.equip_slots)
+	var cash := GameState.gold
+	var before := GameState.to_save_dict()
+	var forecast := GameState.Cover.new().resolve(false,true,false)
+	check.call(bare==quote.gear_cost and quote.part_cost>0 and forecast.losses.has(part.def_id) and not forecast.losses.has(gun.def_id)
+		and GameState.to_save_dict()==before,"Quote separates the attachment and does not consume or modify gear")
+	gun.sockets.muzzle=ItemInstance.create(part.def_id).to_dict()
+	check.call(not GameState.buy_cover(quote,false,true).ok and GameState.gold==cash,"An identical replacement cannot use a stale policy quote")
+	gun.sockets.muzzle=part.to_dict()
+	check.call(GameState.insure_all_equipped().ok and not gun.sockets.muzzle.insured and gun.insured
+		and GameState.gold==cash-bare,"Gear-only policy leaves a mounted part uninsured")
+	GameState.begin_deployment("shallow",4321)
+	GameState.complete_raid_extraction("竖井闸门",0,0,5)
+	check.call(SaveSystem.load_game() and GameState.equip_slots.primary.insured,"Successful extraction and reload do not consume coverage")
+	GameState.begin_deployment("shallow",4322)
+	GameState.primary_mag={"count":3,"ammo_id":"ammo_lead"}
+	GameState.rig_inv.add_item_auto("ammo_lead",2,true)
+	GameState.backpack.add_item_auto("pot_heal",1,true)
+	var spare := ItemInstance.create("mod_rotary_mag",1,true)
+	GameState.safe_box.try_place_instance_auto(spare)
+	var preview := GameState.Cover.new().resolve()
+	var report := GameState.fail_raid_death("试验",0,0,5)
+	check.call(report.losses==preview.losses and report.protected_items==preview.protected_items and report.losses.ammo_lead.qty==5
+		and report.losses.pot_heal.qty==1 and report.losses[part.def_id].qty==1 and GameState.primary_mag.count==0,
+		"Death matches the forecast, losing carried and loaded ammo, supplies and uncovered parts")
+	check.call(report.claims==1 and GameState.equip_slots.primary.uid==gun.uid and GameState.equip_slots.primary.sockets.is_empty()
+		and not GameState.equip_slots.primary.insured and GameState.safe_box.get_by_uid(spare.uid).insured,
+		"One payout preserves the physical weapon, never spending safe-box coverage")
+	GameState.begin_deployment("shallow",4323)
+	var again := GameState.fail_raid_death("试验",0,0,5)
+	check.call(again.losses.has(gun.def_id) and again.claims==0 and GameState.equip_slots.primary.starter_cover
+		and GameState.equip_slots.armor.starter_cover,"Second loss without renewal drops the weapon and keeps starter protection")
+	var copy := ItemInstance.create("arm_hunter_coat",1,true)
+	GameState.equip_slots.armor=copy
+	check.call(SaveSystem.save_game() and SaveSystem.load_game() and not GameState.equip_slots.armor.starter_cover,
+		"A purchased copy never inherits starter cover by its definition")
+	GameState.reset_new_game()
+	GameState.equip_slots.armor.cost_basis=100
+	var duplicate := ItemInstance.create("arm_hunter_coat",1,true)
+	GameState.stash.try_place_instance_auto(duplicate)
+	var legacy := GameState.to_save_dict()
+	legacy.erase("cover_version")
+	for slot: Variant in legacy.equip_slots.values():
+		if slot!=null: slot.erase("starter_cover")
+	GameState.load_save_dict(legacy)
+	check.call(GameState.equip_slots.armor.starter_cover and not GameState.stash.get_by_uid(duplicate.uid).starter_cover,
+		"Legacy repairs do not transfer the starter policy to a newer identical item")
 
 
 static func _equipment_appraisal(check: Callable) -> void:

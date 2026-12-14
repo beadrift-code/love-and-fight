@@ -552,7 +552,7 @@ func _on_invite_settle() -> void:
 		_refresh_view("「%s」（%s）" % [NarrativeDB.get_girl_line(girl_id, "settle"), str(res.get("msg", ""))])
 	else:
 		current_expr = 3
-		_refresh_view("「客房还差一点条件：%s」" % str(res.get("msg", "")))
+		_refresh_view("客房尚未备妥：%s" % str(res.get("msg", "")))
 
 
 func _activate_pact() -> Dictionary:

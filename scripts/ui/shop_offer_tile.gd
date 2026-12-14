@@ -20,6 +20,7 @@ func setup(data: Dictionary) -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = str(offer.name)
 	accessibility_name = "%s，%s" % [offer.name, GameState.format_money(int(offer.price))]
+	if offer.type=="insure": accessibility_name=tooltip_text
 	if offer.get("locked",false) and offer.has("unlock"):
 		tooltip_text += "\n需 " + str(offer.unlock)
 		accessibility_name += "，需 " + str(offer.unlock)
@@ -74,8 +75,8 @@ func _draw() -> void:
 		draw_string(InventorySkin.MENU_FONT,at+Vector2(67,31),Loc.t(offer.name),HORIZONTAL_ALIGNMENT_LEFT,162,12,GearUI.GOLD if selected else GearUI.WHITE)
 		if offer.price>0:
 			InventorySkin.draw_money(self,at+Vector2(233,21),offer.price,9,false,offer.price>GameState.gold,98)
-		elif offer.type!="relief":
-			InventorySkin.draw_icon(self,InventorySkin.symbol("armor" if offer.type=="repair" else "safe"),Rect2(at+Vector2(233,18),Vector2(18,18)),false,GearUI.MINT,1.5)
+		elif offer.type=="repair":
+			InventorySkin.draw_icon(self,InventorySkin.symbol("armor"),Rect2(at+Vector2(233,18),Vector2(18,18)),false,GearUI.MINT,1.5)
 		if selected: draw_rect(Rect2(1,2,2,size.y-4),GearUI.GOLD)
 		if is_hovered() or has_focus(): InventorySkin.corners(self,rect.grow(-2),GearUI.GOLD)
 		return

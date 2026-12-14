@@ -61,7 +61,7 @@ static func summary(parent: Control) -> void:
 		var hint := Desk.label(net,status,Chrome.MINT if gap==0 else Desk.BRASS)
 		if EstateBusiness.next_tax_day()>=120 and arrears==0:
 			hint.mouse_filter=Control.MOUSE_FILTER_PASS
-			hint.tooltip_text="从第四季起，运货不再抵税。底税为 17 金。应税收益超过 40 金时，超出部分的一半计入底税，底税最多 85 金。累进税另算。"
+			hint.tooltip_text="第四季起不再运货抵税，底税 17\ued01。\n应税收益超 40\ued01 部分按半计入底税（上限 85\ued01），累进税另算。"
 
 
 static func details(parent: Control) -> void:
@@ -73,7 +73,7 @@ static func details(parent: Control) -> void:
 	toggle.icon=InventorySkin.symbol("scale")
 	parent.move_child(toggle,entries.get_index())
 	if EstateBusiness.next_tax_day()>=120 and not GameState.seen_ending:
-		var detail := Desk.label(entries,"从第四季起，运货不再抵税。底税为 17 金。应税收益超过 40 金时，超出部分的一半计入底税，底税最多 85 金。累进税另算。",Desk.QUIET)
+		var detail := Desk.label(entries,"第四季起不再运货抵税，底税 17\ued01。\n应税收益超 40\ued01 部分按半计入底税（上限 85\ued01），累进税另算。",Desk.QUIET)
 		detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for category: String in accounts:
 		var amount := int(accounts[category])

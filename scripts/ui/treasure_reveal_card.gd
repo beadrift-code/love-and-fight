@@ -12,6 +12,7 @@ const GILT := Color("#ffda97")
 const FIELD := Color("#492a39")
 const OXBLOOD := Color("#8c354e")
 
+var _uid := 0
 var item_id := ""
 var elapsed := 0.0
 var _panel_anchor: Control
@@ -43,6 +44,7 @@ func reveal(item: ItemInstance, panel: Control = null, source := Vector2.INF) ->
 	if data.get("cat") != "loot" or (data.get("rarity") != 6 and not FirstDay.reserved(item)): return
 	item.treasure_revealed = true
 	GameState.discover_item(item.def_id)
+	_uid = item.uid
 	item_id = item.def_id
 	_data = data
 	accessibility_name = "发现珍宝 · %s · %s · %d×%d 格" % [data.name,GameState.format_money(data.sell_value),data.w,data.h]
@@ -55,6 +57,10 @@ func reveal(item: ItemInstance, panel: Control = null, source := Vector2.INF) ->
 	set_process(true)
 	queue_redraw()
 	AudioManager.play_sfx("sfx_treasure", -4.0, 0.03)
+
+
+func dropped(item: ItemInstance) -> void:
+	if visible and item.uid==_uid: dismiss()
 
 
 func dismiss_from(panel: Control) -> void:
@@ -126,6 +132,28 @@ func _draw() -> void:
 	for y in int(_data.h):
 		for x in int(_data.w):
 			draw_rect(Rect2(132 - (int(_data.w)-x)*4, 168 - int(_data.h)*2 + y*4, 3, 3), InventorySkin.SILVER)
+
+
+	# Track this instance, not just another copy of the same collectible.
+	var state := custody()
+	var color := InventorySkin.SAFE if state in ["safe","freight"] else (GILT if state=="bag" else InventorySkin.SILVER)
+	var plate := Rect2(68,181,18,17)
+	draw_rect(plate,InventorySkin.INK)
+	InventorySkin.corners(self,plate,color)
+	draw_texture_rect(InventorySkin.symbol("stash" if state=="freight" else state),Rect2(70,182,14,14),false,color)
+	if state=="freight":
+		draw_rect(Rect2(79,192,9,7),InventorySkin.INK)
+		draw_polyline(PackedVector2Array([Vector2(80,195),Vector2(82,197),Vector2(86,193)]),color,2)
+
+
+func custody() -> String:
+	if GameState.safe_box.get_by_uid(_uid)!=null: return "safe"
+	if GameState.backpack.get_by_uid(_uid)!=null or GameState.rig_inv.get_by_uid(_uid)!=null: return "bag"
+	var receipt := GameState.raid_shipment
+	if int(receipt.get("uid",-1))==_uid: return "freight"
+	for prior in receipt.get("earlier",[]):
+		if int(prior.get("uid",-1))==_uid: return "freight"
+	return "stash"
 
 
 func _draw_trail(from: Vector2, to: Vector2) -> void:

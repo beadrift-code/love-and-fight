@@ -5,7 +5,7 @@ func present(book: Dictionary) -> void:
 	_begin("灰鸦拍卖行 · 收盘报告",int(book.day))
 	var estimate := int(book.estimate) if int(book.valued_lots)==book.rows.size() else -1
 	_headline("本场拍品总估值",estimate,book.verdict,false,"未完整留档")
-	_result_line("本场净利",_signed(book.profit) if book.complete else "缺录","成交 %d　流拍 %d" % [book.sold,book.rows.size()-int(book.sold)])
+	_result_line("实际到账",_signed(book.cash) if book.complete else "缺录","成交 %d　流拍 %d" % [book.sold,book.rows.size()-int(book.sold)])
 	var table := GridContainer.new()
 	table.columns = 5
 	table.add_theme_constant_override("h_separation",8)

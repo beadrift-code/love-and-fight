@@ -79,8 +79,7 @@ func _draw() -> void:
 			InventorySkin.draw_item(self,item.def_id,frame)
 		InventorySkin.condition_bar(self,box,item)
 		if item.insured:
-			draw_rect(Rect2(size.x-6,size.y-10,3,3),InventorySkin.SAFE)
-			draw_rect(Rect2(size.x-5,size.y-7,1,1),InventorySkin.SAFE)
+			draw_texture_rect(InventorySkin.symbol("safe"),Rect2(size.x-12,1,11,11),false,InventorySkin.SAFE if item.starter_cover else InventorySkin.GOLD)
 	if hovered:
 		var highlight := InventorySkin.GOLD
 		if not TarkovGridView.drag_state.is_empty():

@@ -604,6 +604,8 @@ func _draw_additive_glows() -> void:
 		for y in range(ry0, ry1 + 1):
 			for x in range(rx0, rx1 + 1):
 				var tid: int = tile_world.get_tile(x, y)
+				if tile_world.sight!=null and tid in [TileWorld.T_TORCH,TileWorld.T_LANTERN,TileWorld.T_ORE_MITHRIL,TileWorld.T_ORE_BLOODSTONE,TileWorld.T_FUNGAL_ROCK]:
+					if not tile_world.sight.surveys(tile_world,tile_world.world_to_tile(tile_world.sight.observer),Vector2i(x,y)): continue
 				if tid == TileWorld.T_TORCH:
 					var ph_t: float = float((x * 37 + y * 17) % 100) * 0.1
 					var f_t: float = 1.0 + (sin(_time * 7.2 + ph_t) * 0.55 + sin(_time * 15.1 + ph_t) * 0.45) * 0.11
@@ -640,14 +642,15 @@ func _draw_active_lights() -> void:
 			var flame := rig.get_lamp_origin(true)
 			_draw_bloom(_active_light_layer, flame, Vector2.ONE * 58.0 * flk_p, Color(1.0, 0.66, 0.26, 0.30 * flk_p))
 			_draw_bloom(_active_light_layer, flame, Vector2.ONE * 18.0, Color(1.0, 0.92, 0.66, 0.34 * flk_p))
-		var strength := rig.headlamp_strength()
+		var lamp_on := tile_world==null or tile_world.sight==null or tile_world.sight.lamp
+		var strength := rig.headlamp_strength() if lamp_on else 0.0
 		if strength > 0.0:
 			var lens := rig.get_lamp_origin(false)
 			var halo := Vector2.ONE * (36.0 + strength * 28.0)
 			_draw_bloom(_active_light_layer, lens, halo, Color(0.92, 0.80, 0.62, (0.15 + strength * 0.14) * flk_p))
 			_draw_miner_beam_cone(lens, rig.headlamp_direction(), TileWorld.beam_length(strength), TileWorld.BEAM_HALF_ANGLE,
 				Color(0.98, 0.86, 0.64, 0.16 + strength * 0.14))
-		elif not holding_torch:
+		elif lamp_on and not holding_torch:
 			var vision_bonus := GameState.get_helmet_light_bonus()
 			if vision_bonus > 0.05:
 				var halo := Vector2.ONE * (36.0 + vision_bonus * 28.0)
