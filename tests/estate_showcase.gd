@@ -67,7 +67,6 @@ func _ready() -> void:
 	var shop := home.gatehouse_modal
 	shop.open_modal()
 	await _hold(0.6)
-	shop._activate()
 	await _hold(3.4)
 	await _shot("listening")
 	shop._toggle_lens()

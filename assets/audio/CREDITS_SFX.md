@@ -169,3 +169,17 @@ SFX 总线在 100 Hz 和 320 Hz 分别提升 2.4 dB 和 2 dB，配合并行压�
 - **拉弓上弦、短弓、重型战长弓、哥特重弩与箭矢命中**（`sfx_draw_string`、`sfx_string_ready`、`sfx_brace`、`sfx_wpn_shortbow`、`sfx_bow_loose`、`sfx_wpn_longbow`、`sfx_crossbow`、`sfx_hit_arrow`）：Freesound CC0 `saturdaysoundguy · Arrow Loose (394185)`、`matthewHoldenSound · OWI_Bow string thwang (542559)` / `OWI_Bow String 2 (542517)`、`EminYILDIRIM · Bow Loading (536067)` / `Bow Impact (536066)`、`MadPanCake · Loading a Ballista (660765)`、`spookymodem · Crossbow Shot (249810)`、`LeMudCrab · Crossbow Shot (163453)`、`cyoung510 · arrow_.hits_target (521242)`，以及 OpenGameArt `Ogrebane` CC0 `Bow.wav`。
 - **护甲擦挂、格挡、破甲、重击碎甲、锻钢弹反、闪避翻滚与蓄力就绪**（`sfx_armor_graze`、`sfx_armor_block`、`sfx_armor_break`、`sfx_heavy_shatter`、`sfx_parry`、`sfx_parry_perfect`、`sfx_dodge`、`sfx_weapon_ready`）：Freesound CC0 `velcronator · Sword Impact (733887)`、`Nox_Sound · Foley_Object_Toolbox_Metal_Drop (556648)` / `Foley_Clothes_Jacket_Whoosh (495390)`、`JohnBuhr · Sword_Clash 7 (326868)`、`Amaiguri · SwordClash (518992)`、`Christopherderp · Swords Clash High Quality #3 (364531)`。
 - **地牢石地/庄园木地皮革靴步与落地**（`sfx_step_01..04`、`sfx_step_wood_01..02`、`sfx_land_light`、`sfx_land_heavy`；跳跃对标《泰拉瑞亚》采用无声轻盈起跳）：Freesound CC0 专业拟音工作室 `Nox_Sound` 实录 `Footsteps_Boots_Gritty_Ground (530589)`、`Footsteps_Mountain_Boots_Rock_Jump_Sequence (558477)`、`Footsteps_Wood_Walk_Mono (543685)`（64–67 ms 微瞬态精裁，清脆干爽、零纸盒敲击感）。
+
+## 拍卖大厅
+
+`amb_auction_hall.ogg` 使用 CHallSmith 在 Freesound 发布的 [USC Busy Reception Hall, Distant Walla](https://freesound.org/people/CHallSmith/sounds/870659/)与 brunoboselli 的 [Generic Interior Walla](https://freesound.org/people/brunoboselli/sounds/757318/)，两者均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。远景用大厅录音的两个不同段落，第二层稍降调并交换声道。近景加入交谈，削弱低频震动和语音高频，交叉淡化为 27 秒立体声循环。仅在拍卖行打开时播放，跟随环境声总线。
+
+`sfx_sold.wav` 与 `sfx_unsold.wav` 使用 Stefan021 的 [Wooden Gavel Hits](https://freesound.org/people/Stefan021/sounds/798872/) 和 Moulaythami 的 [Judge Hammer Courtroom](https://freesound.org/people/Moulaythami/sounds/735101/)，均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。从不同单击中截取木槌和响板，分频叠加，稍微降调并加入左右墙面反射。成交重音在 122 毫秒处，流拍采用收短的暗音。
+
+## 回收小屋揭晓
+
+用 `python3 tools/render_gatehouse.py` 重建四条原创合成音，沿用项目的 `render_signals.py`，无外部采样。双珍先响一声上扬的金属颤音（counter_glint），第二件出现时叠入双钟与散币（counter_twins）。压价翻盘用由低到高的硬币弹跳（counter_flip），大亏用低沉木响与逐渐停下的碎响（counter_loss）。四条均随界面音量调节。
+
+## 拍卖厅竞价与落槌
+
+运行 `python3 tools/render_auction.py` 重建六条原创合成音。争抢（auction_rush）用三记递进的敲桌声，追价（auction_wait）用两次闷响，接价（auction_answer）用上扬的短钟。撤标（auction_break）用撕裂与坠落声，无人应价（auction_empty）用空厅低鸣，高价成交（auction_gilt）用和弦与散币。落槌录音仍由游戏单独播放，合成层未使用外部采样。

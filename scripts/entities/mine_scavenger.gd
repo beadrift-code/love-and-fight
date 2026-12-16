@@ -212,7 +212,7 @@ func _sight(hero: PlayerSide) -> CharacterBody2D:
 	var truce: bool=plan.get("garrison",false) and director.raid.city.permits(plan)
 	if hero!=null and hero.tile_world==world and not truce:
 		var tile := world.world_to_tile(hero.position)
-		var reach := radius * world.sight.signature
+		var reach := radius * world.sight.exposure(world,hero.global_position-Vector2(0,16))
 		if _sound_left>0: reach = maxf(195,reach)
 		if commander: reach=maxf(310,reach)
 		if plan.has("perch") and absf(body.position.y-hero.position.y)<=272:
@@ -302,7 +302,7 @@ func step(dt: float, hero: PlayerSide) -> void:
 			_consider_salvage(dt)
 			_errand(dt)
 	if plan.done or body.hp<=0: return
-	if _climbing: body.move_and_slide()
+	if _climbing: body.move_in_mine()
 	else: body._slide_with_wall_slam(dt)
 	if body.hp<=0: return
 	var dx := body.position.x - _last_x
@@ -319,7 +319,7 @@ func step(dt: float, hero: PlayerSide) -> void:
 	if squad!=null and role==Role.BRIGAND:
 		var bracing := action in [Action.WATCH,Action.INVESTIGATE] or (action==Action.FIGHT and _settle<=0 and _recover<.28)
 		_guard(bracing and not hurt and _wind<=0 and _guard_cd<=0 and body.is_on_floor() and body.armor_dur>0)
-	rig.update_rig(dt,state,_face,angle,false,body._hurt_flash>0,absf(dx))
+	rig.update_rig(dt,state,_face,angle,false,body._hurt_flash>0,dx)
 	if _line.is_finite(): rig.grip_hook(true,_line)
 	_edge.queue_redraw()
 	_warning.queue_redraw()
@@ -492,6 +492,7 @@ func _release() -> void:
 		shot.crew = body.crew
 		shot.shooter = body
 		shot.flight = Projectile.Flight.BOLT
+		AtmosphereEngine.flash(body.get_parent(),muzzle,Color(.72,.53,.31,.48),38,.09)
 		shot.hit_cause = title
 		shot.attack_rank = body.combat_rank()
 		AudioManager.play_sfx_at("sfx_crossbow",muzzle,-5,.04,435)
@@ -506,6 +507,7 @@ func _release() -> void:
 	if not is_instance_valid(_enemy) or _enemy.is_queued_for_deletion(): return
 	var now := _enemy.position-Vector2(0,13)
 	if origin.distance_to(now)>44 or origin.direction_to(now).dot(dir)<.4 or world.first_wall(origin,now)!=TileWorld.NO_WALL: return
+	AtmosphereEngine.flash(body.get_parent(),now,Color(.96,.62,.29,.68),63,.12)
 	var force := Vector2(_face*130,-68)
 	if _enemy is PlayerSide:
 		_enemy.take_ballistic_damage(body.contact_dmg,9.0,body.attack_pen,force,title,body)
@@ -690,7 +692,14 @@ func _follow(goal: Vector2, dt: float, speed: float) -> void:
 		next = _path[0]
 	var delta := next-body.position
 	var tile := body.tile_world.world_to_tile(body.position-Vector2(0,9))
-	if absf(delta.y)>7 and absf(delta.x)<8 and body.tile_world.get_tile(tile.x,tile.y)==TileWorld.T_ROPE:
+	var on_rope := body.tile_world.get_tile(tile.x,tile.y)==TileWorld.T_ROPE
+	# A diagonal graph edge from a rope to a shelf still needs vertical
+	# clearance. Rise to its lip before stepping sideways and letting go.
+	if on_rope and delta.y < -1.0 and absf(delta.x)>=8 and absf(delta.x)<=24 and not body.is_on_floor():
+		body.velocity = Vector2(0,-68)
+		_climbing = true
+		return
+	if on_rope and absf(delta.y)>7 and absf(delta.x)<8:
 		body.velocity = Vector2(delta.x*9,signf(delta.y)*68)
 		_climbing = true
 		return
@@ -731,6 +740,16 @@ func fall() -> void:
 	AudioManager.play_sfx_at("sfx_pack",body.position,-4,.04,350)
 	Fx.play_vfx(body.get_parent(),"poof",body.position-Vector2(0,15),.40)
 
+func _lamp_anchor() -> Vector2:
+	return rig._body_art.position.round()+Vector2(-_face*10,0)
+
+func patrol_pose() -> Vector4:
+	var at := _edge.to_global(_lamp_anchor()).snapped(Vector2(2,2))
+	var chest := body.global_position-Vector2(0,17)
+	if body.tile_world.first_wall(chest,at)!=TileWorld.NO_WALL: at = chest
+	var aim := Vector2(_face,.045+.12*sin(_clock*1.9+body.crew)).angle()
+	return Vector4(at.x,at.y,snappedf(aim,.025),snappedf(1.-.58*_shaded,.05))
+
 func _draw_details() -> void:
 	if not body.visible: return
 	var anchor := rig._body_art.position.round()-Vector2(0,5)
@@ -759,7 +778,7 @@ func _draw_details() -> void:
 		_edge.draw_rect(Rect2(point,Vector2(3,5)),dye.darkened(.36))
 		_edge.draw_rect(Rect2(point,Vector2(3,2)),dye)
 	_edge.draw_rect(Rect2(anchor-Vector2(6,2),Vector2(13,4)),dye)
-	var lamp := anchor+Vector2(-_face*10,5)
+	var lamp := _lamp_anchor()
 	var glow := (.82+sin(_clock*8.0)*.1)*(1.0-.58*_shaded)
 	_edge.draw_texture_rect(_glow,Rect2(lamp-Vector2(13,13),Vector2(26,26)),false,Color(1,.47,.09,glow))
 	_edge.draw_rect(Rect2(lamp-Vector2(2,2),Vector2(4,5)),Color("ffe196"))
@@ -799,11 +818,3 @@ func _draw_warning() -> void:
 		for side in [-1,1]:
 			var tip := beacon+Vector2(side*(7+roundf((.46-_call)*17)),0)
 			_warning.draw_rect(Rect2(tip,Vector2(3,2)),Color(1,.81,.48,flash))
-	if _wind>0:
-		var at := to_local(rig.get_muzzle_global_pos()) if _shooting else rig._body_art.position.round()+Vector2(_face*13,-8)
-		if _rush:
-			var end := to_local(_mark)+Vector2(0,12)
-			_warning.draw_texture_rect(_glow,Rect2(end-Vector2(18,6),Vector2(36,12)),false,Color(1,.07,.04,.82))
-		var size := 12.0 + 13*(1-smoothstep(0,.4,_wind))
-		_warning.draw_texture_rect(_glow,Rect2(at-Vector2.ONE*size,Vector2.ONE*size*2),false,Color(1,.09,.09,.92))
-		_warning.draw_rect(Rect2(at-Vector2(2,2),Vector2(4,4)),Color("ffb2a7"))

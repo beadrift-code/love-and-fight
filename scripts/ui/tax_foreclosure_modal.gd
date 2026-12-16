@@ -5,6 +5,7 @@ const Desk := preload("res://scripts/ui/estate_desk.gd")
 
 var _summary: Label
 var _retry: Button
+var _menu: Button
 var _notice: Label
 
 
@@ -27,7 +28,7 @@ func _ready() -> void:
 	InventorySkin.rule(paper)
 	var actions := InventorySkin.row(paper, 8)
 	_retry = Desk.button(actions, "重试本税季", _retry_season, true)
-	Desk.button(actions, "返回主菜单", func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
+	_menu = Desk.button(actions, "返回主菜单", func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
 	_notice = Desk.label(paper, "", Desk.RED)
 	_notice.hide()
 
@@ -43,7 +44,7 @@ func open_modal() -> void:
 	_notice.hide()
 	_retry.disabled = retry_day == 0
 	show()
-	if not _retry.disabled: _retry.grab_focus()
+	(_menu if _retry.disabled else _retry).grab_focus()
 
 
 func _retry_season() -> void:

@@ -41,7 +41,15 @@ const BOSS_RED_REWARDS := {
 	"mini_crimson_duke": "relic_painting",
 	"boss_warden": "relic_heart_of_moon",
 }
-const BOSS_REPEAT_RED_CHANCE := 0.02
+const BOSS_REPEAT_RED_CHANCE := 0.12
+# Repeat hunts have regional spoils even when the signature relic misses.
+# Every pool is separate from terrain generation and regular chest rolls.
+const TROPHY_POOLS := {
+	"mini_spider_queen":["find_lens_grinding_jig","find_clinic_microscope","find_travelling_surgery"],
+	"mini_fungal_colossus":["find_frost_decanter","find_gilt_prayer_hands","find_orchard_tongs"],
+	"mini_crimson_duke":["find_ducal_tasting_chain","find_exile_crown","find_frostcellar_egg","find_raventown_sky_globe"],
+	"boss_warden":["find_eclipse_monstrance","find_starbound_psalter","find_saints_beeswax_hand","find_ice_courier_baton"]
+}
 const BOSS_GATES := {
 	"mini_spider_queen": [Vector2i(36, 45), preload("res://scenes/world/boss_arenas/spider_queen.tscn"), "蛛丝巢穴", Color("#e5afe6")],
 	"mini_fungal_colossus": [Vector2i(118, 81), preload("res://scenes/world/boss_arenas/fungal_colossus.tscn"), "菌核温床", Color("#96f4c2")],
@@ -110,6 +118,8 @@ var _pulse_left := 0.0
 var _pulse_flash := 0.0
 var _cargo_check := 0.0
 const LEAVE_PACK_HOLD := 0.55
+const RISK_HOLD := 0.36
+var _risk_hold := {}
 var _vent_hold_id := ""
 var _vent_hold_device := -1
 var _vent_hold_elapsed := 0.0
@@ -119,6 +129,8 @@ var _exit_interrupt_left := 0.0
 var biome_layout: Dictionary = {}
 var underground_camp: Dictionary = {}
 var generated_pois: Array[String] = []
+const Galleries := preload("res://scripts/world/mine_galleries.gd")
+var _growth: Node2D
 
 # 当前正在撬锁交互的目标（上锁容器或上锁铁门）
 var _active_lock_target: Dictionary = {}
@@ -148,7 +160,6 @@ var _camp_greeted: bool = false
 var _miasma_warn_stage: int = 0
 
 var _mine_space: Node2D
-var _at_distance: ShaderMaterial
 var _vista: ShaderMaterial
 var _fringe: ShaderMaterial
 var _mine_world: TileWorld
@@ -236,11 +247,23 @@ func _ready() -> void:
 		_set_depth_light(landing_tile().y - SURFACE_Y)
 		if DisplayServer.get_name()!="headless":
 			_vista = _depth_pass("DistantGalleries",-4,preload("res://scripts/effects/mine_depth.gdshader"))
-			_vista.set_shader_parameter("ruins",preload("res://assets/sprites/backgrounds/subterranean.png"))
+			Galleries.bind(_vista)
+			_vista.set_shader_parameter("drift",Vector2(posmod(raid_seed,97)-48,posmod(raid_seed,31)-15))
+			_vista.set_shader_parameter("reverse",bool(raid_seed & 4))
+			Galleries.bind(tile_world._light_sprite.material as ShaderMaterial)
+			var rock := ShaderMaterial.new()
+			rock.shader = preload("res://scripts/effects/mine_rock.gdshader")
+			tile_world.bind_effect_terrain(rock)
+			rock.set_shader_parameter("transitions",Vector2(CAVERN_Y,ABYSS_Y)*TileWorld.TILE_SIZE)
+			rock.set_shader_parameter("offset",float(posmod(raid_seed,997)))
+			tile_world.fg_layer.material = rock
+			_vista.set_shader_parameter("caverns",preload("res://assets/sprites/backgrounds/living_caverns.png"))
 			_vista.set_shader_parameter("transitions",Vector2(CAVERN_Y,ABYSS_Y)*TileWorld.TILE_SIZE)
-			_at_distance = _depth_pass("BeyondTheLamp",19,preload("res://scripts/effects/mine_distance.gdshader"))
-			_at_distance.set_shader_parameter("ruins",preload("res://assets/sprites/backgrounds/subterranean.png"))
-			_at_distance.set_shader_parameter("transitions",Vector2(CAVERN_Y,ABYSS_Y)*TileWorld.TILE_SIZE)
+			var stone := _depth_pass("BeyondTheLamp",19,preload("res://scripts/effects/mine_distance.gdshader"))
+			stone.set_shader_parameter("offset",float(posmod(raid_seed,997)))
+			tile_world.sight.strata = stone
+			tile_world.liquids.bind_reflections(stone)
+			stone.set_shader_parameter("transitions",Vector2(CAVERN_Y,ABYSS_Y)*TileWorld.TILE_SIZE)
 			_fringe = _depth_pass("HangingRoots",19,preload("res://scripts/effects/mine_fringe.gdshader"))
 
 	atmosphere = AtmosphereEngine.attach(self, "mine", tile_world, player, cam, float(SURFACE_Y * 16))
@@ -365,7 +388,7 @@ func _setup_cave_backdrop_and_darkness() -> void:
 
 
 func _set_depth_light(depth: int) -> void:
-	_night_sky.modulate.a = 1.0 - smoothstep(0, 24, depth)
+	_night_sky.modulate.a = 1.0 - smoothstep(0, 12, depth)
 	# Keep CanvasModulate neutral white so TileWorld's Terraria RGB lightmap drives true darkness & torchlight!
 	_ambient.color = Color.WHITE
 
@@ -497,6 +520,7 @@ func generate_underground(seed_val: int) -> void:
 		city.free()
 		city=null
 	if City.opens(seed_val): city=City.new()
+	if is_instance_valid(_growth): _growth.free()
 	tile_world.setup_world(MAP_W+(City.WIDTH if city!=null else 0), MAP_H, true, true, true)
 	for node: Node in _gate_segments.values() + _cave_details.values(): node.queue_free()
 	for barrel in _barrels:
@@ -631,6 +655,8 @@ func generate_underground(seed_val: int) -> void:
 		rift_xs.append(132 + rng.randi_range(-3, 2))
 	for rx in rift_xs:
 		_carve_vertical_rift(rng, rx, 28, 146)
+	Galleries.plan(tile_world,seed_val)
+	generated_pois.append_array(Galleries.NAMES)
 
 	# 2c. 6 类随机地标大房间模板 (POI Set-Pieces) + 隐藏富矿晶洞 + 中层黑市快递营地！
 	_build_poi_miner_camp(rng, 22 + rng.randi_range(0, 14), 24 + rng.randi_range(0, 6))
@@ -798,6 +824,10 @@ func generate_underground(seed_val: int) -> void:
 		tile_world.set_tile(landing.x + 2, landing.y - 3, TileWorld.T_LANTERN)
 	_connect_journal_gate()
 	_populate_rich_containers_and_enemies(rng)
+	for site in chests + dart_traps + extractions + blessing_altars:
+		Galleries.reserve(tile_world,site.pos)
+	for barrel in _barrels: Galleries.reserve(tile_world,barrel.position)
+	Galleries.excavate(tile_world)
 	_place_cave_details(seed_val)
 	_place_boss_gates()
 	# Some shafts are stamped after the trap roll. Discard conflicts without
@@ -830,7 +860,14 @@ func generate_underground(seed_val: int) -> void:
 	if city!=null:
 		_mine_space.add_child(city)
 		city.build(self)
+	var fluid := preload("res://scripts/world/mine_liquids.gd").new()
+	fluid.install(tile_world)
+	preload("res://scripts/world/mine_springs.gd").fill(self,fluid,seed_val)
 	tile_world.finish_generation()
+	fluid.present()
+	var growth := preload("res://scripts/world/mine_canopy.gd").new()
+	_growth = growth
+	growth.install(tile_world,seed_val,CAVERN_Y,ABYSS_Y)
 
 
 # A marked hunt reopens the old access gallery. Leave other entrances, locked
@@ -1290,13 +1327,21 @@ func _carve_winding_tunnel(rng: RandomNumberGenerator, x0: int, y0: int, x1: int
 		var t: float = float(i) / float(steps)
 		var cx: int = int(lerpf(float(x0), float(x1), t) + sin(t * PI * 3.0) * 2.5)
 		var cy: int = int(lerpf(float(y0), float(y1), t))
-		for dy in range(-rad, rad + 1):
-			for dx in range(-rad, rad + 1):
-				if dx * dx + dy * dy <= rad * rad + 1:
+		# Scallop one shoulder of the excavation without narrowing its route.
+		var swell := posmod(hash(Vector3i(cx/5,cy/6,raid_seed)),4)
+		var extra := 1 if swell>0 else 0
+		for dy in range(-rad-extra, rad+extra+1):
+			for dx in range(-rad-extra, rad+extra+1):
+				var side := dy if abs(x1-x0)>abs(y1-y0) else dx
+				var radius := rad+extra if (side<0)==(swell==1) else rad
+				if dx * dx + dy * dy <= radius * radius + 1:
 					var tx: int = cx + dx
 					var ty: int = cy + dy
 					if tile_world.in_bounds(tx, ty) and tile_world.get_tile(tx, ty) != TileWorld.T_BEDROCK:
-						tile_world.set_tile(tx, ty, TileWorld.T_EMPTY)
+						if dx*dx+dy*dy<=rad*rad+1:
+							tile_world.set_tile(tx,ty,TileWorld.T_EMPTY)
+						elif tile_world.is_solid(tx,ty):
+							tile_world.natural_cuts[Vector2i(tx,ty)] = TileWorld.T_EMPTY
 		if i % 16 == 8:
 			rng.randf()  # Preserve deterministic seed layout without placing free tunnel torches!
 
@@ -2056,6 +2101,8 @@ func _reading_in_danger() -> bool:
 
 func _show_incoming(direction: Vector2) -> void:
 	if not _reading_in_danger(): return
+	# The item still belongs to the original container. Free B for an immediate exit.
+	if TarkovGridView.drag_state.has("pad_grid"): TarkovGridView.cancel_drag_restore()
 	_flash_time = 0.68
 	_flash_direction = direction
 	_field_treasure.dismiss()
@@ -2255,26 +2302,37 @@ func _on_enemy_killed(kind: String, pos: Vector2) -> void:
 			_spawn_loot_bag(loot_at,bag,"怪物遗囊")
 			if rivals!=null and _arena==null: rivals.mark_salvage(chests.back(),0)
 		return
-	var cinv := GridInventory.new(6, 4)
-	var luck := 1.0 + GameState.get_loot_luck_bonus()
+	var depth := _arena.depth if _arena!=null else _depth_tier_for_ty(tile_world.world_to_tile(pos).y)
+	var spoils := _boss_spoils(kind,crng,depth,1.0+GameState.get_loot_luck_bonus())
+	_spawn_loot_bag(loot_at,spoils,"首领遗匣")
+
+
+func _boss_spoils(kind: String, crng: RandomNumberGenerator, depth: int, luck: float) -> GridInventory:
+	var cinv := GridInventory.new(6,4)
+	var repeat := GameState.discovered_mobs.has(kind)
 	if kind == "mini_spider_queen":
 		cinv.stock_loot("key_dungeon_gold", 1)
 		cinv.stock_loot("gift_silk_amber", 2)
-		if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+		if crng.randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 	elif kind == "mini_fungal_colossus":
 		cinv.stock_loot("key_crimson_red", 1)
 		cinv.stock_loot("relic_idol", 1)
-		if randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+		if crng.randf() < 0.10 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 	elif kind == "mini_crimson_duke":
 		cinv.stock_loot("key_crimson_red", 1)
-		if randf() < 0.12 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+		if crng.randf() < 0.12 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
 	elif kind == "boss_warden":
 		cinv.stock_loot("relic_abyss_core", 1)
-		if randf() < 0.18 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
-	_stock_enemy_equipment(cinv,crng,kind,pos)
+		if crng.randf() < 0.18 * luck: cinv.stock_loot(_pick_weighted_accessory(crng), 1)
+	_stock_boss_equipment(cinv,crng,kind,depth)
 	var red := _roll_boss_red(kind,crng,luck)
 	if not red.is_empty(): cinv.stock_loot(red)
-	_spawn_loot_bag(loot_at,cinv,"首领遗匣")
+	if repeat:
+		var pool: Array = TROPHY_POOLS[kind].duplicate()
+		var draws := 3 if kind=="mini_crimson_duke" else (2 if kind=="boss_warden" else 1)
+		for draw in draws:
+			cinv.stock_loot(pool.pop_at(crng.randi_range(0,pool.size()-1)))
+	return cinv
 
 
 # Single table per 100,000 kills, independent of luck and blood moon.
@@ -2293,10 +2351,14 @@ static func _mob_drop(roll: int, depth: int) -> int:
 
 func _stock_enemy_equipment(bag: GridInventory, rng: RandomNumberGenerator, kind: String, pos: Vector2) -> bool:
 	if kind not in CaveEnemy.BOSS_KINDS: return false
+	var depth := _arena.depth if _arena != null else _depth_tier_for_ty(tile_world.world_to_tile(pos).y)
+	return _stock_boss_equipment(bag,rng,kind,depth)
+
+
+func _stock_boss_equipment(bag: GridInventory, rng: RandomNumberGenerator, kind: String, depth: int) -> bool:
 	var boss := kind == "boss_warden"
 	var chance := 0.30 if boss else 0.15
 	if rng.randf()>=chance: return false
-	var depth := _arena.depth if _arena != null else _depth_tier_for_ty(tile_world.world_to_tile(pos).y)
 	var low := 4 if boss else maxi(1,depth-1)
 	var high := 6 if boss else mini(5,depth+2)
 	var gear_id := ItemDB.pick_random_weapon_by_tier(rng,low,high) if rng.randf()<0.55 else _pick_random_from(rng,ItemDB.get_armors_by_tier(low,high))
@@ -2355,6 +2417,8 @@ func _leave_backpack(pos: Vector2) -> void:
 	GameState.backpack = GridInventory.new(6, 5)
 	if carrier != null:
 		GameState.equip_slots.bag = null
+		if carrier.insured:
+			GameState.vent_carriers.append({"pile":bag,"uid":carrier.uid})
 		var span := carrier.get_base_size()
 		bag.resize_grid(maxi(bag.cols, mini(span.x, span.y)), bag.rows)
 		while not bag.try_place_instance_auto(carrier):
@@ -2367,6 +2431,7 @@ func _on_item_dropped(inst: ItemInstance) -> void:
 	if inst != null and player != null:
 		_field_treasure.dropped(inst)
 		var drop := WorldDrop.spawn(entity_layer, tile_world, player.global_position + Vector2(player.facing * 14.0, -14.0), inst.def_id, inst.count, inst)
+		if drop != null: drop.discarded = not FirstDay.reserved(inst)
 		if FirstDay.reserved(inst): _core_drop = drop
 
 
@@ -2441,18 +2506,27 @@ func _on_hud_menu_requested() -> void:
 func _sync_locks() -> void:
 	var sorting_items := inv_modal.visible or loot_modal.visible or camp_modal.visible or _trading() or (pause_modal != null and pause_modal.visible)
 	var reading_map := map_overlay != null and map_overlay.full_map_open
+	if sorting_items or reading_map or _arena_switching or pause_modal.visible: _risk_hold.clear()
 	if (sorting_items or reading_map or _arena_switching) and not _vent_hold_id.is_empty(): _cancel_vent_hold()
 	if map_overlay != null: map_overlay.visible = not sorting_items and _arena == null
-	if hud != null: hud.set_field_controls_visible(not sorting_items and not reading_map and not _arena_switching,inv_modal.visible)
+	var danger := _danger_quiet > 0 or (_arena != null and not _arena.cleared)
+	loot_modal.danger=danger
+	if hud != null: hud.set_field_controls_visible(not sorting_items and not reading_map and not _arena_switching,inv_modal.visible,danger)
 	if player != null:
 		player.controls_locked = sorting_items or reading_map or _arena_switching
 	if story_banner != null:
 		story_banner.visible = not sorting_items and not reading_map and not _arena_switching
-		story_banner.defer_routine(_danger_quiet>0 or (_arena!=null and not _arena.cleared)
+		story_banner.defer_routine(danger
 			or (_field_treasure!=null and _field_treasure.visible) or (hud!=null and hud.exit_meter.visible))
 	if guide_tracker != null:
 		var boarding := hud != null and hud.exit_meter.visible
-		guide_tracker.set_suppressed(sorting_items or reading_map or _arena != null or _arena_switching or boarding)
+		guide_tracker.set_suppressed(sorting_items or reading_map or _arena != null or _arena_switching or boarding
+			or (danger and not guide_tracker.guiding_exit())
+			or (city!=null and city.inside and not guide_tracker.guiding_exit())
+			or (not _rescue_chest.is_empty() and not extractions.is_empty() and player!=null
+				and player.global_position.distance_to(extractions[0].pos)<=RESCUE_REACH))
+		guide_tracker.align_below_status(hud.mine_hint_top())
+		hud.stack_mine_hints(guide_tracker.hint_bottom())
 	if _arena != null:
 		if not _arena.cleared and _field_treasure.visible: _field_treasure.dismiss()
 		_arena.combat_hud.visible = not sorting_items and not _arena_switching
@@ -2478,11 +2552,11 @@ func _process(delta: float) -> void:
 	if _arena_switching: return
 	_update_lead_pin()
 
-	raid_time_left -= delta
+	if FirstDay.stage() != "rescue": raid_time_left -= delta
 	_check_raid_narrative_beats()
 	_update_cargo_pulse(delta)
 	_update_raid_audio()
-	if raid_time_left <= 0.0:
+	if raid_time_left <= 0.0 and FirstDay.stage() != "rescue":
 		_miasma_tick += delta
 		if _miasma_tick >= 1.2:
 			_miasma_tick = 0.0
@@ -2490,6 +2564,10 @@ func _process(delta: float) -> void:
 
 	if _arena != null:
 		hud.raid_time_left = raid_time_left
+		if BOSS_GATES.has(_arena.boss_kind):
+			var arena_depth := maxi(1, int(BOSS_GATES[_arena.boss_kind][0].y) - SURFACE_Y)
+			hud.raid_depth_m = arena_depth
+			hud.raid_depth_tier = _depth_tier_for_ty(arena_depth + SURFACE_Y)
 		_update_terraria_cave_lighting()
 		_update_extractions_and_prompts(delta)
 		ui_overlay.queue_redraw()
@@ -2533,8 +2611,11 @@ func _process(delta: float) -> void:
 			dart.poison_seconds = 12.0
 	if hud != null:
 		hud.raid_time_left = raid_time_left
-		hud.raid_depth_m = cur_depth
-		hud.raid_depth_tier = _depth_tier_for_ty(cur_depth + SURFACE_Y)
+		var display_depth := cur_depth
+		if is_instance_valid(_arena) and BOSS_GATES.has(_arena.boss_kind):
+			display_depth = maxi(1, int(BOSS_GATES[_arena.boss_kind][0].y) - SURFACE_Y)
+		hud.raid_depth_m = display_depth
+		hud.raid_depth_tier = _depth_tier_for_ty(display_depth + SURFACE_Y)
 
 	if city!=null: city.tick()
 	if ecology!=null: ecology.tick(delta)
@@ -2558,22 +2639,25 @@ func _update_terraria_cave_lighting() -> void:
 	if _vista!=null and _arena==null:
 		var center := cam.get_screen_center_position().round()
 		_vista.set_shader_parameter("center",center)
-		_at_distance.set_shader_parameter("center",center)
-		_at_distance.set_shader_parameter("hero",chest.round())
 		_fringe.set_shader_parameter("center",center)
 		_fringe.set_shader_parameter("hero",chest.round())
 		_fringe.set_shader_parameter("half_view",cam.get_viewport_rect().size/cam.zoom*.5)
 	var p_tile: Vector2i = tile_world.world_to_tile(chest)
 	var cam_tile: Vector2i = tile_world.world_to_tile(cam.get_screen_center_position()) if cam != null else p_tile
 	var h_bonus := GameState.get_helmet_light_bonus()
-	var p_rgb := Color(0.29 + h_bonus * 0.98, 0.29 + h_bonus * 0.90, 0.33 + h_bonus * 0.72)
+	# A lens emits forward. Only passive night vision and accessory effects
+	# add omnidirectional light.
+	var focused := player.rig.headlamp_strength() if player.rig!=null else 0.
+	var ambient := maxf(0.,h_bonus-focused) if tile_world.sight!=null else h_bonus
+	var p_rgb := Color(.98,.90,.72)*ambient
+	if tile_world.sight==null: p_rgb += Color(.25,.26,.31)
 	var lens := chest
 	var beam_direction := Vector2.RIGHT
 	var strength := 0.0
 	var torch_tile := TileWorld.NO_WALL
 	if player.rig != null:
 		var rig := player.rig
-		strength = rig.headlamp_strength()
+		strength = focused
 		if strength > 0.0:
 			var origin := rig.get_lamp_origin(false)
 			if EnemyAttackPattern.clear_segment(tile_world, chest, origin): lens = origin
@@ -2584,13 +2668,17 @@ func _update_terraria_cave_lighting() -> void:
 	if tile_world.sight != null:
 		if not tile_world.sight.lamp:
 			strength = 0
-			p_rgb = Color(.22,.22,.27)
+			p_rgb = Color.BLACK
 		tile_world.sight.update(tile_world,chest,h_bonus,torch_tile!=TileWorld.NO_WALL)
 	tile_world.set_personal_lights(torch_tile, lens, beam_direction, strength)
 	if _arena != null: _arena.light_actor()
 	tile_world.update_terraria_lighting(cam_tile, p_tile, p_rgb, SURFACE_Y)
 	if player.rig != null:
-		player.rig.adapt_to_torchlight(tile_world.get_tile_light_rgb(p_tile.x, p_tile.y))
+		# Keep both hands above the multiply pass only in the free mine.
+		# Arenas and the prologue retain their authored layer order.
+		var separate := tile_world.sight!=null
+		player.rig.z_index = tile_world._light_sprite.z_index+2 if separate else ARENA_LAYERS.HUNTER_Z
+		player.rig.adapt_to_torchlight(tile_world.get_tile_light_rgb(p_tile.x,p_tile.y),separate)
 	if atmosphere != null:
 		atmosphere.active_biome = _arena.biome if _arena != null else get_biome_at(p_tile.x, p_tile.y)
 
@@ -2823,7 +2911,8 @@ func _nearby_interaction(at: Vector2) -> Dictionary:
 		if chest.cat == "corpse" and chest.container.items.is_empty(): continue
 		if MineContainerCatalog.is_concealed(tile_world, chest): continue
 		var kind := "cellar" if chest.get("cellar",false) and chest.locked else "chest"
-		_consider_interaction(best,at,chest.pos,36,kind,chest)
+		var hit := Vector2(chest.pos.x,clampf(at.y,chest.pos.y-14,chest.pos.y))
+		_consider_interaction(best,at,hit,36,kind,chest)
 	for altar in blessing_altars:
 		if not altar.used: _consider_interaction(best,at,altar.pos,38,"blessing",altar)
 	return best
@@ -2875,6 +2964,41 @@ func _interaction_hint(target: Dictionary, speed_mult: float) -> String:
 	return ""
 
 
+func _in_action() -> bool:
+	return player._melee_phase != PlayerSide.MeleePhase.NONE or player.roll_timer>0 or player.reload_timer>0 or player._charge_hold_t>0 or player._action_cd>0
+
+
+func _costly(target: Dictionary) -> bool:
+	match target.kind:
+		"door","red_door","blessing","cellar": return true
+		"chest": return target.data.get("locked",false)
+		"exit": return target.data.kind in ["paid_cart","abyss_altar"]
+	return false
+
+
+func _request_interaction(device := -1) -> void:
+	if not _risk_hold.is_empty(): return
+	var target := _nearby_interaction(player.global_position+Vector2(0,-14))
+	if _in_action() and _costly(target):
+		_risk_hold = {"device":device,"kind":target.kind,"data":target.data,"elapsed":0.0}
+		return
+	_try_interact_in_raid(device)
+
+
+func _advance_risk_hold(target: Dictionary, delta: float) -> bool:
+	if _risk_hold.is_empty(): return false
+	var device := int(_risk_hold.device)
+	var held := Input.is_key_pressed(KEY_E) if device<0 else Input.is_joy_button_pressed(device,JOY_BUTTON_A)
+	if not held or player.controls_locked or target.kind!=_risk_hold.kind or not is_same(target.data,_risk_hold.data) or not _costly(target):
+		_risk_hold.clear()
+		return false
+	_risk_hold.elapsed += delta
+	if _risk_hold.elapsed < RISK_HOLD: return false
+	_risk_hold.clear()
+	_try_interact_in_raid(device)
+	return true
+
+
 func _update_extractions_and_prompts(delta: float) -> void:
 	var ppos := player.global_position + Vector2(0,-14)
 	_exit_interrupt_left = maxf(0.0,_exit_interrupt_left-delta)
@@ -2888,7 +3012,15 @@ func _update_extractions_and_prompts(delta: float) -> void:
 		_power_switch.frame = 1 if _power_left > 0.0 else 0
 	var target := _nearby_interaction(ppos)
 	var prompt := ""
-	if player._melee_phase == PlayerSide.MeleePhase.NONE and player.roll_timer <= 0 and player.reload_timer <= 0:
+	if _advance_risk_hold(target,delta): return
+	if not _risk_hold.is_empty() or (_in_action() and _costly(target)):
+		var detail := Loc.t(_interaction_hint(target,speed_mult))
+		for prefix: String in ["E  ", "E ", "A  ", "A "]:
+			if detail.begins_with(prefix):
+				detail = detail.trim_prefix(prefix)
+				break
+		prompt = "E  " + Loc.t("按住确认") + " · " + detail
+	elif not _in_action():
 		prompt = _interaction_hint(target,speed_mult)
 	hud.journal_in_reach = not prompt.is_empty() and target.kind in ["chest","boss_gate"] and target.data.pos == hud.journal_site
 	if _exit_interrupt_left > 0.0: prompt = _exit_interrupt
@@ -2963,7 +3095,7 @@ func _update_extractions_and_prompts(delta: float) -> void:
 			hud.exit_meter.track(boarding,boarding.pos-ppos,_exit_speed(boarding,speed_mult),returning,_red_at_risk,_pulse_flash)
 		hud.context_prompt = "" if player.controls_locked or not boarding.is_empty() else UiFeedback.interaction_hint(prompt)
 		hud.context_bag = not hud.context_prompt.is_empty() and "按住卸包" in prompt
-		hud.context_hold = _vent_hold_elapsed / LEAVE_PACK_HOLD if hud.context_bag else 0.0
+		hud.context_hold = _vent_hold_elapsed / LEAVE_PACK_HOLD if hud.context_bag else float(_risk_hold.get("elapsed",0))/RISK_HOLD
 
 	if not _rescue_chest.is_empty():
 		_update_rescue_target()
@@ -3073,7 +3205,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_hud_menu_requested()
 			get_viewport().set_input_as_handled()
 		elif not map_overlay.full_map_open and event.button_index == JOY_BUTTON_A:
-			_try_interact_in_raid(event.device)
+			_request_interaction(event.device)
 			get_viewport().set_input_as_handled()
 		elif not map_overlay.full_map_open and event.button_index == JOY_BUTTON_Y:
 			inv_modal.open_modal(false)
@@ -3110,7 +3242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_E and not map_overlay.full_map_open:
 			var vp4: Viewport = get_viewport()
 			if vp4 != null: vp4.set_input_as_handled()
-			_try_interact_in_raid()
+			_request_interaction()
 
 
 func pull_puzzle_pillar(pv: Dictionary, pillar_idx: int) -> bool:

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "鸦巢侧视主角。保留原有帽、脸、躯干及装备色系。肩甲亮缘在上方，护腕窄金属边，手指遮住握柄。向右为正向，左向只镜像一次。",
+  "assets": [
+    {
+      "id": "hunter_arms",
+      "role": "地面持握、跑动与常规近战的独立手臂及指节",
+      "path": "assets/sprites/characters/hunter_arms.png",
+      "technical": {
+        "dimensions": "96x80",
+        "cell": "16x16",
+        "rows": ["hunter", "heavy", "light", "unarmored", "utility"],
+        "columns": ["upper_arm", "bracer", "shoulder", "grip", "support", "draw"],
+        "frames": 30,
+        "anchor": "Sleeves (2,7.5) to (13,7.5), shoulder (8,8), grip (7.5,8)",
+        "alpha": true,
+        "filtering": "nearest",
+        "mipmaps": false,
+        "collision": false,
+        "max_colors": 51
+      },
+      "source": {
+        "kind": "original-pixel-patterns",
+        "url_or_tool": "tools/paint_hunter_arms.gd",
+        "creator": "Codex",
+        "created_at": "2026-12-16",
+        "license": "Original for this project. No third-party artwork.",
+        "regenerate": "godot --headless --script tools/paint_hunter_arms.gd"
+      },
+      "verification": {
+        "technical_checks_passed": true,
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "colors": 43,
+        "scene": "res://tests/hunter_motion_flow.tscn"
+      }
+    }
+  ]
+}

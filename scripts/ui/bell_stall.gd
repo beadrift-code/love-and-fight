@@ -95,6 +95,8 @@ func choose(id: String) -> void:
 	title.text=Loc.t(ItemDB.get_item(id).name)
 	detail.text=Loc.t(GOODS[id][1])
 	var reason := blocked()
+	var bag := destination()
+	confirm.icon=InventorySkin.symbol("rig" if bag==GameState.rig_inv else ("sealed" if bag==GameState.keychain else "bag")) if bag!=null else null
 	confirm.disabled=not reason.is_empty()
 	after_title.visible=reason.is_empty()
 	remaining.visible=reason.is_empty()
@@ -112,6 +114,7 @@ func buy() -> void:
 	item.cost_basis=price
 	if not destination().try_place_instance_auto(item): return
 	GameState.raid_run_buffs.get_or_add("city_buys",{})[selected]=price
+	EstateBusiness.ledger(-price,"旧城摊位",false)
 	GameState.add_gold(-price)
-	AudioManager.play_sfx("sfx_pack")
+	UiFeedback.result(confirm,true,"sfx_pack")
 	choose(selected)

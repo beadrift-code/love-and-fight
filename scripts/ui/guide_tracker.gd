@@ -216,11 +216,12 @@ func _build_ui() -> void:
 	# 左上角极简单行契约目标条（严格避开顶部热键栏 0..38px）
 	_bar_panel = PanelContainer.new()
 	_bar_panel.position = Vector2(8.0, 42.0)
-	_bar_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bar_panel.add_theme_stylebox_override("panel", _make_box_style(0.84))
 	_root.add_child(_bar_panel)
 
 	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_theme_constant_override("separation", 5)
 	_bar_panel.add_child(hb)
 
@@ -312,6 +313,16 @@ func _refresh() -> void:
 	_resize_title()
 	if _expanded and not folded: _rebuild_list()
 	_sync_visibility()
+
+
+func align_below_status(top: int) -> void:
+	if _bar_panel.position.y==top: return
+	_bar_panel.position.y=top
+	_position_list()
+
+
+func hint_bottom() -> int:
+	return ceili(_bar_panel.get_global_rect().end.y)+3 if _bar_panel.is_visible_in_tree() else 42
 
 
 func _position_list() -> void:

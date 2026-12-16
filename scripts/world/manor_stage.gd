@@ -6,11 +6,12 @@ const WALL_HEIGHT := Vector2(0,75)
 const GRID := preload("res://scripts/data/manor_projection.json")
 const FURNITURE := preload("res://assets/sprites/furniture/manor_isometric.png")
 static var half_tile := Vector2(GRID.data.tile_width, GRID.data.tile_height) * 0.5
-const AXIAL := preload("res://assets/sprites/characters/manor_axial.png")
-const SIDE_SEATS := preload("res://assets/sprites/characters/manor_side_seats.png")
+const HEADS := preload("res://assets/sprites/characters/hall_heads.png")
+const BODIES := preload("res://assets/sprites/characters/hall_bodies.png")
+const BOOTS := preload("res://assets/sprites/characters/hall_boots.png")
+const PACKS := preload("res://assets/sprites/characters/hall_packs.png")
+const GUESTS := preload("res://assets/sprites/characters/hall_guests.png")
 const SEAT_FRONTS := preload("res://assets/sprites/furniture/manor_seat_fronts.png")
-# Hip registration in each 50 × 54 seated cel, measured on the pelvis.
-const HIP := [Vector2(18,41),Vector2(18,41),Vector2(21,41),Vector2(18,43),Vector2(18,41),Vector2(19,42)]
 const ORIGIN := Vector2(320,99)
 var active_room := true
 var room := 0
@@ -35,6 +36,7 @@ var ghost: Dictionary = {}
 var ghost_ok := false
 var ghost_children: Array[Dictionary] = []
 var carried: Array[int] = []
+var highlight: Dictionary = {}
 var art: Dictionary = {}
 var hit_mask: BitMap
 var wall: Texture2D
@@ -47,6 +49,7 @@ static func ground(screen: Vector2) -> Vector2:
 	return Vector2(v.x+v.y,v.y-v.x)*0.5
 
 func load_room(index: int) -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	room = index
 	actor = Vector2(8.5,8.5)
 	seated = {}
@@ -341,6 +344,18 @@ func _badge(anchor: Vector2, left: bool, id: String, lit: bool, lamps: int) -> v
 func draw_piece(p: Dictionary, items: Array[Dictionary], tint := Color.WHITE) -> void:
 	var rect := furniture_rect(p,items)
 	var tex := texture_for(p.furn_id,int(p.get("turn",0)))
+	if active_room and not edit and p == highlight:
+		var rim := outline(Layout.bounds(p).grow(.09))
+		draw_polyline(rim,Color("#452633"),3)
+		draw_polyline(rim,Color("#ffdc8e"),1)
+		var tip := Vector2(rect.get_center().x,rect.position.y-5+roundf(sin(time*4))).round()
+		for i in 4:
+			draw_rect(Rect2(tip+Vector2(i-4,i-3),Vector2(9-2*i,1)),Color("#ffdf94"))
+		tint = Color(1.16,1.12,1.04)
+	if active_room and not edit and seated.is_empty() and Layout.STATIONS.has(p.furn_id):
+		var feet := project(actor)
+		if feet.y < project(Layout.point(p)).y and rect.has_point(feet-Vector2(0,19)):
+			tint.a = .42
 	draw_texture_rect(tex,rect,false,tint)
 	if tint==Color.WHITE and ItemDB.get_furniture(p.furn_id).get("commission",false):
 		var center := rect.get_center()
@@ -357,68 +372,89 @@ func draw_piece(p: Dictionary, items: Array[Dictionary], tint := Color.WHITE) ->
 			else:
 				draw_rect(Rect2(at,Vector2(1,3 if frost else 1)),Color(ink,sin(PI*phase)))
 	if p.furn_id == Layout.GALLERY:
-		for slot in gallery_slots(p): draw_texture_rect(slot.texture,slot.rect,false,tint)
+		for slot in gallery_slots(p,true):
+			# Brass settings keep the empty rack distinct from a staircase.
+			var at: Vector2 = slot.anchor
+			draw_rect(Rect2(at-Vector2(4,1),Vector2(8,2)),Color("#492134")*tint)
+			draw_rect(Rect2(at-Vector2(3,2),Vector2(6,1)),Color("#dfa755")*tint)
+			if slot.has("texture"): draw_texture_rect(slot.texture,slot.rect,false,tint)
 
-func gallery_slots(p: Dictionary) -> Array[Dictionary]:
+func gallery_slots(p: Dictionary, include_empty := false) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var ids := EstateCollection.exhibit_ids()
 	var turn := int(p.get("turn",0))
 	for i in ids.size():
 		var id: String = ids[i]
-		if not GameState.displayed_trophies.has(id): continue
-		var tex := InventorySkin.item_preview(id)
 		var tier := floori(i/4.0)
 		# Use a fifth position only on the top tier, keeping all original aura positions stable.
 		tier = mini(2,tier)
 		var columns := 5.0 if tier==2 else 4.0
 		var offset := Vector2(((i-tier*4+0.5)/columns-0.5)*3.0,(0.5-(tier+0.5)/3.0)*1.25)
 		var feet := project(Layout.point(p)+Layout.rotate_offset(offset,turn))-Vector2(0,11+tier*11)
+		if not GameState.displayed_trophies.has(id):
+			if include_empty: result.append({"anchor":feet.round()})
+			continue
+		var tex := InventorySkin.item_preview(id)
 		var dims := tex.get_size()*(10.0/maxf(tex.get_width(),tex.get_height()))
-		result.append({"id":id,"texture":tex,"rect":Rect2((feet-Vector2(dims.x/2,dims.y)).round(),dims.round())})
+		result.append({"anchor":feet.round(),"id":id,"texture":tex,"rect":Rect2((feet-Vector2(dims.x/2,dims.y)).round(),dims.round())})
 	return result
+
+# 0 south, 1 south-east, 2 east, 3 north-east, 4 north. Mirror only the
+# finished stack so all layers share a baseline, even during a turn.
+const VIEW := [2,1,0,1,2,3,4,3]
+const CEL := Vector2(64,60)
+
+static func _outfit_row(slot: String) -> int:
+	var item: ItemInstance = GameState.equip_slots.get(slot)
+	if item == null: return 0
+	var d := ItemDB.get_item(item.def_id)
+	if d.has("guild_row"): return 13 + int(d.guild_row)
+	if d.has("wear_row"): return 1 + int(d.wear_row)
+	if slot in ["bag","rig"]: return clampi(int(d.get("rarity",1)),1,6)
+	return 0
+
+
+func _layer(sheet: Texture2D, col: int, row: int, anchor: Vector2) -> void:
+	draw_texture_rect_region(sheet,Rect2(-anchor,CEL),Rect2(Vector2(col,row)*CEL,CEL))
+
+
+func _cast(id: int, view: int, phase: int, sitting: bool) -> void:
+	var col := (30 if view==1 else 31) if sitting else view*6+phase
+	var anchor := Vector2(32,40 if sitting else 56)
+	if id>0:
+		_layer(GUESTS,col,id-1,anchor)
+		return
+	var upper := anchor + Vector2(0,1 if phase in [2,4] else 0)
+	var bag := _outfit_row("bag")
+	var rig := _outfit_row("rig")
+	var show_pack := bag>0 and not sitting
+	if show_pack and view<=2: _layer(PACKS,view,bag-1,upper)
+	_layer(BOOTS,col,_outfit_row("legs"),anchor)
+	_layer(BODIES,col,_outfit_row("armor"),anchor)
+	if rig>0 and view<3: _layer(PACKS,view,5+rig,upper)
+	if show_pack and view>=3: _layer(PACKS,view,bag-1,upper)
+	_layer(HEADS,view,_outfit_row("helmet"),upper)
+
 
 func draw_person(who: String, feet: Vector2, direction: Vector2, pose: int, walk: float) -> void:
 	var id := PEOPLE.find(who)
-	if id < 0: return
+	if id<0: return
 	var sector := posmod(roundi(direction.angle()/(PI/4)),8)
-	var sheet := preload("res://assets/sprites/characters/manor_people.png")
-	var row := id
-	var col := 0
-	var flip := sector in [3,4,5]
-	var phase := int(walk)%4
-	var north := sector in [5,6,7]
-	match sector:
-		0,4:
-			sheet = SIDE_SEATS
-			col = phase%2 if walk>0 else 0
-		2,6:
-			sheet = AXIAL
-			col = (2 if north else 0) + (phase%2 if walk>0 else 0)
-			flip = walk>0 and phase==3
-		_:
-			col = int(north)
-			if walk>0 and id<=1:
-				sheet = preload("res://assets/sprites/characters/manor_walk.png")
-				row = id*2+int(north)
-				col = phase
-			elif walk>0:
-				sheet = preload("res://assets/sprites/characters/manor_resident_walk.png")
-				row = id-2
-				col = 2*int(north)+int(walk*0.7)%2
-			elif pose==3 and not north: col = 3
-	draw_set_transform(feet.round(),0,Vector2(-1 if flip else 1,1))
-	draw_texture_rect_region(sheet,Rect2(-25,-54,50,54),Rect2(col*50,row*54,50,54))
-	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	var phase := 1+int(walk)%4 if walk>0 else (5 if pose==3 else 0)
+	draw_set_transform(feet.round(),0,Vector2(-1 if sector in [3,4,5] else 1,1))
+	_cast(id,VIEW[sector],phase,false)
+	draw_set_transform(Vector2.ZERO)
+
 
 func draw_seated(who: String, chair: Dictionary, ground_point: Vector2) -> void:
-	var row := PEOPLE.find(who)
+	var id := PEOPLE.find(who)
+	if id<0: return
 	var direction := seat_direction(chair)
 	var spec: Dictionary = Layout.VIEWS.data[chair.furn_id]
 	var socket := ground_point-Vector2(0,float(spec.seat_height))
 	draw_set_transform(socket.round(),0,Vector2(signf(direction.x),1))
-	var column := 3 if direction.y<0 else 2
-	draw_texture_rect_region(SIDE_SEATS,Rect2(-HIP[row],Vector2(50,54)),Rect2(column*50,row*54,50,54))
-	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	_cast(id,3 if direction.y<0 else 1,0,true)
+	draw_set_transform(Vector2.ZERO)
 	var rect := furniture_rect(chair,Layout.pieces(room))
 	var turn := posmod(int(chair.get("turn",0)),4)
 	var section := Rect2(Vector2(128*turn,spec.overlay_y),rect.size)

@@ -54,9 +54,10 @@ func mount(host: Control) -> void:
 	rule(host,Rect2(484,13,1,22))
 	for i in 2:
 		var x := 303+92*i
+		mark(host,InventorySkin.symbol("coin" if i==0 else "sealed"),Rect2(x+2,10,11,11))
 		var caption := InventorySkin.label(host,["可用余款","预留"][i],Chrome.SILVER)
-		caption.position=Vector2(x,10)
-		caption.size=Vector2(86,12)
+		caption.position=Vector2(x+13,10)
+		caption.size=Vector2(72,12)
 		caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		var cash := Desk.label(host,"",Chrome.MINT if i==0 else Chrome.GOLD)
 		cash.position=Vector2(x,21)
@@ -82,21 +83,30 @@ func refresh(value: int, art: Texture2D) -> void:
 	spendable.text=GameState.format_money(value)
 	locked.text=GameState.format_money(Terrace.reserve())
 	quote_tip=Loc.t("现金")+"  "+GameState.format_money(GameState.gold)+"\n"
-	quote_tip+=Loc.t("已留出本季税款、拍卖欠费和 10\ued01 周转金")
+	quote_tip+="− "+Loc.t("预计应缴")+"  "+GameState.format_money(EstateBusiness.current_tax_target())+"\n"
+	quote_tip+="− "+Loc.t("拍卖欠费")+"  "+GameState.format_money(int(GameState.business.get("fees",0)))+"\n"
+	quote_tip+="− "+Loc.t("周转金")+"  "+GameState.format_money(Terrace.BUFFER)
 	for text in [spendable,locked]:
 		text.tooltip_text=quote_tip
 		text.accessibility_name=(Loc.t("可用余款") if text==spendable else Loc.t("预留"))+" "+text.text
 
 
 func offer(action: Button, price: Label, quote: Dictionary, command: String) -> void:
-	price.text=GameState.format_money(quote.cost)
+	var amount := GameState.format_money(quote.cost)
+	price.text = amount
+	price.add_theme_font_size_override("font_size",12)
+	price.add_theme_constant_override("line_spacing",-1)
+	if quote.ok:
+		var remainder := Loc.t("付后余 %s") % GameState.format_money(int(quote.free)-int(quote.cost))
+		price.text += "\n"+remainder
+		fit_line(price,10)
 	action.disabled=not quote.ok
 	action.text=command if quote.ok else quote.reason
 	action.tooltip_text=quote_tip
 	if quote.reason=="余款不足":
 		action.text=Loc.t("还差 ")+GameState.format_money(quote.short)
 		action.tooltip_text=action.text+"\n"+quote_tip
-	action.accessibility_name=action.text+" "+price.text
+	action.accessibility_name=action.text+" "+price.text.replace("\n"," ")
 
 
 # A translated name can fill the rail before its slot number is appended.

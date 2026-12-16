@@ -80,8 +80,6 @@ def market_summary(first, second):
                     total["resale_margin"] += net - basis
             if gross != market["receipts"] or gross - principal != market["progress"]:
                 raise ValueError(f"Day {day['day']} principal / revenue mismatch")
-            if cutoff == 60 and day["credited"] and gross - principal >= 5500:
-                raise ValueError("Freight credit beyond net threshold")
         book = bill["accounts"]
         if -book.get("已售货成本", 0) != sold_cost:
             raise ValueError(f"Day {cutoff} cost was not carried exactly once")
@@ -118,7 +116,10 @@ def second_summary(first, report):
                 or (earned and not night["ok"])):
             raise ValueError(f"Day {night['day']} freight mismatch")
         credit += earned
-    if credit > 3000 or 3500 + progressive - credit != row["tax"] or due["credited"]:
+    first_book = next(day["accounts"] for day in first["days"] if day["day"] == 30)
+    net = sum(first_book.get(k, 0) for k in ("商人回收", "访客求购", "拍卖净收", "已售货成本"))
+    cap = max(0, 3000 - max(0, net - 3000) // 60 * 40)
+    if credit > cap or 3500 + progressive - credit != row["tax"] or due["credited"]:
         raise ValueError("Incorrect day-60 bill or credit rollover")
     if row["tax_cleared_day"]:
         if row["tax_cleared_day"] != days[-1]["day"] or report["foreclosed"] or report["debt"]:

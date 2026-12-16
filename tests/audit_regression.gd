@@ -45,6 +45,16 @@ func _run() -> void:
 	SaveSystem.save_path = "user://audit_regression_%d.json" % OS.get_process_id()
 	GameState.reset_new_game()
 	_verify_supply_and_gear()
+	for binding in [["jump",JOY_BUTTON_X],["use_medicine",JOY_BUTTON_DPAD_DOWN],["grapple",JOY_BUTTON_DPAD_LEFT],["reload",JOY_BUTTON_DPAD_UP],["swap_weapon",JOY_BUTTON_DPAD_RIGHT],["place_rope",JOY_BUTTON_LEFT_STICK]]:
+		var sample := InputEventJoypadButton.new()
+		sample.device=2
+		sample.button_index=binding[1]
+		sample.pressed=true
+		_check(sample.is_action_pressed(binding[0]),"Controller mapping: "+binding[0])
+	for binding in [["move_left",KEY_LEFT],["move_right",KEY_RIGHT],["move_up",KEY_UP],["move_down",KEY_DOWN],["jump",KEY_SPACE]]:
+		var key := InputEventKey.new()
+		key.keycode=binding[1]
+		_check(InputMap.event_is_action(key,binding[0]),"Mapped action "+binding[0])
 	GameState.reset_new_game()
 	GameState.prologue_seen = true
 	GameState.day = 12
@@ -84,11 +94,15 @@ func _run() -> void:
 	get_tree().change_scene_to_file(MENU)
 	var menu := await _wait_scene(MENU)
 	_pad_tap(JOY_BUTTON_A)
-	var notice := menu.get_child(-1) as AcceptDialog
+	var notice := menu.get_child(-1) as CenterContainer
 	_check(notice != null and notice.visible and get_tree().current_scene == menu,"Continue explains failure and stays on the menu")
 	_check(not SaveSystem.save_game() and FileAccess.get_file_as_string(SaveSystem.save_path)=='{"day":12,',"Automatic writes leave the damaged file byte-for-byte intact")
 	if notice == null: return _finish()
-	notice.custom_action.emit(&"restore")
+	var restore := notice.find_child("RestoreBackup",true,false) as Button
+	_check(restore != null and not restore.has_focus(),"Backup restoration requires an explicit choice")
+	if restore==null: return _finish()
+	restore.grab_focus()
+	_pad_tap(JOY_BUTTON_A)
 	var home := await _wait_scene(HOME) as HomesteadScene
 	if home == null: return _finish()
 	_check(GameState.day == 12 and GameState.gold == 3100 and SaveSystem.load_game(),"Restore the real backup from the menu")
@@ -197,6 +211,18 @@ func _retry_return(raid: AbyssRaidScene, success: bool, path: String, checkpoint
 
 
 func _daytime(home: HomesteadScene) -> void:
+	home.manor.open()
+	_pad_tap(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(home.inv_modal.visible and home.manor.visible,"Manor pack via shoulder")
+	_pad_tap(JOY_BUTTON_B)
+	_check(not home.inv_modal.visible and home.manor.visible,"Return to room without leaving house")
+	_pad_tap(JOY_BUTTON_BACK)
+	_check(home.map_overlay.full_map_open,"Manor map via Back")
+	_pad_tap(JOY_BUTTON_B)
+	_pad_tap(JOY_BUTTON_START)
+	_check(home.pause_modal.visible and not home.map_overlay.full_map_open,"Manor pause after map closes")
+	_pad_tap(JOY_BUTTON_B)
+	home.manor.close()
 	var bed: Dictionary = Layout.pieces(1).filter(func(piece): return piece.furn_id == Layout.BED)[0]
 	_check(GameState.evaluate_room(1).has_bed and GameState.can_girl_move_into_room("vivian",1).ok,"The visible guest bed counts at invitation time")
 	bed.room_idx = 0
@@ -251,6 +277,11 @@ func _set_up_rounds() -> void:
 
 
 func _test_pad_chest(raid: AbyssRaidScene) -> void:
+	var locked := {"kind":"chest","data":{"locked":true}}
+	_check(raid._costly(locked) and not raid._costly({"kind":"chest","data":{"locked":false}}),"Only unlocking a chest spends a resource")
+	_check(raid._costly({"kind":"exit","data":{"kind":"paid_cart"}}) and not raid._costly({"kind":"exit","data":{"kind":"vent"}}),"Free exits do not incur the paid interaction hold")
+	raid._risk_hold={"kind":"chest","data":locked.data,"device":-1,"elapsed":.33}
+	_check(not raid._advance_risk_hold(locked,.05) and raid._risk_hold.is_empty(),"Release before confirmation cancels the charge")
 	GameState.backpack.clear()
 	for chest in raid.chests:
 		if chest.locked or chest.container.items.is_empty(): continue
@@ -266,7 +297,14 @@ func _test_pad_chest(raid: AbyssRaidScene) -> void:
 		_check(chest.container.get_by_uid(target.uid)==null and GameState.count_carried_item(target.def_id)>0,"Gamepad confirms and collects an identified item")
 		var carried: ItemInstance = GameState.backpack.items.front()
 		var grid := raid.loot_modal._bp_view
+		_check(grid is LootContentsView and grid.focus_mode==Control.FOCUS_ALL and raid.loot_modal._sb_view.focus_mode==Control.FOCUS_ALL,"Pack and secure grids are navigable in loot view")
 		var original := carried.to_dict()
+		grid.grab_focus()
+		grid.select_item(carried)
+		_pad_tap(JOY_BUTTON_RIGHT_STICK)
+		_check(TarkovGridView.drag_state.get("inst")==carried,"Pad carries from the real chest panel")
+		raid._show_incoming(Vector2.LEFT)
+		_check(TarkovGridView.drag_state.is_empty() and original==carried.to_dict(),"Damage safely releases pad carry for one-tap exit")
 		grid._handle_left_click(carried.gx,carried.gy)
 		raid._show_incoming(Vector2.LEFT)
 		_check(not TarkovGridView.drag_state.is_empty() and raid._flash_time>0 and raid._flash_direction==Vector2.LEFT,"Hit shows direction without swallowing drag")

@@ -10,7 +10,7 @@ const SOURCES := {
 	"spore_bomber": ["sac", "空孢囊", 8, 0.14, 2, "萃取清毒剂。"],
 	"sniper_skeleton": ["lens", "哨戒镜片", 12, 0.09, 2, "镜背的银可回炼成秘银。"],
 	"shadow_assassin": ["shade", "影织晶簇", 18, 0.05, 3, "缺深渊血晶时可用于精炼重铸。"],
-	"abyss_shieldbearer": ["plate", "深渊残甲", 11, 0.52, 2, "修补一件护具，或回炉提取寒铁。"],
+	"abyss_shieldbearer": ["plate", "深渊残甲", 11, 0.52, 2, "工坊修补护具，最多恢复 12 耐久。两片可回炉换一块寒铁。"],
 	"crimson_warlock": ["pact", "绯契残页", 21, 0.09, 3, "从契印里析出深渊血晶。"],
 	"lava_golem": ["heart", "熔岩炉心", 22, 0.66, 3, "用炉心熔炼寒铁，供庄园建设。"],
 }

@@ -1,0 +1,9 @@
+{
+  "asset": "assets/sprites/characters/inquisitor_combo.png",
+  "anchors": "assets/sprites/characters/inquisitor_combo.json",
+  "source": {"kind": "AI-assisted original pixel artwork in code", "file": "tools/inquisitor_combo.cjs", "history": "Original 30 poses for the existing Inquisitor set, revised overhead elbow and grip keys."},
+  "license": "Project-local original work, existing character design subject to project terms. No external art.",
+  "sheet": [960,192], "grid": [10,3], "cell": [96,64], "pivot": [48,59],
+  "alpha": "binary", "max_colors": 16, "filter": "nearest", "collision": "visual only",
+  "technical_checks_passed": true
+}

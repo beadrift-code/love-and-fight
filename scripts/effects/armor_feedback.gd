@@ -9,6 +9,9 @@ var duration := .42
 
 static func flash(actor: Node2D, cue: String, shattered := false) -> void:
 	if not actor.is_inside_tree(): return
+	# Keep Boss Arenas crisp & uncluttered (skip minor armor/holy floating dot noise unless armor actually shatters)
+	if actor.get_parent() is BossArena and not shattered:
+		return
 	var id := "ArmorCue_"+cue
 	var fx := actor.get_node_or_null(id)
 	if fx != null:

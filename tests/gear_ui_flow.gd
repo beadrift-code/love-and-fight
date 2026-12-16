@@ -31,6 +31,17 @@ func _ready() -> void:
 	inv.open_modal(true)
 	await settle()
 	_panels(inv)
+	inv._switch_bank(true)
+	await settle()
+	var bag:=inv._pack.get_global_rect()
+	var inspect:=inv._inspect.get_global_rect()
+	var rail_rect:=inv._equipment.get_global_rect()
+	check(bag.end.x<=inspect.position.x and inspect.end.x<=rail_rect.position.x,"Personal page keeps pack left and outfit right")
+	check(inv._bp_view.focus_neighbor_left.is_empty() and inv._inspect._details.get_node(inv._inspect._details.focus_neighbor_left)==inv._bp_view,"Backpack is the left limit of personal navigation")
+	inv._switch_bank(false)
+	await settle()
+	_panels(inv)
+	check(inv._bp_view.get_node(inv._bp_view.focus_neighbor_right)==inv._stash_view,"Warehouse replaces inspection in the middle")
 	inv.close_modal()
 	GameState.equip_item_by_id("bag","bag_t6_void_pack")
 	GameState.equip_item_by_id("rig","rig_t6_sovereign")
@@ -79,10 +90,22 @@ func _ready() -> void:
 	await settle()
 	check(TarkovGridView.drag_state.is_empty(),"Lost capture still commits the release on the highlighted row")
 	check("55%" in socket.get_meta("effect").text,"Fitted effect shown next to its socket")
-	check(GameState.strip_parts(gun,GameState.backpack,"muzzle").ok,"Can remove installed part")
+	socket.grab_focus()
+	await _press_pad_a()
+	check(not gun.sockets.has("muzzle") and GameState.backpack.count_def("mod_brass_shroud")==1,"Pad removes fitted part to pack")
+	var loose: ItemInstance
+	for part in GameState.backpack.items:
+		if part.def_id=="mod_brass_shroud": loose = part
+	if loose!=null:
+		inv._bp_view.select_item(loose)
+		inv._bp_view.grab_focus()
+		await _press_pad_a()
+		check(gun.sockets.get("muzzle",{}).get("uid",-1)==loose.uid and GameState.backpack.count_def("mod_brass_shroud")==0,"Pad reinstalls the exact selected attachment")
+		check(GameState.strip_parts(gun,GameState.backpack,"muzzle").ok,"Can remove installed part")
 	inv.refresh_ui()
 	check(not socket.get_meta("effect").visible and not "55%" in inv._weapon_notice.text,"Removed effect disappears")
 	inv._close_weapon_page()
+	await _pack_pad(inv)
 	inv.close_modal()
 	inv.open_modal(false)
 	await settle()
@@ -94,10 +117,64 @@ func _ready() -> void:
 	await _moves()
 	await _forge(gun)
 	await _shop()
+	await _pad_counter()
 	_preview_and_compare()
 	SaveSystem.delete_save()
 	print("GEAR UI | %d checks | %d failures | largest %s %s" % [checks,failures,largest,tallest])
 	AudioManager.quit_game(1 if failures else 0)
+
+
+func _pack_pad(inv: InventoryModal) -> void:
+	GameState.safe_box.clear()
+	GameState.backpack.add_item_auto("ammo_lead",10)
+	var stack: ItemInstance
+	for item in GameState.backpack.items:
+		if item.def_id == "ammo_lead": stack = item
+	check(stack!=null,"Pad pack fixture")
+	if stack==null: return
+	inv._bp_view.grab_focus()
+	inv._bp_view.select_item(stack)
+	await _press_pad_a(JOY_BUTTON_BACK)
+	check(stack.count==5 and GameState.backpack.count_def(stack.def_id)==10,"Pad splits without loss")
+	await _press_pad_a(JOY_BUTTON_RIGHT_STICK)
+	check(TarkovGridView.drag_state.get("inst")==stack,"R3 carries exact stack")
+	if TarkovGridView.drag_state.is_empty(): return
+	await _press_pad_a(JOY_BUTTON_X)
+	check(TarkovGridView.drag_state.get("cur_rot")==(not stack.rotated),"Pad rotates preview only")
+	await _press_pad_a(JOY_BUTTON_B)
+	check(inv.visible and TarkovGridView.drag_state.is_empty() and GameState.backpack.get_by_uid(stack.uid)==stack,"B restores original")
+	await _press_pad_a(JOY_BUTTON_RIGHT_STICK)
+	UiFeedback._pad_connection_changed(UiFeedback.active_pad,false)
+	check(TarkovGridView.drag_state.is_empty() and stack.count==5,"Disconnect cancels carry safely")
+	await _press_pad_a(JOY_BUTTON_RIGHT_STICK)
+	for j in 6:
+		await _press_pad_a(JOY_BUTTON_RIGHT_SHOULDER)
+		if inv._sb_view.has_focus(): break
+	check(inv._sb_view.has_focus(),"Shoulder reaches safe box")
+	if not inv._sb_view.has_focus():
+		TarkovGridView.cancel_drag_restore()
+		return
+	await _press_pad_a(JOY_BUTTON_DPAD_RIGHT)
+	await _press_pad_a(JOY_BUTTON_DPAD_RIGHT)
+	await _press_pad_a()
+	check(GameState.backpack.get_by_uid(stack.uid)==stack and not TarkovGridView.drag_state.is_empty(),"No partial placement at right edge")
+	await _press_pad_a(JOY_BUTTON_DPAD_LEFT)
+	await _press_pad_a()
+	check(GameState.safe_box.get_at(1,0)==stack and GameState.backpack.count_def(stack.def_id)==5 and TarkovGridView.drag_state.is_empty(),"Pad drops at precise cell with UID and count")
+	inv._help.button_pressed=true
+	await settle()
+	_panels(inv)
+	inv._help.button_pressed=false
+
+
+func _press_pad_a(code := JOY_BUTTON_A) -> void:
+	for down in [true,false]:
+		var button := InputEventJoypadButton.new()
+		button.button_index=code
+		button.pressed=down
+		get_viewport().push_input(button,true)
+		await get_tree().process_frame
+	await settle()
 
 
 func _moves() -> void:
@@ -231,15 +308,59 @@ func _forge(gun: ItemInstance) -> void:
 	bench._gear_uid = gun.uid
 	bench.open_tab(0)
 	await settle()
+	check(bench._forge_footer.visible and not bench._fitting,"Default task is reforge")
+	var fitting: Button=bench.find_child("FittingPage",true,false)
+	fitting.grab_focus()
+	await _press_pad_a()
+	check(bench._fitting and not bench._forge_footer.visible and bench._gear_uid==gun.uid,"Pad opens fitting without paid actions")
+	check(bench.find_child("FittingPage",true,false).has_focus(),"Fitting restores pad focus")
 	check(bench._list_box.size.y<=bench._scroll.size.y,"All three sockets visible without scrolling")
 	check(get_viewport().get_visible_rect().encloses(bench._panel.get_global_rect()),"Forge fits the viewport")
+	for tab in bench._tab_btns:
+		if not tab.visible: continue
+		check(bench._panel.get_global_rect().encloses(tab.get_global_rect()),"Tab inside frame "+tab.text)
 	var balance := GameState.gold
+	var repair: Button = bench.find_child("RepairPage",true,false)
+	repair.grab_focus()
+	await _press_pad_a()
+	check(bench._show_repairs and bench._list_box.size.y<=bench._scroll.size.y and GameState.gold==balance,"Repair tab shows all three conditions before payment")
+	bench.open_tab(0)
+	await settle()
+	for expected in [0,3,4,5,1,2,5,4,0]:
+		if bench.current_tab!=expected:
+			var press := InputEventJoypadButton.new()
+			press.pressed=true
+			press.button_index=JOY_BUTTON_RIGHT_SHOULDER if expected in bench._active_pages() else JOY_BUTTON_Y
+			get_viewport().push_input(press,true)
+			press=press.duplicate()
+			press.pressed=false
+			get_viewport().push_input(press,true)
+			await settle()
+		check(bench.current_tab==expected and bench._tab_btns[expected].has_focus(),"Controller page "+str(expected))
+		check(bench._tab_btns.filter(func(tab): return tab.visible).size()==3,"Only related tabs appear")
+		check(get_viewport().get_visible_rect().encloses(bench._panel.get_global_rect()),"Group fits the viewport")
+		if expected==4:
+			bench.find_child("CurrentCover",true,false).pressed.emit()
+			check(bench.has_node("CoverDialog") and GameState.gold==balance,"Preview does not charge the uncommitted kit")
+			bench.get_node("CoverDialog").close_dialog()
+			await settle()
+	bench._gear_uid=gun.uid
+	bench.open_tab(0)
+	await settle()
 	var ref: Button
 	for btn: Button in bench._forge_footer.find_children("*","Button",true,false):
 		if btn.text==Loc.t("普通重铸"): ref = btn
 	check(ref!=null and not ref.disabled,"Forge opens with a funded reforge choice")
 	var ore := GameState.count_all_owned("ore_iron")
-	if ref!=null: ref.button_down.emit()
+	if ref!=null:
+		ref.grab_focus()
+		await _press_pad_a()
+		check(bench._reforge_button==null and GameState.gold==balance,"Tap never commits paid reforge")
+		ref.button_down.emit()
+		bench._controller_change(0,false)
+		bench._process(0.6)
+		check(bench._reforge_button==null and GameState.gold==balance,"Disconnect cancels paid reforge")
+		ref.button_down.emit()
 	bench._process(0.15)
 	check(bench._reforge_button==ref and ref!=null,"The hold starts before switching tasks")
 	bench._forge_page(true)
@@ -256,9 +377,20 @@ func _forge(gun: ItemInstance) -> void:
 	gun.affixes.pop_back()
 	var prior := gun.affixes.duplicate(true)
 	var price := GameState.reforge_cost(gun,false)
-	bench._reforge(gun,false)
+	for button: Button in bench._forge_footer.find_children("*","Button",true,false):
+		if button.text != Loc.t("普通重铸"): continue
+		button.grab_focus()
+		var hold := InputEventJoypadButton.new()
+		hold.pressed=true
+		hold.button_index=JOY_BUTTON_A
+		get_viewport().push_input(hold,true)
+		await get_tree().create_timer(0.7).timeout
+		hold=hold.duplicate()
+		hold.pressed=false
+		get_viewport().push_input(hold,true)
+		break
 	await settle()
-	check(bench._result_tracks!=null and bench._old_roll==prior and bench._result_tracks.pairs.size()==3,"Show all three original traits, even after a downgrade")
+	check(is_instance_valid(bench._result_tracks) and bench._old_roll==prior and bench._result_tracks.pairs.size()==3,"Show all three original traits, even after a downgrade")
 	check(GameState.gold==balance-price and GameState.count_all_owned("ore_iron")==ore-1,"Single reforge charge")
 	check(bench._list_box.size.y<=bench._scroll.size.y and get_viewport().get_visible_rect().encloses(bench._panel.get_global_rect()),"Result rows fit without scrolling")
 	bench.open_tab(3)
@@ -311,11 +443,38 @@ func _preview_and_compare() -> void:
 	loot.free()
 
 
+func _pad_counter() -> void:
+	var price := preload("res://scripts/ui/counter_price_input.gd").new()
+	add_child(price)
+	price.fill(120)
+	price.fields[0].grab_focus()
+	var submits := [0]
+	price.submitted.connect(func(): submits[0]+=1)
+	await _press_pad_a(JOY_BUTTON_DPAD_UP)
+	await _press_pad_a(JOY_BUTTON_DPAD_RIGHT)
+	await _press_pad_a(JOY_BUTTON_DPAD_DOWN)
+	await _press_pad_a(JOY_BUTTON_DPAD_RIGHT)
+	await _press_pad_a(JOY_BUTTON_DPAD_UP)
+	check(price.value()==211 and price.fields[2].has_focus(),"Pad edits gold, silver and copper")
+	await _press_pad_a()
+	check(submits[0]==1,"One pad release submits the price once")
+	price.free()
+
+
 func _shop() -> void:
 	var shop := ShopModal.new()
 	add_child(shop)
 	shop.open_shop("smith")
+	await _press_pad_a(JOY_BUTTON_RIGHT_SHOULDER)
+	check(shop._section=="sell" and shop._tabs.is_ancestor_of(get_viewport().gui_get_focus_owner()),"Pad changes to sell with focus")
+	await _press_pad_a(JOY_BUTTON_LEFT_SHOULDER)
+	check(shop._section=="stock","Pad returns to stock")
 	shop._set_filter("armor")
+	check(shop._filter_toggle.visible and shop._armor_filters.all(func(f):return not f.visible),"Filter tray starts folded")
+	shop._filter_toggle.button_pressed=true
+	await settle()
+	check(shop._armor_filters.all(func(f):return f.is_visible_in_tree() and shop._panel.get_global_rect().encloses(f.get_global_rect()) and get_viewport().get_visible_rect().encloses(f.get_global_rect())),"All armor filters fit")
+	shop._filter_toggle.button_pressed=false
 	shop._select("arm_guild_fox")
 	shop._inspect_button.button_pressed = true
 	await settle()

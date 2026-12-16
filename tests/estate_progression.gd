@@ -80,7 +80,20 @@ func _test_tax() -> void:
 
 
 func _test_appraisals() -> void:
-	check(EstateBusiness.appraisal_fee(10,2)==4 and EstateBusiness.appraisal_fee(3000,2)==36,"Visible appraisal bounds")
+	for tier in [1,2]:
+		var fee := 20 if tier==1 else 100
+		for ask in [1,125,3000]:
+			check(EstateBusiness.appraisal_fee(ask,tier)==fee,"Flat fee independent of ask")
+		reset_day(18)
+		var seller := EstateBusiness._make_visitor(1,0)
+		GameState.gold=fee-1
+		check(not EstateBusiness.appraise_parcel(tier).is_empty() and GameState.gold==fee-1 and not seller.has("expert") and EstateBusiness.gatehouse_book().is_empty(),"Insufficient funds leave no receipt")
+		GameState.gold=fee
+		check(EstateBusiness.appraise_parcel(tier).is_empty() and GameState.gold==0,"Exact appraisal balance")
+		check(SaveSystem.load_game() and EstateBusiness.visit_action("pass").is_empty(),"Pass after appraisal and reload")
+		var fees := EstateBusiness.gatehouse_book()
+		check(fees.expert_fees==fee and fees.spent==fee and fees.loss==fee and GameState.gold==0,"Declining does not refund appraisal")
+	check(EstateBusiness.appraisal_credit({"expert":2,"expert_fee":10,"creditable":true},125)==5,"Honor a previously paid quote")
 	reset_day(18)
 	GameState.gold=2500
 	for seed_id in 400:
@@ -89,10 +102,10 @@ func _test_appraisals() -> void:
 		if v.qty!=2: continue
 		v.offer=125
 		var count := GameState.count_all_owned(v.id)
-		check(EstateBusiness.appraise_parcel(2).is_empty() and GameState.gold==2490,"Appraisal receipt")
-		check(SaveSystem.load_game() and EstateBusiness.parcel_bid(125).is_empty(),"Appraisal credit after reload")
+		check(EstateBusiness.appraise_parcel(2).is_empty() and GameState.gold==2400,"Appraisal receipt")
+		check(SaveSystem.load_game() and EstateBusiness.parcel_bid(125).is_empty(),"Purchase after appraisal and reload")
 		var book := EstateBusiness.gatehouse_book()
-		check(GameState.gold==2370 and book.spent==130 and book.expert_fees==5 and book.bought==1,"Half credit once per purchase")
+		check(GameState.gold==2275 and book.spent==225 and book.expert_fees==100 and book.bought==1,"One full appraisal per parcel on purchase")
 		check(GameState.count_all_owned(v.id)==count+2 and book.stock_in==EstateBusiness.resale_value(v.id,2),"Both items delivered and credited")
 		return
 	check(false,"Missing paired consignment")
@@ -188,7 +201,7 @@ func _test_second_season() -> void:
 	home.report_modal.close_modal()
 	home.workbench_modal.open_facility("")
 	var line := home.workbench_modal.find_child("FreightSeals",true,false) as Label
-	check(line!=null and GameState.format_money(120) in line.text and "55" in line.tooltip_text,"Second-season freight and cutoff in ledger")
+	check(line!=null and GameState.format_money(120) in line.text and GameState.format_money(1400) in line.text,"Second-season freight cap from closed accounts")
 	await snap("14-second-ledger")
 	home.workbench_modal.open_facility("workshop")
 	await snap("15-upgrade")
@@ -216,7 +229,7 @@ func _test_second_season() -> void:
 	check(GameState.gold==450-cost and GameState.business.accounts.get("装备重铸",0)==-cost and EstateBusiness.current_tax_target()==3380,"Cash expense posted once, not a tax deduction")
 	EstateBusiness.ledger(100,"商人回收")
 	EstateBusiness.stamp_freight({"day_completed":32,"extracted":true,"finds":goods})
-	check(EstateBusiness.trade_receipts()==5500 and EstateBusiness.freight_credit()==120,"Hitting the limit retains prior seals only")
+	check(EstateBusiness.trade_receipts()==5500 and EstateBusiness.freight_credit()==240,"Selling today does not cancel second-season stamps")
 	reset_day(31)
 	for n in range(31,60):
 		GameState.day=n
@@ -256,8 +269,10 @@ func _test_second_season() -> void:
 		if amount<last or amount>last+1: smooth=false
 		last=amount
 	check(smooth,"No marginal tax cliff")
-	check(EstateBusiness.tax(120,4000)==2300 and EstateBusiness.tax(120,5000)==2950,"Fourth tax taper")
-	check(EstateBusiness.tax(120,17600)==12178 and EstateBusiness.tax(150,17600)==12178,"Upper rent held at 85")
+	check(EstateBusiness.tax(120,4000)==2300 and EstateBusiness.tax(120,5000)==2570,"Fourth tax taper")
+	check(EstateBusiness.tax(120,17600)==7010 and EstateBusiness.tax(150,17600)==7010,"Fourth season upper bracket")
+	for income in [0,3900,4000,4900,5000,14900,15000,17500,17600,50000]:
+		check(EstateBusiness.tax(120,income+100)-EstateBusiness.tax(120,income)<=40,"At least 60% stays with the player")
 	check(EstateBusiness.tax(120,-100)==1700,"Loss cannot create tax refund")
 	check(EstateBusiness.third_cap({"拍卖净收":11000,"私人博物馆":-1200,"上门进货":-1200})==0,"Wealth cannot be hidden by purchases")
 

@@ -25,6 +25,7 @@ func _snap(name_: String) -> void:
 func _mouse(at: Vector2, down: bool) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
 	event.position = at
 	event.pressed = down
 	get_viewport().push_input(event, true)
@@ -119,7 +120,18 @@ func _ready() -> void:
 	estate.pause_modal.open_modal()
 	await _hold(22)
 	_check(estate.pause_modal._resume_btn.has_focus(), "Pause should focus resume")
+	_check("LB" in estate.pause_modal._pages.tabs[0].text and not "K" in estate.pause_modal._moves_focus.text, "Pause labels follow controller")
+	var drift := InputEventMouseMotion.new()
+	drift.relative = Vector2(1,0)
+	get_viewport().push_input(drift, true)
+	_check(UiFeedback.active_pad >= 0, "A one-pixel drift does not steal controller focus")
+	await _snap("pause")
+	estate.pause_modal._pages.set_page(true)
+	await _hold(15)
 	await _snap("settings")
+	estate.pause_modal._pages.set_page(false)
+	estate.pause_modal._resume_btn.grab_focus()
+	await _hold(12)
 	_pad(JOY_BUTTON_A, true)
 	await _hold(8)
 	_check(estate.pause_modal.visible, "Holding accept should keep the pause menu open")
@@ -132,15 +144,45 @@ func _ready() -> void:
 	var card := estate.auction_modal._shelf.get_child(0) as Button
 	center = card.get_global_rect().get_center()
 	_motion(center)
+	_check(not "LB" in estate.pause_modal._pages.tabs[0].text and UiFeedback.active_pad < 0, "Pointer restores keyboard labels")
+	await _hold(10)
+	var before: Image
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		before=get_viewport().get_texture().get_image()
+	var selections: Array[int]=[]
+	card.pressed.connect(func():selections.append(1))
 	_mouse(center, true)
 	await _hold(10)
 	_check(estate.auction_modal.phase == AuctionModal.Phase.WELCOME, "Holding auction card should not select yet")
 	if DisplayServer.get_name() != "headless":
-		_check(card.get_child(0).offset_top == 1, "Card art should travel with the pressed face")
+		await RenderingServer.frame_post_draw
+		var held := get_viewport().get_texture().get_image()
+		var rect := Rect2i(card.get_global_transform_with_canvas()*Rect2(Vector2.ZERO,card.size))
+		var k := float(held.get_width())/get_viewport().get_visible_rect().size.x
+		var area := Rect2i(Vector2(rect.position)*k,Vector2(rect.size)*k).grow(-roundi(7*k))
+		var shifted := 0
+		var still := 0
+		for x in range(area.position.x,area.end.x):
+			for y in range(area.position.y,area.end.y):
+				var px := before.get_pixel(x,y)
+				var down := held.get_pixel(x,y+roundi(2*k))
+				var here := held.get_pixel(x,y)
+				var a := Vector3(px.r,px.g,px.b)
+				var d := a.distance_squared_to(Vector3(down.r,down.g,down.b))
+				var zero := a.distance_squared_to(Vector3(here.r,here.g,here.b))
+				if d+.003<zero: shifted+=1
+				if zero+.003<d: still+=1
+		print("CARD SHIFT ",shifted," static ",still)
+		_check(shifted>20 and shifted>still, "Card art should travel with the pressed face")
 	await _snap("counter")
+	_check(selections.is_empty() and card.button_pressed,"Still held before mouse up")
+	_motion(center,true)
 	_mouse(center, false)
 	await _hold(30)
-	_check(estate.auction_modal.phase == AuctionModal.Phase.PREPARE, "Release should open pricing")
+	print("CARD RELEASE ",selections.size()," phase ",estate.auction_modal.phase)
+	_check(selections.size()==1 and estate.auction_modal.phase == AuctionModal.Phase.PREPARE, "Release should open pricing once")
+	await _snap("price")
 	estate.auction_modal.close_modal()
 	SaveSystem.delete_save()
 	if DisplayServer.get_name() == "headless":

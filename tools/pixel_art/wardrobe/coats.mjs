@@ -46,7 +46,7 @@ const cuts={
   night:'211d30 41384b 716077 fc423c | blade scales 39 fins',
   celestial:'53302c 9c5936 d99244 ffda72 | jewel breast 40 star dial',
 }
-function design(item) {
+export function design(item) {
   const key=item.id.replace('arm_guild_','')
   const [palette,spec]=cuts[key].split(' | ')
   const [cap,chest,hem,tail,pendant]=spec.split(' ')
@@ -58,18 +58,19 @@ export function coat(p,item) {
   const {key,cap,chest,hem,tail,pendant,r,c}=design(item)
   const {low:z,shadow:s,body:b,light:l,trim:g,rim:t,edge:h}=r
   const {fill,line,box,stamp,dot}=p
-  const heavy=item.cut==='heavy', wide=heavy?9:item.cut==='light'?12:11
-  const hemX=heavy?10:wide-Math.floor((hem-32)*.7)
+  const heavy=item.cut==='heavy', light=item.cut==='light', wide=heavy?11:light?14:13
+  const hemX=heavy?11:wide-Math.floor((hem-32)*.52)
   // Split skirts clear the moving knees. A fauld breaks into short overlapping plates.
-  fill(z,wide,24,14,20,26,20,30,23,28,31,31,hem-2,26,hem,22,34,18,hem-1,hemX,hem-2,12,31)
-  fill(s,13,26,25,25,28,30,24,33,17,hem-2,hemX+1,hem-2,14,31)
+  const edge=heavy?29:light?26:27
+  fill(z,wide,24,15,20,25,20,edge,23,edge-2,31,edge,hem-2,25,hem,22,34,18,hem-1,hemX,hem-2,wide+2,31)
+  fill(s,wide,26,24,25,edge-1,30,24,33,17,hem-2,hemX+1,hem-2,wide+2,31)
   fill(b,16,30,23,31,16,hem-3,12,hem-3)
   line(l,15,31,hemX+2,hem-3)
-  fill(b,25,32,27,31,29,hem-3,27,hem-2)
+  fill(b,24,32,edge-1,31,edge,hem-3,25,hem-2)
   line(t,hemX+1,hem-2,16,hem-2,20,hem-5)
   if(heavy||chest==='scales'){
     for(let n=0;n<3;n++){
-      const x=12+n*6
+      const x=12+n*5
       fill(s,x,31,x+5,31,x+5,hem-3,x+2,hem-1,x-1,hem-3)
       line(l,x,32,x+4,32)
       line(t,x-1,hem-3,x+2,hem-2,x+5,hem-3)
@@ -80,11 +81,11 @@ export function coat(p,item) {
     line(z,14,33,hemX+3,hem-4)
   }
   // Curved breast and receding shoulder for a right-facing three-quarter stance.
-  fill(s,wide,29,wide,23,15,19,20,20,26,19,30,22,30,27,27,31,16,31)
-  fill(b,15,21,26,20,29,23,28,27,24,30,17,28)
-  line(l,16,21,22,23,27,21,29,23)
+  fill(s,wide+2,29,wide,23,16,19,20,20,25,20,edge,23,edge,26,edge-3,31,16,31)
+  fill(b,16,21,25,20,edge,23,edge-1,27,23,30,17,28)
+  line(l,16,21,22,23,25,21,edge,23)
   line(z,16,19,23,22,27,19)
-  line(g,16,20,23,23,27,20)
+  line(g,16,20,23,23,26,20)
   if(heavy){
     fill(l,19,23,23,24,21,25,18,24)
     line(z,16,26,24,29,29,26)
@@ -138,9 +139,37 @@ export function coat(p,item) {
     if(cap==='crescent')box(ink,23,22,3,6)
   }
   if(cap==='blade')line(g,16,22,22,26,24,29,25,26,29,23)
-  box(z,11,30,18,3)
-  line(t,13,30,22,31,28,30)
-  box(g,21,30,4,3);box(s,22,31,2,1);dot(h,21,30)
+  // Upright collar, receding waist, and a bright forward edge. A single
+  // uninterrupted value group remains visible between the arm and the hand.
+  fill(s,14,20,16,18,21,20,23,22,17,23)
+  line(l,14,20,16,18,20,20)
+  if(heavy){
+    fill(z,19,24,24,26,edge,24,edge-1,28,23,30,20,28)
+    line(l,20,26,24,28,edge-1,26)
+    line(g,23,29,edge-2,28)
+    line(h,edge-3,22,edge-1,23)
+    dot(h,24,27)
+  }else if(light){
+    line(z,22,23,24,26,24,29)
+    line(t,23,23,25,26,25,29)
+    dot(h,24,24)
+  }else{
+    line(t,21,22,25,25,edge-1,25)
+    line(s,22,27,25,29)
+    dot(h,edge-1,23)
+  }
+  const belt=heavy?13:15
+  if(chest==='lace'){
+    fill(z,19,23,23,25,25,24,24,30,20,29)
+    for(const y of [24,27]){
+      line(l,20,y,24,y+2)
+      line(t,24,y,20,y+2)
+    }
+    dot(h,22,25)
+  }
+  box(z,belt,30,edge-belt,3)
+  line(t,belt+1,30,22,31,edge-1,30)
+  box(t,22,30,4,3);box(s,23,31,2,1);line(g,22,30,25,30);dot(h,22,30)
   if(pendant)line(t,13,31,11,34)
   if(tail==='rag'||tail==='pelt'){
     for(let i=0;i<4;i++)fill(i%2?s:b,9+2*i,34,11+2*i,34,8+2*i,hem+i%3)
@@ -165,11 +194,12 @@ export function shoulder(p,item) {
   }
   function plates(n,x=8,y=19){
     for(let j=n-1;j>=0;j--){
-      const u=x-j,v=y+3*j
+      const u=x+1-Math.floor(j*.5),v=y+3*j
       fill(z,u-1,v+4,u+2,v+1,u+6,v,u+10,v+3,u+9,v+6,u+5,v+4,u,v+6)
       fill(b,u,v+4,u+2,v+1,u+6,v+1,u+9,v+3,u+5,v+3)
       line(l,u+1,v+3,u+3,v+1,u+6,v+1,u+8,v+2)
-      line(g,u,v+5,u+5,v+3,u+9,v+5)
+      line(t,u,v+5,u+5,v+3,u+9,v+5)
+      line(g,u+3,v+4,u+5,v+3,u+7,v+4)
       dot(h,u+3,v+1)
     }
   }
@@ -331,7 +361,7 @@ export function sleeve(p,item){
   const {line,fill,box,dot}=p
   const plated=item.cut==='heavy'
   const cuff=['ruff','puff','linen','hood'].includes(cap)
-  const y=plated?2:cuff?3:4
+  const y=plated?3:4
   fill(s,1,5,5,y,10,4,13,4,13,9,7,9,4,10,1,8)
   fill(b,1,6,4,y,8,y+1,11,5,10,7,6,7,4,8)
   line(l,2,5,5,y,8,y+1)
@@ -349,9 +379,17 @@ export function sleeve(p,item){
     line(s,7,5,5,8)
     line(t,8,5,7,8)
   }
-  box(z,11,4,2,6)
-  line(g,11,5,11,8)
-  dot(l,12,6)
+  // Two separate 9px patches hinge at the elbow. Keep the cuff on the wrist half.
+  box(z,10,4,7,5)
+  box(b,11,4,5,3)
+  line(l,11,4,14,4)
+  if(plated){
+    line(s,12,8,14,4)
+    line(t,13,8,15,4)
+    dot(r.edge,15,4)
+  }
+  line(g,16,4,16,8)
+  dot(r.edge,16,5)
   p.outline()
 }
 

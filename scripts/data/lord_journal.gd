@@ -41,7 +41,7 @@ const GOALS := {
 	"visit":"接待来客","bargain":"议价后成交","buy":"收下一件旧物","check":"请鉴定师估价",
 	"find":"低于估值收货","pair":"一笔收购至少两件旧物","restore":"修复钟楼专场藏品"
 }
-const BONUS := {"smith":"重铸工费减免","alchemy":"鉴定费减免","furniture":"舒适度加成","auction":"流拍费减免","gatehouse":"凭物痕议价"}
+const BONUS := {"smith":"重铸工费减免","alchemy":"高级估价精度","furniture":"舒适度加成","auction":"流拍费减免","gatehouse":"凭物痕议价"}
 const BADGES := {"smith":"find_spur_gear","alchemy":"find_chem_retort","furniture":"find_scribing_awl",
 	"auction":"find_tax_die","gatehouse":"find_mourning_locket","steward":"find_founder_watch",
 	"market":"find_rail_regulator","events":"find_ticket_roll","survey":"find_map_dividers"}

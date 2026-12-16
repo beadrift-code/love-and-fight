@@ -6,7 +6,9 @@ const MAX_VOICES_2D := 10
 # 普通声部最多 17 个，给危险预警、受伤和稀有发现留空间。
 const RESERVED_VOICES := 3
 const HEAVY_CONTACTS := ["sfx_impact_chop", "sfx_impact_crush", "sfx_impact_crit", "sfx_impact_stun", "sfx_arena_core"]
-const PRIORITY_CUES := ["sfx_arena_fall", "sfx_impact_execute", "sfx_impact_finish", "sfx_impact_shatter", "sfx_impact_break", "sfx_impact_stagger",
+const PRIORITY_CUES := ["sfx_clock_seal", "sfx_clock_latch", "sfx_clock_glass", "sfx_auction_rush", "sfx_auction_wait", "sfx_auction_answer", "sfx_auction_break", "sfx_auction_empty", "sfx_auction_gilt",
+	"sfx_counter_twins", "sfx_counter_glint", "sfx_counter_flip", "sfx_counter_loss",
+	"sfx_arena_fall", "sfx_impact_execute", "sfx_impact_finish", "sfx_impact_shatter", "sfx_impact_break", "sfx_impact_stagger",
 	"sfx_safe_lock", "sfx_curio", "sfx_sold", "sfx_boss_roar", "sfx_execute", "sfx_heavy_execute", "sfx_heavy_shatter", "sfx_reveal_high", "sfx_armor_break", "sfx_treasure", "sfx_exhibit", "sfx_boss_die"]
 # 关键时刻短暂压低场景声。数值单位为 dB，远处的提示声不改变近处的混音。
 const SIGNALS := {
@@ -21,7 +23,7 @@ const HIGHLIGHTS := ["sfx_curio", "sfx_treasure", "sfx_sold", "sfx_reveal_high",
 const ACCENTS := ["sfx_impact_execute", "sfx_impact_finish", "sfx_impact_shatter", "sfx_impact_break", "sfx_impact_stagger",
 	"sfx_safe_lock", "sfx_hit_crit", "sfx_heavy_hit", "sfx_armor_break", "sfx_auction_open",
 	"sfx_execute", "sfx_heavy_execute", "sfx_heavy_shatter", "sfx_explosion", "sfx_boss_roar"]
-const UI_DRY_PREFIXES := ["sfx_ui_", "sfx_menu_", "sfx_page_", "sfx_pack_", "sfx_counter_", "sfx_reveal", "sfx_wish_"]
+const UI_DRY_PREFIXES := ["sfx_clock_", "sfx_auction_", "sfx_ui_", "sfx_menu_", "sfx_page_", "sfx_pack_", "sfx_counter_", "sfx_reveal", "sfx_wish_"]
 const UI_DRY_CUES := ["sfx_page", "sfx_pack", "sfx_lens", "sfx_safe_lock", "sfx_curio", "sfx_coin", "sfx_bid", "sfx_sold", "sfx_unsold", "sfx_auction_open", "sfx_clue", "sfx_appraised", "sfx_affection", "sfx_bond_up", "sfx_treasure", "sfx_haul_return", "sfx_exhibit", "sfx_fit", "sfx_reject", "sfx_chest_open", "sfx_rummage", "sfx_unlock", "sfx_lift_selector"]
 # 死亡细胞式连击音高阶梯递增（短时间连打轻微升调增加爽感）
 const COMBO_PITCH_CUES := ["sfx_impact_cut", "sfx_impact_pierce", "sfx_hit", "sfx_hit_pierce", "sfx_hit_blunt", "sfx_hit_arrow", "sfx_hit_magic", "sfx_heavy_hit"]

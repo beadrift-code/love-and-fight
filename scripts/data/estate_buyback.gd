@@ -15,6 +15,12 @@ static func storage(source: int) -> GridInventory:
 	return holder.case_inventory(false) if holder != null else null
 
 
+static func bulk_price(item: ItemInstance, merchant: String) -> int:
+	if item == null or item.count <= 0 or not item.searched or item.issued or FirstDay.reserved(item): return -1
+	if item.for_auction or EstateBusiness.keep_component(item.def_id): return -1
+	return GameState.loot_buyback_price(item.def_id,merchant,false,item)
+
+
 static func quote(merchant: String, source: int, only_uid := 0) -> Dictionary:
 	if merchant not in ["smith", "alchemy", "furniture"] or (only_uid == 0 and source != BACKPACK): return {}
 	var grid := storage(source)
@@ -31,9 +37,8 @@ static func quote(merchant: String, source: int, only_uid := 0) -> Dictionary:
 	var gold := 0
 	var basis := 0
 	for item in candidates:
-		if only_uid == 0 and (item.for_auction or EstateBusiness.keep_component(item.def_id)): continue
 		if FirstDay.reserved(item) or not item.searched or item.count <= 0: continue
-		var unit := GameState.loot_buyback_price(item.def_id, merchant) if only_uid == 0 else GameState.merchant_buyback_price(item.def_id, merchant, item)
+		var unit := bulk_price(item,merchant) if only_uid == 0 else GameState.merchant_buyback_price(item.def_id, merchant, item)
 		if unit < 0: continue
 		stacks[item.uid] = {"item": item.to_dict(), "unit": unit}
 		count += item.count

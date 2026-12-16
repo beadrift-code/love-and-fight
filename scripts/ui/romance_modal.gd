@@ -1,5 +1,7 @@
 class_name RomanceModal
 extends CanvasLayer
+
+const Ledger := preload("res://scripts/ui/style_c.gd")
 ## 全 5 位怪物娘恋爱互动、分支选项对话、奇物赠礼、多窝点验收定居、恋人回礼与下矿契约缔结界面
 
 signal closed
@@ -10,7 +12,8 @@ signal conversation_opened(resident_id: String)
 signal gift_presented(resident_id: String, item_id: String)
 
 const GearUI := preload("res://scripts/ui/gear_ui.gd")
-const PANEL_HEIGHT := 180.0 # Includes the bottom margin.
+var _blessing: Label
+const PANEL_HEIGHT := 218.0 # Includes the bottom margin.
 
 # Each invitation needs to fit all three replies in that resident's compliment pool.
 const COMPLIMENTS := {
@@ -54,6 +57,7 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	var panel := GearUI.panel()
 	root.add_child(panel)
+	Ledger.surface(panel,10,8)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.offset_left = 10
 	panel.offset_right = -10
@@ -64,15 +68,13 @@ func _build_ui() -> void:
 	row.add_theme_constant_override("separation", 10)
 	panel.add_child(row)
 
-	var pframe := PanelContainer.new()
-	pframe.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.WELL, InventorySkin.LINE, 3, 3))
+	var pframe := Ledger.pane(row,5,5)
 	pframe.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(pframe)
 	_portrait_rect = TextureRect.new()
 	_portrait_rect.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_portrait_rect.custom_minimum_size = Vector2(86, 108)
+	_portrait_rect.custom_minimum_size = Vector2(128, 160)
 	_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait_atlas = AtlasTexture.new()
 	_portrait_rect.texture = _portrait_atlas
@@ -84,7 +86,7 @@ func _build_ui() -> void:
 	_letter.tooltip_text="领主手记"
 	_letter.accessibility_name=_letter.tooltip_text
 	_letter.size=Vector2(23,20)
-	_letter.position=Vector2(0,88)
+	_letter.position=Vector2(0,140)
 	_letter.draw.connect(func():
 		var ink := preload("res://scripts/ui/journal_ink.gd")
 		var glyph := ink.symbol(girl_id)
@@ -117,12 +119,17 @@ func _build_ui() -> void:
 		_tabs.append(tab)
 	var close_btn := Button.new()
 	close_btn.text = "告别 E"
-	GearUI.style_key(close_btn)
+	Ledger.key(close_btn)
 	close_btn.pressed.connect(close_modal)
 	header.add_child(close_btn)
 
 	# Keep the visit deadline out of the space shared by the name and tabs.
 	var progress := InventorySkin.row(right,8)
+	var flower:=Control.new()
+	flower.custom_minimum_size=Vector2(13,13)
+	flower.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	progress.add_child(flower)
+	flower.draw.connect(func():preload("res://scripts/ui/journal_ink.gd").glyph(flower,Vector2(6,6),"rose",Color("#ed8294")))
 	_bond=GearUI.meter(progress,InventorySkin.GOLD,5)
 	_bond.custom_minimum_size.x=84
 	_bond.size_flags_vertical=Control.SIZE_SHRINK_CENTER
@@ -131,12 +138,15 @@ func _build_ui() -> void:
 	_status_lbl.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	InventorySkin.rule(right)
+	var pact := Ledger.pane(right,7,4)
+	pact.add_theme_stylebox_override("panel",InventorySkin.flat(Color("#321d29"),Color("#946c4a"),7,4))
+	_blessing = InventorySkin.label(pact,"",InventorySkin.HEADING)
+	_blessing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	# 独立台词框（与底部选项栏彻底分离，杜绝文字与按钮互相挤压）
 	var speech_box := PanelContainer.new()
 	speech_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	speech_box.add_theme_stylebox_override("panel", InventorySkin.flat(InventorySkin.WELL, InventorySkin.LINE, 8, 5))
+	Ledger.surface(speech_box,9,7,true)
 	right.add_child(speech_box)
 	var speech_scroll := ScrollContainer.new()
 	speech_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -170,7 +180,7 @@ func _set_mode(index: int) -> void:
 		_refresh_view("已取消赠送，暗月之心仍在。")
 	_mode = index
 	for i in range(_tabs.size()):
-		GearUI.style_tab(_tabs[i],i==index)
+		Ledger.nav(_tabs[i],i==index)
 		_tabs[i].set_pressed_no_signal(i == index)
 	_actions_box.visible = index == 0
 	_gifts_box.visible = index == 1
@@ -189,6 +199,7 @@ func open_for_girl(gid: String) -> void:
 	current_expr = 1 if tier >= 2 else 0
 	visible = true
 	_refresh_view(_greeting_line())
+	_tabs[0].grab_focus()
 	conversation_opened.emit(gid)
 
 
@@ -316,6 +327,9 @@ func _refresh_view(dialogue_text: String) -> void:
 	_name_lbl.tooltip_text = str(gdef.get("title", ""))
 	var residence := "已定居" if settled else "来访至第 %d 天" % (GameState.day + GameState.get_days_left_in_month())
 	_tier_lbl.text = GameState.get_relationship_label(girl_id)
+	var prefix := Loc.t("主契约") + "  ·  " if GameState.active_partner_id == girl_id else ""
+	_blessing.text = prefix + Loc.t(gdef.get("blessing_name","")) + "   " + Loc.t(gdef.get("blessing_desc",""))
+	_blessing.get_parent().visible = not _blessing.text.strip_edges().is_empty()
 	_status_lbl.text = "好感 %s  ·  %s" % [NarrativeDB.affection_progress(girl_id), residence]
 	_tier_lbl.tooltip_text = "%s · %s\n好感达到 500 后，交谈或赠礼可领定情回礼。800 解锁双契共鸣。" % [gdef.get("blessing_name", ""), gdef.get("blessing_desc", "")]
 
@@ -350,7 +364,7 @@ func _refresh_view(dialogue_text: String) -> void:
 		gbtn.icon = InventorySkin.item_icon(id)
 		gbtn.tooltip_text = str(idef.desc)
 		if idef.get("fav_girl") == girl_id:
-			gbtn.add_theme_color_override("font_color", InventorySkin.GOLD)
+			gbtn.set_meta("favorite",true)
 			gbtn.tooltip_text = "她钟爱的礼物\n" + gbtn.tooltip_text
 		gbtn.add_theme_constant_override("icon_max_width", 16)
 		gbtn.disabled = bool(gs.get("gifted_today", false))
@@ -454,7 +468,8 @@ func _refresh_view(dialogue_text: String) -> void:
 
 	for buttons in [_actions_box,_pacts_box,_gifts_box]:
 		for button in buttons.get_children():
-			if button is Button: GearUI.style_key(button,buttons==_actions_box and button.get_index()==0)
+			if button is Button:
+				Ledger.key(button,button.get_meta("favorite",false) or (buttons==_actions_box and button.get_index()==0))
 
 
 # The journal and the social panel share the same on-disk progress. Commit
@@ -555,10 +570,16 @@ func _on_invite_settle() -> void:
 		_refresh_view("客房尚未备妥：%s" % str(res.get("msg", "")))
 
 
-func _activate_pact() -> Dictionary:
-	if GameState.secondary_partner_id == girl_id:
+func choose_at_lift(id: String) -> Dictionary:
+	if not GameState.girls_state.get(id,{}).get("status","") in ["settled","visiting"]:
+		return {"ok":false,"msg":Loc.t("无法同行")}
+	return _social_action(_activate_pact.bind(id))
+
+
+func _activate_pact(id := girl_id) -> Dictionary:
+	if GameState.secondary_partner_id == id:
 		GameState.secondary_partner_id = GameState.active_partner_id
-	GameState.active_partner_id = girl_id
+	GameState.active_partner_id = id
 	GameState._refresh_container_capacities()
 	GameState.state_changed.emit()
 	return {"ok":true}
@@ -576,6 +597,10 @@ func _on_select_pact() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		close_modal()
+		get_viewport().set_input_as_handled()
+		return
 	if visible and event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_ESCAPE, KEY_E]:
 			close_modal()

@@ -169,7 +169,9 @@ func cross() -> void:
 	fade.modulate.a=0
 	fade.show()
 	AudioManager.play_sfx("sfx_gate",-5)
-	await create_tween().tween_property(fade,"modulate:a",1.,.18).finished
+	var prior_mode := raid._mine_space.process_mode
+	raid._mine_space.process_mode=Node.PROCESS_MODE_DISABLED
+	await raid.create_tween().tween_property(fade,"modulate:a",1.,.18).finished
 	if raid.raid_finished: return
 	inside=not inside
 	if not inside:
@@ -185,7 +187,8 @@ func cross() -> void:
 	cam.force_update_scroll()
 	raid._refresh_survey()
 	raid._update_terraria_cave_lighting()
-	await create_tween().tween_property(fade,"modulate:a",0.,.34).finished
+	await raid.create_tween().tween_property(fade,"modulate:a",0.,.34).finished
+	raid._mine_space.process_mode=prior_mode
 	fade.hide()
 	raid._arena_switching=false
 	raid._sync_locks()

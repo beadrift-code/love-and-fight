@@ -9,6 +9,8 @@ var readings := {}
 var settings_open := false
 var _languages := {}
 var _resolution: OptionButton
+var _caps: Label
+var _front_caption := ""
 var _front_focus: Control
 var _reading: Button
 var _drag_channel := ""
@@ -22,7 +24,14 @@ func _on_window_resized() -> void:
 	if settings_open and is_instance_valid(_resolution): _refresh_display()
 
 
+func _device_tabs(pad: bool) -> void:
+	if _caps: _caps.visible=pad
+	tabs[0].text = ("LB  " if pad else "") + Loc.t(_front_caption)
+	tabs[1].text = Loc.t("设置") + ("  RB" if pad else "")
+
+
 func build(front_caption: String) -> void:
+	_front_caption = front_caption
 	add_theme_constant_override("separation",8)
 	var strip := InventorySkin.row(self,4)
 	for caption in [front_caption,"设置"]:
@@ -32,9 +41,11 @@ func build(front_caption: String) -> void:
 		button.button_pressed = tabs.is_empty()
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 22
-		InventorySkin.style_tab(button,tabs.is_empty())
+		preload("res://scripts/ui/style_c.gd").nav(button,tabs.is_empty())
 		button.pressed.connect(set_page.bind(not tabs.is_empty()))
 		tabs.append(button)
+	UiFeedback.input_family_changed.connect(_device_tabs)
+	_device_tabs(UiFeedback.active_pad >= 0)
 	InventorySkin.rule(self)
 	actions = InventorySkin.column(self,4)
 	settings = InventorySkin.column(self,6)
@@ -42,10 +53,14 @@ func build(front_caption: String) -> void:
 		_add_fader(channel,{"master":"主音量","bgm":"音乐","sfx":"音效"}[channel])
 	_add_display_row()
 	var line := InventorySkin.row(settings,6)
-	InventorySkin.menu_caption(InventorySkin.label(line,"阅读字号"))
+	InventorySkin.menu_caption(InventorySkin.label(line,"对白与引导字号"))
 	_reading = InventorySkin.action(line,"",func(): UiFeedback.set_reading_level((UiFeedback.reading_level+1)%3))
 	_reading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_reading.tooltip_text = "目标、交互和对话"
+	_caps=InventorySkin.label(self,"[A] "+Loc.t("确定")+"    [B] "+Loc.t("返回"),InventorySkin.SILVER)
+	_caps.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_caps.visible=UiFeedback.active_pad>=0
+	_caps.add_theme_font_size_override("font_size",9)
 	UiFeedback.reading_changed.connect(_preview_reading)
 	_preview_reading()
 	_add_language_row()
@@ -55,6 +70,7 @@ func build(front_caption: String) -> void:
 
 func _preview_reading() -> void:
 	_reading.text = Loc.t(["标准","大号","特大"][UiFeedback.reading_level])
+	_reading.tooltip_text = Loc.t("目标、交互和对话")
 	InventorySkin.menu_caption(_reading,UiFeedback.reading_size(11))
 
 
@@ -75,7 +91,7 @@ func set_page(to_settings: bool, audible := true) -> void:
 		AudioManager.save_volumes()
 		_drag_channel = ""
 	settings_open = to_settings
-	for i in tabs.size(): InventorySkin.style_tab(tabs[i],i==int(to_settings))
+	for i in tabs.size(): preload("res://scripts/ui/style_c.gd").nav(tabs[i],i==int(to_settings))
 	tabs[0].set_pressed_no_signal(not to_settings)
 	tabs[1].set_pressed_no_signal(to_settings)
 	actions.visible = not to_settings
@@ -113,18 +129,7 @@ func _add_fader(channel: String, caption: String) -> void:
 	slider.accessibility_name = caption
 	slider.tooltip_text = caption + " · 拖动或左右调节"
 	line.add_child(slider)
-	var track := InventorySkin.flat(InventorySkin.WELL,InventorySkin.LINE,2,3)
-	slider.add_theme_stylebox_override("slider",track)
-	slider.add_theme_stylebox_override("grabber_area",InventorySkin.flat(Color("#9e7852"),InventorySkin.GOLD,2,3))
-	slider.add_theme_stylebox_override("grabber_area_highlight",InventorySkin.flat(Color("#b89566"),InventorySkin.GOLD,2,3))
-	for key in ["grabber","grabber_highlight"]:
-		var cap := Image.create_empty(9,14,false,Image.FORMAT_RGBA8)
-		cap.fill_rect(Rect2i(1,0,7,14),InventorySkin.INK)
-		cap.fill_rect(Rect2i(0,1,9,12),InventorySkin.INK)
-		cap.fill_rect(Rect2i(2,1,5,11),InventorySkin.GOLD if key=="grabber_highlight" else Color("#b5946c"))
-		cap.fill_rect(Rect2i(3,3,1,6),InventorySkin.PAPER)
-		cap.fill_rect(Rect2i(2,11,5,2),Color("#73553f"))
-		slider.add_theme_icon_override(key,ImageTexture.create_from_image(cap))
+	InventorySkin.metal_slider(slider)
 	var value := InventorySkin.label(line,"",InventorySkin.GOLD)
 	InventorySkin.menu_caption(value)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -141,8 +146,12 @@ func _add_fader(channel: String, caption: String) -> void:
 	slider.draw.connect(func():
 		if slider.has_focus():
 			InventorySkin.corners(slider,Rect2(Vector2.ZERO,slider.size),InventorySkin.GOLD))
-	slider.focus_entered.connect(slider.queue_redraw)
-	slider.focus_exited.connect(slider.queue_redraw)
+	var sync_light:=func():
+		slider.self_modulate=Color.WHITE if slider.has_focus() or (slider.is_inside_tree() and slider.get_viewport().gui_get_hovered_control()==slider) else Color("#babcc9")
+		slider.queue_redraw()
+	for signal_ in [slider.focus_entered,slider.focus_exited,slider.mouse_entered,slider.mouse_exited]:
+		signal_.connect(sync_light)
+	sync_light.call()
 	slider.value_changed.connect(_adjust.bind(channel))
 	slider.drag_started.connect(func(): _drag_channel = channel)
 	slider.drag_ended.connect(func(changed: bool):

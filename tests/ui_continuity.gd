@@ -4,6 +4,8 @@ func _ready() -> void:
 	SaveSystem.save_path="user://ui_continuity_%s.json"%OS.get_process_id()
 	GameState.reset_new_game()
 	GameState.prologue_seen=true
+	_protected_cargo()
+	await _hud_rest()
 	await _inventory_safety()
 	_receipt_safety()
 	await _large_dialogue()
@@ -17,6 +19,35 @@ func _ready() -> void:
 	await AudioManager.quit_game(1 if failures else 0)
 
 
+func _hud_rest() -> void:
+	print("Physical joypads: ",Input.get_connected_joypads().size())
+	var hud:=HudBar.new()
+	add_child(hud)
+	hud.bind_player(null,true)
+	hud.raid_time_left=300
+	hud.set_field_controls_visible(true)
+	var reduced:=AudioManager.reduce_flash
+	AudioManager.reduce_flash=false
+	GameState.hp=GameState.get_max_hp()
+	GameState.stamina=GameState.get_max_stamina()
+	hud._condition_row.hide()
+	hud._update_field_rest(4)
+	check(hud._help_panel.modulate.a==0 and hud._hotbar.modulate.a>=.6 and hud._route_clock.modulate.a==1,"Only routine HUD recedes")
+	hud._on_hotbar_changed(1)
+	check(hud._rest_blend==0 and hud._hotbar.modulate.a==1,"Tool swap restores the bar immediately")
+	hud._update_field_rest(4)
+	hud.set_field_controls_visible(true,false,true)
+	hud._update_field_rest(.01)
+	check(hud._hotbar.modulate.a==1 and hud._vitals.modulate.a==1,"Combat restores HUD in the same frame")
+	hud.set_field_controls_visible(true)
+	hud.raid_time_left=89
+	hud._update_field_rest(4)
+	check(hud._rest_blend==0,"Late extraction keeps full opacity")
+	AudioManager.reduce_flash=reduced
+	hud.queue_free()
+	await hold(2)
+
+
 func _inventory_safety() -> void:
 	var inv := InventoryModal.new()
 	add_child(inv)
@@ -24,6 +55,12 @@ func _inventory_safety() -> void:
 	GameState.stash.add_item_auto("ore_copper",3)
 	inv.open_modal(true)
 	await hold(6)
+	key(KEY_F1,true)
+	key(KEY_F1,false)
+	check(inv._manual.visible,"Pack manual available")
+	key(KEY_ESCAPE,true)
+	key(KEY_ESCAPE,false)
+	check(inv.visible and not inv._manual.visible,"Cancel dismisses help first")
 	var snapshot := {}
 	for view: TarkovGridView in [inv._bp_view,inv._rig_view,inv._sb_view,inv._kc_view,inv._stash_view]:
 		var grid := view.inventory
@@ -119,6 +156,7 @@ func _gatehouse_end() -> void:
 	counter.open_modal()
 	check(counter._has_next_guest() and int(EstateBusiness.visitor().number)==3,"Leave preserves queue")
 	counter._close_session.pressed.emit()
+	check(counter._close_session.has_focus() and "7" in counter._close_session.text,"Confirmation shows remaining queue")
 	await snap("closing.png")
 	counter._close_session.pressed.emit()
 	await hold(6)
@@ -153,12 +191,22 @@ func _return_choices() -> void:
 	await hold(3)
 	check(slip._recommended==slip._sell and not slip._sell.has_focus() and GameState.gold==0,"Tax shortfall recommends a preview without confirming the sale")
 	await snap("tax-sale.png")
+	slip._lead_find.grab_focus()
+	pad(JOY_BUTTON_DPAD_DOWN,true)
+	pad(JOY_BUTTON_DPAD_DOWN,false)
+	check(slip._sell.has_focus() and GameState.gold==0 and not slip.has_node("SaleConfirmation"),"Down reaches preview only")
+	pad(JOY_BUTTON_DPAD_UP,true)
+	pad(JOY_BUTTON_DPAD_UP,false)
+	check(slip._lead_find.has_focus(),"Up restores the inspected find")
 	GameState.gold=100000
 	slip.open_modal()
 	check(slip._recommended==slip._auction_btn,"Recommend eligible lot on auction day")
 	GameState.day=31
 	slip.open_modal()
 	check(slip._recommended==slip._store,"Store between sessions")
+	check(slip._flow.get_children()==[slip._back_button,slip._store,slip._redeploy_btn],"Fixed return, storage and loadout order")
+	check(slip._store.get_meta("primary") and not slip._back_button.get_meta("primary") and not slip._redeploy_btn.get_meta("primary"),"Storage alone has primary emphasis")
+	check(slip._sale_value.get_parent()==slip._actions,"Price returns with the secondary sell action")
 	GameState.guide_state.story={"stage":"reunion"}
 	slip.open_modal()
 	check(slip._recommended==slip._back_button,"Return to Vivian before other prompts")
@@ -184,7 +232,7 @@ func _return_layout() -> void:
 			estimate+=value*amount
 		GameState.last_raid_report={"extracted":true,"route":"crypt","day_completed":2,"max_depth_m":89,"blocks_mined":17,"kills":11,"finds":finds,"finds_value":estimate,"first_reds":[ids[0]]}
 		slip.open_modal()
-		slip._notice.text=Loc.t("已入库 %d 件")%n
+		slip._notice.text=Loc.t("已入库 %d 件")%finds.reduce(func(total:int,entry:Dictionary):return total+int(entry.qty),0)
 		slip._notice.visible=n>24
 		await hold(6)
 		var frame := slip._body.get_viewport_rect()
@@ -193,7 +241,31 @@ func _return_layout() -> void:
 		check(frame.encloses(bounds) and slip._sale_cells.size()==n,"All %d finds fit on screen" % n)
 		for cell: Button in slip._sale_cells.values():
 			check(cell.is_visible_in_tree() and bounds.encloses(cell.get_global_rect()),"Cell outside report")
+		if n>2:
+			var peak:=0
+			for e in finds: peak=maxi(peak,e.value)
+			var id: String=slip._prize.get_meta("prize_id")
+			check(id==ids[0] and slip._lead_find==slip._sale_cells[id],"First red leads both plinth and grid")
+			var fallback:=RaidReportModal._spotlight(["ore_copper","ore_iron"],{"ore_copper":peak,"ore_iron":peak+1},[],[])
+			check(fallback=="ore_iron","Within a category use actual stack value")
+			check(bounds.encloses(slip._prize.get_global_rect()),"Spotlight contained")
+		else: check(slip._prize==null,"Single find gets no duplicate plate")
 		await snap("haul%d.png"%n)
+		var grid:=slip._lead_find.get_parent() as GridContainer
+		var end:=grid.get_child(grid.get_child_count()-1) as Button
+		end.grab_focus()
+		pad(JOY_BUTTON_DPAD_DOWN,true)
+		pad(JOY_BUTTON_DPAD_DOWN,false)
+		check(slip._back_button.has_focus(),"Return below final row %d"%n)
+		pad(JOY_BUTTON_DPAD_UP,true)
+		pad(JOY_BUTTON_DPAD_UP,false)
+		check(end.has_focus(),"Back to exact slot %d"%n)
+		pad(JOY_BUTTON_RIGHT_SHOULDER,true)
+		pad(JOY_BUTTON_RIGHT_SHOULDER,false)
+		check(slip._recommended.has_focus(),"Jump straight to next action")
+		pad(JOY_BUTTON_RIGHT_SHOULDER,true)
+		pad(JOY_BUTTON_RIGHT_SHOULDER,false)
+		check(end.has_focus(),"Shoulder restores slot")
 	var lang := Loc.lang
 	for locale in Loc.SUPPORTED_LANGS:
 		Loc.set_language(locale,false)
@@ -225,10 +297,14 @@ func _loss_layout(slip: RaidReportModal,ids: Array) -> void:
 		check(slip._body.get_viewport_rect().encloses(bounds),"Loss receipt fits %s"%counts)
 		var left := slip.find_child("LostGrid",true,false) as GridContainer
 		var right := slip.find_child("KeptGrid",true,false) as GridContainer
+		if counts==Vector2i.ZERO:
+			check(not left and not right and slip._back_button.has_focus(),"Empty rescue offers safe return")
 		if left and right:
+			check(slip._lead_find.get_parent()==left,"Inspect the greatest loss first")
 			check(not left.get_global_rect().intersects(right.get_global_rect()),"Separate loss and protection")
 			right.get_child(0).grab_focus()
 			check(right.get_child(0).button_pressed and not left.get_child(0).button_pressed,"Exclusive focus between grids")
+			slip._lead_find.grab_focus()
 		for side in 2:
 			var grid := left if side==0 else right
 			check((grid.get_child_count() if grid else 0)==counts[side],"Exactly one cell per item type")
@@ -330,11 +406,31 @@ func _guide_and_lift() -> void:
 	var gap := EstateBusiness.current_tax_target()+fee-GameState.gold
 	check(lift._selected_route=="crypt" and not lift._launch.disabled,"Restore route after equipment")
 	check(lift._tax_line.visible and GameState.format_money(gap) in lift._tax_line.text,"Tax considers fare")
+	lift._buttons.shallow.grab_focus()
+	check(lift._preview_id=="shallow" and lift._selected_route=="crypt","Preview does not change the ticket")
+	lift._launch.grab_focus()
+	check(lift._preview_id=="crypt","Lever always shows booked route")
 	lift._open_loadout()
 	GameState.gold=0
 	GameState.equip_slots.primary=null
 	lift.open_modal()
 	check(lift._selected_route=="" and lift._launch.disabled and lift._destination.text==lift._buttons.crypt.text,"No substitute route")
+	var previous := GameState.business.duplicate(true)
+	check(not lift._deadline_icon.visible and not lift._arrears_warning.visible,"No empty alert on a normal departure")
+	GameState.business.merge({"foreclosure_armed":true,"deadline":GameState.day},true)
+	lift.open_modal()
+	check(lift._deadline_icon.is_visible_in_tree() and lift._arrears_warning.visible,"Last-day calendar")
+	GameState.business.foreclosure_armed=false
+	GameState.business.auction={"day":GameState.day,"active":true,"patrons":[]}
+	lift.open_modal()
+	check(not lift._deadline_icon.visible and lift._arrears_warning.visible,"Auction alone has no foreclosure icon")
+	GameState.business.merge({"foreclosure_armed":true,"deadline":GameState.day,"auction":{"day":GameState.day,"active":true,"patrons":[]}},true)
+	lift.open_modal()
+	check(lift._arrears_warning.visible and lift._arrears_warning.text==Loc.t("明日欠税查封 · 下矿结拍，流拍扣费"),"Pending auction and foreclosure both visible")
+	await hold(5)
+	check(lift._panel.get_viewport_rect().encloses(lift._panel.get_global_rect()),"Dual-risk ticket fits")
+	await snap("dual-risk.png")
+	GameState.business=previous
 	lift.close_modal()
 	GameState.equip_slots.primary=ItemInstance.create("wpn_mlock_t6_abyss")
 	GameState.equip_slots.secondary=ItemInstance.create("wpn_sword_t6_sovereign")
@@ -359,6 +455,11 @@ func _map_layout(lift: DepartureModal) -> void:
 		lift.open_modal()
 		await hold(5)
 		check(lift._launch.disabled and lift._selected_route.is_empty(),"Preview cannot book a route")
+		for tile: Button in lift._buttons.values():
+			var f:=tile.get_theme_font("font")
+			var width:=f.get_string_size(tile.text,HORIZONTAL_ALIGNMENT_LEFT,-1,tile.get_theme_font_size("font_size")).x
+			var room:=tile.size.x-tile.get_theme_stylebox("normal").get_minimum_size().x
+			check(width<=room,"%s %s fare %.1f / %.1f"%[locale,tile.name,width,room])
 		for id in ["crypt","abyss"]:
 			key(KEY_RIGHT,true)
 			key(KEY_RIGHT,false)
@@ -375,6 +476,9 @@ func _map_layout(lift: DepartureModal) -> void:
 			get_viewport().push_input(motion,true)
 			await hold(4)
 			check(lift._preview_id==id,"Preview landmark "+id)
+			var title: Label=lift._title
+			var needed:=title.get_theme_font("font").get_string_size(title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,title.get_theme_font_size("font_size")).x
+			check(needed<=title.size.x+1 and title.get_global_rect().end.x<=lift._danger.global_position.x,"%s route title %s needs %.0f of %.0f"%[locale,id,needed,title.size.x])
 			for down in [true,false]:
 				var click := InputEventMouseButton.new()
 				click.button_index=MOUSE_BUTTON_LEFT
@@ -389,6 +493,14 @@ func _map_layout(lift: DepartureModal) -> void:
 				var depth := RaidRoutes.ROUTES.keys().find(id)+1
 				check(depth in ItemDB.get_item(item_id).museum_depths and InventorySkin.item_icon(item_id)!=null,"Sample belongs on this floor "+item_id)
 			await snap("map-%s-%s.png"%[id,locale])
+		lift._select_route("shallow")
+		lift._buttons.shallow.grab_focus()
+		pad(JOY_BUTTON_DPAD_DOWN,true)
+		pad(JOY_BUTTON_DPAD_DOWN,false)
+		check(lift._buttons.crypt.has_focus() and lift._selected_route=="shallow","Down previews the next level after booking")
+		pad(JOY_BUTTON_DPAD_RIGHT,true)
+		pad(JOY_BUTTON_DPAD_RIGHT,false)
+		check(lift._launch.has_focus() and lift._preview_id=="shallow","Right previews booked route before launch")
 		lift.close_modal()
 	Loc.set_language(lang,false)
 
@@ -417,7 +529,7 @@ func _treasure() -> void:
 	carried=GameState.backpack.get_by_uid(find.uid)
 	var order := MineCamp.offer(carried)
 	check(MineCamp.dispatch(carried,order).ok and card.custody()=="freight","Same instance dispatched to estate")
-	check(not MineCamp.dispatch(carried,order).ok and GameState.gold==1000-MineCamp.POSTAGE,"No duplicate dispatch")
+	check(not MineCamp.dispatch(carried,order).ok and GameState.gold==1000-int(order.fee),"No duplicate dispatch")
 	card.dismiss()
 	card.reveal(find)
 	check(not card.visible,"Reopening never repeats appraisal")
@@ -446,6 +558,9 @@ func _cover_layout() -> void:
 	shop._select("insure")
 	await hold(5)
 	await snap("smith_cover.png")
+	pad(JOY_BUTTON_DPAD_DOWN,true)
+	pad(JOY_BUTTON_DPAD_DOWN,false)
+	check(shop._tiles.insure.has_focus() and shop._selection=="insure","Service tab remembers coverage")
 	shop._action.pressed.emit()
 	await hold(5)
 	check(shop.has_node("CoverDialog"),"Smith opens the loss preview")
@@ -478,3 +593,36 @@ func _cover_layout() -> void:
 	lift.queue_free()
 	check(SaveSystem.load_game() and GameState.gold==3000-int(quote.part_cost) and not GameState.equip_slots.primary.insured
 		and GameState.equip_slots.primary.sockets.muzzle.insured,"Parts-only cover and exact price persist")
+
+
+func _protected_cargo() -> void:
+	for day in [63,66,69]:
+		GameState.reset_new_game()
+		GameState.prologue_seen=true
+		GameState.guide_state.story={"stage":"done"}
+		GameState.day=day
+		GameState.business.closed_season=60
+		GameState.business.facilities={"clock":1}
+		GameState.gold=2400
+		var job:=EstateBusiness.exhibit(day)
+		GameState.backpack.clear()
+		var finds:=[]
+		for id in [job.part,job.mate,"ore_iron","ore_copper"]:
+			GameState.backpack.add_item_auto(id,1,false,true,true)
+		for item in GameState.backpack.items:
+			item.for_auction=item.def_id=="ore_copper"
+			finds.append({"id":item.def_id,"qty":1,"uid":item.uid,"remaining":1,"value":item.unit_value()})
+		GameState.last_raid_report={"extracted":true,"route":"crypt","day_completed":day-1,"finds":finds,"finds_value":0}
+		var quote:=GameState.handle_return_finds(true)
+		var shop:=EstateBuyback.quote("smith",EstateBuyback.BACKPACK)
+		check(quote.count==1 and quote.lines[0].item.def_id=="ore_iron" and shop.count==1 and shop.gold==quote.coins,"Same protections and proceeds")
+		var iron:=GameState.backpack.get_by_uid(quote.lines[0].item.uid)
+		iron.for_auction=true
+		check(GameState.handle_return_finds(true,true,quote).get("changed",false),"Reject obsolete bulk confirmation")
+		iron.for_auction=false
+		check(GameState.handle_return_finds(true,true,quote).get("saved",false) and SaveSystem.load_game(),"Persist sale")
+		check(GameState.gold==2400+quote.coins and GameState.backpack.count_def("ore_copper")==1 and EstateBusiness.has_material(job.part) and EstateBusiness.has_material(job.mate),"Materials and reserved lot survive reload")
+		check(EstateBusiness.restore_curio(day).is_empty(),"Still craftable")
+	SaveSystem.delete_save()
+	GameState.reset_new_game()
+	GameState.prologue_seen=true

@@ -75,7 +75,7 @@ static func place_header(parent: Control, key: String, title: String, subtitle: 
 	var banner := Control.new()
 	parent.add_child(banner)
 	banner.custom_minimum_size.y = 56 if compact else 79
-	banner.clip_contents = compact
+	banner.clip_contents = true
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.draw.connect(func():
 		var rect := Rect2(Vector2.ZERO,banner.size)
@@ -87,7 +87,13 @@ static func place_header(parent: Control, key: String, title: String, subtitle: 
 			var region: Rect2 = FRONT[key]
 			var extent := (region.size * ((rect.size.y-6.0) / region.size.y)).round()
 			var at := Vector2(rect.end.x-extent.x-13,rect.end.y-extent.y)
-			banner.draw_texture_rect_region(GATE if key == "gate" else BUILDINGS,Rect2(at,extent),region)
+			var level:=int(GameState.business.get("facilities",{}).get(key,0))
+			var tone:=Color("#817787") if level==0 else (Color("#c4c0bb") if level==1 else Color.WHITE)
+			banner.draw_texture_rect_region(GATE if key == "gate" else BUILDINGS,Rect2(at,extent),region,tone)
+			for i in 2:
+				var pip := Vector2(rect.end.x-9,rect.end.y-10-i*9)
+				banner.draw_rect(Rect2(pip-Vector2(1,1),Vector2(6,6)),INK)
+				banner.draw_rect(Rect2(pip,Vector2(4,4)),BRASS if level>i else EDGE)
 		var tr_title := Loc.t(title)
 		var tr_sub := Loc.t(subtitle)
 		var plaque := Rect2(8,6 if compact else 10,maxf(86,FONT.get_string_size(tr_title,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+18),45)

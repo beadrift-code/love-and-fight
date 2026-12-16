@@ -31,7 +31,6 @@ func _draw() -> void:
 		Mode.GROUND: _ground()
 		Mode.POINT: _thrust()
 		Mode.CONTACT, Mode.BURST: _impact()
-	if grade >= 5 and mode not in [Mode.WHIRL, Mode.GROUND]: _filigree()
 
 
 func _filigree() -> void:
@@ -60,56 +59,38 @@ func _wedge(a: Vector2, b: Vector2, width: float, color: Color) -> void:
 
 
 func _arc() -> void:
-	# CharacterRig starts its active pose at .16 and finishes at .56.
-	# WeaponVfx maps the same interval to 0..0.5.
+	# Restrained, crisp 2-layer leading razor highlight (lets the pixel slash art shine cleanly!)
 	var advance := ease(clampf((0.16 + 0.80*t)/0.56,0.0,1.0),0.32)
-	var end := lerpf(-1.60,1.32,advance)
-	var extent := 51.0
+	var end := lerpf(-1.55,1.28,advance)
+	var extent := 49.0
 	if not tip.is_zero_approx():
-		end = clampf(tip.angle(),-1.15,1.54)
-		extent = clampf(tip.length(),28.0,63.0)
-	var start := lerpf(maxf(-1.94,end-2.46),end,smoothstep(.35,1.0,t))
-	var alpha := 1.0-smoothstep(.54,1.0,t)
-	var width := (14.0 if strong else 9.0)*alpha
-	for layer in 5:
+		end = clampf(tip.angle(),-1.15,1.50)
+		extent = clampf(tip.length(),28.0,58.0)
+	var start := lerpf(maxf(-1.85,end-1.95),end,smoothstep(.30,1.0,t))
+	var alpha := (1.0-smoothstep(.45,1.0,t)) * 0.72
+	var width := (7.5 if strong else 5.0)*alpha
+	if end - start <= 0.08 or width <= 0.25:
+		return
+	for layer in 2:
 		var pts := PackedVector2Array()
-		var tint := Color(hue,alpha)
-		var radius := extent
-		var band := width
-		match layer:
-			0:
-				tint.a *= 0.20
-				band *= 2.15
-				radius += 2.0
-			1: tint.a *= 0.86
-			2:
-				tint = Color(HOT,alpha)
-				band *= 0.44
-			3,4:
-				radius += 4.0 if layer == 3 else -14.0
-				tint.a *= 0.82
-				band = 1.45
-		for i in 29:
-			var u := i/28.0
+		var tint := Color(hue, alpha * 0.65) if layer == 0 else Color(HOT, alpha * 0.92)
+		var band := width if layer == 0 else width * 0.36
+		for i in 19:
+			var u := i/18.0
 			var angle := lerpf(start,end,u)
-			if layer >= 3: angle -= 0.27*layer-0.5
 			var direction := Vector2.from_angle(angle)
-			var length := radius*(0.80+u*0.20)
-			var brush := pow(maxf(0,sin(u*PI)),.74)*(.45+u)
-			pts.append(direction*length)
-			if i>0 and i<28: pts.insert(0,direction*maxf(0.5,length-band*brush))
-		if end-start > .08 and width > 0.2:
-			# At the last subpixel of a swing the two edges can coincide.
-			if Geometry2D.triangulate_polygon(pts).is_empty():
-				draw_polyline(pts.slice(27),tint,1)
-			else:
-				draw_colored_polygon(pts,tint)
-	# Short separated streaks shear away from the outside of the cutting edge.
-	for i in 9:
-		var angle := end-0.3-i*0.28
+			var length := extent*(0.84+u*0.16)
+			var brush := pow(maxf(0,sin(u*PI)),.70)*(.42+u*0.75)
+			pts.append((direction*length).round())
+			if i>0 and i<18: pts.insert(0,(direction*maxf(0.5,length-band*brush)).round())
+		if not Geometry2D.triangulate_polygon(pts).is_empty():
+			draw_colored_polygon(pts,tint)
+	# Sparse integer-snapped pixel sparks along the cutting edge
+	for i in 5:
+		var angle := end-0.25-i*0.32
 		var d := Vector2.from_angle(angle)
-		var p := d*(extent+i%4*2+t*6)
-		_wedge(p,p+d.orthogonal()*(3+i%3*2),.9,Color(hue,alpha*.83))
+		var p := (d*(extent+i%3*2+t*5)).round()
+		draw_rect(Rect2(p, Vector2(2.0, 2.0) if i % 2 == 0 else Vector2(1.0, 1.0)), Color(HOT if i == 0 else hue, alpha))
 
 
 func _thrust() -> void:
@@ -123,37 +104,34 @@ func _thrust() -> void:
 
 
 func _impact() -> void:
-	var flash := 1.0-smoothstep(0.0,0.49,t)
-	var size := 1.30 if strong else 1.0
+	var flash := 1.0-smoothstep(0.0,0.42,t)
+	var size := 1.15 if strong else 0.85
 	var radial := mode == Mode.CONTACT
-	# Specks are deterministic, with no draws from gameplay's random sequence.
-	for i in (15 if strong else 10):
+	for i in (10 if strong else 6):
 		var theta := i*2.4 if radial else sin(17.0*i)*.57
 		var dir := Vector2.from_angle(theta)
-		var speed := (18+posmod(i*29,31))*size
-		var p := dir*speed*(1.0-pow(1.0-t,2.0))
-		p.y += 15*t*t
-		_wedge(p,p+dir*(speed*.55*(1-t)+1),(.55+i%3*.65)*(1-t),Color(HOT if i%4==0 else hue,1-t*t))
-	if flash < .015: return
-	for i in 4:
-		var d := Vector2.from_angle(i*PI/2-.71)
-		var ray := d*(38.0 if i%2==0 else 22.0)*size
-		_wedge(Vector2.ZERO,ray*sqrt(flash),5.8*flash,Color(hue,.88))
-		_wedge(Vector2.ZERO,ray*flash,2.6*flash,HOT)
+		var speed := (16+posmod(i*23,24))*size
+		var p := (dir*speed*(1.0-pow(1.0-t,2.0)) + Vector2(0, 14*t*t)).round()
+		var sz := 2.0 if i % 3 == 0 else 1.0
+		draw_rect(Rect2(p, Vector2(sz, sz)), Color(HOT if i%3==0 else hue, 1.0-t*t))
+	if flash < .04: return
+	# Compact pixel cross flash (no oversized spiky wedges!)
+	var len_r := roundf(12.0 * size * flash)
+	draw_rect(Rect2(-len_r, -1.0, len_r * 2.0, 2.0), Color(hue, 0.85 * flash))
+	draw_rect(Rect2(-1.0, -len_r, 2.0, len_r * 2.0), Color(HOT, 0.92 * flash))
 
 func _whirl() -> void:
 	var fade := 1.0-smoothstep(.32,1.0,t)
-	if fade < .03: return
-	for blade in 3:
-		var head := blade*TAU/3.0+3.8*(1.0-(1.0-t)*(1.0-t))
-		for i in 14:
-			var u := i/14.0
-			var angle := head-u*1.45
-			var ring := 49.0-u*9.0
-			var a := Vector2.from_angle(angle)*ring
-			var b := Vector2.from_angle(angle-.11)*(ring-.65)
-			draw_line(a,b,Color(hue,fade*(1-u)),(1-u)*3.6+.45)
-			if i < 6: draw_line(a*.98,b*.98,Color(HOT,fade),1.0)
+	if fade < .05: return
+	for blade in 2:
+		var head := blade*PI + 3.6*(1.0-(1.0-t)*(1.0-t))
+		for i in 10:
+			var u := i/10.0
+			var angle := head-u*1.3
+			var ring := 44.0-u*6.0
+			var p := (Vector2.from_angle(angle)*ring).round()
+			var sz := 2.0 if i < 4 else 1.0
+			draw_rect(Rect2(p, Vector2(sz, sz)), Color(HOT if i < 2 else hue, fade*(1.0-u)))
 
 
 func _ground() -> void:

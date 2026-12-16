@@ -13,6 +13,13 @@ func check(ok: bool, label: String) -> void:
 func _ready() -> void:
 	SaveSystem.save_path = "user://field_art_%d.json" % OS.get_process_id()
 	GameState.reset_new_game()
+	var crosshair := PlayerSide._get_crosshair_cursor().get_image()
+	var hotspot := PlayerSide.CURSOR_CENTER
+	check(crosshair.get_size()==Vector2i.ONE*(hotspot*2+1) and crosshair.get_pixel(hotspot,hotspot)==Color.WHITE,"Cursor hotspot matches the centre pixel")
+	for dir in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+		var axis: Vector2i = Vector2i.ONE*hotspot + dir*10
+		var side := Vector2i(-dir.y,dir.x)
+		check(crosshair.get_pixelv(axis+side).r>.9 and crosshair.get_pixelv(axis+side*2).r<.2 and crosshair.get_pixelv(axis+side*2).a==1.0,"Each sight arm has a bright core and an opaque outline")
 	var world := TileWorld.new()
 	add_child(world)
 	world.setup_world(40,24,true,false,true)
@@ -105,6 +112,7 @@ func _ready() -> void:
 	add_child(rig)
 	GameState.equip_slots.helmet = ItemInstance.create("helm_t6_crimson")
 	GameState.equip_slots.armor = ItemInstance.create("arm_t6_sovereign")
+	GameState.equip_slots.legs = ItemInstance.create("legs_t1_cloth")
 	rig.update_rig(0.02,CharacterRig.AnimState.RUN,-1,PI,false,false)
 	check(rig._detail.helm == "helm_t6_crimson" and rig._detail._tails.visible,"Moving plate and visor")
 	GameState.equip_slots.helmet = null
@@ -119,9 +127,13 @@ func _ready() -> void:
 	check(poses.size() == 24 and rig._gait.visible and not rig._layers[CharacterRig.Part.LEGS].visible, "Distance drives one continuous gait without duplicate legs")
 	var before := rig._stride
 	rig.update_rig(0.2,CharacterRig.AnimState.IDLE,1,0,false,false,0)
-	check(rig._stride == before and not rig._gait.visible and rig._layers[CharacterRig.Part.LEGS].visible, "Stopping plants the boots without resetting the step")
+	check(rig._stride == before and not rig._gait.visible and rig._detail.stand.visible and rig._detail.stand.frame == 7 and not rig._layers[CharacterRig.Part.LEGS].visible, "Stopping plants the boots without resetting the step")
 	rig.update_rig(1.0/60, CharacterRig.AnimState.RUN, -1, PI, false, false, 3.0)
 	check(is_equal_approx(rig._stride, fposmod(before - 0.25,4.0)), "Backpedalling reverses the gait")
+	check(not rig._detail.stand.visible and rig._gait.visible, "Reversing shows one moving pair")
+	GameState.equip_slots.legs = null
+	rig.update_rig(.2,CharacterRig.AnimState.IDLE,1,0,false,false,0)
+	check(not rig._detail.stand.visible and not rig._gait.visible and rig._layers[CharacterRig.Part.LEGS].visible, "Bare legs return when cloth boots are removed")
 	print("FIELD ART | %d checks | %d failures" % [checks,failures])
 	SaveSystem.delete_save()
 	AudioManager.quit_game(0 if failures == 0 else 1)

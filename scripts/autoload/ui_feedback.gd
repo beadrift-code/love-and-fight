@@ -2,9 +2,14 @@ extends Node
 ## Tactile cues follow native button events, including controls built after a modal opens.
 
 signal reading_changed
+signal input_family_changed(pad: bool)
 var reading_level := 0
 var navigating := false
-var active_pad := -1
+var active_pad := -1:
+	set(value):
+		var switched := (active_pad >= 0) != (value >= 0)
+		active_pad = value
+		if switched: input_family_changed.emit(value >= 0)
 var _hovered_id := 0
 var _navigation_frame := -1
 const SIZE_FILE := "user://display.cfg"
@@ -24,6 +29,14 @@ func _ready() -> void:
 	_ensure_pad_binding(&"ui_accept", JOY_BUTTON_A)
 	_ensure_pad_binding(&"ui_cancel", JOY_BUTTON_B)
 	get_tree().node_added.connect(_on_node_added)
+	Input.joy_connection_changed.connect(_pad_connection_changed)
+	get_viewport().window_input.connect(_remember_device)
+
+
+func _pad_connection_changed(device: int, connected: bool) -> void:
+	if not connected and device == active_pad:
+		active_pad = -1
+		if TarkovGridView.drag_state.has("pad_grid"): TarkovGridView.cancel_drag_restore()
 
 
 func fits_screen(size: Vector2i) -> bool:
@@ -80,23 +93,33 @@ func _ensure_pad_binding(action: StringName, code: JoyButton) -> void:
 func _on_node_added(node: Node) -> void:
 	if node is BaseButton:
 		var button := node as BaseButton
+		if button.gui_input.is_connected(_on_gui_input.bind(button)): return
 		button.gui_input.connect(_on_gui_input.bind(button))
 		button.mouse_exited.connect(_leave_button.bind(button))
 		button.focus_entered.connect(_on_focus_entered.bind(button))
 		button.button_down.connect(_on_down.bind(button))
 
 
+# Ignore single-pixel drift when a controller owns a virtual cursor.
+func pointer_intent(event: InputEvent) -> bool:
+	return (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed) or (event is InputEventMouseMotion and event.relative.length_squared() > 1)
+
+
+func _remember_device(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.22):
+		active_pad = event.device
+	elif pointer_intent(event):
+		active_pad = -1
+
+
 func _input(event: InputEvent) -> void:
+	_remember_device(event)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
 		var large: Vector2i = WINDOW_SIZES.back()
 		if fits_screen(large):
 			apply_window_size(WINDOW_SIZES[1] if get_window().size == large else large)
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.22):
-		active_pad = event.device
-	elif event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length_squared() > 0):
-		active_pad = -1
 	if event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		if event.is_action_pressed("ui_accept"): navigating = true
 		for action in [&"ui_left", &"ui_right", &"ui_up", &"ui_down", &"ui_focus_next", &"ui_focus_prev"]:

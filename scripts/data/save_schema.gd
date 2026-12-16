@@ -36,7 +36,7 @@ static func _physical(item: Variant, ids: Dictionary, nested := false) -> bool:
 	if not item is Dictionary or not item.get("def_id") is String: return false
 	if not item.get("for_auction",false) is bool: return false
 	var id: String = ItemInstance.RETIRED_IDS.get(item.def_id,item.def_id)
-	if not ItemDB.ITEMS.has(id) or not _numbers(item,["uid","gx","gy","count","quality","durability","armor_capacity","cost_basis","raid_count"]): return false
+	if not ItemDB.ITEMS.has(id) or not _numbers(item,["uid","gx","gy","count","quality","forge_value_limit","durability","armor_capacity","cost_basis","raid_count"]): return false
 	var count := int(item.get("count",1))
 	if count < 1 or count > 100000 or count != item.get("count",1): return false
 	var uid := int(item.get("uid",0))
@@ -65,8 +65,15 @@ static func valid(state: Dictionary, checkpoint := false) -> bool:
 	if int(state.get("version",1)) not in range(1,7): return false
 	if not state.get("equip_slots") is Dictionary or not state.get("backpack") is Array: return false
 	if not state.get("restock_unload",false) is bool: return false
-	for key in ["business","girls_state","guide_state","date_bonuses","primary_mag","secondary_mag","contracts","furniture_bag","merchant_spent","restock_targets","museum_collection","discovered_items","discovered_mobs","discovered_lore","known_combat_marks","raid_shipment","last_raid_report","weapon_mods"]:
+	for key in ["bell_pacts","museum_origins","business","girls_state","guide_state","date_bonuses","primary_mag","secondary_mag","contracts","furniture_bag","merchant_spent","restock_targets","museum_collection","discovered_items","discovered_mobs","discovered_lore","known_combat_marks","raid_shipment","last_raid_report","weapon_mods"]:
 		if state.has(key) and not state[key] is Dictionary: return false
+	if not _numbers(state,["paid_crypt_day"]): return false
+	if not _numbers(state.get("bell_pacts",{}),["guild","watch","return_day"]): return false
+	for origin in state.get("museum_origins",{}).values():
+		if not origin is Dictionary or not _numbers(origin,["day"]) or not origin.get("route","") is String: return false
+		if not origin.get("partners",[]) is Array: return false
+		for partner in origin.get("partners",[]):
+			if not partner is String: return false
 	for key in ["merchant_spent","restock_targets","museum_collection","furniture_bag","date_bonuses"]:
 		if state.has(key) and not _numbers(state[key],state[key].keys()): return false
 	for key in ["manor_decor","placed_furniture","lair_rooms","black_market","active_quests"]:
@@ -108,6 +115,8 @@ static func valid(state: Dictionary, checkpoint := false) -> bool:
 			if not _physical(item,ids): return false
 	var book: Dictionary = state.get("business",{})
 	if not preload("res://scripts/data/estate_salon.gd").valid(book.get("salon",{}),state): return false
+	for original in book.get("salon",{}).get("originals",{}).values():
+		if not _physical(original,ids): return false
 	if not preload("res://scripts/data/estate_terrace.gd").valid(book.get("terrace",{}),int(state.day)): return false
 	if not _numbers(book,["arrears","closed_season","profit","fees","deadline","penalty_day","penalty_total"]): return false
 	if not _numbers(book,["freight_credit","freight_day","freight_basis"]): return false
@@ -137,13 +146,20 @@ static func valid(state: Dictionary, checkpoint := false) -> bool:
 	for key in ["facilities","accounts","last_accounts","recent_sales"]:
 		if book.has(key) and not _numbers(book[key],book[key].keys()): return false
 	var visitor: Dictionary = book.get("visitor",{})
-	if not _numbers(visitor,["day","who","number","qty","offer","initial_offer","resale_at_sale","old_offer","worth","opinion_seed","limit","patience","concession","expert","expert_fee"]): return false
+	if not _numbers(visitor,["day","who","number","qty","offer","initial_offer","resale_at_sale","first_resale_at_sale","old_offer","worth","opinion_seed","limit","patience","walk_fraction","concession","expert","expert_fee"]): return false
 	if not visitor.get("rival",false) is bool or not _numbers(visitor,["commission"]): return false
-	if not _numbers(book,["restored"]) or not _numbers(visitor,["wear","appraised"]): return false
+	if not _numbers(book,["restored"]) or not _numbers(visitor,["wear","appraised","appraisal_precision","buyer_round"]): return false
+	if visitor.has("buyer_round"):
+		if int(visitor.get("who",-1))!=5 or int(visitor.buyer_round) not in [1,2,3] or visitor.buyer_round!=int(visitor.buyer_round): return false
 	if not visitor.get("delivered",[]) is Array or not visitor.get("delivered",[]).all(_number): return false
 	if not visitor.get("found",[]) is Array or not visitor.get("found",[]).all(_number) or not _rows(visitor.get("contents",[])): return false
 	for mark in visitor.get("found",[]):
 		if int(mark) not in [0,1,2] or mark != int(mark): return false
+	if visitor.has("windows"):
+		if not _rows(visitor.windows) or visitor.windows.size()>visitor.get("found",[]).size(): return false
+		for point: Dictionary in visitor.windows:
+			if not point.has_all(["x","y"]) or not _numbers(point,["x","y"]): return false
+			if point.x<0 or point.x>1 or point.y<0 or point.y>1: return false
 	if not visitor.get("patron",{}) is Dictionary or not _numbers(visitor.get("patron",{}),["portrait"]): return false
 	if visitor.has("who") and int(visitor.who) not in range(EstateBusiness.VISITORS.size()): return false
 	if visitor.get("patron",{}).has("portrait") and int(visitor.patron.portrait) not in range(EstateBusiness.Patrons.VISITORS.size()): return false

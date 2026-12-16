@@ -25,6 +25,7 @@ signal incoming_hit(direction: Vector2)
 var _arc_direction := Vector2.ZERO
 var _arc_left := 0.0
 var _hints: Array[StringName] = []
+var hint_offset := 0
 var _hint: StringName
 var _hint_left := 0.0
 var _boarding := false
@@ -126,6 +127,9 @@ func _add_impact(actor: Node2D, at: Vector2, mark: StringName, amount: int, colo
 	if actor is CaveEnemy and not _in_sight(at):
 		return
 	var healing := mark == &"heal"
+	# Keep Boss duels clean & decisive: suppress tiny incidental lifesteal/regen "+3" popups over the duelists
+	if healing and amount <= 10 and is_instance_valid(viewer) and viewer.get_parent() is BossArena:
+		return
 	var key := actor.get_instance_id()
 	if actor == viewer and amount == 0:
 		key = 0
@@ -214,9 +218,9 @@ func _draw() -> void:
 	if _hint != &"" and not viewer.controls_locked:
 		var words := Loc.t(CombatMarks.GUIDE[_hint])
 		var width := ceili(TEXT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
-		draw_rect(Rect2(8, 41, width + 19, 15), Color("#201c29ee"))
-		_symbol(_hint, Vector2(10, 43))
-		draw_string(TEXT, Vector2(23, 52), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
+		draw_rect(Rect2(8, 41 + hint_offset, width + 19, 15), Color("#201c29ee"))
+		_symbol(_hint, Vector2(10, 43 + hint_offset))
+		draw_string(TEXT, Vector2(23, 52 + hint_offset), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, CombatMarks.PAPER)
 
 
 # Project once onto the HUD. A mine camera at half scale must not halve the
@@ -230,8 +234,13 @@ func _draw_timing(camera: Transform2D) -> void:
 	var span := 42 if loading else 16
 	var at := Vector2(anchor.x - (span+16)/2,anchor.y-46)
 	if not loading:
-		at.x -= viewer.facing * 11
-		at.y -= 6
+		var room := viewer.get_parent()
+		if room is BossArena:
+			# Keep quick-swap badge neatly docked in the top-left HUD during Boss duels (never over characters!)
+			at = Vector2(10, 74)
+		else:
+			at.x -= viewer.facing * 11
+			at.y -= 6
 	if at.y < 40: at.y = (camera * viewer.global_position).y + 6
 	at = at.clamp(Vector2(3,3),bounds.end-Vector2(span+20,18)).round()
 	var ready := not loading or viewer.perfect_reload_ready()

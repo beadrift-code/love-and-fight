@@ -1,6 +1,9 @@
 extends CanvasLayer
+
+const Ledger := preload("res://scripts/ui/style_c.gd")
 ## The chapter token belongs to the page the player read, never to the current slot.
 signal closed
+signal accounts_requested
 
 const J := preload("res://scripts/data/lord_journal.gd")
 const Ink := preload("res://scripts/ui/journal_ink.gd")
@@ -16,6 +19,7 @@ var tab := 0
 var key := ""
 var armed := ""
 var _message := ""
+var _benefit := ""
 var _token := ""
 var _history := -1
 var _gift_uid := -1
@@ -27,7 +31,7 @@ func _ready() -> void:
 	layer=38
 	visible=false
 	var shade := ColorRect.new()
-	shade.color=Color("#0b0a16ce")
+	shade.color=Ledger.DIM
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -94,6 +98,7 @@ func _text(words: String,x: int,y: int,w: int,h: int,color := G.WHITE, big := tr
 
 func _button(title: String,fn: Callable,r: Rect2,lit := false) -> Button:
 	var b := G.action(page,title,fn,lit)
+	Ledger.key(b,lit)
 	b.position=r.position
 	b.clip_text=true
 	if r.size.y>=24: InventorySkin.menu_caption(b)
@@ -122,7 +127,7 @@ func _render(stamp := false) -> void:
 	var threshold: int = J.THRESHOLDS[rank+1] if rank<4 else fame
 	var track := J.tracking()
 	page.draw.connect(func():
-		page.draw_style_box(G.frame_style(),Rect2(20,16,600,328))
+		Ink.folio(page,tone)
 		page.draw_rect(Rect2(31,57,578,1),G.SEAM)
 		page.draw_rect(Rect2(189,65,1,261),G.SEAM)
 		Ink.glyph(page,Vector2(49,38),"quill",G.GOLD,2)
@@ -145,7 +150,7 @@ func _render(stamp := false) -> void:
 		_text(title,67,26,105,24,G.GOLD)
 	for i in PAGES.size():
 		var b := _button(HEADINGS[i],_browse.bind(PAGES[i][0]),Rect2(196+i*89,26,84,24),tab==i)
-		G.style_tab(b,not _inbox and tab==i)
+		Ledger.nav(b,not _inbox and tab==i)
 		b.name="Tab"+str(i)
 		if i!=tab:
 			for quest: String in PAGES[i]:
@@ -164,7 +169,8 @@ func _render(stamp := false) -> void:
 		btn.name="Open_"+k
 		btn.accessibility_name=nameplate
 		btn.tooltip_text=nameplate
-		var mark := Ink.symbol(k)
+		Ledger.nav(btn,active,true)
+		var mark := "seal" if J.ready(k) else Ink.symbol(k)
 		var chapters: int = J.LINES[k].size() if k in J.FRIENDS or k in J.TRADERS or k=="steward" else 0
 		var filled := J.steps(k) if chapters else 0
 		var color := Ink.dye(k)
@@ -181,6 +187,17 @@ func _render(stamp := false) -> void:
 		if tab==3: cap.add_theme_constant_override("line_spacing",0)
 		cap.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		if active or (_inbox and i==0): _selected=btn
+	# Nine-row inbox/commissions use the entire rail.
+	if roster.size()<=6 and Ledger.tax_visible():
+		var cash := Ledger.reserves(page,144)
+		cash.position=Vector2(34,220)
+		if not accounts_requested.get_connections().is_empty():
+			var book := _button(Loc.t("庄园账本"),func():
+				close_modal()
+				accounts_requested.emit(),Rect2(32,265,147,23))
+			book.name="TaxBook"
+			book.icon=InventorySkin.symbol("coin")
+			book.add_theme_constant_override("icon_max_width",12)
 	var township := _text(Loc.t(J.TOWNS[rank]),34,295,88,20,G.GOLD,false)
 	township.mouse_filter=Control.MOUSE_FILTER_PASS
 	township.tooltip_text=Loc.t(J.TOWNS[rank])+("  →  "+Loc.t(J.TOWNS[rank+1]) if rank<4 else "")
@@ -192,11 +209,18 @@ func _render(stamp := false) -> void:
 	art.position=Vector2(204,65)
 	art.size=Vector2(144,171)
 	art.draw.connect(func(): Velvet.mount(art,art.size,tone))
+	Ledger.settle(art)
 	var tex := Ink.portrait(owner,stamp or J.done(key))
 	var site := J.index(key) if key=="survey" else -1
 	if site>=0: tex=J.SITE.icon(site)
 	var portrait := InventorySkin.picture(art,tex,Vector2(128,160) if site<0 else Vector2(88,80))
 	portrait.position=((art.size-portrait.custom_minimum_size)*.5).floor()
+	if owner in J.FRIENDS:
+		portrait.draw.connect(func(): Ink.glyph(portrait,Vector2(12,13),"rose",tone,2 if stamp else 1))
+	if key=="events":
+		var days:=3-maxi(0,GameState.day-2)%3
+		var badge:=_text(Loc.t("余%d天")%days,210,69,65,18,G.GOLD)
+		badge.add_theme_stylebox_override("normal",InventorySkin.flat(G.INK,G.SEAM,2,1))
 	portrait.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST if owner in J.FRIENDS else Velvet.sampling(tex)
 	if site>=0 or key=="events":
 		# Six groups of five physical sites, or the old marks from the event calendar.
@@ -227,8 +251,18 @@ func _render(stamp := false) -> void:
 		wax.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		wax.position=Vector2(325,210)
 		wax.draw.connect(func(): Ink.seal(wax,Vector2.ZERO,18,Color("#b94549")))
+		if stamp and not _benefit.is_empty():
+			var ribbon:=_text(_benefit,207,211,96,18,G.GOLD)
+			ribbon.add_theme_stylebox_override("normal",InventorySkin.flat(G.INK,G.SEAM,2,1))
+			_benefit=""
 		if stamp and not AudioManager.reduce_flash:
 			_animation=create_tween()
+			for control in page.get_children():
+				if control is Button and control.name in ["Track","Claim"]:
+					control.modulate.a=.4
+					var beat:=control.create_tween()
+					beat.tween_interval(.42)
+					beat.tween_property(control,"modulate:a",1.0,.19)
 			wax.scale=Vector2.ONE*1.8
 			_animation.tween_property(wax,"scale",Vector2.ONE*.9,.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 			_animation.tween_property(wax,"scale",Vector2.ONE,.08)
@@ -266,8 +300,8 @@ func _chapter(owner: String,tone: Color) -> void:
 			status=Loc.t(J.rank_name(key, lv))
 			var unit: int={"smith":4,"furniture":2}.get(key,1)
 			var amount := "%d" % (unit*J.perk(key))
-			if key in ["auction","gatehouse"]: amount+="%"
-			elif key in ["smith","alchemy"]: amount+=" "+Loc.t("铜")
+			if key in ["auction","gatehouse","alchemy"]: amount+="%"
+			elif key=="smith": amount=GameState.format_money(unit*J.perk(key))
 			var benefit := Loc.t(J.BONUS[key])+"  "+(amount if lv>=4 else Loc.t("第 6 章解锁"))
 			if _history<0:
 				_text(benefit,362,188,232,19,G.SOFT)
@@ -453,13 +487,13 @@ func _actions() -> void:
 	if armed=="wish":
 		_selected=_button("确认送出 ×1",_dedicate,Rect2(498,293,99,27),true)
 		_selected.name="ConfirmGift"
-		_button("取消",_select.bind(key),Rect2(410,293,82,27))
+		_focus_safe_cancel(_selected)
 		return
 	var handing := str(J.classic(key).get("qtype",""))=="delivery" or (not J.record(key).is_empty() and str(J.record(key)[0]).begins_with("hand:"))
 	if not armed.is_empty():
 		_selected=_button("确认交付" if armed=="goods" else "确定",_collect.bind(armed),Rect2(498,293,99,27),true)
 		_selected.name="Confirm"
-		_button("取消",_select.bind(key),Rect2(410,293,82,27))
+		_focus_safe_cancel(_selected)
 	elif ready and J.branching(key):
 		_button(_destination("home"),_arm.bind("home"),Rect2(410,293,90,27)).name="Keep"
 		_button(_destination("square"),_arm.bind("square"),Rect2(505,293,92,27)).name="Exhibit"
@@ -470,8 +504,21 @@ func _actions() -> void:
 		if tracked: pin.add_theme_color_override("font_color",G.MINT)
 		pin.disabled=lock!=""
 		var accept := _button("交付" if handing else "领取",_arm.bind("goods") if handing else _collect.bind(""),Rect2(505,293,92,27),ready)
+		# Only the available next action should draw attention.
+		if not ready:
+			accept.modulate = Color(1,1,1,0.72)
+		else:
+			pin.modulate = Color(0.89,0.89,0.94)
 		accept.disabled=not ready
 		accept.name="Claim"
+
+
+func _focus_safe_cancel(commit: Button) -> void:
+	var cancel := _button("取消",_select.bind(key),Rect2(410,293,82,27))
+	cancel.name = "CancelChoice"
+	cancel.focus_neighbor_right = cancel.get_path_to(commit)
+	commit.focus_neighbor_left = commit.get_path_to(cancel)
+	_selected = cancel
 
 
 func _turn(to: int) -> void:
@@ -545,6 +592,7 @@ func _collect(which: String) -> void:
 	if J.steps(key)==0:
 		if key=="vivian": delivered=Loc.t("是这张，月牙形的剪口。")
 		elif key=="smith": delivered=Loc.t("好矿，够我开炉了。")
+	var before:=GameState.gold
 	var old_town := J.town()
 	var last := J.index(key)+1
 	var tiers := key in J.FRIENDS or key in J.TRADERS or key=="steward"
@@ -568,5 +616,8 @@ func _collect(which: String) -> void:
 		_message+=("    " if J.done(key) else "\n")+Loc.t(J.TOWNS[old_town])+" → "+Loc.t(J.TOWNS[J.town()])
 	if not J.done(key) and not delivered.is_empty() and not "\n" in _message:
 		_message = delivered+"\n"+_message
+	var award:=GameState.gold-before
+	_benefit=("+ "+GameState.format_money(award)) if award>0 else ""
+	if key in J.FRIENDS: _benefit="+%d"%maxi(0,GameState.get_affection(key)-old_aff)
 	AudioManager.play_sfx("sfx_wish_"+key if key in J.FRIENDS else "sfx_counter_seal",-6)
 	_render(true)

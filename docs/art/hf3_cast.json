@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "../美术升级路线图.md",
+  "assets": [
+    {
+      "id": "manor_vivian",
+      "role": "庄园，4×5 帧，斜向走动、侧身、落座、前后、站立、递礼，末帧行礼预留",
+      "path": "assets/sprites/characters/manor_vivian.png",
+      "status": "HF3 playtest",
+      "technical": {
+        "dimensions": "400x540",
+        "alpha": true,
+        "anchor": "bottom-center / seat socket",
+        "frames": 20,
+        "filtering": "nearest",
+        "collision": "none",
+        "max_colors": 65536
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI ImageGen + Godot 4.7.2",
+        "created_at": "2026-12-14",
+        "license": "依据项目原画生成，无新增第三方素材包",
+        "prompt_or_source_record": "薇薇安原立绘，透明图集分帧、校正脚底和座位锚点"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "sha256": "b6a3de68e39b4f55b529b81ebd415bb28dcb7111e6269124bc7e9ca8e707c329",
+        "approved_by": "pending player review"
+      }
+    },
+    {
+      "id": "girl_vivian_sheet",
+      "role": "街道与救援，站立、行走、递礼，取庄园图集第 16、0、1、2、3、18 帧（从零开始）",
+      "path": "assets/sprites/characters/girl_vivian_sheet.png",
+      "status": "HF3 playtest",
+      "technical": {
+        "dimensions": "300x54",
+        "alpha": true,
+        "anchor": "bottom-center / seat socket",
+        "frames": 6,
+        "filtering": "nearest",
+        "collision": "none",
+        "max_colors": 65536
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI ImageGen + Godot 4.7.2",
+        "created_at": "2026-12-14",
+        "license": "依据项目原画生成，无新增第三方素材包",
+        "prompt_or_source_record": "薇薇安原立绘，透明图集分帧、校正脚底和座位锚点"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "sha256": "0ad0acbf8d06cd3687b5a5038eec85ec294d5a5aec417282ac8953b12cd5a900",
+        "approved_by": "pending player review"
+      }
+    },
+    {
+      "id": "market_merchants",
+      "role": "铁匠、炼金商人、家具商人",
+      "path": "assets/sprites/portraits/market_merchants.png",
+      "status": "HF3 playtest",
+      "technical": {
+        "dimensions": "312x104",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 3,
+        "filtering": "nearest",
+        "collision": "none",
+        "max_colors": 65536
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI ImageGen + Godot 4.7.2",
+        "created_at": "2026-12-14",
+        "license": "依据项目原画生成，无新增第三方素材包",
+        "prompt_or_source_record": "项目角色参考图，六人半身像分格，统一取景与背景，领主朝向对话者"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": "Balin only",
+        "technical_checks_passed": true,
+        "sha256": "0c54929ad96f6efc62924a93bedd8a3155bcd0fa8ab47f324ad05e7282950ad5",
+        "approved_by": "pending player review"
+      }
+    },
+    {
+      "id": "lord_dialogue",
+      "role": "领主回应",
+      "path": "assets/sprites/portraits/lord_dialogue.png",
+      "status": "HF3 playtest",
+      "technical": {
+        "dimensions": "128x128",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none",
+        "max_colors": 65536
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI ImageGen + Godot 4.7.2",
+        "created_at": "2026-12-14",
+        "license": "依据项目原画生成，无新增第三方素材包",
+        "prompt_or_source_record": "项目角色参考图，六人半身像分格，统一取景与背景，领主朝向对话者"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "sha256": "d7bbd328e302187f4bf08ce66a87018fb9343b42b598bbd710be9636419e3c71",
+        "approved_by": "pending player review"
+      }
+    },
+    {
+      "id": "estate_steward",
+      "role": "管家",
+      "path": "assets/sprites/portraits/estate_steward.png",
+      "status": "HF3 playtest",
+      "technical": {
+        "dimensions": "104x104",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none",
+        "max_colors": 65536
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI ImageGen + Godot 4.7.2",
+        "created_at": "2026-12-14",
+        "license": "依据项目原画生成，无新增第三方素材包",
+        "prompt_or_source_record": "项目角色参考图，六人半身像分格，统一取景与背景，领主朝向对话者"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "sha256": "108241f76f0f54814f8562c2dd1ff66a3b2aa81490858cab01ef3ab81b58a83b",
+        "approved_by": "pending player review"
+      }
+    },
+    {
+      "id": "estate_appraiser",
+      "role": "鉴定师",
+      "path": "assets/sprites/portraits/estate_appraiser.png",
+      "status": "HF3 playtest",
+      "technical": {
+        "dimensions": "80x80",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "nearest",
+        "collision": "none",
+        "max_colors": 65536
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI ImageGen + Godot 4.7.2",
+        "created_at": "2026-12-14",
+        "license": "依据项目原画生成，无新增第三方素材包",
+        "prompt_or_source_record": "项目角色参考图，六人半身像分格，统一取景与背景，领主朝向对话者"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "sha256": "e579f18e08bcad9565b20d5a10a4ee4c03cfbad6df13a995a42b38c827129ebc",
+        "approved_by": "pending player review"
+      }
+    }
+  ],
+  "direction": "以现有五位住民的对话像素画为基准，暖色侧光、深紫底，薇薇安沿用银辫、玫瑰、酒红裙。"
+}

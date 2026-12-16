@@ -1,5 +1,7 @@
 class_name HudBar
 extends CanvasLayer
+
+const Ledger := preload("res://scripts/ui/style_c.gd")
 ## 家园状态、矿井生命与破晓倒计时，以及六格装备快捷栏。
 
 
@@ -10,6 +12,15 @@ var is_raid_mode: bool = false
 var player_ref: PlayerSide = null
 
 var _vitals: PanelContainer
+var _route_clock: PanelContainer
+var _travel: HBoxContainer
+var _protection: Label
+var _burden: Label
+var _quiet_field := false # Combat suppresses routine reminders, never survival data.
+var _rest_timer := 0.0
+var _rest_blend := 0.0
+const REST_DELAY := 3.0
+var _bag_open := false
 var _trail_panel: PanelContainer
 var _trail_label: Label
 var _trail_wait := 0.0
@@ -50,6 +61,7 @@ var _hint_lbl: Label = null
 var _shutter: TextureRect
 var _lamp_bind: Label
 var _help_panel: PanelContainer
+var _shortcuts: Label
 var _hotbar: HBoxContainer
 var _condition_row: HBoxContainer
 var _condition_icons: Dictionary = {}
@@ -77,22 +89,34 @@ var context_hold := 0.0
 var narration: StoryBanner
 
 
+var _carriers: Array[GridInventory] = []
+
+
+func _bind_carriers() -> void:
+	for grid in _carriers:
+		if grid.changed.is_connected(refresh_hud): grid.changed.disconnect(refresh_hud)
+	_carriers.clear()
+	if not is_inside_tree(): return
+	_carriers.assign([GameState.backpack,GameState.rig_inv])
+	for grid in _carriers: grid.changed.connect(refresh_hud)
+
+
 func _ready() -> void:
 	layer = 15
 	call_deferred("_ensure_hud")
 	GameState.state_changed.connect(refresh_hud)
-	GameState.backpack.changed.connect(refresh_hud)
-	GameState.rig_inv.changed.connect(refresh_hud)
+	GameState.carrier_replaced.connect(_bind_carriers)
+	_bind_carriers()
 	refresh_hud()
 
 
 func _exit_tree() -> void:
 	if GameState.state_changed.is_connected(refresh_hud):
 		GameState.state_changed.disconnect(refresh_hud)
-	if GameState.backpack.changed.is_connected(refresh_hud):
-		GameState.backpack.changed.disconnect(refresh_hud)
-	if GameState.rig_inv.changed.is_connected(refresh_hud):
-		GameState.rig_inv.changed.disconnect(refresh_hud)
+	if GameState.carrier_replaced.is_connected(_bind_carriers): GameState.carrier_replaced.disconnect(_bind_carriers)
+	for grid in _carriers:
+		if grid.changed.is_connected(refresh_hud): grid.changed.disconnect(refresh_hud)
+	_carriers.clear()
 
 
 func _ensure_hud() -> void:
@@ -109,19 +133,24 @@ func _build_hud() -> void:
 	combat_readout = CombatReadout.new()
 	combat_readout.viewer = player_ref
 	root.add_child(combat_readout)
+	combat_readout.incoming_hit.connect(_signal_hit)
 
-	# Right of the boss strip, left of the map.
+	# In the mine, leave the top centre clear for the boss strip.
 	var top_left := PanelContainer.new()
 	_vitals = top_left
 	root.add_child(top_left)
-	top_left.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	top_left.offset_right = -106 if is_raid_mode else -8
+	top_left.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT if is_raid_mode else Control.PRESET_TOP_RIGHT)
+	top_left.offset_right = 136 if is_raid_mode else -8
 	top_left.offset_left = top_left.offset_right - 128
 	top_left.offset_top = 6
 	top_left.offset_bottom = 6
 	top_left.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	top_left.add_theme_stylebox_override("panel",InventorySkin.Chrome.panel(7,5,true,Color("#181a29e8")))
 
+	if is_raid_mode:
+		Ledger.field_panel(top_left,7,5)
+		top_left.minimum_size_changed.connect(top_left.reset_size)
+		top_left.grow_horizontal = Control.GROW_DIRECTION_END
 	var tl_v := VBoxContainer.new()
 	tl_v.add_theme_constant_override("separation", 2)
 	top_left.add_child(tl_v)
@@ -241,7 +270,25 @@ func _build_hud() -> void:
 	_time_lbl = Label.new()
 	_time_lbl.add_theme_color_override("font_color", Color("#8ce6eb"))
 	if is_raid_mode:
-		var travel := InventorySkin.row(tl_v,4)
+		var carry := InventorySkin.row(tl_v,3)
+		InventorySkin.picture(carry,InventorySkin.symbol("armor"),Vector2(12,12))
+		_protection = InventorySkin.label(carry,"",InventorySkin.PAPER)
+		_protection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		InventorySkin.picture(carry,InventorySkin.symbol("scale"),Vector2(12,12))
+		_burden = InventorySkin.label(carry,"",InventorySkin.PAPER)
+		_route_clock = PanelContainer.new()
+		root.add_child(_route_clock)
+		Ledger.field_panel(_route_clock,6,5)
+		_route_clock.position = Vector2(410,6)
+		_route_clock.custom_minimum_size.x = 122
+		_route_clock.minimum_size_changed.connect(_route_clock.reset_size)
+		_route_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var itinerary := InventorySkin.column(_route_clock,2)
+		var travel := InventorySkin.row(itinerary,4)
+		_travel = travel
+		_gold_lbl.reparent(itinerary,false)
+		_gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_gold_lbl.show()
 		InventorySkin.picture(travel,InventorySkin.symbol("pickaxe"),Vector2(12,12))
 		_depth=InventorySkin.label(travel,"")
 		_depth.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -280,8 +327,10 @@ func _build_hud() -> void:
 		_shutter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_lamp_bind = InventorySkin.label(controls,"L",InventorySkin.GOLD)
 		_lamp_bind.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var shortcuts := InventorySkin.label(controls, "Esc  ·  F1", InventorySkin.SILVER)
-	shortcuts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shortcuts = InventorySkin.label(controls, "", InventorySkin.SILVER)
+	_shortcuts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiFeedback.input_family_changed.connect(_device_legend)
+	_device_legend(UiFeedback.active_pad >= 0)
 	_hint_lbl = InventorySkin.label(controls, "", InventorySkin.SILVER)
 	_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_lbl.visible = _help_open
@@ -312,7 +361,7 @@ func _build_hud() -> void:
 	_prompt_lbl.add_child(_prompt_hold)
 	_prompt_hold.hide()
 
-	# Six top-left quick slots. Leave the hint strip at y=41 clear.
+	# The objective and trail stack below the live status panel.
 	if is_raid_mode:
 		_trail_panel=PanelContainer.new()
 		_trail_panel.name="JournalTrail"
@@ -340,10 +389,10 @@ func _build_hud() -> void:
 							_trail_panel.draw_rect(Rect2((p+step*side).round(),Vector2(2,2)),InventorySkin.GOLD)
 							_trail_panel.draw_rect(Rect2((p-step*side).round(),Vector2(2,2)),InventorySkin.GOLD))
 	_hotbar = HBoxContainer.new()
-	_hotbar.position = Vector2(8, 6)
+	_hotbar.position = Vector2(222,322) if is_raid_mode else Vector2(8,6)
 	_hotbar.add_theme_constant_override("separation", 2)
 	root.add_child(_hotbar)
-	_slot_idle = _raid_frame(Color("#625966"), 0)
+	_slot_idle = _raid_frame(Color("#535467bb"),0)
 	_slot_active = _raid_frame(Color("#edc586"), 0)
 	_slot_active.border_width_top = 1
 	for i in range(6):
@@ -354,34 +403,47 @@ func _build_hud() -> void:
 		_build_raid_slot(slot, i)
 
 
-func set_field_controls_visible(shown: bool, inspecting_bag := false) -> void:
+func set_field_controls_visible(shown: bool, inspecting_bag := false, danger := false) -> void:
 	# Keep the raid clock and life meter clear of the right equipment rail.
 	if is_raid_mode and is_instance_valid(_vitals):
-		var right := -256 if inspecting_bag else -106
-		if _vitals.offset_right != right:
-			_vitals.offset_left = right-128
-			_vitals.offset_right = right
+		_quiet_field = danger
+		if _bag_open != inspecting_bag:
+			_bag_open = inspecting_bag
+			# Keep the same timer and depth alive in the clear space between the two rails.
+			var host := _vitals.get_child(0) if inspecting_bag else _route_clock.get_child(0)
+			_travel.reparent(host,false)
+			host.move_child(_travel,1 if inspecting_bag else 0)
+			_route_clock.visible = not inspecting_bag
+		# The equipment rail already shows exact HP and the pack owns carry weight.
+		# Keep the live bar, debuffs, depth and extraction clock.
+		_hp_lbl.visible = not _bag_open
+		var x := 256 if inspecting_bag else 8
+		if _vitals.position.x != x: _vitals.position.x = x
+		_protection.get_parent().visible = not inspecting_bag
+		_gold_lbl.visible = shown and not danger
 	_hotbar.visible = shown
-	if is_instance_valid(_trail_panel): _trail_panel.visible=shown and not _trail_label.text.is_empty()
-	_help_panel.visible = shown
+	if is_instance_valid(_trail_panel): _trail_panel.visible=shown and not _quiet_field and not _trail_label.text.is_empty()
+	_help_panel.visible = shown and (not _quiet_field or _help_open)
 	if not shown: exit_meter.hide()
 
 
 func _toggle_help() -> void:
 	_help_open = not _help_open
+	_help_panel.visible = not _quiet_field or _help_open
 	_hint_lbl.visible = _help_open
 	_help_panel.reset_size()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and _help_panel != null and _help_panel.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
+	if is_raid_mode and event.is_pressed() and not event.is_echo(): _rest_timer=0.0
+	if visible and _help_panel != null and _hotbar.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
 		_toggle_help()
 		get_viewport().set_input_as_handled()
 
 
 func _raid_frame(border: Color, margin: int) -> StyleBoxFlat:
 	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("#201e2be8")
+	frame.bg_color = Color("#121421c9")
 	frame.border_color = border
 	frame.set_border_width_all(1)
 	for edge in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
@@ -441,6 +503,8 @@ func bind_player(p: PlayerSide, raid_mode: bool) -> void:
 		_slot_panels.clear()
 		_slot_counts.clear()
 		_slot_marks.clear()
+	_rest_timer = 0.0
+	_rest_blend = 0.0
 	player_ref = p
 	is_raid_mode = raid_mode
 	_ensure_hud()
@@ -450,8 +514,41 @@ func bind_player(p: PlayerSide, raid_mode: bool) -> void:
 	refresh_hud()
 
 
+func mine_hint_top() -> int:
+	return ceili(_vitals.get_global_rect().end.y)+4
+
+
+func stack_mine_hints(top: int) -> void:
+	top = maxi(top,mine_hint_top())
+	if not is_instance_valid(_trail_panel): return
+	_trail_panel.position.y = top
+	if _trail_panel.visible: top += ceili(_trail_panel.size.y)+3
+	combat_readout.hint_offset = top - 41
+
+
 func _on_hotbar_changed(_idx: int) -> void:
+	_rest_timer=0.0
+	_rest_blend=0.0
 	refresh_hud()
+	_update_field_rest(0.0)
+
+
+func _update_field_rest(delta: float) -> void:
+	if not is_raid_mode or not is_instance_valid(_vitals): return
+	var alert := _quiet_field or not _hotbar.visible or _help_open or exit_meter.visible or not context_prompt.is_empty() or raid_time_left<=90.0
+	alert = alert or GameState.hp<GameState.get_max_hp() or _condition_row.visible or GameState.stamina<GameState.get_max_stamina()-.1
+	alert = alert or (_loaded>=0 and _loaded*4<=_capacity) or GameState.get_encumbrance_tier()>0
+	if is_instance_valid(player_ref):
+		alert = alert or player_ref.reload_timer>0 or player_ref.roll_timer>0
+		alert = alert or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		alert = alert or UiFeedback.pad_axis(JOY_AXIS_TRIGGER_RIGHT)>.4 or UiFeedback.pad_axis(JOY_AXIS_TRIGGER_LEFT)>.4
+	_rest_timer = 0.0 if alert else minf(REST_DELAY,_rest_timer+delta)
+	# A hit or a menu switch must not wait for a fade. The clock stays at full contrast.
+	_rest_blend = 0.0 if alert or AudioManager.reduce_flash else move_toward(_rest_blend,1.0 if _rest_timer>=REST_DELAY else 0.0,delta*2.5)
+	_help_panel.modulate.a = 1.0-_rest_blend
+	_gold_lbl.modulate.a = 1.0-_rest_blend
+	_hotbar.modulate.a = 1.0-.34*_rest_blend
+	_vitals.modulate.a = 1.0-.20*_rest_blend
 
 
 func _process(delta: float) -> void:
@@ -467,22 +564,23 @@ func _process(delta: float) -> void:
 			if journal_site.is_finite() and is_instance_valid(player_ref) and not note.is_empty() and note[1]<note[2]:
 				var delta_pos := journal_site-player_ref.position
 				var depth := roundi(journal_site.y / TileWorld.TILE_SIZE)-AbyssRaidScene.SURFACE_Y
-				text="     %s   %s" % [note[0],Loc.t("深 %d m") % depth]
+				text="     %s   %d/%d" % [Loc.t("深 %d m") % depth,note[1],note[2]]
 				if journal_in_reach:
-					text="     %s   [%s]" % [note[0],"A" if UiFeedback.active_pad >= 0 else "E"]
+					text="" # Keep the actual local interaction, not a second key hint.
 				elif delta_pos.length()>1:
 					_trail_direction=Vector2.RIGHT.rotated(snappedf(delta_pos.angle(),PI/4))
 			if not district_note.is_empty():
 				text="     "+Loc.t(district_note)
 				_trail_direction=Vector2.ZERO
 				_trail_label.add_theme_color_override("font_color",InventorySkin.GOLD)
+			_trail_label.tooltip_text=str(note[0]) if not note.is_empty() else ""
 			if _trail_label.text!=text:
 				_trail_label.text=text
 				var font := _trail_label.get_theme_font("font")
 				var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,_trail_label.get_theme_font_size("font_size")).x
 				_trail_label.custom_minimum_size.x=clampf(ceilf(width)+6,64,227)
 			_trail_panel.queue_redraw()
-			_trail_panel.visible=_hotbar.visible and not text.is_empty()
+			_trail_panel.visible=_hotbar.visible and not _quiet_field and not text.is_empty()
 			_trail_panel.reset_size()
 	if is_instance_valid(_tax_days):
 		if _last_wallet - GameState.gold >= 100: _gap_seconds = 4.0
@@ -499,6 +597,7 @@ func _process(delta: float) -> void:
 			_lamp_bind.modulate = _shutter.modulate
 	if _hint_lbl != null and _hint_lbl.visible: _update_control_hint()
 	_update_dynamic_labels()
+	_update_field_rest(delta)
 	if _hp_trail != null:
 		_trail_hold = maxf(0, _trail_hold - delta)
 		if _trail_hold == 0.0:
@@ -535,7 +634,7 @@ func _update_dynamic_labels() -> void:
 		_prompt_lbl.text = context_prompt
 		_prompt_bag.visible = context_bag
 		_prompt_hold.visible = context_hold > 0.0
-		if context_bag:
+		if context_bag or context_hold>0:
 			var font := _prompt_lbl.get_theme_font("font")
 			var width := font.get_string_size(Loc.t(context_prompt),HORIZONTAL_ALIGNMENT_LEFT,-1,_prompt_lbl.get_theme_font_size("font_size")).x
 			var start := floorf((_prompt_lbl.size.x-width)/2.0)
@@ -543,6 +642,12 @@ func _update_dynamic_labels() -> void:
 			_prompt_hold.position = Vector2(start,_prompt_lbl.size.y-1)
 			_prompt_hold.size = Vector2(floorf(width*context_hold),2)
 		var floor_y := 294.0 if is_raid_mode else 311.0
+		if is_raid_mode:
+			var bottom := minf(360,narration.visible_top()) if is_instance_valid(narration) else 360.0
+			if _help_open: bottom = minf(bottom,332)
+			_hotbar.position.y = floorf(bottom-_hotbar.size.y-7)
+			var height := exit_meter.size.y if exit_meter.visible else _prompt_lbl.size.y
+			floor_y = minf(floor_y,_hotbar.position.y-height-4)
 		var in_use := exit_meter.visible or not context_prompt.is_empty()
 		if in_use and is_instance_valid(narration):
 			var height := exit_meter.size.y if exit_meter.visible else _prompt_lbl.size.y
@@ -557,12 +662,19 @@ func _update_dynamic_labels() -> void:
 
 	if _gear_lbl != null:
 		var prot: Dictionary = GameState.get_armor_protection()
+		var weight := GameState.get_total_weight_kg()
+		var limit := GameState.get_max_carry_kg()
 		var mag_txt: String = ""
 		var ammo_detail := ""
 		var gun: ItemInstance = GameState.equip_slots.primary
 		var msz := gun.magazine_capacity() if gun != null else 0
 		_ammo_mark.visible = is_raid_mode and msz > 0
-		if msz > 0:
+		_ammo_track.visible = msz > 0
+		_ammo_icon.visible = msz > 0
+		if msz==0:
+			# Carry weight already lives beside defence, with its capacity.
+			_loaded = -1
+		else:
 			var aid: String = str(GameState.primary_mag.get("ammo_id", "ammo_lead"))
 			var ammo := ItemDB.get_item(aid)
 			_ammo_mark.color = ItemDB.get_item_color(aid)
@@ -575,18 +687,25 @@ func _update_dynamic_labels() -> void:
 				_gear_lbl.add_theme_color_override("font_color",InventorySkin.DANGER if amount==0 else (InventorySkin.GOLD if amount*4<=msz else InventorySkin.PAPER))
 			var prefix := str({"ammo_arrow":"箭","ammo_bolt":"矢"}.get(aid,""))
 			mag_txt = prefix + "%d/%d" % [GameState.loaded_rounds(),msz]
-			ammo_detail = "\n%s · %s · 穿甲 %d" % [ammo.get("name", "弹药"), mag_txt, ammo.get("pen_level", 1)]
+			ammo_detail = "\n%s · %s · 穿甲 %d" % [ammo.get("name", "弹药"), mag_txt, int(gun.combat_definition().get("pen_level",1))+gun.ammo_penetration_bonus(ammo)]
 		var st_tags: String = ""
 		if GameState.bleeding_time > 0.0: st_tags += " [流血]"
 		if GameState.fracture_time > 0.0: st_tags += " [骨折]"
 		if GameState.poison_time > 0.0: st_tags += " [中毒]"
 		_gear_lbl.tooltip_text = "防护 %.2f · 耐久 %d/%d · %.1f/%.0f kg%s%s" % [
 			float(prot.rating), int(prot["cur_dur"]), int(prot["max_dur"]),
-			GameState.get_total_weight_kg(), GameState.get_max_carry_kg(), ammo_detail, st_tags
+			weight, limit, ammo_detail, st_tags
 		]
 
 		_gear_lbl.text = mag_txt if is_raid_mode else ""
 		_gear_lbl.visible = not _gear_lbl.text.is_empty()
+		var overloaded := weight >= limit
+		if is_raid_mode:
+			_protection.text = "%.2f"%float(prot.rating)
+			_burden.text = "%.1f/%.0f kg"%[weight,limit]
+			var ink := InventorySkin.DANGER if overloaded else InventorySkin.PAPER
+			if _burden.get_theme_color("font_color")!=ink:
+				_burden.add_theme_color_override("font_color",ink)
 		_gear_lbl.get_parent().visible = _gear_lbl.visible
 		_update_conditions()
 
@@ -672,6 +791,12 @@ func _update_conditions() -> void:
 	_condition_row.visible = any_active
 
 
+func _device_legend(pad: bool) -> void:
+	_rest_timer=0.0
+	_shortcuts.text = "Start  ·  Back" if pad else "Esc  ·  F1"
+	_help_panel.reset_size()
+
+
 func _update_control_hint() -> void:
 	_hint_lbl.text = "Tab 背包　M 地图　K 招式　空格 跳　Shift 翻滚　R 换弹　X 切换　F 钩索" if is_raid_mode else "Tab 仓库    M 地图    B 装修    E 交互"
 	if UiFeedback.active_pad >= 0:
@@ -736,3 +861,23 @@ func refresh_hud() -> void:
 		_slot_panels[i].add_theme_stylebox_override("panel", _slot_active if i == active_idx else _slot_idle)
 		_slot_labels[i].add_theme_color_override("font_color", Color("#edc586") if i == active_idx else Color("#a99da8"))
 	_update_dynamic_labels()
+
+
+func _signal_hit(incoming: Vector2) -> void:
+	if not is_instance_valid(_hp_bar) or incoming.is_zero_approx(): return
+	var rail:=_hp_bar.get_parent() as Control
+	var old:=rail.get_node_or_null("Bearing")
+	if old: old.queue_free()
+	var trace:=Control.new()
+	trace.name="Bearing"
+	trace.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	rail.add_child(trace)
+	trace.position=(rail.size*.5+incoming*Vector2(45,6)).round()
+	trace.draw.connect(func():
+		for i in 4:
+			var at:=(incoming*(4-i)).round()
+			trace.draw_line(at-incoming.orthogonal()*i,at+incoming.orthogonal()*i,Color("#ffb2a4"),2))
+	var tween:=trace.create_tween()
+	tween.tween_interval(.18)
+	tween.tween_property(trace,"modulate:a",0.,.24)
+	tween.tween_callback(trace.queue_free)

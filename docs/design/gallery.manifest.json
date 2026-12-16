@@ -1,0 +1,4398 @@
+{
+  "name": "暗月领 · 装备与庄园人物",
+  "format": "Godot 4.7, native 640×360 canvas, 1920×1080 review. Transparent RGBA. No collision or gameplay data.",
+  "source": "Project-owned inspection paintings and manor character sheets, including original generated masters. Original pixel drawing and palette processing in tools/pixel_art/{manor_cast,gallery}.mjs and tools/bake_{manor_cast,gallery}.gd. No external assets added.",
+  "catalogue": "scripts/data/gallery_regions.json",
+  "sources": {
+    "helmets": "regent_wear, regent_tailor, guild_helmet, worn_helmet and wardrobe/helms.mjs",
+    "outfits": "wardrobe/coats.mjs, legs.mjs and leather.mjs",
+    "residents": "manor_people, manor_axial, manor_side_seats, manor_walk, manor_resident_walk"
+  },
+  "layout": "Manor 64×60 cells. Five views ordered S, SE, E, NE, N. Mirror after compositing. Standing socket (32,56), seating socket (32,40). First row unequipped, then legacy rows and guild rows. Bodies, boots and guests have 6 keys per view (stand, four walk keys, interaction), plus two seated columns. Packs use bag rows 0–5 and front-facing rig rows 6–11. Thumbnail rectangles use the upper left of 96×96 cells. Plates use centered aspect-fit.",
+  "assets": [
+    {
+      "path": "assets/sprites/items/gallery/acc_abyss_compass.png",
+      "source": "assets/sprites/items/inspection/acc_abyss_compass.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        398
+      ],
+      "sha256": "28b04d0e199e70ed6f7c11ca7ee8749f56b400fbe08ea242173ddafcbed5f37c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        0,
+        64,
+        61
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_adhesive_bandage.png",
+      "source": "assets/sprites/items/inspection/acc_adhesive_bandage.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        362
+      ],
+      "sha256": "503f4084a39b21b8143166710245576e136a67db96bcac66eb8bbce26c40da7e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        0,
+        64,
+        56
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_armor_shredder.png",
+      "source": "assets/sprites/items/inspection/acc_armor_shredder.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        414,
+        416
+      ],
+      "sha256": "827ed3b2fe9a46572672d05d274209e5cf399755697d1dbb8de200532b21dca5",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        0,
+        64,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_band_regen.png",
+      "source": "assets/sprites/items/inspection/acc_band_regen.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        378,
+        416
+      ],
+      "sha256": "17f77f056317964dac464f1708fbecd03d58364ea8cd0bf147dd495ac46a56b9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        0,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_berserk_heart.png",
+      "source": "assets/sprites/items/inspection/acc_berserk_heart.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        372,
+        416
+      ],
+      "sha256": "8abf155df97e7161d52d021adf5a5c9152276d7a67bf657f2197adc8c22a4f32",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        0,
+        57,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_bezoar.png",
+      "source": "assets/sprites/items/inspection/acc_bezoar.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        250,
+        416
+      ],
+      "sha256": "034acb4ca59ee6a36383219c8a61e70052d168416cdf7aa5f8fe56c9c523b57a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        0,
+        39,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_blizzard_bottle.png",
+      "source": "assets/sprites/items/inspection/acc_blizzard_bottle.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        206,
+        416
+      ],
+      "sha256": "476918dba2b6361878318335e30a22fe4764aaf32aef10674da1a96629c427eb",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        0,
+        32,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_bomb_satchel.png",
+      "source": "assets/sprites/items/inspection/acc_bomb_satchel.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        388
+      ],
+      "sha256": "02af13b78baa9f32d493d13d90e075b5ce77a2f06e85720b5acd6bc4e2aac8e4",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        0,
+        64,
+        60
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_brace_splint.png",
+      "source": "assets/sprites/items/inspection/acc_brace_splint.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        364,
+        416
+      ],
+      "sha256": "fc251e1fd2e3dc2a96054e35d0296355e3954a192628c2eddb18897d1c70a432",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        0,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_cloud_bottle.png",
+      "source": "assets/sprites/items/inspection/acc_cloud_bottle.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        280,
+        416
+      ],
+      "sha256": "236cd0bbabf998688568b9bd46eac78d32dfb41d46d7570ce1e75c4272f6800c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        0,
+        43,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_cobalt_shield.png",
+      "source": "assets/sprites/items/inspection/acc_cobalt_shield.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        286,
+        416
+      ],
+      "sha256": "e5bb0b69b20edd3f784aa8c3059f23ca18f4a48b42f5719ee7573e9206c35e4d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        0,
+        45,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_destroyer_emblem.png",
+      "source": "assets/sprites/items/inspection/acc_destroyer_emblem.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        392,
+        416
+      ],
+      "sha256": "33df9e736634ad8e979198befad9b42b2bd4e38d86196caab60e00a2a8a33f33",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        0,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_discount_card.png",
+      "source": "assets/sprites/items/inspection/acc_discount_card.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        386,
+        416
+      ],
+      "sha256": "b98d6e57071a4c5d67a245b6039c7b2300d7fe91808d3ffbb876e027509973d1",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        0,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_executioner_seal.png",
+      "source": "assets/sprites/items/inspection/acc_executioner_seal.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        386,
+        416
+      ],
+      "sha256": "cf4051580637fad230b0bc3780d0d0417b48b6f1f4ee258549383186e4c1a6fb",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        0,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_extract_beacon.png",
+      "source": "assets/sprites/items/inspection/acc_extract_beacon.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        310,
+        416
+      ],
+      "sha256": "15809af2952f7ccd2e792062ee4376934a220c2014c9e4bb95dd03bc5a996422",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        0,
+        48,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_feather_pendant.png",
+      "source": "assets/sprites/items/inspection/acc_feather_pendant.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        358,
+        416
+      ],
+      "sha256": "1a3d6d1df4f875d2b34a8d2adfcfc6b0b053da2fdbefa17bb7287600b635eec6",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        0,
+        55,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_feral_claws.png",
+      "source": "assets/sprites/items/inspection/acc_feral_claws.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        338
+      ],
+      "sha256": "4fe1be11bb9e4c3d812de0a6c5219e9a900fc85d363f16a5df18346219ff2d91",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        96,
+        64,
+        52
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_frog_leg.png",
+      "source": "assets/sprites/items/inspection/acc_frog_leg.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        396,
+        416
+      ],
+      "sha256": "a5851752f8d622f29512fec372341a87ce683807f23b653acc73ca9e148754fd",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        96,
+        61,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_grapple_spool.png",
+      "source": "assets/sprites/items/inspection/acc_grapple_spool.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        362
+      ],
+      "sha256": "eaee9382e0a88546879639f7f72004abd6a8ad44140ef28dd678f22fdea9a9b8",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        96,
+        64,
+        56
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_greedy_coin.png",
+      "source": "assets/sprites/items/inspection/acc_greedy_coin.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        414,
+        416
+      ],
+      "sha256": "00b3915c5246e7450d820df0fc04fea8bafee19d79bebb84bca9f89f2a28d4c0",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        96,
+        64,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_gunpowder_horn.png",
+      "source": "assets/sprites/items/inspection/acc_gunpowder_horn.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        410,
+        416
+      ],
+      "sha256": "f0de069799b2683b4340f896fae50bdac705a84487bfae976edf47c83876d0de",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        96,
+        63,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_hermes_boots.png",
+      "source": "assets/sprites/items/inspection/acc_hermes_boots.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        358
+      ],
+      "sha256": "c0d5aa6d4017c548be0ef4a9464a877338175684785c50fa4df472fd1172b262",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        96,
+        64,
+        55
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_insurance_seal.png",
+      "source": "assets/sprites/items/inspection/acc_insurance_seal.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        398,
+        416
+      ],
+      "sha256": "041f663abf06ac39991da6c134ea73ae9e07a7ff5e4c8a6de080e8e4000c624a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        96,
+        61,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_iron_skin_brooch.png",
+      "source": "assets/sprites/items/inspection/acc_iron_skin_brooch.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        400
+      ],
+      "sha256": "7288685d4ce7e365972e9a891d199292c25f887d1e580a6ec0abfbaa157e54ab",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        96,
+        64,
+        61
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_life_crystal_charm.png",
+      "source": "assets/sprites/items/inspection/acc_life_crystal_charm.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        388,
+        416
+      ],
+      "sha256": "f29410866f1e9ccd4dbebbd1a3b931b588144354ec958b4cf6a30ad74b4ccf95",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        96,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_lucky_charm.png",
+      "source": "assets/sprites/items/inspection/acc_lucky_charm.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        396
+      ],
+      "sha256": "834eba776ec05e841dfa856c37678338203184a4f2711f73dd0d2337c85e8785",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        96,
+        64,
+        61
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_lucky_horseshoe.png",
+      "source": "assets/sprites/items/inspection/acc_lucky_horseshoe.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        388,
+        416
+      ],
+      "sha256": "fb0e8c71a8e8fccafbb704c2eb1f8a14d3da4d5eff5f094c111f90ef0720ff4c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        96,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_magic_quiver.png",
+      "source": "assets/sprites/items/inspection/acc_magic_quiver.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        390,
+        416
+      ],
+      "sha256": "82743974c2169a7f9484297960b020c95c8ac764e01b929855cfba83bbb80c82",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        96,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_master_lockpick.png",
+      "source": "assets/sprites/items/inspection/acc_master_lockpick.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        378
+      ],
+      "sha256": "682f4df0a0e999c6ede0f2aee8d906461dc1637eeb07754739490d3522565bf3",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        96,
+        64,
+        58
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_med_pouch.png",
+      "source": "assets/sprites/items/inspection/acc_med_pouch.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        402
+      ],
+      "sha256": "57f82fe6431be590016fa845d7534dc2dd0b00ddfb2bc36e45db39cc944fe9b0",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        96,
+        64,
+        62
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_miner_band.png",
+      "source": "assets/sprites/items/inspection/acc_miner_band.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        402,
+        416
+      ],
+      "sha256": "ec3f062ee00789100ff1850dd2551d8570d3e313591c03e965b3c17f4bc0210d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        96,
+        62,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_night_owl_lens.png",
+      "source": "assets/sprites/items/inspection/acc_night_owl_lens.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        338
+      ],
+      "sha256": "d2c58f60984cd2ef739ce70d642c2a709e62ff9e53e01fa06186b91118603a3d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        96,
+        64,
+        52
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_obsidian_skull.png",
+      "source": "assets/sprites/items/inspection/acc_obsidian_skull.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        214,
+        416
+      ],
+      "sha256": "c3dc34d9c37bfb586ffdc33ebcd1d7f66a048b11e658715c683fda9be5e18c1d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        192,
+        34,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_ore_magnet.png",
+      "source": "assets/sprites/items/inspection/acc_ore_magnet.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        390,
+        416
+      ],
+      "sha256": "2ac959c9efc9cfc9c76e31c6982c4eb388f38a94d8dd7494766c9a904c978b78",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        192,
+        58,
+        61
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_pack_mule.png",
+      "source": "assets/sprites/items/inspection/acc_pack_mule.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        298
+      ],
+      "sha256": "23083a8c63de007fc8b0f7f000d06b17202eaaa9c44336b484070e15ae047286",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        192,
+        64,
+        46
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_phoenix_totem.png",
+      "source": "assets/sprites/items/inspection/acc_phoenix_totem.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        414
+      ],
+      "sha256": "c5cf8718a9c22624b07415f870a833dfac163861159d58db9b318ae623989450",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        192,
+        64,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_pierce_sigil.png",
+      "source": "assets/sprites/items/inspection/acc_pierce_sigil.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        384,
+        416
+      ],
+      "sha256": "01d3afa217d55f0e1de2c70e1b2f9514dfb4b0f75f00fd9a8af3214df758e8de",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        192,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_quick_loader.png",
+      "source": "assets/sprites/items/inspection/acc_quick_loader.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        412
+      ],
+      "sha256": "2d0416559373211301d4a2e4aa4ea704e064e66cc1eaa9f83116e2bad3bd27e6",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        192,
+        64,
+        63
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_repair_kit.png",
+      "source": "assets/sprites/items/inspection/acc_repair_kit.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        374
+      ],
+      "sha256": "1fb862dc4bddf73b9624877bb32feaaa563f98f196152a627c996fe98c7c8b88",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        192,
+        64,
+        58
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_ricochet_prism.png",
+      "source": "assets/sprites/items/inspection/acc_ricochet_prism.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        408
+      ],
+      "sha256": "7580369aa5f0d8866c4289b7de911a4724199400d91c58467f4e9997334485b2",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        192,
+        64,
+        63
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_rose_brooch.png",
+      "source": "assets/sprites/items/inspection/acc_rose_brooch.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        386,
+        416
+      ],
+      "sha256": "d02861a1e2857679bfe8aa95f1fc395090a9199315f445b77ec4b5902cf6d1c5",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        192,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_shadow_cape.png",
+      "source": "assets/sprites/items/inspection/acc_shadow_cape.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        392,
+        416
+      ],
+      "sha256": "63a1da5fa5b8e9832af70667a5898f3929056e4ef146858dca652a082e21b4fb",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        192,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_shark_tooth.png",
+      "source": "assets/sprites/items/inspection/acc_shark_tooth.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        416
+      ],
+      "sha256": "e4a0256b897631bb0c5ceb3b385d68564b2026cdfc895e95810e81651770933b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        192,
+        64,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_silent_muzzle.png",
+      "source": "assets/sprites/items/inspection/acc_silent_muzzle.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        398,
+        416
+      ],
+      "sha256": "416b8dca083341dc65a06763eea1269870044ffedbb36bc64d20e279981cb8b2",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        192,
+        61,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_sniper_scope.png",
+      "source": "assets/sprites/items/inspection/acc_sniper_scope.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        368
+      ],
+      "sha256": "ede21f50d02b44abbcc84000839ffd939109451cb9fe1831e6afd6f9704f64f3",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        192,
+        64,
+        57
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_sprint_anklet.png",
+      "source": "assets/sprites/items/inspection/acc_sprint_anklet.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        250
+      ],
+      "sha256": "e251f08067a2004c2cecda5d33c97acd745e1dcca239d3c83905677a8f179cce",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        192,
+        64,
+        39
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_stamina_flask.png",
+      "source": "assets/sprites/items/inspection/acc_stamina_flask.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        226,
+        416
+      ],
+      "sha256": "5c71291985e86d00e65b7a1acbba8704bca679e6be669cc0a2a4ca7ac9219d27",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        192,
+        36,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_thorns_ring.png",
+      "source": "assets/sprites/items/inspection/acc_thorns_ring.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        400,
+        416
+      ],
+      "sha256": "8d9f75bb39e6a1724cd7efe60dd5dae1b861dbce5cfebb4a06a85c0ae75f9741",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        192,
+        62,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_titan_glove.png",
+      "source": "assets/sprites/items/inspection/acc_titan_glove.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        384,
+        416
+      ],
+      "sha256": "bf3f4a4c7be18de3354fbab96d29b3bb6a4a1ba71d0f1f8b188baf8cb8afe67c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        288,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_treasure_sonar.png",
+      "source": "assets/sprites/items/inspection/acc_treasure_sonar.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        360,
+        416
+      ],
+      "sha256": "209ae387b5a30632fbc4f2c626a1b4e0c7a4c317ca1f2a55326fd5852981e9ce",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        288,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_vampire_fang.png",
+      "source": "assets/sprites/items/inspection/acc_vampire_fang.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        310,
+        416
+      ],
+      "sha256": "1a7f098f6d679a0297ad94019f424f8ee10c8baf82373edd7c7b7fd6429f2a5a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        288,
+        48,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/acc_wall_claws.png",
+      "source": "assets/sprites/items/inspection/acc_wall_claws.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        412,
+        416
+      ],
+      "sha256": "b7d4d8a2cc9a1f920ac99c051461fbbaada79114b23604adb8d2f51770fbe25d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        288,
+        63,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_crimson_aegis.png",
+      "source": "assets/sprites/items/inspection/arm_crimson_aegis.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        396,
+        416
+      ],
+      "sha256": "53f384e07858ba38be5f70d5799749ec4b2269736ed40fce11fdc39edc695de6",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        288,
+        61,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_abyss.png",
+      "source": "assets/sprites/items/inspection/arm_guild_abyss.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        342,
+        412
+      ],
+      "sha256": "d6042a86a333f0547f5fcfd32220239f37565e974734aed445726a497f943316",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        288,
+        53,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_barrel.png",
+      "source": "assets/sprites/items/inspection/arm_guild_barrel.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        382,
+        412
+      ],
+      "sha256": "7c16f19e840a6a93991a3c1905c4d9af4a40633db7b0bf256a9175dc7a86c0f6",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        288,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_celestial.png",
+      "source": "assets/sprites/items/inspection/arm_guild_celestial.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        344,
+        412
+      ],
+      "sha256": "95e98095ef421c141a270c0aba091b002b4875eadaa0aeb74a9ea5799ee4d166",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        288,
+        54,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_choir.png",
+      "source": "assets/sprites/items/inspection/arm_guild_choir.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        374,
+        412
+      ],
+      "sha256": "51402dde98f3eddbe74bb0e8ee5211fd84e9960dd0794eb40123b966af93d3ef",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        288,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_clock.png",
+      "source": "assets/sprites/items/inspection/arm_guild_clock.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        334,
+        410
+      ],
+      "sha256": "248f1c0529da7e3c3d2d0b1256e57d287ad6b9db504f7595e6a050477c3359b8",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        288,
+        52,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_eclipse.png",
+      "source": "assets/sprites/items/inspection/arm_guild_eclipse.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        372,
+        412
+      ],
+      "sha256": "4c7ec9776be43ebf1946f1d3119e2ae350fbb01a9c5521f00907107271675371",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        288,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_envoy.png",
+      "source": "assets/sprites/items/inspection/arm_guild_envoy.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        340,
+        412
+      ],
+      "sha256": "a6d7c3f3772352ecc732c7941c26088708a37222a3e02604d6197d61eb64e718",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        288,
+        53,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_forge.png",
+      "source": "assets/sprites/items/inspection/arm_guild_forge.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        374,
+        412
+      ],
+      "sha256": "57ec3f5ea861095511f978c8960edbe6bd8f7d069b59e52008e0ebe58fc0fc73",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        288,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_fox.png",
+      "source": "assets/sprites/items/inspection/arm_guild_fox.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        352,
+        410
+      ],
+      "sha256": "37da76a6562584d5c45890a3fa41484cbe0c406b807f93bee3eb76bed9cb324b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        288,
+        55,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_gild.png",
+      "source": "assets/sprites/items/inspection/arm_guild_gild.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        360,
+        412
+      ],
+      "sha256": "1a9a3e6e5a8444a676fe5bd2bcb1164bd35d44fba4b738afa719539481c66986",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        288,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_gryphon.png",
+      "source": "assets/sprites/items/inspection/arm_guild_gryphon.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        344,
+        412
+      ],
+      "sha256": "ddf7a6b4fde06b435fabeaa63c52d8d3829682c198ab2c25d49f474c1ae602ba",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        288,
+        54,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_kite.png",
+      "source": "assets/sprites/items/inspection/arm_guild_kite.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        360,
+        410
+      ],
+      "sha256": "cea14e5a69da9c608449d0f002742f1eb3c7367217881a2cd0eade05e504e75b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        384,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_lamp.png",
+      "source": "assets/sprites/items/inspection/arm_guild_lamp.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        374,
+        412
+      ],
+      "sha256": "1180616069135db5e11b4420f77279072597d516385e63993df24044cae37fc8",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        384,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_leech.png",
+      "source": "assets/sprites/items/inspection/arm_guild_leech.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        360,
+        412
+      ],
+      "sha256": "00c89fd11d6f7ec63fb3cfd3eb2fc5540c6f85d2f3fa9ad3e5347d95b40ef66f",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        384,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_monk.png",
+      "source": "assets/sprites/items/inspection/arm_guild_monk.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        314,
+        410
+      ],
+      "sha256": "fcceaab818606a7142b5e23692837e1cd87ff6b16341921564be58bb26f58850",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        384,
+        50,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_night.png",
+      "source": "assets/sprites/items/inspection/arm_guild_night.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        358,
+        412
+      ],
+      "sha256": "b3a442d9bd07f480a3bf7d07588665de2551a884ed3facdb0be54cb1b7be3b8e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        384,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_oracle.png",
+      "source": "assets/sprites/items/inspection/arm_guild_oracle.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        342,
+        412
+      ],
+      "sha256": "0ed2ee3961fd915e6efa4f4d7dbf4458dbbe9cd12bbc282a92b3e7de0d9b8976",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        384,
+        53,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_rat.png",
+      "source": "assets/sprites/items/inspection/arm_guild_rat.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        382,
+        412
+      ],
+      "sha256": "ac93a123fbcb1a92a13835469abb1309cdc2f1da377ab4236303b7ed4cc5f70d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        384,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_sapper.png",
+      "source": "assets/sprites/items/inspection/arm_guild_sapper.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        362,
+        412
+      ],
+      "sha256": "319d734dadccbe6056502b40a5a969438d0b97f971cccfab65d6e29a0d49c1ec",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        384,
+        57,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_sexton.png",
+      "source": "assets/sprites/items/inspection/arm_guild_sexton.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        374,
+        412
+      ],
+      "sha256": "42e97234ce5ca984246189dd1acae99f2b633827bac94f1cb0341bd4760b03e5",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        384,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_shaft.png",
+      "source": "assets/sprites/items/inspection/arm_guild_shaft.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        312,
+        412
+      ],
+      "sha256": "5e93aa590d73da6b0890e56699e1126ff8f050d52d25340974bb5a27888d7b99",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        384,
+        49,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_shroud.png",
+      "source": "assets/sprites/items/inspection/arm_guild_shroud.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        358,
+        412
+      ],
+      "sha256": "7f73dabff552f1257431a2701e6de256bc350ae24689295d1e2a7c9621fedcb5",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        384,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_stag.png",
+      "source": "assets/sprites/items/inspection/arm_guild_stag.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        362,
+        410
+      ],
+      "sha256": "1eb16782ab480516c9faf97d8d3ab425758edf4e171291aa2b5cc3098ce6cc10",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        384,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_thorn.png",
+      "source": "assets/sprites/items/inspection/arm_guild_thorn.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        362,
+        410
+      ],
+      "sha256": "9cba09e7faa3ba42e895a1860340d2d39fcc36c06521b690bdd0ac34add55067",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        384,
+        57,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_vial.png",
+      "source": "assets/sprites/items/inspection/arm_guild_vial.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        376,
+        412
+      ],
+      "sha256": "c932cf960a9795ecaac8c02f542fab37a68cece7cefb2461ca8d14696f06805a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        384,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_votive.png",
+      "source": "assets/sprites/items/inspection/arm_guild_votive.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        362,
+        410
+      ],
+      "sha256": "f2e47b37f0cbe1816bc8f90827d640d1f8c2b7f227d82bbe4e0d20caec317b60",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        384,
+        57,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_vow.png",
+      "source": "assets/sprites/items/inspection/arm_guild_vow.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        370,
+        412
+      ],
+      "sha256": "380709c4de1a820f5f8d9e103c0859e3f5fcc4cf2fe684f4047bcf42f3828429",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        384,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_wine.png",
+      "source": "assets/sprites/items/inspection/arm_guild_wine.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        372,
+        412
+      ],
+      "sha256": "80a73710c4281ab18f217376562f725a88b94e58958ab28e3b6db1578edf73d2",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        480,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_wisp.png",
+      "source": "assets/sprites/items/inspection/arm_guild_wisp.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        346,
+        412
+      ],
+      "sha256": "504da3d1b925504b681c01f964732b0ef2db38ec30c676827c2c8bb13f7c3a36",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        480,
+        54,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_guild_wolf.png",
+      "source": "assets/sprites/items/inspection/arm_guild_wolf.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        332,
+        412
+      ],
+      "sha256": "2282b7d2a4c109ac2162ca536808e6868df5de1cc94899db2ecb7e8f71f34b27",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        480,
+        52,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_hunter_coat.png",
+      "source": "assets/sprites/items/inspection/arm_hunter_coat.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        238,
+        416
+      ],
+      "sha256": "6c4bd1e03d13dbfa3fc8a83701b44070fa49dd166e10a519577ab072680376e5",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        480,
+        37,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_inquisitor_plate.png",
+      "source": "assets/sprites/items/inspection/arm_inquisitor_plate.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        410,
+        416
+      ],
+      "sha256": "242d14688a7cd19c92b7128163eea22d26529450eb8e4f436f4c6ad72549f109",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        480,
+        63,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t1_leather.png",
+      "source": "assets/sprites/items/inspection/arm_t1_leather.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        306,
+        416
+      ],
+      "sha256": "beb292b3bd26b3afeec1b2c679d77e57a7e12ed692bf3c6685abf0219b08a9ad",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        480,
+        47,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t1_padded.png",
+      "source": "assets/sprites/items/inspection/arm_t1_padded.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        304,
+        416
+      ],
+      "sha256": "6394889d253a6d4de91115338b229caa64aa79e7c6c424afd74ca87a25989a76",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        480,
+        47,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t2_chain.png",
+      "source": "assets/sprites/items/inspection/arm_t2_chain.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        370,
+        416
+      ],
+      "sha256": "7729adeafda969614d07b5c44f28d46e84e81c4001a7a08cc332473f6942dad8",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        480,
+        57,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t3_brigandine.png",
+      "source": "assets/sprites/items/inspection/arm_t3_brigandine.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        342,
+        416
+      ],
+      "sha256": "0d48e7df18ad2de134cc7ea80b6f1a7bdfe178ceb7ed2f4b87f4029d46f79e6a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        480,
+        53,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t3_spider.png",
+      "source": "assets/sprites/items/inspection/arm_t3_spider.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        276,
+        416
+      ],
+      "sha256": "87fe1ad6888bc0e8975a2852fa4ac7e2376706895dfea7aa6694c585867d959a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        480,
+        43,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t4_bloodcoat.png",
+      "source": "assets/sprites/items/inspection/arm_t4_bloodcoat.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        354,
+        416
+      ],
+      "sha256": "a51c0766d24b49c7f5e41a8e06a6e3049e37b81bec17f60156083b5c751aaa34",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        480,
+        55,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t5_astral.png",
+      "source": "assets/sprites/items/inspection/arm_t5_astral.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        374,
+        416
+      ],
+      "sha256": "4a5931ce8cd79f092477f8746e6359ad7425ffe6acef3892a2a0f9b037a34794",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        480,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t5_obsidian.png",
+      "source": "assets/sprites/items/inspection/arm_t5_obsidian.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        404,
+        416
+      ],
+      "sha256": "e43219ccb858b4586f0ef3b2c9d9306919997e8eb4b8d493fde82c73d452e6e0",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        480,
+        62,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/arm_t6_sovereign.png",
+      "source": "assets/sprites/items/inspection/arm_t6_sovereign.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        402,
+        416
+      ],
+      "sha256": "12e840931fac764478db4b2840a01804d63523571b01b7fcd43f5e0b8b764d7b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        480,
+        62,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/bag_abyss_expedition.png",
+      "source": "assets/sprites/items/inspection/bag_abyss_expedition.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        386,
+        416
+      ],
+      "sha256": "b3aa65b77a24eb7e2ae9bc8e0b8afecf42b39a9ffe36d33b6c88893d4cec8f66",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        480,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/bag_darkmoon.png",
+      "source": "assets/sprites/items/inspection/bag_darkmoon.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        404,
+        416
+      ],
+      "sha256": "86a5b58451725b7745fa534c07a31f5f52cc11f25b40df310159d1a02644b406",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        480,
+        62,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/bag_delver.png",
+      "source": "assets/sprites/items/inspection/bag_delver.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        392,
+        416
+      ],
+      "sha256": "24d4eb44b0931c9343c2227cc91cbded4dc85f7c08465cf2b95e06302b7ed0cd",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        576,
+        60,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/bag_t1_satchel.png",
+      "source": "assets/sprites/items/inspection/bag_t1_satchel.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        332
+      ],
+      "sha256": "70df07d15217110d5704b10d3525513db3779450fde3c135c0b814bf5c2d8cf8",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        576,
+        64,
+        51
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/bag_t3_tactical.png",
+      "source": "assets/sprites/items/inspection/bag_t3_tactical.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        394,
+        416
+      ],
+      "sha256": "9cb7b7de8f79ad9d42fb17be1f6aa33ab6bdb99aaa4a87d87b110db135a8f646",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        576,
+        61,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/bag_t6_void_pack.png",
+      "source": "assets/sprites/items/inspection/bag_t6_void_pack.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        394,
+        416
+      ],
+      "sha256": "5a851419dd8b34a0d9619cc54b2efc79c460b57a98366db3cb38d3f7965159d0",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        576,
+        61,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_abyss_crown.png",
+      "source": "assets/sprites/items/inspection/helm_abyss_crown.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        300,
+        416
+      ],
+      "sha256": "e1298b0afa885a534c29b044a698f7b4d37d6fdf7a47282754787a381784c602",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        576,
+        47,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_bell.png",
+      "source": "assets/sprites/items/inspection/helm_guild_bell.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        380,
+        410
+      ],
+      "sha256": "4d4f28fe700c8c86565ae4819eb5fb7616a8fff7e5612f8ca69178bb3cba202b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        576,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_bowl.png",
+      "source": "assets/sprites/items/inspection/helm_guild_bowl.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        408,
+        400
+      ],
+      "sha256": "2f64d9a2c4ed140de6c96e2afff1d0125a9948f59ec6ba8de6df52fced72060e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        576,
+        64,
+        63
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_cinder.png",
+      "source": "assets/sprites/items/inspection/helm_guild_cinder.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        376,
+        408
+      ],
+      "sha256": "f3df80a9ceb63ec4f278eabdca5f034749b0d1f62e8863cfe3d909deff27d73b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        576,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_clock.png",
+      "source": "assets/sprites/items/inspection/helm_guild_clock.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        410,
+        398
+      ],
+      "sha256": "08120e66a433fabcf0baf4b4c97a836566101b90bfb5b42e916caf8f96341a2c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        576,
+        64,
+        62
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_deep.png",
+      "source": "assets/sprites/items/inspection/helm_guild_deep.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        410,
+        380
+      ],
+      "sha256": "5deb62421ad091f74f159fcaeb87025a8177906b932d8c44ed115353d517fb11",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        576,
+        64,
+        59
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_hound.png",
+      "source": "assets/sprites/items/inspection/helm_guild_hound.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        400,
+        412
+      ],
+      "sha256": "ad63aea64e02d9f72df6e5abc906523f3c9c0c2ee063ca4d3457d24b2ae5b452",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        576,
+        63,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_kiln.png",
+      "source": "assets/sprites/items/inspection/helm_guild_kiln.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        408,
+        406
+      ],
+      "sha256": "f297179e5136840d0eab0166997c6cdf36ad7d834a46743dbf98633f60ee6190",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        576,
+        64,
+        63
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_lens.png",
+      "source": "assets/sprites/items/inspection/helm_guild_lens.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        408,
+        340
+      ],
+      "sha256": "9344025b3248117f0d82d3cbba97b41fb4fd23b14f9d6c108ccd4a926c478135",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        576,
+        64,
+        54
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_lion.png",
+      "source": "assets/sprites/items/inspection/helm_guild_lion.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        412,
+        364
+      ],
+      "sha256": "7de334992e13f488b3f828decac1b5e2c25e29de495308cc199b535989f5bbe5",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        576,
+        64,
+        57
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_moth.png",
+      "source": "assets/sprites/items/inspection/helm_guild_moth.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        408,
+        400
+      ],
+      "sha256": "6047690d9471bf0fb87e4df869572a73bdabead89855e73693826b0f0ebd11cb",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        576,
+        64,
+        62
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_pliers.png",
+      "source": "assets/sprites/items/inspection/helm_guild_pliers.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        376,
+        410
+      ],
+      "sha256": "e2abe607b3e4d1124914db693f2b5b088272ae6f99ebe9435edacfd343dbc7c7",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        576,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_quartz.png",
+      "source": "assets/sprites/items/inspection/helm_guild_quartz.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        412,
+        344
+      ],
+      "sha256": "38cca6677be8ef47652cebc2b5e8a3677800c24acc455f068da31fdb79353c1e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        672,
+        64,
+        54
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_rag.png",
+      "source": "assets/sprites/items/inspection/helm_guild_rag.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        392,
+        412
+      ],
+      "sha256": "46607e7c21f25a841180d6c39064dbb725b41efcebeae8544ad9d489f3c39fc9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        672,
+        61,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_raven.png",
+      "source": "assets/sprites/items/inspection/helm_guild_raven.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        410,
+        346
+      ],
+      "sha256": "158003c1558834cf0cb6ba85de7f597b168cd9acaa6db763fd7b98aca229103a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        672,
+        64,
+        54
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_ruby.png",
+      "source": "assets/sprites/items/inspection/helm_guild_ruby.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        408,
+        346
+      ],
+      "sha256": "4f54819f85a3dc621efa8918077d1b164b62356b15097ccabb23926c281bf44d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        672,
+        64,
+        53
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_stag.png",
+      "source": "assets/sprites/items/inspection/helm_guild_stag.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        406,
+        408
+      ],
+      "sha256": "84462333c207a79a368067372a9f7836ee0bd17aaf8ea4da8449f5c0bb5b29e3",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        672,
+        64,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_veil.png",
+      "source": "assets/sprites/items/inspection/helm_guild_veil.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        410,
+        362
+      ],
+      "sha256": "992a0fe6dec45be77e1ea3b2d0744005c4c73913e926dc7448a7061d588d1be4",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        672,
+        64,
+        57
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_guild_vessel.png",
+      "source": "assets/sprites/items/inspection/helm_guild_vessel.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        336,
+        410
+      ],
+      "sha256": "009531eabae20cc5340000b36c584ea62228b41b856d390578a968d33fa6724e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        672,
+        53,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_iron_sallet.png",
+      "source": "assets/sprites/items/inspection/helm_iron_sallet.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        364,
+        416
+      ],
+      "sha256": "862d66779740de0dcb5c0d60f7d013fa1887dacc9658cb4b9be952dacefaa63d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        672,
+        56,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_leather.png",
+      "source": "assets/sprites/items/inspection/helm_leather.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        284
+      ],
+      "sha256": "ae3c3d9f8613e8aff4d8dbca4b379478122d17028a6589de88c13bfcc2823ae9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        672,
+        64,
+        44
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t1_miner.png",
+      "source": "assets/sprites/items/inspection/helm_t1_miner.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        410,
+        416
+      ],
+      "sha256": "8b0cb80d1b9aac65bb0663708654964d44cab1b8f7b509e7088eaf365cd06b56",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        672,
+        63,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t2_hood.png",
+      "source": "assets/sprites/items/inspection/helm_t2_hood.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        394,
+        416
+      ],
+      "sha256": "e9c1e46c0e0af3842bb75680581b82a9277f711047bec5c6d7bf1e4f76fcde75",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        672,
+        61,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t2_steel.png",
+      "source": "assets/sprites/items/inspection/helm_t2_steel.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        412,
+        416
+      ],
+      "sha256": "f81ff11f52188cb272fdd1d8a02e9279a88d150ce8260b5826107cc64b41c5ec",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        672,
+        63,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t3_bone.png",
+      "source": "assets/sprites/items/inspection/helm_t3_bone.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        314,
+        416
+      ],
+      "sha256": "80771e0183e75588e2dfe4eedb9512af7f79554d636a848c45950dba60a42d70",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        672,
+        49,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t4_inquisitor.png",
+      "source": "assets/sprites/items/inspection/helm_t4_inquisitor.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        296,
+        416
+      ],
+      "sha256": "24fa7e874791dfb86dd02c6f0e81aa03e9f76ad2eba980a7f56dede01f8ba540",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        672,
+        46,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t4_mithril.png",
+      "source": "assets/sprites/items/inspection/helm_t4_mithril.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        342,
+        416
+      ],
+      "sha256": "18350919d457ab9fce8ca1b3a6696160cc7554ee0fb1d24556ebe8305a0c30d9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        672,
+        53,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t5_dragon.png",
+      "source": "assets/sprites/items/inspection/helm_t5_dragon.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        332,
+        416
+      ],
+      "sha256": "e03df87761ed413b8ed279d64bce6574e2fd8306bd3d860fa1d045671bd76ad8",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        672,
+        51,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t6_crimson.png",
+      "source": "assets/sprites/items/inspection/helm_t6_crimson.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        322,
+        416
+      ],
+      "sha256": "bf098f2b9b2a0cc0f52b3e63bac0bea757e7af56ef5ba88a53fba525f0b2b804",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        768,
+        50,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/helm_t6_void.png",
+      "source": "assets/sprites/items/inspection/helm_t6_void.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        298,
+        416
+      ],
+      "sha256": "00145358f1c5788cfbd17101a9641854e938f4274240181e6c9d252a79ec0c13",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        768,
+        46,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_ash.png",
+      "source": "assets/sprites/items/inspection/legs_guild_ash.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        244,
+        412
+      ],
+      "sha256": "9cc156dede8059a17feee207e7f33bf88f0599672efdc6cf36de3f975b648a43",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        768,
+        39,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_bell.png",
+      "source": "assets/sprites/items/inspection/legs_guild_bell.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        264,
+        412
+      ],
+      "sha256": "7faedcbf901c302424f33df4d68cffbae05319b89f0ba761ae4e94915d43ed8a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        768,
+        42,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_dial.png",
+      "source": "assets/sprites/items/inspection/legs_guild_dial.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        246,
+        410
+      ],
+      "sha256": "f7688b1b7bbfe33e514dfb8c73cd235c6f3949febe60991d7c6bbf7705cb8bae",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        768,
+        40,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_fang.png",
+      "source": "assets/sprites/items/inspection/legs_guild_fang.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        254,
+        410
+      ],
+      "sha256": "637c3fa1769750e1516743d6d590deb6761cf2fbca857581c67e99a10d3031d2",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        768,
+        41,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_lamp.png",
+      "source": "assets/sprites/items/inspection/legs_guild_lamp.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        242,
+        412
+      ],
+      "sha256": "4a54141b84e7ce60d632cea8f24f8a47cafae54472d9420186ae9f83e4db080a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        768,
+        39,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_linen.png",
+      "source": "assets/sprites/items/inspection/legs_guild_linen.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        246,
+        412
+      ],
+      "sha256": "13f58304cf81efd4faad2fcfb25965a59f12b04ecb0705f6930ebc373978ebfe",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        768,
+        39,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_orbit.png",
+      "source": "assets/sprites/items/inspection/legs_guild_orbit.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        256,
+        412
+      ],
+      "sha256": "12774ebe65b641aede452dcc911c30c889676ffeb06ba2519d902a614c3b6776",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        768,
+        41,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_ore.png",
+      "source": "assets/sprites/items/inspection/legs_guild_ore.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        260,
+        408
+      ],
+      "sha256": "bc5b48f4a3889248f8349dcee8a48d011a695dade03594d6be6be4ccd90ebb75",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        768,
+        41,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_owl.png",
+      "source": "assets/sprites/items/inspection/legs_guild_owl.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        252,
+        412
+      ],
+      "sha256": "0762981811bde3e80e59c607508f4e4d924ec7d4210909521b168d774dc94892",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        768,
+        40,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_pot.png",
+      "source": "assets/sprites/items/inspection/legs_guild_pot.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        244,
+        412
+      ],
+      "sha256": "a6d648d4474abbb97be517808a72d14c546d5be279fa5e6730474d1de2774584",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        768,
+        39,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_rag.png",
+      "source": "assets/sprites/items/inspection/legs_guild_rag.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        232,
+        412
+      ],
+      "sha256": "23058bf7d42f28d9531f345e4c389a3a1489f6d288811a7f18c76e2676a0ee08",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        768,
+        38,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_rose.png",
+      "source": "assets/sprites/items/inspection/legs_guild_rose.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        248,
+        410
+      ],
+      "sha256": "4878eb9295d1454c1c70d13492fc7f0c3a035604c7bae16d2f7d51c2e232d4f8",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        768,
+        40,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_saint.png",
+      "source": "assets/sprites/items/inspection/legs_guild_saint.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        270,
+        410
+      ],
+      "sha256": "4bf56031a4789d2481d108e328eda43d203f5edccd584260d74afa9db7c2d954",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        768,
+        43,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_spire.png",
+      "source": "assets/sprites/items/inspection/legs_guild_spire.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        264,
+        410
+      ],
+      "sha256": "85062d4700c5c2f23ccd5282b3b63fda6986e8fb3b396dbd60a06def9ed0d6ce",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        768,
+        42,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_spring.png",
+      "source": "assets/sprites/items/inspection/legs_guild_spring.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        248,
+        410
+      ],
+      "sha256": "b2f2fb11e7836879ece9039ac62b2e954357ae15a327282aefbacc9397f625df",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        864,
+        39,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_star.png",
+      "source": "assets/sprites/items/inspection/legs_guild_star.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        256,
+        412
+      ],
+      "sha256": "3db2dbcc63799d28e665359100803b60106f5c1711105381340fb72cef64b14c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        864,
+        41,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_strap.png",
+      "source": "assets/sprites/items/inspection/legs_guild_strap.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        242,
+        412
+      ],
+      "sha256": "50eca52e36638dfb451c4cd5cd3d84f13a451f7ad14e95ce484b4de984fd5e80",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        864,
+        38,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_guild_vial.png",
+      "source": "assets/sprites/items/inspection/legs_guild_vial.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        244,
+        408
+      ],
+      "sha256": "c3f86f79c4a5d3c3a620561b23221aa8c270991f8a1089373b160236d4907434",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        864,
+        39,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t1_cloth.png",
+      "source": "assets/sprites/items/inspection/legs_t1_cloth.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        262,
+        416
+      ],
+      "sha256": "a95fd7f92d479621de9f7b53d0e8d7e40aeb143702aab6e94d006c10d3fbe0a0",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        864,
+        41,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t1_leather.png",
+      "source": "assets/sprites/items/inspection/legs_t1_leather.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        262,
+        416
+      ],
+      "sha256": "5cccbdf9db769093c155f2337f1ea530a0d2f32f8260d5da617b5fa73e265636",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        864,
+        41,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t2_iron.png",
+      "source": "assets/sprites/items/inspection/legs_t2_iron.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        262,
+        416
+      ],
+      "sha256": "6528d73a611cc41f10030b01ef60c87fc68109b7d320696db0818bcc43027b85",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        864,
+        41,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t2_scout.png",
+      "source": "assets/sprites/items/inspection/legs_t2_scout.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        258,
+        416
+      ],
+      "sha256": "135cb6a99507d795a76eb286deb7e2485ef087dd1b133c32d9c4116f1d5aa608",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        864,
+        40,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t3_chain.png",
+      "source": "assets/sprites/items/inspection/legs_t3_chain.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        262,
+        416
+      ],
+      "sha256": "b97b49200f22aef9797a342d809badd31043b703b3a84ff439297445c2531b2e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        864,
+        41,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t3_spider.png",
+      "source": "assets/sprites/items/inspection/legs_t3_spider.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        258,
+        416
+      ],
+      "sha256": "e28fd1afacc60d63d60ce8a7ac1eb97f2671ca9c384adc9693ee1a900b2ee56a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        864,
+        40,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t4_plate.png",
+      "source": "assets/sprites/items/inspection/legs_t4_plate.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        308,
+        416
+      ],
+      "sha256": "c8198b0dd5dbe9822fc462ad6db8ed25baa6aa55604741516de5b6c183e560a7",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        864,
+        48,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t4_wind.png",
+      "source": "assets/sprites/items/inspection/legs_t4_wind.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        294,
+        416
+      ],
+      "sha256": "e44c5175ef812928bf643e4101a8b8b16feaddd138cd5c3b0d8b4a520ddfdb22",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        864,
+        46,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t5_astral.png",
+      "source": "assets/sprites/items/inspection/legs_t5_astral.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        292,
+        416
+      ],
+      "sha256": "1bd13a599ebf3a769539fd95de7c7867e98d2d8ca427b5eddb7ef4cde0e37d63",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        864,
+        45,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t5_dragon.png",
+      "source": "assets/sprites/items/inspection/legs_t5_dragon.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        304,
+        416
+      ],
+      "sha256": "78a7e868356308f0d7ef199753cfa8185826da894c1c28db33536cd9982f286b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        864,
+        47,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t6_crimson.png",
+      "source": "assets/sprites/items/inspection/legs_t6_crimson.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        308,
+        416
+      ],
+      "sha256": "ff5218f44e1d299e1c812515951e97a958da127584fd65549e856844ae9064f1",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        864,
+        48,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/legs_t6_phantom.png",
+      "source": "assets/sprites/items/inspection/legs_t6_phantom.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        296,
+        416
+      ],
+      "sha256": "726adb4e43d36ce4da45350cf0653ea31f99554b9ebf1ca86f6decc200a8fa83",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        864,
+        46,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_amethyst_lens.png",
+      "source": "assets/sprites/items/inspection/mod_amethyst_lens.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        272
+      ],
+      "sha256": "ebf0d87b8e0d3511e686dcea260c5e1489b94a56022619eaabfaaec88a14cc90",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        960,
+        64,
+        42
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_blood_groove.png",
+      "source": "assets/sprites/items/inspection/mod_blood_groove.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        414,
+        416
+      ],
+      "sha256": "c2e69d1bb56c5f9bbb21a672450a6b742f2d2fda05b508d781f677a1bd5d1610",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        960,
+        64,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_brass_shroud.png",
+      "source": "assets/sprites/items/inspection/mod_brass_shroud.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        298
+      ],
+      "sha256": "5f0ff08af159a515dd0d8936304d92a8152e16e82583d027a65d6f9c63cf4761",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        960,
+        64,
+        46
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_crescent_guard.png",
+      "source": "assets/sprites/items/inspection/mod_crescent_guard.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        346
+      ],
+      "sha256": "1cb665e326a9fcb84614bfc6b5fad71e00804cb995ecb11e68a78325b814b289",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        960,
+        64,
+        54
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_lead_pommel.png",
+      "source": "assets/sprites/items/inspection/mod_lead_pommel.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        332,
+        416
+      ],
+      "sha256": "8c16abca56301d0c2ed477c1d8d11410ae85b892ed66c14cd116c1fac7058808",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        960,
+        51,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_rotary_mag.png",
+      "source": "assets/sprites/items/inspection/mod_rotary_mag.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        390
+      ],
+      "sha256": "e95f01f412fbf17c9d7045edd7a9caf7c314ef6615fd4892bb42ce356594a559",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        960,
+        64,
+        60
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_shadow_string.png",
+      "source": "assets/sprites/items/inspection/mod_shadow_string.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        406
+      ],
+      "sha256": "d6c1df785d86dfd6b3c4946bb73fcfbcc141b4d23cb125ea9e412e213e3bcc03",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        960,
+        64,
+        62
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_silver_bore.png",
+      "source": "assets/sprites/items/inspection/mod_silver_bore.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        318
+      ],
+      "sha256": "f4e63bb37b3a16b90ffa6f7355cb6357bd75c224d21246d9ca6c35eb2d9350b9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        960,
+        64,
+        49
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_silver_wrap.png",
+      "source": "assets/sprites/items/inspection/mod_silver_wrap.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        386
+      ],
+      "sha256": "2a43409c1210f1c9c6f9a4315e93761c8d18b59fb11393363a5642f8c9cb7bfa",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        960,
+        64,
+        59
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_twin_pulley.png",
+      "source": "assets/sprites/items/inspection/mod_twin_pulley.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        378
+      ],
+      "sha256": "c2bbb74cffc184f891166ecda70590a01e8fa1ded6fa5ef84c4eec7f4b34d361",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        960,
+        64,
+        58
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_venom_oil.png",
+      "source": "assets/sprites/items/inspection/mod_venom_oil.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        324,
+        416
+      ],
+      "sha256": "b52be9eff1e63eb5a74a7c56c89884d545f28c0b4f9972c24ea4a9bf8dca6629",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        960,
+        50,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/mod_walnut_stock.png",
+      "source": "assets/sprites/items/inspection/mod_walnut_stock.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        374
+      ],
+      "sha256": "2050ebe695f7c129d2632469dbb3a830a6367479aa537b5266110cc50539a35e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        960,
+        64,
+        58
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/pick_copper.png",
+      "source": "assets/sprites/items/inspection/pick_copper.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        416
+      ],
+      "sha256": "310634bbdb50a664bd63476b7b6cf1e56ed019d43a95380a1b0bd448dc048fce",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        960,
+        94,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/pick_iron.png",
+      "source": "assets/sprites/items/inspection/pick_iron.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        416
+      ],
+      "sha256": "abeeccd811715eccd3dc097109b75d09f78086b8c3dc5f6a3ce265cc3c9ad67b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        960,
+        94,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/pick_mithril.png",
+      "source": "assets/sprites/items/inspection/pick_mithril.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        416
+      ],
+      "sha256": "6da546652cf0b478129ac0ebca6680a454f1e5bd4bb5cf02dbb16069a8fdb5f3",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        960,
+        94,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/pick_relief_iron.png",
+      "source": "assets/sprites/items/inspection/pick_relief_iron.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        414,
+        416
+      ],
+      "sha256": "4f8eb2f8c398dd0eb99b2531755499dc071aced79b3c92591d784ec623da9509",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        960,
+        93,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/rig_abyss_tactical.png",
+      "source": "assets/sprites/items/inspection/rig_abyss_tactical.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        380,
+        416
+      ],
+      "sha256": "7e8106b6987b25b0faa21caadc51974f99c70da72553295af3c9254ead5aa960",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        1056,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/rig_hunter.png",
+      "source": "assets/sprites/items/inspection/rig_hunter.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        380,
+        416
+      ],
+      "sha256": "d567dd005d1821c934dbe3e34b944adfdf912910de98adb378dfe46e5dde9694",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        1056,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/rig_scout.png",
+      "source": "assets/sprites/items/inspection/rig_scout.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        354,
+        416
+      ],
+      "sha256": "d9c31fd2d563f9b6696f00de8f79ed6f562bbd06fcbbe8d90a1a6b4a85ee4ac3",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        1056,
+        55,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/rig_t2_bandolier.png",
+      "source": "assets/sprites/items/inspection/rig_t2_bandolier.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        376,
+        416
+      ],
+      "sha256": "94b0a4c4b2ab23a16fa8414bfb74aeceeff8e5f2564a942f126842f215dac8b1",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        1056,
+        58,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/rig_t4_commando.png",
+      "source": "assets/sprites/items/inspection/rig_t4_commando.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        358,
+        416
+      ],
+      "sha256": "7f98b0727a56cf76f06846dbb6bb21819dd47602a9a2d65011ae4d50627a6253",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        1056,
+        55,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/rig_t6_sovereign.png",
+      "source": "assets/sprites/items/inspection/rig_t6_sovereign.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        382,
+        416
+      ],
+      "sha256": "6357e17abc92ffb3c7be0b9de6c18593eeb6be639e78da686c7df3c91389f9ea",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        1056,
+        59,
+        64
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/thumbs.png",
+      "source": "inspection/*.png via tools/bake_gallery.gd",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        1536,
+        1536
+      ],
+      "sha256": "5620a791e99aae881568a9c2804eeb3cb9cabec1494a2243a1f761bf1d8e91dd",
+      "technical_checks_passed": true
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_astral_staff.png",
+      "source": "assets/sprites/items/inspection/wpn_astral_staff.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        146,
+        416
+      ],
+      "sha256": "51b07e7db355c2b43ac697277d159ff32377b0d46be66e8b351974d1bb984e84",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        1056,
+        34,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_axe_t1_hatchet.png",
+      "source": "assets/sprites/items/inspection/wpn_axe_t1_hatchet.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        162
+      ],
+      "sha256": "e883df1ed65d7239b9d8af46521748f33c9f168e13f60d95246461e20d632f65",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        1056,
+        94,
+        37
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_axe_t2_battle.png",
+      "source": "assets/sprites/items/inspection/wpn_axe_t2_battle.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        184
+      ],
+      "sha256": "3f3b49f81222873ee247fdb9224a523950503c8033e081d4ac294e41868a520d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        1056,
+        94,
+        42
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_axe_t4_exec.png",
+      "source": "assets/sprites/items/inspection/wpn_axe_t4_exec.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        144
+      ],
+      "sha256": "7724c230f6a12bb5f8c69f7dd1d4d799f71b88614e79c333a97d9de2267e1afc",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        1056,
+        94,
+        33
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_axe_t6_berserk.png",
+      "source": "assets/sprites/items/inspection/wpn_axe_t6_berserk.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        186
+      ],
+      "sha256": "70723da2288e0eecc27047ca577b078b082729970b469127ade2af08c0acbc21",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        1056,
+        94,
+        42
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_blade_t1_machete.png",
+      "source": "assets/sprites/items/inspection/wpn_blade_t1_machete.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        102
+      ],
+      "sha256": "69c0c9d5b2ee5d0d133470e9dfd08652f727aeb393abfcf505f1b976ec88daa1",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        1056,
+        94,
+        24
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_blade_t2_saber.png",
+      "source": "assets/sprites/items/inspection/wpn_blade_t2_saber.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        92
+      ],
+      "sha256": "5b9327472beea5dce2e07568b4023af6dcdc1b9b1235913d27ad612bda0b91bd",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        1056,
+        94,
+        22
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_blade_t3_katana.png",
+      "source": "assets/sprites/items/inspection/wpn_blade_t3_katana.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        70
+      ],
+      "sha256": "ff1de95882659644143e46419c7f9eacfabbe79abe271f346826df928dfa7a5f",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        1056,
+        94,
+        17
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_blade_t5_crimson.png",
+      "source": "assets/sprites/items/inspection/wpn_blade_t5_crimson.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        96
+      ],
+      "sha256": "44f915f1195e3c9273e6874e123a7c27e8459e57de8862e714713216b5b1682c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        1056,
+        94,
+        22
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_blade_t6_mooncut.png",
+      "source": "assets/sprites/items/inspection/wpn_blade_t6_mooncut.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        82
+      ],
+      "sha256": "1c306eb1f1e151454a2b3bdf35f27ebbfff82adbcc16a50d1d8e4ce54d0676ee",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        1056,
+        94,
+        19
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_bloodsword.png",
+      "source": "assets/sprites/items/inspection/wpn_bloodsword.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        120
+      ],
+      "sha256": "ebf0754930b0d1860e9faf190c259dea308f2d795f6ecece5867624d4cdf6fc9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        1152,
+        94,
+        28
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_crossbow.png",
+      "source": "assets/sprites/items/inspection/wpn_crossbow.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        162
+      ],
+      "sha256": "3d749823ac413288e609758d6b3cc218afb80efb85a8c2d5b4d65a854116f8bd",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        1152,
+        94,
+        37
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_dag_t1_shiv.png",
+      "source": "assets/sprites/items/inspection/wpn_dag_t1_shiv.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        94
+      ],
+      "sha256": "46831f8a8b22d741c50558f424eaa7e8803368286b520dd67a863dec62078698",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        1152,
+        94,
+        22
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_dag_t2_dirk.png",
+      "source": "assets/sprites/items/inspection/wpn_dag_t2_dirk.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        126
+      ],
+      "sha256": "8699b3a8a162a67383f27b972a526b86ffd8bcb6c004ceaf1665e7fd4e75812d",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        1152,
+        94,
+        29
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_dag_t3_fang.png",
+      "source": "assets/sprites/items/inspection/wpn_dag_t3_fang.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        124
+      ],
+      "sha256": "4badf6a4b00586312369eb81cf407880fb2a61359c1ddb1a8a9930d700a7e328",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        1152,
+        94,
+        29
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_dag_t4_phantom.png",
+      "source": "assets/sprites/items/inspection/wpn_dag_t4_phantom.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        128
+      ],
+      "sha256": "a07171326b81988f976dfd4034bdf5333804f02463d5fd61840e2ee1da278fc3",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        1152,
+        94,
+        29
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_dag_t6_reaper.png",
+      "source": "assets/sprites/items/inspection/wpn_dag_t6_reaper.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        144
+      ],
+      "sha256": "24699a11d7a15011f4c8b4a6b6d4e1805bd307681541e5f9cecf820441e3a5bb",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        1152,
+        94,
+        33
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_flail_t1_iron.png",
+      "source": "assets/sprites/items/inspection/wpn_flail_t1_iron.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        98
+      ],
+      "sha256": "f055aefacf796f7dff13f8618d0e3f62958d316bb2996001743008135ac42039",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        1152,
+        94,
+        23
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_flail_t3_spiked.png",
+      "source": "assets/sprites/items/inspection/wpn_flail_t3_spiked.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        416
+      ],
+      "sha256": "8223e42069f181fdd381a583de1a348826b5b034759666a7ee3ad8d51a99a4c9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        1152,
+        94,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_flail_t4_hell.png",
+      "source": "assets/sprites/items/inspection/wpn_flail_t4_hell.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        404,
+        416
+      ],
+      "sha256": "2a123368b1ca1a3d6c9713cd6494c3b2e906c160628a1d5e14308b18f9c397a7",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        1152,
+        91,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_flail_t6_abyss.png",
+      "source": "assets/sprites/items/inspection/wpn_flail_t6_abyss.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        412
+      ],
+      "sha256": "976dccd6f029d94fd4df7eb0c28d7280e4f8c57364eab4f3ddc40c6c3b5ef5ac",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        1152,
+        94,
+        93
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_hcan_t1_pipe.png",
+      "source": "assets/sprites/items/inspection/wpn_hcan_t1_pipe.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        116
+      ],
+      "sha256": "5868aff71a90f582a80cb5df1a04717a7b906a8c03282d05b26123a83667cacc",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        1152,
+        94,
+        27
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_hcan_t2_blunder.png",
+      "source": "assets/sprites/items/inspection/wpn_hcan_t2_blunder.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        112
+      ],
+      "sha256": "b0e732f7a63736fcf0b49ce0727009d646b82c5bd087cdec2a1985a1c4e822a2",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        1152,
+        94,
+        26
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_hcan_t3_grape.png",
+      "source": "assets/sprites/items/inspection/wpn_hcan_t3_grape.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        118
+      ],
+      "sha256": "493fe6de72cb7b0f0cf70f9ae6dc74b1bd0f6822db7cca355cdc132689845c5b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        1152,
+        94,
+        28
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_hcan_t4_mortar.png",
+      "source": "assets/sprites/items/inspection/wpn_hcan_t4_mortar.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        136
+      ],
+      "sha256": "b0e61f83568a1a4e9d02e71de7ae77516a179211de1e4a6bca638e02e6c90c11",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        1152,
+        94,
+        32
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_hcan_t5_hellfire.png",
+      "source": "assets/sprites/items/inspection/wpn_hcan_t5_hellfire.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        120
+      ],
+      "sha256": "51f074029aa13fa95ed5294b096cfc669b0617b16d0db4b5c37de5ddca1b9aa5",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        1152,
+        94,
+        28
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_hcan_t6_doom.png",
+      "source": "assets/sprites/items/inspection/wpn_hcan_t6_doom.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        120
+      ],
+      "sha256": "89a5a93cf4e0d2ef231f478289970ef3f9c9ff694a21197e62a60eb9d7d433fe",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        1248,
+        94,
+        28
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_lbow_t1_yew.png",
+      "source": "assets/sprites/items/inspection/wpn_lbow_t1_yew.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        86,
+        416
+      ],
+      "sha256": "4da2f082c6b0a3f0f1f376b9945eee27e1beb421a174e747192b9154d694130f",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        1248,
+        20,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_lbow_t2_ironwood.png",
+      "source": "assets/sprites/items/inspection/wpn_lbow_t2_ironwood.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        100,
+        416
+      ],
+      "sha256": "1e9e7393505ca2dc78dd62e64bddea8e94faa79e3aa8b9802bd2dd09b02ea94b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        1248,
+        23,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_lbow_t3_silver.png",
+      "source": "assets/sprites/items/inspection/wpn_lbow_t3_silver.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        96,
+        416
+      ],
+      "sha256": "95ebb0ac9a5a5e03f1c74f041712b1f113095ec59be53a1992bcaafae6bfc2cf",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        1248,
+        22,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_lbow_t4_valkyrie.png",
+      "source": "assets/sprites/items/inspection/wpn_lbow_t4_valkyrie.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        96,
+        416
+      ],
+      "sha256": "eaeb00e997b8e0a26ae3c4bac1f343bc86f8d6fe6efe6a7fb5b44a32de37af47",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        1248,
+        22,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_lbow_t5_dragonbone.png",
+      "source": "assets/sprites/items/inspection/wpn_lbow_t5_dragonbone.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        118,
+        416
+      ],
+      "sha256": "876cf6030d4342c84b0129077d04de5beb802ded0db535c8bcd306b56858b176",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        1248,
+        27,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_lbow_t5_void.png",
+      "source": "assets/sprites/items/inspection/wpn_lbow_t5_void.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        96,
+        416
+      ],
+      "sha256": "14fed79fc482b054ae0a6611f116cc2bb424fca39cc339fb81c399b2551575ca",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        1248,
+        22,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_lbow_t6_starfall.png",
+      "source": "assets/sprites/items/inspection/wpn_lbow_t6_starfall.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        110,
+        416
+      ],
+      "sha256": "3a2f391649cdba56735f4dd96f1a252cfa5f0b7e2b8a32aa2614ad9347a49079",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        1248,
+        26,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mace_t1_club.png",
+      "source": "assets/sprites/items/inspection/wpn_mace_t1_club.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        94
+      ],
+      "sha256": "eb315e9ce5523f8fd02a9652d197647079a81688fe55fea90d2fbf02c0052f9b",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        1248,
+        94,
+        22
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mace_t2_morning.png",
+      "source": "assets/sprites/items/inspection/wpn_mace_t2_morning.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        146
+      ],
+      "sha256": "977273af5ddb3793ae5c27a19d62ec11eb28757493ec5779cd5577d3dd21b11c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        1248,
+        94,
+        34
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mace_t4_inquisitor.png",
+      "source": "assets/sprites/items/inspection/wpn_mace_t4_inquisitor.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        124
+      ],
+      "sha256": "584f62b30ba169d9b41c02699f692b7fdecd6aea45ff8ca4fbadc199328d5acb",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        1248,
+        94,
+        29
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mace_t6_titan.png",
+      "source": "assets/sprites/items/inspection/wpn_mace_t6_titan.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        178
+      ],
+      "sha256": "0e4e51c09e840708febb75a3989ccc5c5df12c17e3785b09b96f9bcfebc0ddf7",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        1248,
+        94,
+        41
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mlock_t1_rust.png",
+      "source": "assets/sprites/items/inspection/wpn_mlock_t1_rust.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        108
+      ],
+      "sha256": "2926da0a6f0c55019a76fac8bf0298570cf4c2276b5403e9c40c6820e2bcd24f",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        1248,
+        94,
+        25
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mlock_t2_iron.png",
+      "source": "assets/sprites/items/inspection/wpn_mlock_t2_iron.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        112
+      ],
+      "sha256": "28568954f06aa6367e87ede2a2c28ab8a1ad2bb5fcbc3777499e9cc0e3e3d918",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        1248,
+        94,
+        26
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mlock_t3_carbine.png",
+      "source": "assets/sprites/items/inspection/wpn_mlock_t3_carbine.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        122
+      ],
+      "sha256": "6fca9e3ed5dc49cd5ccc1a07d213be52243603197b8c895cc3a4688ab185628e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        1248,
+        94,
+        28
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mlock_t4_silver.png",
+      "source": "assets/sprites/items/inspection/wpn_mlock_t4_silver.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        110
+      ],
+      "sha256": "29f989b61b7df6e9ff20f6e3ccc4db973e12e7452925ebb016ed7787ccb5739a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        1248,
+        94,
+        26
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mlock_t5_dragoon.png",
+      "source": "assets/sprites/items/inspection/wpn_mlock_t5_dragoon.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        116
+      ],
+      "sha256": "68c3a40c559ae43fe9bba1b05d1609cc41dd8e44bbf12fea93be54fcce3427d2",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        1344,
+        94,
+        27
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_mlock_t6_abyss.png",
+      "source": "assets/sprites/items/inspection/wpn_mlock_t6_abyss.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        116
+      ],
+      "sha256": "28d8facc7ecc99fda9a593ce8e59607ded6e5c987fee57a23364e075c8f05fe1",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        1344,
+        94,
+        27
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_musket.png",
+      "source": "assets/sprites/items/inspection/wpn_musket.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        192
+      ],
+      "sha256": "e4b747d4a7ae562781156862d28be3b7a88f7bd8d22a64533cb92ea0c069fe9a",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        1344,
+        94,
+        44
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sbow_t1_bone.png",
+      "source": "assets/sprites/items/inspection/wpn_sbow_t1_bone.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        110,
+        416
+      ],
+      "sha256": "bbc7938c6c4d71369a305a9e83ae731f8c365b3f9e7a484d911b3de421c13b7e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        1344,
+        26,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sbow_t1_oak.png",
+      "source": "assets/sprites/items/inspection/wpn_sbow_t1_oak.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        94,
+        416
+      ],
+      "sha256": "99821ed073e889257f0d31b06fa738e02df89bc4ee2bec452d6e1ddd86ba5db9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        1344,
+        22,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sbow_t2_recurve.png",
+      "source": "assets/sprites/items/inspection/wpn_sbow_t2_recurve.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        102,
+        416
+      ],
+      "sha256": "8bf069a78ed89b03b638fb874e4ecd9b30d2fe7eac08b69a3522939db1275234",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        1344,
+        24,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sbow_t3_spider.png",
+      "source": "assets/sprites/items/inspection/wpn_sbow_t3_spider.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        104,
+        416
+      ],
+      "sha256": "018d48cd5c5f2c0532f1efb45d580f760399eae67cb2052e1d79e93a15e62362",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        1344,
+        24,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sbow_t4_crimson.png",
+      "source": "assets/sprites/items/inspection/wpn_sbow_t4_crimson.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        110,
+        416
+      ],
+      "sha256": "99ab38d15fa6c766c3d331825a11c039fd3872413343f3bd22f43f120fd3ee82",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        1344,
+        26,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sbow_t5_astral.png",
+      "source": "assets/sprites/items/inspection/wpn_sbow_t5_astral.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        102,
+        416
+      ],
+      "sha256": "032d58702918aad61032ae224a9c8fe7fb37121b478f60d12dac5e319fd52fe2",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        1344,
+        24,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sbow_t6_eclipse.png",
+      "source": "assets/sprites/items/inspection/wpn_sbow_t6_eclipse.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        120,
+        416
+      ],
+      "sha256": "2f118b5224b698f9e5c3d3e84f1af0b73adcbf058fa0aeff674ede11f10319d9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        1344,
+        28,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_scattergun.png",
+      "source": "assets/sprites/items/inspection/wpn_scattergun.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        166
+      ],
+      "sha256": "b0ff4f94f0cbcc10b9d01e55c9c957976ec84150aefa9df02f26e047002cecea",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        1344,
+        94,
+        38
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_shd_t1_buckler.png",
+      "source": "assets/sprites/items/inspection/wpn_shd_t1_buckler.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        412,
+        416
+      ],
+      "sha256": "192e3174bcb8d552788d190e67e3c203d49d4ceea89982e103945bc517561272",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        1344,
+        93,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_shd_t2_kite.png",
+      "source": "assets/sprites/items/inspection/wpn_shd_t2_kite.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        290,
+        416
+      ],
+      "sha256": "9e5e5bff7a2e8a652779be1c11acfd471db05c39054985029b382b286305b011",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        1344,
+        66,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_shd_t4_tower.png",
+      "source": "assets/sprites/items/inspection/wpn_shd_t4_tower.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        254,
+        416
+      ],
+      "sha256": "3810fb711031ac84be3d206eabdc8ccc7376b140e9e92e0126297dbcb036f464",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        1344,
+        58,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_shd_t6_aegis.png",
+      "source": "assets/sprites/items/inspection/wpn_shd_t6_aegis.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        240,
+        416
+      ],
+      "sha256": "e13bb0065d6a44a89eeafcc746aae99d47a68f9f759712bbe0fb4a19c508a273",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1344,
+        1344,
+        55,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_shortsword.png",
+      "source": "assets/sprites/items/inspection/wpn_shortsword.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        108
+      ],
+      "sha256": "82eea69da63dc0ec1192aac83a137372bef8a6bae814448ae5aeb856b38b8dc9",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1440,
+        1344,
+        94,
+        25
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_spear_t1_pike.png",
+      "source": "assets/sprites/items/inspection/wpn_spear_t1_pike.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        44
+      ],
+      "sha256": "b7e6eafbcfc47834c8503bf281cf5c70da838e44eaec7ba8f17041263179b095",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        0,
+        1440,
+        94,
+        11
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_spear_t2_halberd.png",
+      "source": "assets/sprites/items/inspection/wpn_spear_t2_halberd.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        106
+      ],
+      "sha256": "bbf7aab63b85ca70cc4798ef96852aedf52429a1ae454380314eb335f53ac2dc",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        96,
+        1440,
+        94,
+        25
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_spear_t4_silver.png",
+      "source": "assets/sprites/items/inspection/wpn_spear_t4_silver.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        74
+      ],
+      "sha256": "76812d5f0a11542eeb79ccd53f8071e67f4c721b988d81a73f86508dfd4aa79c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        192,
+        1440,
+        93,
+        18
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_spear_t6_longinus.png",
+      "source": "assets/sprites/items/inspection/wpn_spear_t6_longinus.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        76
+      ],
+      "sha256": "35c541904e98ef3c4d2cdf94e728b1abf41d310d0f3577cb5c7a2e9449fb6e0c",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        288,
+        1440,
+        94,
+        18
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sword_t2_broad.png",
+      "source": "assets/sprites/items/inspection/wpn_sword_t2_broad.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        118
+      ],
+      "sha256": "b3a7790c4d52d34e50267013ab397f2522b551dc54a3a02e4787686a3a13697e",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        384,
+        1440,
+        94,
+        28
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sword_t3_bastard.png",
+      "source": "assets/sprites/items/inspection/wpn_sword_t3_bastard.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        118
+      ],
+      "sha256": "fb39e4aa51c03b0e937a932c642685ba666fcb5fe6c1d78cd385110d58462273",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        480,
+        1440,
+        94,
+        27
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_sword_t6_sovereign.png",
+      "source": "assets/sprites/items/inspection/wpn_sword_t6_sovereign.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        148
+      ],
+      "sha256": "2636dace43d950f746ecdb5605e2a978364eae1cf4e344e0e92db133d3bb8456",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        576,
+        1440,
+        94,
+        34
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_void_scepter.png",
+      "source": "assets/sprites/items/inspection/wpn_void_scepter.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        136,
+        416
+      ],
+      "sha256": "82492fef8431d959f413e998c2e0266bbf8c1f69f6a152723531ffe4cc361c79",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        672,
+        1440,
+        32,
+        94
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_xbow_t1_hand.png",
+      "source": "assets/sprites/items/inspection/wpn_xbow_t1_hand.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        196
+      ],
+      "sha256": "b8b594c2c713ac6e46f299d51cfb85f6fc84aa5372b40c5f2b487e910871d0ac",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        768,
+        1440,
+        94,
+        45
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_xbow_t2_heavy.png",
+      "source": "assets/sprites/items/inspection/wpn_xbow_t2_heavy.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        206
+      ],
+      "sha256": "0f99d8647a32b97b89877a75240f237fd4620e8d5e07e55a751be0ce8a81f143",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        864,
+        1440,
+        94,
+        47
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_xbow_t3_repeat.png",
+      "source": "assets/sprites/items/inspection/wpn_xbow_t3_repeat.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        170
+      ],
+      "sha256": "0e182eec4ad6192f988ed5a54a8aa742b776c83988738ddbaeb5eee648cb2b23",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        960,
+        1440,
+        94,
+        39
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_xbow_t4_inquisitor.png",
+      "source": "assets/sprites/items/inspection/wpn_xbow_t4_inquisitor.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        210
+      ],
+      "sha256": "6aae2a7f1fb480656bb990a70bc8d019be1e495802c7f32271a913b60d0ea304",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1056,
+        1440,
+        94,
+        48
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_xbow_t5_phantom.png",
+      "source": "assets/sprites/items/inspection/wpn_xbow_t5_phantom.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        194
+      ],
+      "sha256": "930e73c34061f30939d20f0ad7d213aa449baac848f1d5889b87bf206c56b7a8",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1152,
+        1440,
+        94,
+        44
+      ]
+    },
+    {
+      "path": "assets/sprites/items/gallery/wpn_xbow_t6_judgement.png",
+      "source": "assets/sprites/items/inspection/wpn_xbow_t6_judgement.png",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        416,
+        222
+      ],
+      "sha256": "1ea26e1a23fa517b533bf6d415a97d53db71d16a78356c4081b282bc4cc3a554",
+      "technical_checks_passed": true,
+      "thumbnail": [
+        1248,
+        1440,
+        94,
+        51
+      ]
+    },
+    {
+      "path": "assets/sprites/characters/hall_bodies.png",
+      "source": "tools/pixel_art/manor_cast.mjs and tools/bake_manor_cast.gd",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        2048,
+        2580
+      ],
+      "sha256": "88aca8e115adc4e71e9cd023ccfe68149c3d53a79d9a7911585a4cd4e868af0d",
+      "technical_checks_passed": true
+    },
+    {
+      "path": "assets/sprites/characters/hall_boots.png",
+      "source": "tools/pixel_art/manor_cast.mjs and tools/bake_manor_cast.gd",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        2048,
+        1860
+      ],
+      "sha256": "394dbe10fd908dcfcc8e4958de24a4b1ae65729ea5c7e6f288db05ab09b64cd1",
+      "technical_checks_passed": true
+    },
+    {
+      "path": "assets/sprites/characters/hall_guests.png",
+      "source": "tools/pixel_art/manor_cast.mjs and tools/bake_manor_cast.gd",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        2048,
+        300
+      ],
+      "sha256": "ac627ed171fbf5543070b692f6439b9f5c25137cf643b919f863634f43c0c512",
+      "technical_checks_passed": true
+    },
+    {
+      "path": "assets/sprites/characters/hall_heads.png",
+      "source": "tools/pixel_art/manor_cast.mjs and tools/bake_manor_cast.gd",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        320,
+        1860
+      ],
+      "sha256": "62ee0abdc942549ae420e49bbfbb0b39a36fd91599ef8784767a50cbcdd27b4d",
+      "technical_checks_passed": true
+    },
+    {
+      "path": "assets/sprites/characters/hall_packs.png",
+      "source": "tools/pixel_art/manor_cast.mjs and tools/bake_manor_cast.gd",
+      "license": "Original project artwork and derivatives. Underlying master terms retained.",
+      "dimensions": [
+        320,
+        720
+      ],
+      "sha256": "9be14b80e712cb7cb2ceb7c161ed53fabc41cceea7dcb2f4d8c0a4752ecea65d",
+      "technical_checks_passed": true
+    }
+  ]
+}

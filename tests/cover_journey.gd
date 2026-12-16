@@ -1,5 +1,5 @@
 extends "res://tests/loss_journey.gd"
-## Start from a private day-three save with the reward rig in the pack and a fitted muzzle.
+## Start from a private day-three save with a fitted muzzle. Buy the rig if needed.
 var _rig_id := 0
 var _part_id := 0
 
@@ -20,6 +20,17 @@ func enter(route: String) -> void:
 	if _repeat:
 		await super.enter(route)
 		return
+	# The current first commission no longer guarantees this particular rig.
+	if not GameState.backpack.items.any(func(it): return it.def_id=="rig_t2_bandolier"):
+		await street(34,"shop")
+		var shop=home.shop_modal
+		await press(shop._tabs.get_child(0))
+		for tab in shop._filters.get_children():
+			if tab.get_meta("key","")=="bag_rig": await press(tab)
+		await press(shop._tiles.get("rig_t2_bandolier"))
+		await press(shop._action)
+		shop.close_modal()
+		await frames(8)
 	await tap(KEY_TAB)
 	var inv := home.inv_modal
 	if not inv.visible: await fail("home kit")

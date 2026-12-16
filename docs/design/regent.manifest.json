@@ -1,0 +1,105 @@
+{
+  "title": "领主 · 夜行猎手",
+  "engine": "Godot 4.7, nearest filtering, 640 × 360 viewport at 3× for 1080p",
+  "direction": "Side profile with a single catchlight, warm cheek, dark felt brim and wine ribbon. Reuse one face behind every open shell. Keep the eye aperture clear at shoulder + (5,-10), and the headlamp lens at (8.5,-15.5). Separate coat lining, lapel, pauldron and cuffs follow the stride.",
+  "reference": "Original imagegen character study exec-18285f6b-54e7-4fbc-8d73-3a733b90f095. The study is not used as an animation frame.",
+  "collision": "Cosmetic only. Retains CharacterRig shoulder registration, inventory IDs, boot contacts and existing combat timing.",
+  "assets": [
+    {
+      "path": "assets/sprites/characters/regent_tailor.png",
+      "size": [
+        384,
+        288
+      ],
+      "colors": 20,
+      "sha256": "1a0933a27ecf11b21a2dee0526d221ba3bd00c12c267e552b1d28ae24952ec14",
+      "source": "Original integer pixel drawings in tools/paint_regent.gd",
+      "license": "Original project artwork. No third-party assets.",
+      "technical_checks_passed": true,
+      "frame": [
+        48,
+        48
+      ],
+      "layout": "8 columns. 0–4 gaze, 5 hair, 6 glove, 7 cloth boots, 8–12 fitted face, 13 mask, 14 vest, 15 leather guards, 16–31 lining, 32–47 lapel",
+      "pivot": "center, coat panels offset -8 in X"
+    },
+    {
+      "path": "assets/sprites/characters/regent_wear.png",
+      "size": [
+        1080,
+        96
+      ],
+      "colors": 17,
+      "sha256": "2aa67aab8a9e3265d431c3b6019627ffdd3ae84ef8a0caa0f3458f8845ba0a8e",
+      "source": "Original integer pixel drawings in tools/paint_regent.gd",
+      "license": "Original project artwork. No third-party assets.",
+      "technical_checks_passed": true,
+      "frame": [
+        40,
+        48
+      ],
+      "layout": "27 poses, row 0 helm_leather, row 1 arm_hunter_coat",
+      "pivot": "CharacterRig.SHOULDERS"
+    },
+    {
+      "path": "assets/sprites/items/helm_leather.png",
+      "size": [
+        46,
+        31
+      ],
+      "colors": 1032,
+      "sha256": "fea3659b557ce3831c1fda1d0f422ce1f0fe6047fa6facf1faad3acfdf8c3319",
+      "source": "Original transparent imagegen pair exec-ac79f408-330b-422b-a18d-565c8d6b5135. Split in Godot at x=887, trimmed alpha below 0.11 and fitted to 460 or 46 pixels with aspect preserved.",
+      "license": "OpenAI generated output for this project, subject to applicable service terms.",
+      "technical_checks_passed": true,
+      "pivot": "center",
+      "usage": "inventory"
+    },
+    {
+      "path": "assets/sprites/items/arm_hunter_coat.png",
+      "size": [
+        26,
+        46
+      ],
+      "colors": 1015,
+      "sha256": "d0910b86e6174cc586e4cf9644eb62f5d56e0beaa4b468978f9723cdde263892",
+      "source": "Original transparent imagegen pair exec-ac79f408-330b-422b-a18d-565c8d6b5135. Split in Godot at x=887, trimmed alpha below 0.11 and fitted to 460 or 46 pixels with aspect preserved.",
+      "license": "OpenAI generated output for this project, subject to applicable service terms.",
+      "technical_checks_passed": true,
+      "pivot": "center",
+      "usage": "inventory"
+    },
+    {
+      "path": "assets/sprites/items/inspection/helm_leather.png",
+      "size": [
+        460,
+        313
+      ],
+      "colors": 43151,
+      "sha256": "c8f3c2efeae3f1e972cd8a04ff1d4ba8eac1b8e76b4e294362488c3829066ce9",
+      "source": "Original transparent imagegen pair exec-ac79f408-330b-422b-a18d-565c8d6b5135. Split in Godot at x=887, trimmed alpha below 0.11 and fitted to 460 or 46 pixels with aspect preserved.",
+      "license": "OpenAI generated output for this project, subject to applicable service terms.",
+      "technical_checks_passed": true,
+      "pivot": "center",
+      "usage": "inspection"
+    },
+    {
+      "path": "assets/sprites/items/inspection/arm_hunter_coat.png",
+      "size": [
+        262,
+        460
+      ],
+      "colors": 38210,
+      "sha256": "d6d179a4ac6009f5f86401208d7397003325badafc2c68da3dbb059ed8df1019",
+      "source": "Original transparent imagegen pair exec-ac79f408-330b-422b-a18d-565c8d6b5135. Split in Godot at x=887, trimmed alpha below 0.11 and fitted to 460 or 46 pixels with aspect preserved.",
+      "license": "OpenAI generated output for this project, subject to applicable service terms.",
+      "technical_checks_passed": true,
+      "pivot": "center",
+      "usage": "inspection"
+    }
+  ],
+  "style_studies": [
+    "https://clembod.itch.io/warrior-free-animation-set",
+    "https://keyac.itch.io/sideview-characters-armors-and-weapons"
+  ]
+}

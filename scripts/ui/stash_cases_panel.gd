@@ -5,8 +5,8 @@ const GearUI := preload("res://scripts/ui/gear_ui.gd")
 
 signal closed
 
-var _warehouse: TarkovGridView
-var _inside: TarkovGridView
+var _warehouse: LootContentsView
+var _inside: LootContentsView
 var _case: ItemInstance
 var _stats: Label
 var _title: Label
@@ -44,22 +44,27 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(198,153)
 	left.add_child(scroll)
-	_warehouse = TarkovGridView.new()
+	_warehouse = LootContentsView.new()
 	_warehouse.stash_access = true
 	_warehouse.storage_mode = true
 	_warehouse.allow_equip_right_click = false
 	_warehouse.case_open_requested.connect(open_case)
+	_warehouse.item_confirmed.connect(func(it: ItemInstance):
+		if StashCases.TYPES.has(it.def_id): open_case(it)
+		elif _case != null: _warehouse._quick_transfer_at(it.gx,it.gy)
+		else: _tell("请先打开收纳箱"))
 	scroll.add_child(_warehouse)
 	var right := InventorySkin.column(grids,3)
 	right.custom_minimum_size.x = 178
 	var selected := InventorySkin.row(right)
 	_portrait = InventorySkin.picture(selected,null,Vector2(27,27))
 	_title = InventorySkin.label(selected,"",InventorySkin.GOLD)
-	_inside = TarkovGridView.new()
+	_inside = LootContentsView.new()
 	_inside.stash_access = true
 	_inside.storage_mode = true
 	_inside.allow_equip_right_click = false
 	right.add_child(_inside)
+	_inside.item_confirmed.connect(func(it: ItemInstance): _inside._quick_transfer_at(it.gx,it.gy))
 	_stats = InventorySkin.label(right,"",InventorySkin.MUTED)
 	_notice = InventorySkin.label(column,"",InventorySkin.SAFE)
 	_inside.operation_denied.connect(_tell)
@@ -78,9 +83,10 @@ func open_panel(selected: ItemInstance = null) -> void:
 				selected = item
 				break
 	_warehouse.bind_inventory(GameState.stash,null,18)
-	_tell("右键打开箱体　·　Shift 点击或拖动存取")
+	_tell("A 存取　LB/RB 换栏　R3 拿起" if UiFeedback.active_pad >= 0 else "右键打开箱体　·　Shift 点击或拖动存取")
 	open_case(selected)
 	show()
+	if UiFeedback.navigating or UiFeedback.active_pad>=0: _warehouse.grab_focus()
 
 
 func open_case(item: ItemInstance) -> void:

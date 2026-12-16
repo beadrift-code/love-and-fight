@@ -91,6 +91,8 @@ static func _cart_and_camp(host: Node, check: Callable) -> void:
 	counter._buy.pressed.emit()
 	check.call(GameState.gold == initial - MineCamp.KIT_PRICE and GameState.count_carried_item("med_bandage") == bandages+2
 		and GameState.raid_shipment.is_empty() and counter._selected_uid == heart.uid,"Buying field supplies preserves the chosen parcel and the unused berth")
+	counter._send.button_down.emit()
+	counter._held=counter.POST_HOLD
 	counter._send.pressed.emit()
 	var delivered := curio_case.case_inventory().get_by_uid(heart.uid)
 	check.call(delivered != null and delivered.insured and delivered.treasure_revealed and delivered.raid_count == 0
@@ -178,12 +180,12 @@ static func _full_warehouse(check: Callable) -> void:
 	ammo.searched = false
 	check.call(not MineCamp.offer(ammo).ok,"A sealed 80-copper parcel cannot bypass appraisal")
 	ammo.searched = true
-	GameState.gold -= 1
+	GameState.gold = MineCamp.postage(80)-1
 	check.call(not MineCamp.offer(ammo).ok and GameState.backpack.get_by_uid(ammo.uid)==ammo,"Being one copper short leaves the shipment unused")
 	GameState.gold += 1
 	offer = MineCamp.offer(ammo)
-	check.call(offer.ok and offer.value==80 and MineCamp.dispatch(ammo,offer).ok and GameState.gold==0 and GameState.stash.count_def("ammo_silver_ap")==20,
-		"At the exact 80-copper freight minimum and with 180 copper on hand, the whole parcel fits and ships")
+	check.call(offer.ok and offer.value==80 and offer.fee==36 and MineCamp.dispatch(ammo,offer).ok and GameState.gold==0 and GameState.stash.count_def("ammo_silver_ap")==20,
+		"At the exact 80-copper freight minimum and with 36 copper on hand, the whole parcel fits and ships")
 
 
 static func _partial_boxes_first(check: Callable) -> void:

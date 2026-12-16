@@ -163,6 +163,8 @@ static func _menus(host: Node, check: Callable) -> void:
 	var forge := WorkbenchModal.new()
 	host.add_child(forge)
 	forge.open_tab(0)
+	var fitting: Button = forge.find_child("FittingPage",true,false)
+	if fitting and not fitting.disabled: fitting.pressed.emit()
 	var action: Button
 	for button: Button in forge.find_children("*","Button",true,false):
 		if button.text == "移装配件": action = button

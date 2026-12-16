@@ -10,6 +10,11 @@ var _back: Button
 var _sell: Button
 
 
+static func delivery(host: CanvasLayer, order: Dictionary, commit: Callable) -> void:
+	var line := {"item":{"def_id":order.item,"count":order.target},"count":order.target}
+	ask(host,{"delivery":true,"count":order.target,"lines":[line],"gold":order.get("reward_gold",0)},commit)
+
+
 static func ask(host: CanvasLayer, quote: Dictionary, commit: Callable) -> void:
 	if host.has_node("SaleConfirmation") or int(quote.get("count", 0)) < 1: return
 	var prompt := new()
@@ -32,7 +37,9 @@ func _ready() -> void:
 	center.add_child(panel)
 	var body := InventorySkin.column(panel, 7)
 	body.custom_minimum_size.x = 248
-	InventorySkin.menu_caption(InventorySkin.heading(body, "scale", "确认出售"))
+	var hand_in := bool(_snapshot.get("delivery",false))
+	var caption := "确认交付" if hand_in else "确认出售"
+	InventorySkin.menu_caption(InventorySkin.heading(body, "scale", caption))
 	var contents := {}
 	var grades := {}
 	var fitted := false
@@ -58,9 +65,10 @@ func _ready() -> void:
 	var summary := InventorySkin.row(body,6)
 	InventorySkin.label(summary,"共 %d 件　可得" % _snapshot.count,InventorySkin.GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
 	InventorySkin.money_box(summary, int(_snapshot.get("gold",_snapshot.get("coins",0))))
+	summary.visible=not hand_in or int(_snapshot.gold)>0
 	var buttons := InventorySkin.row(body,8)
 	_back = GearUI.action(buttons,"取消",_finish.bind(false))
-	_sell = GearUI.action(buttons,"确认出售",_finish.bind(true),true)
+	_sell = GearUI.action(buttons,caption,_finish.bind(true),true)
 	for button in [_back,_sell]:
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 23

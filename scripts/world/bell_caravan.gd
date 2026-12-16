@@ -110,6 +110,7 @@ func buy() -> void:
 	travel_pass=true
 	contracted_at=position.x
 	ledger.fee=fee
+	EstateBusiness.ledger(-fee,"旧城商队",false)
 	GameState.add_gold(-fee)
 	log_event("商契",1,0)
 	counter.close_modal()

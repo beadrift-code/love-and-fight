@@ -1,23 +1,34 @@
 class_name WorkbenchModal
 extends CanvasLayer
 
+const Ledger := preload("res://scripts/ui/style_c.gd")
+
 const GearUI := preload("res://scripts/ui/gear_ui.gd")
 ## Equipment, commissions, trophies and raid supplies in the estate workshop.
 
 signal closed
+signal consign_requested(uid: int)
 signal stories_requested(person: String)
 signal ending_requested(key: String)
 var _chosen_ending := ""
 var current_tab := 0
 var _loadout_id := "patrol"
 var _kit_quote := {}
-var _with_insurance := false
+const BENCH_PAGES := [0,3,4]
+const ESTATE_PAGES := [5,1,2]
+var _switch_desk: Button
+var _forge_nav: HBoxContainer
+var _last_bench := 0
+var _last_estate := 5
 var _gear_uid := -1
 var _last_forge_uid := -1
 var _prior_traits := ""
 var _old_grade := 1
 var _old_roll: Array[Dictionary] = []
 var _show_recipes := false
+var _show_repairs := false
+var _fitting := false
+var _previous_rack := -1
 const ForgeFinish := preload("res://scripts/ui/forge_finish.gd")
 var _forge_mount: Control
 var _result_tracks: ForgeFinish
@@ -39,13 +50,18 @@ var _status_lbl: Label
 var _forge_footer: VBoxContainer
 var _transfer: WeaponTransferPanel
 var _restock_button: Button
+var _stock_delta := {}
 var _stock_count: Label
 var _stock_price: HBoxContainer
+var _museum_filters_open := false
 var _museum_page := 0
 var _museum_collected_only := false
 var _museum_rarity := 0
 var _museum_depth := 0
 var _museum_source := ""
+const SalonData := preload("res://scripts/data/estate_salon.gd")
+var _museum_quick := 0
+var _museum_scroll := 0
 var _museum_selected := ""
 var _show_pedestals := false
 var _reading_notes := false
@@ -55,7 +71,7 @@ var terrace: Terrace
 var _from_estate := false
 const Journal := preload("res://scripts/ui/estate_journal.gd")
 var _facility_focus := ""
-const Ledger := preload("res://scripts/ui/estate_ledger.gd")
+const TaxLedger := preload("res://scripts/ui/estate_ledger.gd")
 var _direct_hall := false
 const Desk := preload("res://scripts/ui/estate_desk.gd")
 const SITE_ART := {
@@ -70,13 +86,14 @@ var _balance_box: HBoxContainer
 
 
 func _ready() -> void:
+	Input.joy_connection_changed.connect(_controller_change)
 	layer = 33
 	hide()
 	var root := Control.new()
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.04, 0.08, 0.45)
+	dim.color = Ledger.DIM
 	root.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel = GearUI.panel()
@@ -92,10 +109,19 @@ func _ready() -> void:
 		var tab := GearUI.action(header,title,open_tab.bind(_tab_btns.size()))
 		tab.icon=InventorySkin.symbol(["pickaxe","scale","stash","bag","armor","lantern"][_tab_btns.size()])
 		tab.add_theme_constant_override("h_separation",4)
+		tab.clip_text = true
+		tab.tooltip_text = title
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_tab_btns.append(tab)
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(space)
+	for i in BENCH_PAGES+ESTATE_PAGES:
+		header.move_child(_tab_btns[i],-1)
+	_forge_nav = InventorySkin.row(header,3)
+	header.move_child(_forge_nav,1)
+	_forge_nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_switch_desk = GearUI.action(header,"庄园事务",_change_desk)
+	_switch_desk.custom_minimum_size.x=96
+	_switch_desk.clip_text=true
+	_switch_desk.add_theme_constant_override("h_separation",4)
 	_balance_box = InventorySkin.money_box(header, GameState.gold)
 	var close := GearUI.action(header, "×", close_modal)
 	close.custom_minimum_size.x = 20
@@ -121,16 +147,33 @@ func _ready() -> void:
 		refresh_ui())
 
 
+func _change_desk() -> void:
+	if current_tab in BENCH_PAGES:
+		_facility_focus = ""
+		open_tab(_last_estate)
+	else:
+		open_tab(_last_bench)
+
+
+func _active_pages() -> Array:
+	return BENCH_PAGES if current_tab in BENCH_PAGES else ESTATE_PAGES
+
+
 func open_tab(idx := 0) -> void:
+	if has_node("CoverDialog") or has_node("SaleConfirmation"): return
 	if terrace!=null: terrace.hide()
 	_panel.show()
 	_transfer.dismiss()
 	_last_forge_uid = -1
 	_show_recipes = false
+	_show_repairs = false
+	_fitting = false
 	_chosen_ending = ""
 	_journal_open = false
 	_reading_notes = false
 	current_tab = clampi(idx, 0, 5)
+	if current_tab in BENCH_PAGES: _last_bench=current_tab
+	else: _last_estate=current_tab
 	_scroll.scroll_vertical = 0
 	_status_lbl.text = ""
 	show()
@@ -139,6 +182,8 @@ func open_tab(idx := 0) -> void:
 
 
 func close_modal() -> void:
+	if has_node("SaleConfirmation"): $SaleConfirmation._finish(false)
+	if has_node("CoverDialog"): $CoverDialog.close_dialog()
 	if terrace!=null: terrace.hide()
 	_cancel_reforge()
 	_transfer.dismiss()
@@ -152,6 +197,9 @@ func open_terrace(from_estate := false, direct := false) -> void:
 	if terrace==null:
 		terrace=Terrace.new()
 		_panel.get_parent().add_child(terrace)
+		terrace.hall.wing.consign_requested.connect(func(uid: int):
+			close_modal()
+			consign_requested.emit(uid))
 		terrace.dismissed.connect(func():
 			if _from_estate:
 				open_tab(5)
@@ -165,6 +213,7 @@ func open_terrace(from_estate := false, direct := false) -> void:
 
 func open_facility(key: String) -> void:
 	var restore := visible and current_tab==5
+	if restore and key!=_facility_focus: AudioManager.play_sfx("sfx_page",-11.0,.02,100)
 	_facility_focus = key
 	open_tab(5)
 	if restore:
@@ -184,21 +233,38 @@ func refresh_ui() -> void:
 	_result_tracks = null
 	_impact = 0
 	var focus := get_viewport().gui_get_focus_owner()
-	var restore := focus != null and (_list_box.is_ancestor_of(focus) or _forge_footer.is_ancestor_of(focus))
+	var restore := focus != null and (_forge_nav.is_ancestor_of(focus) or _list_box.is_ancestor_of(focus) or _forge_footer.is_ancestor_of(focus))
 	var action_id: String = focus.get_meta("bench_action", "") if restore else ""
 	_list_box.size_flags_vertical = Control.SIZE_FILL
 	_forge_footer.hide()
-	for section in [_list_box,_forge_footer]:
+	_forge_nav.visible = current_tab==0
+	for section in [_list_box,_forge_footer,_forge_nav]:
 		for n in section.get_children():
 			section.remove_child(n)
 			n.queue_free()
-	_panel.add_theme_stylebox_override("panel",GearUI.frame_style())
+	Ledger.surface(_panel,8,7)
+	_panel.offset_left = -312 if current_tab==0 else -286
+	_panel.offset_right = -_panel.offset_left
+	Ledger.nav(_switch_desk,false)
 	_panel.offset_top = -166
 	_panel.offset_bottom = 166
 	InventorySkin.set_money_box(_balance_box, GameState.gold)
+	var workshop := current_tab in BENCH_PAGES
+	_switch_desk.text = "庄园事务" if workshop else "返回工坊"
+	_switch_desk.icon = InventorySkin.symbol("lantern" if workshop else "pickaxe")
+	_switch_desk.tooltip_text = "Y · " + Loc.t(_switch_desk.text)
+	_switch_desk.accessibility_name = _switch_desk.text
+	if current_tab==0: _switch_desk.text=""
+	_switch_desk.custom_minimum_size.x=26 if current_tab==0 else 96
 	for i in _tab_btns.size():
-		GearUI.style_tab(_tab_btns[i], i == current_tab)
-		_tab_btns[i].custom_minimum_size = Vector2(62,24)
+		_tab_btns[i].visible = i in _active_pages()
+		var tab := _tab_btns[i]
+		var short := current_tab==0
+		tab.text = "" if short and i!=0 else Loc.t(tab.tooltip_text)
+		tab.accessibility_name=tab.tooltip_text
+		tab.size_flags_horizontal = Control.SIZE_FILL if short else Control.SIZE_EXPAND_FILL
+		tab.custom_minimum_size = Vector2((64 if i==0 else 26) if short else 53,24)
+		Ledger.nav(tab,i==current_tab and not short)
 	match current_tab:
 		0: _forge()
 		1: _bounties()
@@ -207,10 +273,13 @@ func refresh_ui() -> void:
 		4: _loadouts()
 		5: _estate()
 	if restore:
-		for button: BaseButton in _list_box.find_children("*", "BaseButton", true, false) + _forge_footer.find_children("*", "BaseButton", true, false):
+		for button: BaseButton in _forge_nav.find_children("*","BaseButton",true,false) + _list_box.find_children("*", "BaseButton", true, false) + _forge_footer.find_children("*", "BaseButton", true, false):
 			if not action_id.is_empty() and button.get_meta("bench_action", "") == action_id and not button.disabled:
 				button.grab_focus()
 				return
+		if current_tab==0 and _fitting:
+			_forge_nav.find_child("FittingPage",true,false).grab_focus()
+			return
 		_tab_btns[current_tab].grab_focus()
 
 
@@ -229,55 +298,57 @@ func _result(res: Dictionary, sound: String) -> void:
 func _ingredient(row: Control, id: String, qty: int) -> void:
 	var have := GameState.count_all_owned(id)
 	InventorySkin.picture(row, InventorySkin.item_icon(id), Vector2(16,16), "%s　%d / %d" % [ItemDB.get_item(id).name, have, qty])
-	InventorySkin.label(row, "×%d" % qty, InventorySkin.SILVER if have >= qty else InventorySkin.DANGER)
+	InventorySkin.label(row, "%d/%d" % [have,qty], InventorySkin.SILVER if have >= qty else InventorySkin.DANGER)
 
 
 func _forge() -> void:
 	var gear_list := GameState.owned_gear()
-	var head := InventorySkin.row(_list_box,6)
-	var recipes := _show_recipes or gear_list.is_empty()
-	for mode: bool in [false,true]:
-		var page := GearUI.action(head,"配方" if mode else "装备",_forge_page.bind(mode))
-		GearUI.style_tab(page,mode==recipes,true)
+	var head := _forge_nav
+	var compatible: Array[ItemInstance] = []
+	for gear in gear_list:
+		if not GearCraft.sockets_for(ItemDB.get_item(gear.def_id)).is_empty():
+			compatible.append(gear)
+	if compatible.is_empty(): _fitting = false
+	var mode := 2 if _show_repairs else (3 if _show_recipes or gear_list.is_empty() else (1 if _fitting else 0))
+	var titles := ["重铸","配件","修补","配方"]
+	for i in titles.size():
+		var page := GearUI.action(head,titles[i],_forge_page.bind(i==3,i==2,i==1))
+		page.name = ["ReforgePage","FittingPage","RepairPage","RecipePage"][i]
+		page.set_meta("bench_action",str(page.name))
 		page.custom_minimum_size.x = 48
-		page.disabled = not mode and gear_list.is_empty()
-		page.set_meta("bench_action","recipes" if mode else "equipment")
-	if recipes:
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		page.clip_text = true
+		page.tooltip_text = titles[i]
+		page.disabled = (i==0 and gear_list.is_empty()) or (i==1 and compatible.is_empty())
+		if page.disabled and i==1: page.tooltip_text = "没有可装配的装备"
+		Ledger.nav(page,i==mode)
+	if mode==2:
+		_armor_bench(_list_box)
+		return
+	if mode==3:
 		_recipes()
 		return
-	var select := OptionButton.new()
-	GearUI.style_key(select)
-	select.fit_to_longest_item = false
-	select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	select.accessibility_name = "选择要加工的装备"
-	select.set_meta("bench_action","gear_selector")
-	head.add_child(select)
-	var selected := 0
-	for i in gear_list.size():
-		var gear := gear_list[i]
-		var data := ItemDB.get_item(gear.def_id)
-		var place := GameState.gear_location(gear)
-		var names := PackedStringArray()
-		for affix in gear.affixes: names.append(GearCraft.AFFIX[affix.id][0])
-		var engraving := "   ·   " + " / ".join(names) if not names.is_empty() else ""
-		select.add_item("%s   ·   %s%s" % [place,data.name,engraving])
-		select.get_popup().set_item_icon(i,InventorySkin.item_icon(gear.def_id))
-		select.get_popup().set_item_icon_max_width(i,18)
-		select.get_popup().set_item_tooltip(i,ItemDB.grade_name(gear.quality,data.cat))
-		if gear.uid == _gear_uid: selected = i
-	select.add_theme_constant_override("icon_max_width",16)
-	select.select(selected)
-	select.text = "%s   ·   %s" % [GameState.gear_location(gear_list[selected]),ItemDB.get_item(gear_list[selected].def_id).name]
-	_gear_uid = gear_list[selected].uid
-	select.item_selected.connect(func(index: int):
-		_gear_uid = gear_list[index].uid
-		_last_forge_uid = -1
-		_forge_page(false))
+	if _fitting:
+		if not compatible.any(func(g):return g.uid==_gear_uid): _previous_rack=_gear_uid
+		gear_list = compatible
+	elif _previous_rack!=-1:
+		_gear_uid=_previous_rack
+		_previous_rack=-1
+	var current: ItemInstance = gear_list[0]
+	for gear in gear_list:
+		if gear.uid==_gear_uid: current=gear
+	_gear_uid=current.uid
+
 	_list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_forge_gear(gear_list[selected])
+	_forge_gear(current,gear_list)
 
 
-func _forge_page(recipes: bool) -> void:
+func _forge_page(recipes: bool, repair := false, fitting := false) -> void:
+	if [_show_recipes,_show_repairs,_fitting]!=[recipes,repair,fitting]:
+		AudioManager.play_sfx("sfx_page",-12.0,.025,100)
+	_fitting = fitting
+	_last_forge_uid = -1
+	_show_repairs = repair
 	_show_recipes = recipes
 	_scroll.scroll_vertical = 0
 	_status_lbl.text = ""
@@ -305,30 +376,60 @@ func _recipes() -> void:
 		craft.custom_minimum_size.x = 54
 
 
-func _forge_gear(item: ItemInstance) -> void:
+func _forge_gear(item: ItemInstance, gear_list: Array[ItemInstance]) -> void:
 	var data := ItemDB.get_item(item.def_id)
 	var slots := GearCraft.sockets_for(data)
 	var result := _last_forge_uid==item.uid
 	var top := InventorySkin.row(_list_box,6)
 	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var rail := ScrollContainer.new()
+	rail.name = "GearRack"
+	rail.custom_minimum_size = Vector2(136,72)
+	rail.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rail.follow_focus = true
+	top.add_child(rail)
+	var rack := InventorySkin.column(rail,2)
+	rack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for gear in gear_list:
+		var entry := Button.new()
+		entry.icon = InventorySkin.item_icon(gear.def_id)
+		entry.add_theme_constant_override("icon_max_width",18)
+		entry.clip_text = true
+		entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		entry.text = ItemDB.get_item(gear.def_id).name
+		entry.tooltip_text = GameState.gear_location(gear) + " · " + entry.text
+		entry.set_meta("bench_action","rack/%d"%gear.uid)
+		entry.custom_minimum_size.y = 23
+		rack.add_child(entry)
+		Ledger.nav(entry,gear.uid==item.uid,true)
+		if gear.uid==item.uid:
+			rail.ensure_control_visible.call_deferred(entry)
+		entry.pressed.connect(func():
+			_gear_uid = gear.uid
+			_previous_rack=-1
+			_last_forge_uid = -1
+			_forge_page(false,false,_fitting))
 	var art := Control.new()
-	art.custom_minimum_size = Vector2(162,74 if not slots.is_empty() or result else 142)
+	art.custom_minimum_size = Vector2(198,74 if result else 126)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.texture_filter = preload("res://scripts/ui/item_showcase.gd").sampling(InventorySkin.item_preview(item.def_id))
 	top.add_child(art)
 	_forge_mount = art
+	Ledger.settle(art)
 	art.draw.connect(func():
 		var tint: Color = ItemDB.get_rarity_info(item.quality).color
 		ForgeFinish.draw_mount(art,InventorySkin.item_preview(item.def_id),tint,_reforge_elapsed/REFORGE_HOLD,_impact))
-	var detail := InventorySkin.column(GearUI.inset(top,8,5),2)
+	var detail := InventorySkin.column(Ledger.pane(top,8,5),2)
 	detail.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var identity := InventorySkin.row(detail,6)
 	var color: Color = ItemDB.get_rarity_info(item.quality).color
 	var name_label := InventorySkin.label(identity,data.name,color)
 	InventorySkin.menu_caption(name_label)
+	name_label.mouse_filter=Control.MOUSE_FILTER_PASS
+	name_label.tooltip_text=GameState.gear_location(item)+" · "+data.name
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	if not item.sockets.is_empty():
+	if _fitting and not item.sockets.is_empty():
 		art.mouse_filter = Control.MOUSE_FILTER_STOP
 		art.tooltip_text = "右键拆下全部配件，送入仓库"
 		art.gui_input.connect(func(ev: InputEvent):
@@ -352,10 +453,12 @@ func _forge_gear(item: ItemInstance) -> void:
 		InventorySkin.picture(readout,CombatMarks.texture(&"crit"),Vector2(12,12),"暴击")
 		InventorySkin.label(readout,"%d%%" % roundi(100*float(combat.get("crit_chance",0.12))),GearUI.WHITE)
 		GearUI.spring(readout)
-		InventorySkin.label(readout,"插槽 %d/%d" % [item.sockets.size(),slots.size()],GearUI.SOFT)
+		if _fitting: InventorySkin.label(readout,"插槽 %d/%d" % [item.sockets.size(),slots.size()],GearUI.SOFT)
 	if item.affixes.is_empty():
 		InventorySkin.label(detail,"素坯 · 尚无词条",GearUI.QUIET)
-	for a in item.affixes: TraitRow.add_to(detail,a,item.quality)
+	for a in item.affixes:
+		TraitRow.add_to(detail,a,item.quality)
+		detail.get_child(-1).add_to_group("reroll_risk")
 	if result:
 		_show_result(item,not slots.is_empty())
 		if _strike and not AudioManager.reduce_flash:
@@ -365,11 +468,12 @@ func _forge_gear(item: ItemInstance) -> void:
 					_impact = value
 					art.queue_redraw(),1.0,0.0,.53)
 		_strike = false
-	elif not slots.is_empty():
+	elif _fitting:
 		var mounts := InventorySkin.row(_list_box,6)
 		mounts.custom_minimum_size.y = 67
 		for slot: String in slots: _forge_socket(mounts,item,slot)
-	else:
+		return
+	elif slots.is_empty():
 		GearUI.spring(detail,true)
 		var condition := InventorySkin.row(detail)
 		InventorySkin.label(condition,"防护",GearUI.SOFT)
@@ -383,11 +487,16 @@ func _forge_gear(item: ItemInstance) -> void:
 		elif data.cat=="armor":
 			InventorySkin.label(detail,ArmorBagsCatalog.TRAIT_NOTES[data.trait],GearUI.GOLD)
 			InventorySkin.label(detail,ArmorBagsCatalog.CUT_NOTES[data.cut],GearUI.SOFT)
-	_reforge_choices(item)
+	var forecast: VBoxContainer
+	if not result and not slots.is_empty():
+		GearUI.spring(detail,true)
+		GearUI.rule(detail)
+		forecast=InventorySkin.column(detail,5)
+	_reforge_choices(item,forecast)
 
 
 func _show_result(item: ItemInstance, can_fit: bool) -> void:
-	var body := InventorySkin.column(GearUI.inset(_list_box,6,3),2)
+	var body := InventorySkin.column(Ledger.pane(_list_box,6,3),2)
 	_result_tracks = ForgeFinish.new()
 	body.add_child(_result_tracks)
 	_result_tracks.setup(_old_roll,item.affixes,_old_grade,item.quality,_strike)
@@ -402,14 +511,17 @@ func _show_result(item: ItemInstance, can_fit: bool) -> void:
 	for change in _forge_changes:
 		var diff := InventorySkin.label(changes,change.text,GearUI.MINT if change.improved else GearUI.LOSS)
 		diff.add_theme_font_size_override("font_size",11)
+		diff.accessibility_name = Loc.t("提升" if change.improved else "减益") + " " + change.text
+		diff.tooltip_text = diff.accessibility_name
+		diff.mouse_filter = Control.MOUSE_FILTER_PASS
 	var resume := GearUI.action(bottom,"查看插槽" if can_fit else "返回装备",func():
 		_last_forge_uid = -1
-		_forge_page(false))
+		_forge_page(false,false,can_fit))
 	resume.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	resume.set_meta("bench_action","gear_selector")
+	resume.set_meta("bench_action","FittingPage" if can_fit else "ReforgePage")
 
 
-func _reforge_choices(item: ItemInstance) -> void:
+func _reforge_choices(item: ItemInstance, forecast: VBoxContainer) -> void:
 	_forge_footer.show()
 	var title := InventorySkin.row(_forge_footer)
 	InventorySkin.label(title,"按住重铸 · 替换全部词条",GearUI.GOLD)
@@ -419,11 +531,11 @@ func _reforge_choices(item: ItemInstance) -> void:
 	elif saved>0:
 		InventorySkin.label(title,Loc.t("巴林减免 %d\ued03")%saved,GearUI.MINT)
 	GearUI.spring(title)
-	if item.quality>=3: InventorySkin.label(title,"必定降品" if item.quality==6 else "可能降品",GearUI.LOSS)
+	if item.quality>=3: InventorySkin.label(title,"普通可能降品 · 精炼保品",GearUI.LOSS)
 	var options := InventorySkin.row(_forge_footer,6)
 	var primary_available := true
 	for master: bool in [false,true]:
-		var choice := GearUI.inset(options,7,5)
+		var choice := Ledger.pane(options,7,5)
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var content := InventorySkin.column(choice,4)
 		var row := InventorySkin.row(content,6)
@@ -447,7 +559,7 @@ func _reforge_choices(item: ItemInstance) -> void:
 			btn.draw_rect(Rect2(1+width,btn.size.y-6,2,5),GearUI.WHITE))
 		var missing := GameState.count_all_owned(ore)<1
 		InventorySkin.picture(row,InventorySkin.item_icon(ore),Vector2(19,19),ItemDB.get_item(ore).name)
-		InventorySkin.label(row,"缺材料" if missing else "×1",GearUI.LOSS if missing else GearUI.SOFT)
+		InventorySkin.label(row,"%d/1"%GameState.count_all_owned(ore),GearUI.LOSS if missing else GearUI.SOFT)
 		GearUI.spring(row)
 		if cost==0:
 			InventorySkin.label(row,"免工费",GearUI.MINT)
@@ -455,21 +567,43 @@ func _reforge_choices(item: ItemInstance) -> void:
 			var price := InventorySkin.money_box(row,cost)
 			if GameState.gold<cost: price.modulate = GearUI.LOSS
 		btn.disabled = GameState.gold<cost or missing
-		GearUI.style_key(btn,primary_available and not btn.disabled)
+		Ledger.key(btn,primary_available and not btn.disabled)
 		if not btn.disabled: primary_available = false
 		if btn.disabled: btn.tooltip_text = "缺少 " + str(ItemDB.get_item(ore).name) if missing else "钱币不足"
 		var warning := EstateBusiness.development_warning(cost) if not btn.disabled else ""
 		if not warning.is_empty(): btn.tooltip_text += "\n"+warning
 		btn.accessibility_name = btn.text + " · " + btn.tooltip_text + " · " + GameState.format_money(cost)
-		_odds(content,master)
+		var odds: Control
+		if forecast:
+			var line := InventorySkin.row(forecast,4)
+			InventorySkin.picture(line,InventorySkin.item_icon(ore),Vector2(16,16),btn.text)
+			var tracks := InventorySkin.column(line,0)
+			tracks.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			_odds(tracks,master,item.quality)
+			odds=line
+		else:
+			_odds(content,master,item.quality)
+			odds=content.get_child(-1) as Control
+		var focus_odds := func():
+			odds.modulate.a=1.0 if btn.has_focus() or btn.is_hovered() else (.48 if btn.disabled else .76)
+		for event: Signal in [btn.focus_entered,btn.focus_exited,btn.mouse_entered,btn.mouse_exited]:
+			event.connect(focus_odds)
+		focus_odds.call()
 		if not warning.is_empty(): InventorySkin.label(content,warning,GearUI.LOSS)
 
 
-func _odds(content: Control, master: bool) -> void:
+func _odds(content: Control, master: bool, original: int) -> void:
 	var strip := InventorySkin.row(content,2)
 	var chances := [26,60,14] if master else [55,37,8]
+	var first := 3 if master else 2
+	if master and original>=5:
+		first = original
+		chances = [100]
+	elif master and original==4:
+		first = 4
+		chances = [86,14]
 	for i in chances.size():
-		var grade := i + (3 if master else 2)
+		var grade := i + first
 		var tint: Color = ItemDB.get_rarity_info(grade).color
 		var group := InventorySkin.row(strip,4)
 		group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -487,6 +621,8 @@ func _arm_reforge(button: Button, action: Callable) -> void:
 	if _reforge_button == button or button.disabled: return
 	_reforge_button = button
 	_reforge_action = action
+	for mark in get_tree().get_nodes_in_group("reroll_risk"):
+		if _list_box.is_ancestor_of(mark): mark.modulate=GearUI.LOSS
 	_reforge_elapsed = 0.0
 	button.queue_redraw()
 
@@ -496,7 +632,11 @@ func _cancel_reforge_button(button: Button) -> void:
 
 
 func _cancel_reforge() -> void:
-	if is_instance_valid(_reforge_button): _reforge_button.queue_redraw()
+	if is_instance_valid(_reforge_button):
+		_reforge_button.queue_redraw()
+		if is_inside_tree():
+			for mark in get_tree().get_nodes_in_group("reroll_risk"):
+				if _list_box.is_ancestor_of(mark): mark.modulate=Color.WHITE
 	_reforge_button = null
 	_reforge_action = Callable()
 	_reforge_elapsed = 0.0
@@ -517,8 +657,12 @@ func _process(delta: float) -> void:
 	commit.call()
 
 
+func _controller_change(_device: int, connected: bool) -> void:
+	if not connected: _cancel_reforge()
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT: _cancel_reforge()
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT]: _cancel_reforge()
 
 
 func _reforge_stats(item: ItemInstance) -> Dictionary:
@@ -556,15 +700,17 @@ func _reforge(item: ItemInstance, master: bool) -> void:
 			if is_equal_approx(float(prior[stat]),float(after[stat])): continue
 			var increased: bool = after[stat] > prior[stat]
 			var lower_is_better := stat in ["重量（kg）","攻击间隔（秒）","声程"]
-			_forge_changes.append({"text":"%s %s　%s → %s" % ["↑" if increased else "↓",stat,prior[stat],after[stat]],
-				"improved":increased != lower_is_better})
+			# The sign always means better/worse. The pair carries the raw direction.
+			var better := increased != lower_is_better
+			_forge_changes.append({"text":"%s %s  %s → %s" % ["+" if better else "−",Loc.t(stat),prior[stat],after[stat]],
+				"improved":better})
 	else:
 		_last_forge_uid = -1
 		_strike = false
 	_result(result,"sfx_reforge")
 
 func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
-	var mount := _card(body)
+	var mount := Ledger.pane(body,5,3)
 	mount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := InventorySkin.column(mount,2)
 	var head := InventorySkin.row(col,4)
@@ -579,7 +725,8 @@ func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
 		name_label.tooltip_text = def.desc
 		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
 		InventorySkin.label(col,def.desc,InventorySkin.SAFE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		GearUI.action(head,"拆下",func(): _result(GameState.strip_parts(gear,GameState.stash,slot),"sfx_fit"))
+		var remove := GearUI.action(head,"拆下",func(): _result(GameState.strip_parts(gear,GameState.stash,slot),"sfx_fit"))
+		remove.set_meta("bench_action","slot/"+slot)
 		return
 	var choices := []
 	for grid: GridInventory in GameState.owned_grids():
@@ -612,12 +759,14 @@ func _forge_socket(body: Control, gear: ItemInstance, slot: String) -> void:
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var preview := func(index: int):
 		var candidate: ItemInstance = choices[index][1]
+		Ledger.settle(effect)
 		effect.text = Loc.t(_fitting_preview(gear,slot,candidate)).replace("\n","    ")
 	picker.item_selected.connect(preview)
 	preview.call(0)
-	GearUI.action(head,"装入",func():
+	var install := GearUI.action(head,"装入",func():
 		var choice: Array = choices[picker.selected]
 		_result(GameState.fit_part(gear,choice[1],choice[0]),"sfx_fit"))
+	install.set_meta("bench_action","slot/"+slot)
 
 
 
@@ -638,6 +787,15 @@ func _fitting_preview(gear: ItemInstance, slot: String, part: ItemInstance) -> S
 	if stats.has("quiet"): return detail+"\n声程 %d → %d" % [roundi(prior.get("noise",52)),roundi(after.noise)]
 	return detail
 
+func _review_bounty(index: int,order: Dictionary) -> void:
+	var claim := func(_receipt):
+		if index>=GameState.active_quests.size() or not is_same(GameState.active_quests[index],order) or order.claimed: return
+		_result(GameState.claim_quest_reward(index),"sfx_bell")
+	if order.qtype=="delivery":
+		preload("res://scripts/ui/sale_confirmation.gd").delivery(self,order,claim)
+	else: claim.call({})
+
+
 func _bounties() -> void:
 	for i in GameState.active_quests.size():
 		var q: Dictionary = GameState.active_quests[i]
@@ -645,6 +803,7 @@ func _bounties() -> void:
 		var done: bool = amount >= q.target
 		var delivery: bool = q.qtype == "delivery"
 		var row := InventorySkin.row(_card(_list_box), 8)
+		if GameState.Journal.tracking()=="bounty"+str(i): InventorySkin.picture(row,InventorySkin.symbol("lantern"),Vector2(12,12))
 		var portrait := AtlasTexture.new()
 		portrait.atlas = preload("res://assets/sprites/portraits/market_merchants.png")
 		var side := portrait.atlas.get_height()
@@ -673,7 +832,7 @@ func _bounties() -> void:
 		var prize := InventorySkin.money_box(row,int(q.reward_gold))
 		prize.custom_minimum_size.x=62
 		var caption := "交付" if delivery else "领取"
-		var button := GearUI.action(row, "已领取" if q.claimed else (caption if done else ("待交货" if delivery else "进行中")),func(): _result(GameState.claim_quest_reward(i),"sfx_bell"))
+		var button := GearUI.action(row, "已领取" if q.claimed else (caption if done else ("待交货" if delivery else "进行中")),_review_bounty.bind(i,q))
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		button.disabled = q.claimed or not done
 		GearUI.style_key(button,not button.disabled)
@@ -688,11 +847,23 @@ func _bounties() -> void:
 		open.name="LordJournal"
 
 
-func _ending_row() -> void:
+func _ending_link(host: Control) -> void:
+	if GameState.Finale.options().is_empty(): return
+	var button := GearUI.action(host,"终章",open_facility.bind("finale"))
+	button.icon=InventorySkin.item_icon(GameState.Finale.HEART)
+	button.expand_icon=true
+	button.add_theme_constant_override("icon_max_width",17)
+	button.custom_minimum_size=Vector2(72,24)
+	button.name="Estate_finale"
+
+
+func _ending_row(host: Control) -> void:
 	var offer := GameState.Finale.options()
 	if offer.is_empty(): return
-	var row := InventorySkin.row(_list_box,5)
-	InventorySkin.picture(row,InventorySkin.item_icon(GameState.Finale.HEART),Vector2(20,20))
+	var row := InventorySkin.column(host,6)
+	var title := InventorySkin.row(row,5)
+	InventorySkin.picture(title,InventorySkin.item_icon(GameState.Finale.HEART),Vector2(26,26))
+	InventorySkin.label(title,"终章",InventorySkin.GOLD)
 	if offer.blocked!="":
 		InventorySkin.label(row,offer.blocked,InventorySkin.GOLD)
 		return
@@ -701,7 +872,7 @@ func _ending_row() -> void:
 		if _chosen_ending == "normal": choice = "支付 %s" % GameState.format_money(offer.price)
 		if _chosen_ending == "vow": choice = "与%s立誓" % ItemDB.get_girl(offer.partner).name
 		InventorySkin.label(row,"选择后免税，终章将锁定",InventorySkin.GOLD)
-		GearUI.action(row,"稍后",_choose_ending.bind(""))
+		GearUI.action(row,"稍后",_choose_ending.bind("")).grab_focus.call_deferred()
 		GearUI.action(row,"确认 · "+choice,ending_requested.emit.bind(_chosen_ending))
 		return
 	var a := GearUI.action(row,"买断债契 "+GameState.format_money(offer.price),_choose_ending.bind("normal"))
@@ -750,7 +921,7 @@ func _trophies() -> void:
 		if gid.is_empty(): gid = GameState.current_visitor_id
 		if not GameState.Journey.WISHES.has(gid): gid = "vivian"
 		journal.present(gid,GameState.seen_ending)
-		_ending_row()
+		_ending_link(header)
 		return
 	if _reading_notes:
 		GearUI.action(header, "‹ 返回", _toggle_notes)
@@ -776,7 +947,7 @@ func _trophies() -> void:
 		_scroll.scroll_vertical = 0
 		_show_pedestals = not _show_pedestals
 		refresh_ui())
-	if _museum_selected.is_empty(): _ending_row()
+	if _museum_selected.is_empty(): _ending_link(header)
 	if not _museum_selected.is_empty():
 		_inspect_collectible(_museum_selected)
 		return
@@ -842,6 +1013,13 @@ func _catalogue_plate(parent: Control, id: String, span: Vector2) -> TextureRect
 
 func _museum_cards(ids: Array[String]) -> void:
 	var filters := InventorySkin.row(_list_box, 4)
+	var active := int(_museum_rarity!=0)+int(_museum_depth!=0)+int(not _museum_source.is_empty())+int(_museum_collected_only)
+	var toggle := GearUI.action(_list_box.get_child(0),Loc.t("筛选")+(" · %d"%active if active else ""),func():
+		_museum_filters_open=not _museum_filters_open
+		refresh_ui())
+	toggle.set_meta("bench_action","filters")
+	Ledger.nav(toggle,_museum_filters_open or active>0)
+	filters.visible=_museum_filters_open
 	var grades := PackedStringArray(["全部品质"])
 	for rank in range(1, 7): grades.append(ItemDB.get_rarity_info(rank).name)
 	var grade := _museum_filter(filters, grades, _museum_rarity, func(i: int):
@@ -861,7 +1039,18 @@ func _museum_cards(ids: Array[String]) -> void:
 	GearUI.action(filters, "已带回" if _museum_collected_only else "全部藏品", func():
 		_museum_collected_only = not _museum_collected_only
 		_museum_refilter())
+	var recent: Dictionary={}
+	if GameState.last_raid_report.get("extracted",false):
+		for entry in GameState.last_raid_report.get("finds",[]): recent[entry.id]=true
+	var parts: Array=[]
+	if EstateBusiness.commission_day()>0:
+		var job:=EstateBusiness.exhibit(EstateBusiness.commission_day())
+		parts=[job.part,job.mate]
+	var originals:=SalonData.originals()
 	ids = ids.filter(func(id: String):
+		if _museum_quick==1 and not recent.has(id): return false
+		if _museum_quick==2 and not parts.has(id): return false
+		if _museum_quick==3 and (not id in SalonData.ORIGINALS or originals.has(id)): return false
 		var item := ItemDB.get_item(id)
 		return (not _museum_collected_only or GameState.museum_collection.has(id)) \
 			and (_museum_rarity == 0 or item.rarity == _museum_rarity) \
@@ -878,18 +1067,34 @@ func _museum_cards(ids: Array[String]) -> void:
 	GearUI.action(browser, "›", func(): _museum_page += 1; refresh_ui()).disabled = _museum_page + 1 >= pages
 	var milestones := [[GameState.MUSEUM_SURVEY, "探图半径 +5%"], [GameState.MUSEUM_STASH, "仓库 +2 行"],
 		[GameState.MUSEUM_SAFE, "安全箱 +1 行"], [GameState.MUSEUM_DISCOUNT, "商店减价 5%"]]
+	_museum_filter(browser,PackedStringArray(["全部","最近带回","本场材料","缺少铭文"]),_museum_quick,func(i: int):
+		_museum_quick=i
+		_museum_refilter())
 	var matches := InventorySkin.label(browser, "共 %d 种" % ids.size(), InventorySkin.MUTED)
+	if _museum_quick==3:
+		var count:=0
+		for id in ids: count+=SalonData.candidates(id).size()
+		matches.text+=" · "+Loc.t("可陈列")+" ×%d"%count
 	matches.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for milestone in milestones:
 		if GameState.museum_collection.size() < int(milestone[0]):
 			InventorySkin.label(browser, "%d 种 · %s" % milestone, InventorySkin.GOLD)
 			break
 	if ids.is_empty():
-		InventorySkin.label(_list_box, "这些条件下还没有带回藏品。" if _museum_collected_only else "此处没有该品质的藏品。")
+		var reset:=GearUI.action(_list_box,"清除筛选",func():
+			_museum_quick=0
+			_museum_collected_only=false
+			_museum_source=""
+			_museum_rarity=0
+			_museum_depth=0
+			_museum_refilter())
+		reset.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 		return
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation",5)
+	grid.add_theme_constant_override("v_separation",5)
 	_list_box.add_child(grid)
 	for index in range(_museum_page * MUSEUM_PAGE_SIZE, mini(ids.size(), (_museum_page + 1) * MUSEUM_PAGE_SIZE)):
 		var id := ids[index]
@@ -897,26 +1102,30 @@ func _museum_cards(ids: Array[String]) -> void:
 		var owned := int(GameState.museum_collection.get(id, 0))
 		var panel := _card(grid)
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var row := InventorySkin.row(panel, 6)
-		var art := _catalogue_plate(row,id,Vector2(52,51))
-		if owned == 0: art.modulate = Color("#78717a")
-		var info := InventorySkin.column(row, 1)
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		InventorySkin.label(info, data.name, ItemDB.get_item_color(id))
-		var source_label := InventorySkin.label(info, data.source, InventorySkin.SILVER)
-		source_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var status := "带回 ×%d" % owned if owned else "待带回"
-		InventorySkin.label(info, "%s · %s" % [status, GameState.format_money(int(data.sell_value))], InventorySkin.SAFE if owned else InventorySkin.MUTED)
-
+		var display:=InventorySkin.column(panel,1)
+		var art := _catalogue_plate(display,id,Vector2(64,53 if _museum_filters_open else 65))
+		art.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+		if owned == 0: art.modulate = Color("#85818b")
+		var nameplate:=InventorySkin.label(display,data.name,ItemDB.get_item_color(id) if owned>0 else InventorySkin.SILVER)
+		nameplate.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		nameplate.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		var amount:=InventorySkin.label(display,Loc.t("带回 ×%d")%owned if owned else Loc.t("待带回"),InventorySkin.SAFE if owned else InventorySkin.MUTED)
+		amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var marker:=InventorySkin.money_box(panel,int(data.sell_value))
+		marker.size_flags_horizontal=Control.SIZE_SHRINK_END
+		marker.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+		marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		var inspect := Button.new()
 		inspect.flat = true
 		inspect.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		inspect.tooltip_text = "检视%s\n%s" % [data.name,data.source]
+		inspect.tooltip_text = Loc.t(data.name)+" · "+GameState.format_money(int(data.sell_value))+"\n"+Loc.t(data.source)
 		inspect.accessibility_name = inspect.tooltip_text
 		var outline := InventorySkin.flat(Color.TRANSPARENT, ItemDB.get_item_color(id), 0, 0)
 		outline.draw_center = false
 		inspect.add_theme_stylebox_override("hover", outline)
 		inspect.add_theme_stylebox_override("pressed", InventorySkin.flat(Color(0.08,0.07,0.1,0.25), InventorySkin.GOLD, 0, 0))
+		inspect.add_theme_stylebox_override("focus",InventorySkin.Chrome.face("steel","focus",0,0))
+		inspect.set_meta("bench_action","plate/"+id)
 		inspect.pressed.connect(_museum_open.bind(id))
 		panel.add_child(inspect)
 
@@ -939,9 +1148,11 @@ func _museum_refilter() -> void:
 
 
 func _museum_open(id: String) -> void:
+	if not id.is_empty(): _museum_scroll=_scroll.scroll_vertical
 	_museum_selected = id
 	_scroll.scroll_vertical = 0
 	refresh_ui()
+	if id.is_empty(): _scroll.set_deferred("scroll_vertical",_museum_scroll)
 
 
 func _inspect_collectible(id: String) -> void:
@@ -977,7 +1188,7 @@ func _loadouts() -> void:
 		name_button.set_meta("bench_action","loadout/"+id)
 		name_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var preset: Dictionary = RaidLoadout.PRESETS[_loadout_id]
-	var quote := RaidLoadout.prepare(_loadout_id,_with_insurance)
+	var quote := RaidLoadout.prepare(_loadout_id,false)
 	_kit_quote = quote
 	var kit := InventorySkin.column(_card(_list_box),7)
 	var row := InventorySkin.row(kit,4)
@@ -1020,15 +1231,11 @@ func _loadouts() -> void:
 	if quote.ok: _loadout_routes(kit,quote.routes)
 	_forge_footer.show()
 	var footer := InventorySkin.row(GearUI.inset(_forge_footer),5)
-	var insurance := CheckBox.new()
-	GearUI.style_key(insurance)
+	var insurance := GearUI.action(footer,"当前装备保全",_cover_current)
+	insurance.icon = InventorySkin.symbol("safe")
+	insurance.name="CurrentCover"
 	insurance.set_meta("bench_action","insurance")
-	insurance.text = "装备投保"
-	insurance.tooltip_text="仅保穿戴装备 · 配件单保 · 赔付一次"
-	insurance.add_theme_font_size_override("font_size",9)
-	insurance.button_pressed = _with_insurance
-	footer.add_child(insurance)
-	insurance.toggled.connect(func(on: bool): _with_insurance = on; refresh_ui())
+	insurance.tooltip_text="先整备，再为身上的装备和配件投保"
 	var summary := InventorySkin.label(footer,"战备 %s" % GameState.format_money(quote.readiness) if quote.has("readiness") else "",InventorySkin.MUTED)
 	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	summary.tooltip_text = "已匹配 %d 件现有装备" % int(quote.owned)
@@ -1036,13 +1243,17 @@ func _loadouts() -> void:
 	var action := GearUI.action(footer,"整备",_apply_loadout,true)
 	InventorySkin.menu_caption(action)
 	action.custom_minimum_size.x = 78
+	if quote.cost>0: action.icon=InventorySkin.symbol("coin")
 	action.accessibility_name = "整备 · %s" % GameState.format_money(quote.cost)
 	InventorySkin.money_box(footer,int(quote.cost))
 	action.disabled = not quote.ok
 	if not quote.ok:
 		InventorySkin.label(_forge_footer,quote.msg,InventorySkin.DANGER)
-	elif _with_insurance:
-		InventorySkin.label(_forge_footer,Loc.t("含保费 %s") % GameState.format_money(quote.premium)+" · "+Loc.t("仅保穿戴装备 · 配件单保 · 赔付一次"),InventorySkin.MUTED)
+
+
+func _cover_current() -> void:
+	_cancel_reforge()
+	preload("res://scripts/ui/cover_dialog.gd").open(self,refresh_ui)
 
 
 func _loadout_routes(parent: Control, routes: Dictionary) -> void:
@@ -1050,9 +1261,9 @@ func _loadout_routes(parent: Control, routes: Dictionary) -> void:
 	for id: String in RaidRoutes.ROUTES:
 		var route: Dictionary = RaidRoutes.ROUTES[id]
 		var fare: Dictionary = routes[id]
-		var card := _card(row)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var line := InventorySkin.row(card,4)
+		var line := InventorySkin.row(row,4)
+		line.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		line.modulate.a=1.0 if fare.ok else .55
 		InventorySkin.picture(line,load("res://assets/sprites/ui/lift_%s.png" % id),Vector2(42,27))
 		var text := InventorySkin.column(line,0)
 		InventorySkin.label(text,route.name,route.color)
@@ -1066,12 +1277,13 @@ func _select_loadout(id: String) -> void:
 
 
 func _apply_loadout() -> void:
-	var result := RaidLoadout.prepare(_loadout_id,_with_insurance,true,_kit_quote)
+	var result := RaidLoadout.prepare(_loadout_id,false,true,_kit_quote)
 	if result.ok and not SaveSystem.save_game(): result.msg += " · 本次存档写入失败"
 	_result(result,"sfx_fit")
 
 
 func _restock() -> void:
+	_stock_delta.clear()
 	GearUI.title(_list_box,"rig","随身补给")
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -1090,7 +1302,7 @@ func _restock() -> void:
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		InventorySkin.label(info,ItemDB.get_item(id).name)
 		var counts := InventorySkin.row(info, 1)
-		InventorySkin.label(counts, "%d /" % have, InventorySkin.SILVER)
+		InventorySkin.label(counts, "%d →" % have, InventorySkin.SILVER)
 		var target := SpinBox.new()
 		target.min_value = 0
 		target.max_value = 999
@@ -1101,6 +1313,19 @@ func _restock() -> void:
 		target.get_line_edit().add_theme_font_size_override("font_size", 9)
 		target.tooltip_text = "随身目标数量（0 跳过）"
 		counts.add_child(target)
+		var editor := target.get_line_edit()
+		editor.gui_input.connect(func(event: InputEvent):
+			if not event is InputEventJoypadButton or not event.pressed: return
+			if event.button_index in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+				target.value += -1 if event.button_index==JOY_BUTTON_DPAD_LEFT else 1
+				editor.accept_event()
+			elif event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+				var next := editor.find_valid_focus_neighbor(SIDE_TOP if event.button_index==JOY_BUTTON_DPAD_UP else SIDE_BOTTOM)
+				if next!=null: next.grab_focus()
+				else: _tab_btns[current_tab].grab_focus()
+				editor.accept_event())
+		_stock_delta[id]=InventorySkin.label(info,"",GearUI.MINT)
+		_stock_delta[id].add_theme_font_size_override("font_size",9)
 		target.value_changed.connect(func(value: float):
 			GameState.restock_targets[id] = int(value)
 			_refresh_restock_quote())
@@ -1128,9 +1353,15 @@ func _restock() -> void:
 
 func _refresh_restock_quote() -> void:
 	var quote := GameState.restock_quote()
-	_stock_count.text = "存 %d　取 %d" % [quote.returned,quote.stored] if GameState.restock_unload else "仓库 %d 件" % quote.stored
-	if quote.kept>0: _stock_count.text += " · " + "随身保留 %d 件" % quote.kept
-	if quote.missing>0: _stock_count.text += " · " + "仍缺 %d" % quote.missing
+	for id in _stock_delta:
+		var label: Label=_stock_delta[id]
+		var values: Vector3i=quote.lines.get(id,Vector3i.ZERO)
+		label.text=Loc.t("取%d  购%d")%[values.x,values.y]
+		if values.z>0: label.text+="  −%d"%values.z
+		label.add_theme_color_override("font_color",GearUI.LOSS if values.z>0 else GearUI.MINT)
+	_stock_count.text=Loc.t("余款")+" "+GameState.format_money(GameState.gold-int(quote.cost))
+	if quote.returned>0:_stock_count.text+="  "+Loc.t("入库")+" ×%d"%quote.returned
+	if quote.missing>0:_stock_count.text+="  −%d"%quote.missing
 	_stock_count.add_theme_color_override("font_color",GearUI.LOSS if quote.missing>0 or quote.kept>0 else GearUI.SOFT)
 	_stock_price.visible = quote.cost>0
 	InventorySkin.set_money_box(_stock_price,int(quote.cost))
@@ -1142,6 +1373,18 @@ func _refresh_restock_quote() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if has_node("CoverDialog") or has_node("SaleConfirmation"): return
+	if visible and not _transfer.visible and not (terrace!=null and terrace.visible) and event is InputEventJoypadButton and event.pressed:
+		if event.button_index==JOY_BUTTON_Y:
+			_change_desk()
+			get_viewport().set_input_as_handled()
+			return
+		if event.button_index in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+			var pages := _active_pages()
+			open_tab(pages[posmod(pages.find(current_tab)+(-1 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1),pages.size())])
+			_tab_btns[current_tab].grab_focus()
+			get_viewport().set_input_as_handled()
+			return
 	if visible and not _transfer.visible and (event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E)):
 		if terrace!=null and terrace.visible: terrace.back()
 		elif current_tab==2 and _journal_open:
@@ -1160,7 +1403,7 @@ func _estate() -> void:
 	for key: String in subjects:
 		var title := "庄园账本" if key.is_empty() else str(EstateBusiness.FACILITIES[key][0])
 		var link := Desk.button(index,title,open_facility.bind(key),key == _facility_focus)
-		InventorySkin.Chrome.key(link,key == _facility_focus,true)
+		Ledger.nav(link,key == _facility_focus,true)
 		link.name="Estate_"+key
 		link.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		link.custom_minimum_size=Vector2(108,24)
@@ -1169,6 +1412,7 @@ func _estate() -> void:
 		link.expand_icon = true
 	if Terrace.Invest.open():
 		var link := Desk.button(index,"月夜露台",open_terrace.bind(true))
+		Ledger.nav(link,false,true)
 		link.name="TerraceLink"
 		link.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		link.icon=InventorySkin.item_preview("find_royal_orrery")
@@ -1177,14 +1421,19 @@ func _estate() -> void:
 		link.custom_minimum_size.y=24
 		if Terrace.Hall.Salon.unlocked():
 			var hall := Desk.button(index,"庄园大厅",open_terrace.bind(true,true))
+			Ledger.nav(hall,false,true)
 			hall.name="HallLink"
 			hall.icon=InventorySkin.Chrome.icon("dome")
 			hall.alignment=HORIZONTAL_ALIGNMENT_LEFT
 			hall.custom_minimum_size.y=24
+	_ending_link(index)
 	var page := Desk.panel(spread)
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var content := InventorySkin.column(page,6)
-	if _facility_focus in EstateBusiness.FACILITIES:
+	Ledger.settle(page)
+	if _facility_focus == "finale" and not GameState.Finale.options().is_empty():
+		_ending_row(content)
+	elif _facility_focus in EstateBusiness.FACILITIES:
 		_facility_page(content,_facility_focus)
 	else:
 		_accounts_page(content)
@@ -1197,9 +1446,11 @@ func _tax_receipt(payable: int) -> String:
 
 
 func _accounts_page(account: Control) -> void:
-	Ledger.summary(account)
+	TaxLedger.summary(account)
 	var cap := EstateBusiness.freight_cap()
-	if cap>0:
+	if cap==0 and EstateBusiness.next_tax_day()==60 and not GameState.seen_ending:
+		Desk.label(account,"首季销售净额较高 · 本季无运货抵扣",Desk.QUIET)
+	elif cap>0:
 		var credit := EstateBusiness.freight_credit()
 		# Sales and freight can both include three currency denominations.
 		var freight := InventorySkin.row(account, 6)
@@ -1208,12 +1459,8 @@ func _accounts_page(account: Control) -> void:
 		seals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		seals.tooltip_text = "第 2–29 天收益不足 35\ued01 时，每趟带回新捡白/绿藏品或矿石，\n每种抵税 20\ued03（最多 2 种），已抵部分仍有效。"
 		if EstateBusiness.next_tax_day()==60:
-			var sales := EstateBusiness.freight_progress()
-			seals.tooltip_text = "第 31–59 天，每趟新捡白/绿藏品或矿石每种抵税 40\ued03（最多 3 种）。\n两季销售净额满 55\ued01 后停增，已抵部分仍有效。\n销售净额 = 卖货收入 − 收回本金。"
-			if sales>=EstateBusiness.RECOVERY_SALES_LIMIT or credit==cap:
-				seals.text="运货已结 · 已抵 %s" % GameState.format_money(credit)
-			else:
-				Desk.label(freight,"销售净额 %s / %s" % [GameState.format_money(sales),GameState.format_money(EstateBusiness.RECOVERY_SALES_LIMIT)],Desk.QUIET)
+			seals.tooltip_text = "按首季销售净额核定，本季卖货不影响额度。每趟白绿矿石或藏品每种抵 40 铜，最多 3 种。"
+			if credit==cap: seals.text="运货已结 · 已抵 %s" % GameState.format_money(credit)
 		elif EstateBusiness.next_tax_day()==90:
 			seals.tooltip_text="第 61–89 天，每趟新捡矿石或藏品每种抵税 80\ued03（最多 2 种）。\n抵税上限取决于上季销售净额与赏金。"
 		seals.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1273,7 +1520,7 @@ func _accounts_page(account: Control) -> void:
 		var forecast := InventorySkin.row(account,6)
 		InventorySkin.picture(forecast,SITE_ART.clock,Vector2(22,22))
 		Desk.label(forecast,Loc.t("下场偏好 · ")+Loc.t(EstateBusiness.forecast()),Desk.BRASS)
-	Ledger.details(account)
+	TaxLedger.details(account)
 
 
 func _facility_page(parent: Control, key: String) -> void:
@@ -1310,7 +1557,12 @@ func _facility_page(parent: Control, key: String) -> void:
 		var upgrade := Desk.button(trade,"修缮" if rank == 0 else "焕新",func(): _estate_result(EstateBusiness.upgrade(key)),true)
 		upgrade.disabled = have < qty or GameState.gold < price
 		upgrade.tooltip_text = "%s ×%d · %s" % [ore_name,qty,GameState.format_money(price)]+EstateBusiness.spending_note(price)
-	if key == "workshop": _armor_bench(parent)
+	if key == "workshop":
+		Desk.button(parent,"修理护具",func():
+			_last_bench = 0
+			open_tab(0)
+			_forge_page(false,true)
+			_list_box.find_child("RepairPage",true,false).grab_focus())
 	if key == "clock" and EstateBusiness.commission_day()>0:
 		_restoration_page(parent)
 	if key == "cellar" and EstateBusiness.level(key)>0:
@@ -1323,15 +1575,19 @@ func _restoration_page(parent: Control) -> void:
 	var job := EstateBusiness.exhibit(day)
 	var done := int(GameState.business.get("restored",0))==day
 	var row := InventorySkin.row(parent,5)
-	var title := Desk.label(row,"第 %d 天 · %s" % [day,job.title],Desk.BRASS)
+	var title := Desk.label(row,Loc.t(job.title) if done else "第 %d 天 · %s" % [day,job.title],Desk.BRASS)
+	title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.tooltip_text=Loc.t(job.title)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Desk.label(row,GameState.format_money(job.price),Desk.BRASS if GameState.gold>=int(job.price) else Desk.RED).visible = not done
-	var action := Desk.button(row,"已修复" if done else "修复",_restore_exhibit.bind(day),not done)
+	var action := Desk.button(row,"已修复" if done else "修复",Callable() if done else _restore_exhibit.bind(day),not done)
+	if done: action.icon=InventorySkin.symbol("safe")
 	action.name = "RestoreCurio"
 	var missing_parts := not EstateBusiness.has_material(job.part) or not EstateBusiness.has_material(job.mate)
 	action.disabled = done or GameState.gold<int(job.price) or missing_parts
 	if done:
 		action.tooltip_text = "本场修复已结束"
+		_receipt_links(row,job.output,day)
 	elif missing_parts:
 		action.tooltip_text = "请把两种材料放入仓库或背包。未鉴定、已投保、配发或待拍的物品不能用。"
 	elif GameState.gold<int(job.price):
@@ -1344,11 +1600,44 @@ func _restoration_page(parent: Control) -> void:
 	_restoration_flash = false
 
 
+func _receipt_links(row: Control,id: String,day: int) -> void:
+	var receipt: Dictionary=GameState.business.get("clock_receipt",{})
+	var uid:=int(receipt.get("uid",0))
+	if uid<=0 or receipt.get("day")!=day or receipt.get("id")!=id: return
+	var mounted:=SalonData.originals()
+	var signed:=false
+	for piece in SalonData.candidates(id):
+		if piece.uid==uid: signed=true
+	if signed and not mounted.has(id):
+		if SalonData.owned("museum") and SalonData.unlocked():
+			var wing:=Desk.button(row,"原作厅",func():
+				open_terrace(true,true)
+				terrace.hall.wing.enter(id,uid))
+			wing.name="ReceiptOriginal"
+			wing.icon=InventorySkin.symbol("sealed")
+		else:
+			var note:=Desk.label(row,Loc.t("未开馆"),Desk.BRASS)
+			note.mouse_filter=Control.MOUSE_FILTER_PASS
+			note.tooltip_text=Loc.t("第二季结清后，在庄园大厅开馆")
+	for grid: GridInventory in EstateBusiness.auction_stores().values():
+		var piece:=grid.get_by_uid(uid)
+		if not piece or piece.def_id!=id or not EstateBusiness.is_auctionable(piece): continue
+		if not EstateBusiness.auction().get("active",false) and not EstateBusiness.is_foreclosed():
+			var offer:=Desk.button(row,"送拍",func():
+				close_modal()
+				consign_requested.emit(uid))
+			offer.name="ReceiptAuction"
+		break
+
+
 func _restore_exhibit(day: int) -> void:
 	var error := EstateBusiness.restore_curio(day)
 	_restoration_flash = error.is_empty()
-	if _restoration_flash: AudioManager.play_sfx("sfx_curio",-8)
 	_estate_result(error if not error.is_empty() else "修复完成，已标为待拍")
+	if error.is_empty():
+		var reveal := preload("res://scripts/ui/clock_reveal.gd").new()
+		_panel.get_parent().add_child(reveal)
+		reveal.start(EstateBusiness.exhibit(day),GameState.business.clock_receipt)
 
 
 func _estate_result(message: String) -> void:
@@ -1359,18 +1648,48 @@ func _estate_result(message: String) -> void:
 
 func _armor_bench(parent: Control) -> void:
 	GearUI.rule(parent)
+	var stand := InventorySkin.row(parent,8)
+	stand.custom_minimum_size.y = 208
+	for part: String in ["helmet","armor","legs"]:
+		var piece: ItemInstance = GameState.equip_slots[part]
+		var slot := Ledger.pane(stand,8,7)
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var col := InventorySkin.column(slot,5)
+		var title := InventorySkin.label(col,ItemDB.get_item(piece.def_id).name if piece else GameState.ARMOR_LABELS[part])
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.clip_text=true
+		var mount := Control.new()
+		mount.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		col.add_child(mount)
+		var maximum := maxi(1,roundi(piece.get_max_durability())) if piece else 1
+		var ratio := float(piece.durability)/maximum if piece else 1.0
+		var tint := InventorySkin.DANGER if ratio<.35 else (GearUI.GOLD if ratio<1 else GearUI.SOFT)
+		var art := InventorySkin.item_preview(piece.def_id) if piece else InventorySkin.symbol(part)
+		mount.texture_filter=preload("res://scripts/ui/item_showcase.gd").sampling(art)
+		mount.draw.connect(func(): ForgeFinish.repair_stand(mount,art,ratio,piece!=null))
+		mount.tooltip_text = title.text
+		Ledger.settle(mount)
+		if piece:
+			var gauge := GearUI.meter(col,tint,4)
+			gauge.value = 100.0*ratio
+			var readout := InventorySkin.label(col,"%d / %d"%[piece.durability,maximum],tint)
+			readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tray := InventorySkin.row(parent,5)
-	GearUI.armor_condition(tray)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tray.add_child(spacer)
 	var cost := GameState.get_repair_all_cost()
-	var money := InventorySkin.money_box(tray,cost)
-	money.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if cost>0:
+		var money := InventorySkin.money_box(tray,cost)
+		money.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	elif GameState.equip_slots.helmet or GameState.equip_slots.armor or GameState.equip_slots.legs:
+		InventorySkin.label(tray,"护具完好",GearUI.MINT)
 	var repair_btn := GearUI.action(tray,"修理护具",func():
 		var before := GameState.to_save_dict()
 		var result := GameState.repair_all_equipped()
+		if result.ok: AudioManager.play_sfx("sfx_forge")
 		_estate_result(EstateBusiness.receipt(before,result.msg) if result.ok else result.msg),true)
+	repair_btn.set_meta("bench_action","repair_all")
 	InventorySkin.menu_caption(repair_btn)
 	repair_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	repair_btn.disabled = cost<=0 or GameState.gold<cost
@@ -1380,6 +1699,7 @@ func _armor_bench(parent: Control) -> void:
 			var before := GameState.to_save_dict()
 			var result := GameState.patch_equipped()
 			_estate_result(EstateBusiness.receipt(before,result.msg) if result.ok else result.msg))
+		patch.set_meta("bench_action","patch")
 		InventorySkin.menu_caption(patch)
 		patch.disabled = cost<=0
 		patch.tooltip_text = "消耗一块深渊残甲，修复受损最多的护具，最多恢复 12 点耐久。"

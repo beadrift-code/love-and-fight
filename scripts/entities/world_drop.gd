@@ -13,6 +13,7 @@ var _original: ItemInstance
 var _waiting_for_player_to_leave := false
 var _found_in_raid := true
 var _grounded := false
+var discarded := false
 var _half_height := 5.0
 var _spin_vel := 0.0
 
@@ -78,12 +79,12 @@ func _physics_process(delta: float) -> void:
 			_waiting_for_player_to_leave = false
 		if dist >= 64.0:
 			_waiting_for_player_to_leave = false
-		elif not _waiting_for_player_to_leave:
+		elif not _waiting_for_player_to_leave and (not discarded or _age >= 1.5):
 			var idef_chk: Dictionary = ItemDB.get_item(item_id)
 			var grade := _original.display_grade() if _original != null else (1 if idef_chk.get("cat") in GearCraft.ROLLABLE else ItemDB.get_item_rarity(item_id))
 			var eq_slot: String = GameState.slot_for_item_def(item_id)
 			var identified := _original == null or _original.searched
-			var can_auto_equip := identified and eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null and GameState.carrier_contents_fit(eq_slot, item_id)
+			var can_auto_equip := not discarded and identified and eq_slot != "" and count == 1 and GameState.equip_slots.get(eq_slot) == null and GameState.carrier_contents_fit(eq_slot, item_id)
 			if can_auto_equip and eq_slot in ["primary","secondary"]:
 				var partner: ItemInstance = GameState.equip_slots.secondary if eq_slot == "primary" else GameState.equip_slots.primary
 				var kind := str(idef_chk.get("subtype",""))

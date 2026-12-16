@@ -15,6 +15,17 @@ func _ready() -> void:
 	add_child(estate)
 	await get_tree().process_frame
 	check(estate.cam.zoom == TileWorld.WORLD_ZOOM,"庄园进场使用正常探索视距")
+	var previous_day := GameState.day
+	var previous_story: Dictionary = GameState.guide_state.duplicate(true)
+	GameState.guide_state.get_or_add("story",{}).stage="done"
+	GameState.day=29
+	estate._show_day_pacing_banner()
+	check("pacing_day_29" in GameState.guide_state.get("seen_hints",[]),"首日引导完成后仍提示税期")
+	var notices := estate.story_banner._queue.size()
+	estate._show_day_pacing_banner()
+	check(estate.story_banner._queue.size()==notices,"每日税期提示不重复")
+	GameState.day=previous_day
+	GameState.guide_state=previous_story
 	key_press(KEY_Z)
 	check(estate.cam.zoom == TileWorld.WORLD_ZOOM,"庄园街面按 Z 保持原视距")
 	var door: Dictionary = {}
@@ -39,6 +50,9 @@ func _ready() -> void:
 	for id in [Layout.STASH,Layout.BENCH,Layout.GALLERY]:
 		var station: Dictionary = pool.filter(func(p): return p.furn_id==id)[0]
 		room.stage.actor = Layout.point(station)+Vector2(0,-Layout.footprint(id,0).y/2-0.3)
+		room._process(0)
+		check(room.stage.highlight == station,"高亮与交互目标一致 "+id)
+		if id == Layout.GALLERY: await snap("陈列台交互")
 		key_press(KEY_E)
 		if id==Layout.STASH:
 			check(estate.inv_modal.visible,"仓库箱打开当前存档的主仓")
@@ -62,8 +76,11 @@ func _ready() -> void:
 	await get_tree().process_frame
 	room.stage.actor = Vector2(6.5,6.5)
 	check(not Layout.walkable(Vector2(2,5),Layout.pieces(1)),"桌脚阻挡行走")
-	room.stage.plan_visit(Layout.pieces(1))
-	for i in 240: room.stage.tick(1.0/60,Vector2.ZERO)
+	# All wings tick while the player is elsewhere. Observe the natural sit
+	# instead of asking for a second visit when the first is in progress.
+	for i in 900:
+		if room.stage.guest_pose == 2 and room.stage.seat_blend >= 1.0: break
+		room.stage.tick(1.0/60,Vector2.ZERO)
 	check(room.stage.guest_pose == 2,"住民绕家具落座")
 	var seat_facings := [Vector2(-2,1),Vector2(-2,-1),Vector2(2,-1),Vector2(2,1)]
 	for turn in 4:
@@ -136,12 +153,41 @@ func _ready() -> void:
 		await get_tree().process_frame
 	room.close()
 	check(not estate.player.controls_locked,"返回街道解锁角色")
+	_check_passage()
 	SaveSystem.delete_save()
 	print("MANOR INTERIOR: %d failures"%failures)
-	get_tree().quit(1 if failures else 0)
+	AudioManager.quit_game(1 if failures else 0)
 
-func key_press(code: Key) -> void:
+func _check_passage() -> void:
+	var saved := GameState.to_save_dict()
+	var stand: Dictionary = saved.manor_decor.filter(func(p): return p.uid==-103)[0]
+	stand.mx = 4.5
+	stand.my = 8.75
+	check(GameState.load_save_dict(saved),"读入旧展架布局")
+	for y in range(16,21):
+		check(Layout.walkable(Vector2(5,y*.5),Layout.pieces(0),0),"大厅到卧室通路")
+	var hall := Layout.pieces(0)
+	var display: Dictionary = hall.filter(func(p): return p.uid==-103)[0]
+	check(Layout.point(display)==Layout.DISPLAY_SPOT,"默认陈列台移至后墙")
+	var candidate := display.duplicate()
+	candidate.mx = 5
+	candidate.my = 8.75
+	check(not Layout.valid(candidate,hall,[]),"装修不可封堵卧室通道")
+	var taken := saved.duplicate(true)
+	taken.placed_furniture.append({"uid":905,"furn_id":Layout.CHAIR,"room_idx":0,"mx":8,"my":1.25,"turn":0})
+	check(GameState.load_save_dict(taken),"读取玩家已占用的新位置")
+	display = Layout.pieces(0).filter(func(p): return p.uid==-103)[0]
+	check(Layout.point(display)==Vector2(4.5,8.75),"已布置的位置不被覆盖")
+	stand.mx = 2
+	stand.my = 1
+	check(GameState.load_save_dict(saved),"读取自定义陈列台")
+	display = Layout.pieces(0).filter(func(p): return p.uid==-103)[0]
+	check(Layout.point(display)==Vector2(2,1),"自定义位置不移动")
+
+
+func key_press(code: Key, ctrl := false) -> void:
 	var event := InputEventKey.new()
+	event.ctrl_pressed = ctrl
 	event.keycode = code
 	event.pressed = true
 	get_viewport().push_input(event,true)
@@ -184,6 +230,8 @@ func check_build_input(estate: HomesteadScene) -> void:
 	check(room.selection.is_empty() and Layout.pieces(0).any(func(p): return p.furn_id==Layout.TABLE and Layout.point(p)==destination),"实体鼠标拖动放下")
 	await snap("大厅装修_移动")
 	key_press(KEY_Z)
+	check(Layout.pieces(0).any(func(p): return p.furn_id==Layout.TABLE and Layout.point(p)==destination),"单按 Z 不撤销")
+	key_press(KEY_Z,true)
 	check(Layout.pieces(0).any(func(p): return p.furn_id==Layout.TABLE and Layout.point(p)==Vector2(4,4)),"装修快捷键撤销")
 	# Both dragging and undo must restore the stock, layout and history on an I/O failure.
 	var original := room.snapshot()

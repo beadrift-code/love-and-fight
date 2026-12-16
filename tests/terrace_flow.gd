@@ -177,7 +177,11 @@ func _guardrails() -> void:
 
 
 func _frames(n: int) -> void:
-	for i in n: await get_tree().process_frame
+	# Scripts specify timings in 24 fps capture frames.
+	var elapsed := 0.0
+	while elapsed + .00001 < n / 24.0:
+		await get_tree().process_frame
+		elapsed += get_process_delta_time()
 
 
 func _snap_if(key: String) -> void:

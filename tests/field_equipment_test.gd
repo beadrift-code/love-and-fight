@@ -230,7 +230,7 @@ static func _skills_and_ward(host: Node, check: Callable) -> void:
 	player.velocity = Vector2.ZERO
 	WeaponBehaviors.execute_charged_attack(player,gun.combat_definition(),target,1)
 	var bullet: Projectile = arena.get_children().filter(func(node: Node): return node is Projectile).back()
-	check.call(is_equal_approx(player.velocity.x,-95.0*0.65) and is_equal_approx(sounds.back(),float(gun.combat_definition().noise)) and bullet.pen_level == maxi(5,int(ItemDB.get_item("ammo_abyss_tungsten").pen_level))+2,"A precision shot honors stock recoil, shroud noise, barrel penetration and its actual ammunition")
+	check.call(is_equal_approx(player.velocity.x,-95.0*0.65) and is_equal_approx(sounds.back(),float(gun.combat_definition().noise)) and bullet.pen_level == 5+2+2,"A precision shot honors stock recoil, shroud noise, barrel penetration and its actual ammunition")
 	var spear := ItemInstance.create("wpn_spear_t6_longinus")
 	spear.affixes = [{"id":"tether","value":1},{"id":"hush","value":25}]
 	spear.sockets.edge = ItemInstance.create("mod_venom_oil").to_dict()

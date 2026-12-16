@@ -77,6 +77,14 @@ func drop_held_item() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_accept"):
+		accept_event()
+		if not TarkovGridView.drag_state.is_empty(): drop_held_item()
+		elif item != null:
+			var result := GameState.strip_parts(weapon,GameState.backpack,socket_key,stash_access)
+			UiFeedback.result(self,result.ok,"sfx_fit")
+			fitting_finished.emit(result.msg,result.ok)
+		return
 	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT): return
 	var active := TarkovGridView.drag_state
 	if event.pressed and active.is_empty() and item != null:
@@ -92,6 +100,12 @@ func _gui_input(event: InputEvent) -> void:
 	accept_event()
 
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT] and TarkovGridView.drag_state.get("source_view") == self:
+		TarkovGridView.cancel_drag_restore()
+		queue_redraw()
+
+
 func _draw() -> void:
 	var box := Rect2(Vector2.ZERO,size)
 	var held: bool = TarkovGridView.drag_state.get("source_view") == self
@@ -101,7 +115,12 @@ func _draw() -> void:
 	else:
 		InventorySkin.slot(self,box,GearUI.SLOT,GearUI.SEAM)
 		InventorySkin.draw_icon(self,_outline,box.grow(-4),false,Color(0.75,0.73,0.85,0.48),2.0,true)
-	if guided and TarkovGridView.drag_state.is_empty():
+	var riding: ItemInstance=TarkovGridView.drag_state.get("inst")
+	if riding and not held and accepts(riding):
+		var tone := InventorySkin.SAFE if preview_accepts(riding) else InventorySkin.DANGER
+		draw_rect(box.grow(-1),Color(tone,.13))
+		InventorySkin.corners(self,box,tone)
+	if guided and TarkovGridView.drag_state.is_empty() and (AudioManager.reduce_flash or fmod(Time.get_ticks_msec()*.001,1.6)>.65):
 		InventorySkin.focus_brackets(self,box)
 		InventorySkin.chevrons(self,Vector2(-19,floorf(size.y*.5)))
 	if item!=null and not held and item.insured:

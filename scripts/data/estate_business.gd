@@ -8,7 +8,8 @@ const MAX_RAISES := 4
 const FREIGHT_PER_KIND := 20
 const FREIGHT_CAP := 600
 const FREIGHT_PROFIT_LIMIT := 3500
-const RECOVERY_SALES_LIMIT := 5500
+const RECOVERY_FULL_BELOW := 3000
+const RECOVERY_SEAL_STEP := 60
 const RECOVERY_PER_KIND := 40
 const RECOVERY_CAP := 3000
 const THIRD_SEAL := 80
@@ -104,11 +105,26 @@ static func third_cap(previous: Dictionary) -> int:
 	return clampi((11000-income)*2/3,0,THIRD_LIMIT)
 
 
+# Freeze support against the closed first ledger. The current season's sale
+# date, unsold purchases and cash spending never change an earned seal.
+static func second_cap(previous: Dictionary) -> int:
+	var net := int(previous.get("已售货成本",0))
+	for key in ["商人回收","拍卖净收","访客求购"]:
+		net += int(previous.get(key,0))
+	var steps := maxi(0,net-RECOVERY_FULL_BELOW)/RECOVERY_SEAL_STEP
+	return maxi(0,RECOVERY_CAP-steps*RECOVERY_PER_KIND)
+
+
 static func freight_cap() -> int:
 	if GameState.seen_ending: return 0
 	match next_tax_day():
 		30: return FREIGHT_CAP
-		60: return RECOVERY_CAP
+		60:
+			var cap := second_cap(GameState.business.get("last_accounts",{}))
+			# A migrated save can already hold more than the new allowance.
+			if int(GameState.business.get("freight_day",0)) in range(31,60):
+				return maxi(cap,clampi(int(GameState.business.get("freight_credit",0)),0,RECOVERY_CAP))
+			return cap
 		90: return third_cap(GameState.business.get("last_accounts",{}))
 	return 0
 
@@ -123,7 +139,7 @@ static func trade_receipts() -> int:
 	return amount
 
 
-# Count only the recovered principal against freight eligibility. Unsold stock,
+# Historical sales indicator only. Unsold stock,
 # upkeep and a loss beyond the sale proceeds cannot reopen the allowance.
 static func _recovered_principal(book: Dictionary) -> int:
 	if book.has("freight_basis"): return int(book.freight_basis)
@@ -161,9 +177,7 @@ static func stamp_freight(report: Dictionary) -> void:
 	if not report.get("extracted",false) or int(GameState.business.get("freight_day",0))>=day: return
 	var second := next_tax_day()==60
 	var third := next_tax_day()==90
-	if second:
-		if freight_progress()>=RECOVERY_SALES_LIMIT: return
-	elif not third and int(GameState.business.get("profit",0))>=FREIGHT_PROFIT_LIMIT: return
+	if not second and not third and int(GameState.business.get("profit",0))>=FREIGHT_PROFIT_LIMIT: return
 	var kinds := {}
 	var quota := 3 if second else 2
 	for line: Dictionary in report.get("finds",[]):
@@ -190,10 +204,8 @@ static func tax(bill_day := 0, profit_delta := 0) -> int:
 	var profit := maxi(0,int(GameState.business.get("profit",0)) + profit_delta)
 	var scaled := mini(profit,5000)*15 + clampi(profit-5000,0,10000)*22 + maxi(0,profit-15000)*28
 	if season>=4:
-		# The freight programme ends. Phase in the full 85-gold rent as
-		# taxable earnings rise, independent of balance and optional purchases.
-		# Round both components together. One more copper can cost at most one.
-		return 1700 + (scaled + clampi(profit-4000,0,13600)*50)/100
+		# No freight after season three. Keep at least 60c per additional gold.
+		return 1700 + (scaled + maxi(0,profit-4000)*12)/100
 	var base := 1500 if season==1 else (3500 if season==2 else 6000)
 	if season*30==next_tax_day(): base -= freight_credit()
 	return base + scaled/100
@@ -227,6 +239,16 @@ static func lots() -> Array[ItemInstance]:
 
 static func is_auctionable(item: ItemInstance) -> bool:
 	return item.searched and not item.issued and ItemDB.get_item(item.def_id).cat in AUCTION_CATS and valuation(item,true) > AUCTION_VALUE_FLOOR
+
+
+static func empty_lot_reason() -> String:
+	var low:=false
+	for grid: GridInventory in auction_stores().values():
+		for item: ItemInstance in grid.items:
+			if item.issued or ItemDB.get_item(item.def_id).cat not in AUCTION_CATS: continue
+			if not item.searched: return "先鉴定库存藏品"
+			if valuation(item,true)<=AUCTION_VALUE_FLOOR: low=true
+	return AUCTION_VALUE_NOTICE if low else "暂无可上拍类别"
 
 
 static func next_auction_day() -> int:
@@ -313,6 +335,15 @@ static func has_material(id: String) -> bool:
 	return not _material(id).is_empty()
 
 
+# Keep the counter shortcut consistent with the workshop's actual inventory.
+static func can_restore_delivery(v: Dictionary) -> bool:
+	if not v.get("accepted",false) or v.get("first",false) or int(v.get("who",-1))==5: return false
+	var id := str(v.get("id",""))
+	if not keep_component(id): return false
+	var job := exhibit(commission_day())
+	return has_material(job.part) and has_material(job.mate)
+
+
 static func restore_curio(event_day: int) -> String:
 	if event_day<=0 or event_day!=commission_day() or int(GameState.business.get("restored",0))>=event_day:
 		return "本场修复已结束"
@@ -322,6 +353,7 @@ static func restore_curio(event_day: int) -> String:
 	if GameState.gold<int(job.price): return "钱币不足"
 	var before := GameState.to_save_dict()
 	var result := ItemInstance.create(job.output)
+	result.finish = ItemInstance.Finish.roll(GameState.patron_seed,event_day,job.output)
 	result.cost_basis = int(job.price)
 	result.for_auction = true
 	for slot: Dictionary in parts:
@@ -334,6 +366,9 @@ static func restore_curio(event_day: int) -> String:
 	# Capitalize parts and labour exactly once, at sale.
 	ledger(-int(job.price),"藏品修复",false)
 	GameState.business.restored = event_day
+	# Keep the work order readable even after the object leaves the estate.
+	GameState.business.clock_receipt = {"uid":result.uid,"id":result.def_id,"day":event_day,"finish":result.finish.duplicate(),
+		"direct":direct_offer(result),"basis":result.trade_basis()}
 	GameState.Journal.earn("restore")
 	GameState.discover_item(result.def_id)
 	GameState.store_at_home(result)
@@ -370,6 +405,9 @@ static func delivery(v: Dictionary) -> Array[ItemInstance]:
 		for item: ItemInstance in grid.items:
 			if item.def_id==v.id and item.uid in v.get("delivered",[]) and is_auctionable(item):
 				items.append(item)
+	for item in GameState.home_parcels:
+		if item.def_id==v.id and item.uid in v.get("delivered",[]) and is_auctionable(item):
+			items.append(item)
 	return items
 
 
@@ -439,7 +477,7 @@ static func _purses() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%d/purses/%d" % [GameState.patron_seed,GameState.day]).hash()
 	var result := []
-	var growth := minf(1.0,.42+.03*GameState.day) * (1.0+.25*level("gate"))
+	var growth := minf(1.0,.52+.025*GameState.day) * (1.0+.25*level("gate"))
 	for base in [5300,4200,1200,3900,950,3500]:
 		result.append(roundi(float(base)*growth*rng.randf_range(.88,1.12)))
 	return result
@@ -555,6 +593,11 @@ static func start_lot(item: ItemInstance, opening: int) -> String:
 				var reserve := roundi(base*rng.randf_range(1.35,1.70))
 				session.caps[seat] = mini(int(wallets[seat]),maxi(reserve,int(caps[seat])))
 			session.rounds = 4
+			# A matched collector will enter at the guide price, but the room
+			# does not promise four bids. Set the appetite once per catalogue.
+			if not item.finish.is_empty():
+				var interest:=("%d/%d/clock-floor"%[GameState.patron_seed,GameState.day]).hash()%100
+				session.rounds=2 if interest<22 else (3 if interest<48 else 4)
 		for seat in PREFERENCES.size():
 			if seat not in session.tastes and PREFERENCES[seat] in [data.get("buyback_tag",""),data.get("museum_source","")]:
 				session.tastes.append(seat)
@@ -571,7 +614,7 @@ static func start_lot(item: ItemInstance, opening: int) -> String:
 			var appetite := rng.randf_range(.90,1.40)+(.11 if keen else 0.0)+grade_bonus*.4
 			if int(session.placed)>0 and not keen:
 				appetite -= minf(.42,.115*int(session.placed))
-			if seat in session.get("specialists",[]): appetite = maxf(1.23,appetite)
+			if seat in session.get("specialists",[]): appetite = maxf(1.23 if item.finish.is_empty() else 1.12,appetite)
 			session.entry.append(roundi(base*appetite))
 		session.direct = direct_offer(item)
 		GameState.business.auction = session
@@ -614,7 +657,7 @@ static func _floor_bid(a: Dictionary) -> Dictionary:
 		# The noble starts high, the collector waits, the dealer stops early.
 		var step := float([.105,.085,.075,.09,.065,.055][seat])
 		var invited: bool = seat in a.get("specialists",[])
-		if invited: step += .075
+		if invited and not (int(a.rounds)==2 and a.item.has("finish")): step += .075
 		elif a.get("trophy",false): step += .035
 		var target := price if n==0 else price+maxi(1,ceili(int(a.base)*(step+(.025 if keen else 0.0))))
 		if ceiling<target: continue
@@ -708,7 +751,9 @@ static func shill_bid(rate: float) -> Dictionary:
 		var err := receipt(before, "")
 		if not err.is_empty(): return {"ok":false,"accepted":false,"buyer":-1,"amount":target,"msg":err}
 		return {"ok":true,"accepted":true,"buyer":responder,"amount":target,"msg":""}
-	if a.get("first",false) or (a.get("live_floor",false) and rate==.10):
+	# Only an unanswered invitation can lose a bid. Keep the decision stable on reload.
+	var draw := ("%d/%d/%d/%d/invite" % [GameState.patron_seed,int(a.day),int(a.item.uid),lead]).hash()%100
+	if a.get("first",false) or (a.get("live_floor",false) and rate==.10 and draw>=12):
 		# A declined invitation closes bidding without cancelling the standing offer.
 		a.last_call_declined = true
 		var err := receipt(before, "")
@@ -773,13 +818,13 @@ static func settle_lot(finish_bidding := false, persist := true) -> String:
 		if a.get("first",false): FirstDay.advance("receipt")
 		a.result = "成交 · %02d号" % Patrons.paddle(int(winning.buyer)) + "\n实收 " + GameState.format_money(net-repay)
 		if repay>0: a.result += " · 已抵欠 " + GameState.format_money(repay)
-		if item.trade_basis()>0: a.result += "　盈亏 " + GameState.format_money(net-item.trade_basis())
+		if item.trade_basis()>0: a.result += "　盈亏 " + GameState.format_money(net-item.trade_basis()-int(a.get("opening_charge",0)))
 	return receipt(before,"") if persist else ""
 
 
 # Freeze the receipt in the same save as the actual transfer and fees.
 static func _record_lot(a: Dictionary, item: ItemInstance, price: int, charge: int, cash: int) -> void:
-	a.settlement = {"id":item.def_id,"qty":item.count,"sold":price>0,"shill_failed":a.get("shill_failed",false),
+	a.settlement = {"finish":item.finish.duplicate(),"id":item.def_id,"qty":item.count,"sold":price>0,"shill_failed":a.get("shill_failed",false),
 		"price":price,"fee":charge,"basis":item.trade_basis() if price>0 else 0,"cash":cash,
 		"opening":int(a.get("opening_charge",-1 if int(a.number)==1 else 0)),
 		"old_debt":int(a.get("opening_debt",-1 if int(a.number)==1 else 0))}
@@ -836,6 +881,9 @@ static func auction_report() -> Dictionary:
 				"sold":sold,"price":price,"fee":commission_due(lot,price) if sold else int(lot.get("fee",-1)),
 				"shill_failed":str(lot.get("result","")).left(4) in ["抬价流拍","追价流拍"]}
 			book.complete = false
+		if row.has("finish"):
+			row=row.duplicate()
+			row.finish=ItemInstance.Finish.read(row.id,row.finish)
 		book.rows.append(row)
 		if row.sold:
 			book.sold += 1
@@ -1091,7 +1139,7 @@ static func _make_visitor(number: int, who: int) -> Dictionary:
 	var wear := _visit_draw("wear",number).randi_range(0,3)
 	var v := {"day":GameState.day,"number":number,"who":who,"wear":wear,"patron":patron,"origin":source,
 		"id":id,"qty":qty,"contents":contents,"offer":price,"initial_offer":price,"worth":worth*qty,
-		"opinion_seed":rng.randi(),"limit":rng.randf_range(0.69,0.94),"patience":rng.randf_range(0.42,0.61),"concession":rng.randf_range(0.18,0.76),"haggled":false,"done":false,"accepted":false,"found":[],"result":""}
+		"opinion_seed":rng.randi(),"limit":rng.randf_range(0.69,0.94),"patience":rng.randf_range(0.42,0.61),"walk_fraction":_visit_draw("bargain",number).randf_range(.66,.86),"concession":rng.randf_range(0.18,0.76),"haggled":false,"done":false,"accepted":false,"found":[],"result":""}
 	if rival: v.rival=true
 	if not related.is_empty(): v.commission=commission_day()
 	GameState.business.visitor = v
@@ -1175,7 +1223,7 @@ static func _watch_lens(v: Dictionary) -> void:
 		v.reaction = "别再摸了，收不收？"
 
 
-static func inspect_mark(item_id: String, seed_value: int, mark: int) -> String:
+static func inspect_mark(item_id: String, seed_value: int, mark: int, windows: Array[Vector2]=[]) -> String:
 	var v := visitor()
 	if v.is_empty() or v.done or int(v.who)==5 or v.id!=item_id or int(v.get("opinion_seed",0))!=seed_value:
 		return "这件来货已收起"
@@ -1185,18 +1233,24 @@ static func inspect_mark(item_id: String, seed_value: int, mark: int) -> String:
 	var before := GameState.to_save_dict()
 	if not v.has("found"): v.found = []
 	v.found.append(mark)
+	if windows.size()==v.found.size():
+		v.windows=[]
+		for uv in windows: v.windows.append({"x":uv.x,"y":uv.y})
 	GameState.Journal.earn("inspect")
 	_watch_lens(v)
 	return receipt(before,"")
 
 
-# An unopened parcel never reveals its value through the fee. The senior
-# appraiser credits half on purchase, including a negotiated purchase.
-static func appraisal_fee(ask: int, tier: int) -> int:
-	var cost := clampi(ceili(ask*0.025),1,6) if tier==1 else clampi(ceili(ask*0.08),4,36)
-	return maxi(1,cost-GameState.Journal.perk("alchemy"))
+# Fixed per parcel, in copper. The quote never depends on the item or seller.
+const JUNIOR_APPRAISAL := 20  # 2 silver
+const SENIOR_APPRAISAL := 100  # 1 gold
 
 
+static func appraisal_fee(_ask: int, tier: int) -> int:
+	return JUNIOR_APPRAISAL if tier==1 else SENIOR_APPRAISAL
+
+
+# Honor the promised credit on pre-update receipts only.
 static func appraisal_credit(v: Dictionary, price: int) -> int:
 	if int(v.get("expert",0))!=2 or not v.get("creditable",false): return 0
 	return mini(int(v.get("expert_fee",0))/2, maxi(0,price-1))
@@ -1208,14 +1262,16 @@ static func appraise_parcel(tier: int) -> String:
 	if v.is_empty() or v.done or int(v.who)==5: return "当前没有待鉴定的来货"
 	if v.get("haggled",false): return "价格已定，不能再查验或鉴定"
 	if tier not in [1,2] or int(v.get("expert",0)) > 0: return "这件已经看过了"
+	if tier==1 and v.get("found",[]).size()>=3: return "物痕已查完"
 	var fee_paid := appraisal_fee(int(v.offer),tier)
 	if GameState.gold < fee_paid: return "钱币不足"
 	if v.get("first",false) and GameState.gold < fee_paid+int(v.offer): return "请先留足首单货款"
 	var before := GameState.to_save_dict()
 	v.expert = tier
 	v.expert_fee = fee_paid
-	v.creditable = tier==2
-	if tier==2: v.appraised = resale_value(v.id,int(v.qty))
+	if tier==2:
+		v.appraised = resale_value(v.id,int(v.qty))
+		v.appraisal_precision = GameState.Journal.perk("alchemy")
 	GameState.gold -= fee_paid
 	ledger(-fee_paid,"来货鉴定")
 	var book := gatehouse_book()
@@ -1234,8 +1290,18 @@ static func appraisal_range(v: Dictionary) -> Vector2i:
 	if int(v.get("expert",0))!=2: return Vector2i.ZERO
 	var seed_value := absi(int(v.get("opinion_seed",0)))
 	var worth := int(v.appraised) if v.has("appraised") else resale_value(v.id,int(v.qty))
-	return Vector2i(maxi(1,floori(worth*(0.62+0.03*(seed_value%9)))),
-			ceili(worth*(1.13+0.035*((seed_value/13)%9))))
+	# Freeze the perk on the receipt, so saved opinions never change with rank.
+	var precision := clampi(int(v.get("appraisal_precision",0)),0,3)*0.01
+	return Vector2i(maxi(1,floori(worth*(0.62+0.03*(seed_value%9)+precision))),
+			ceili(worth*(1.13+0.035*((seed_value/13)%9)-precision)))
+
+
+# A revised offer can close the deal, but cannot compound the original discount.
+# Older saves may already contain a concession without the original reserve.
+static func _parcel_floor(v: Dictionary) -> int:
+	var ask := int(v.offer)
+	var base := maxi(ask,int(v.get("initial_offer",ask))) if v.haggled else ask
+	return clampi(int(v.get("reserve_price",ceili(float(v.limit)*base))),1,ask)
 
 
 static func parcel_bid(price: int) -> String:
@@ -1243,19 +1309,84 @@ static func parcel_bid(price: int) -> String:
 	if v.is_empty() or v.done or int(v.who)==5: return "没有待收的包裹"
 	if price < 1 or price > int(v.offer) or price-appraisal_credit(v,price) > GameState.gold: return "请检查出价和余额"
 	if price == int(v.offer): return visit_action("deal")
-	if v.haggled: return "这是最后的报价"
-	var floor_price := maxi(1,ceili(float(v.limit)*int(v.offer)))
+	var floor_price := _parcel_floor(v)
 	if price >= floor_price: return visit_action("deal",price)
+	if v.get("first",false): return "请重新出价"
 	var before := GameState.to_save_dict()
+	var final_attempt := bool(v.haggled)
+	v.reserve_price = floor_price
 	v.haggled = true
-	var walk_at := ceili(int(v.offer)*float(v.get("patience",0.50))) if v.has("patience") else ceili(floor_price*0.5)
-	if price < walk_at and not v.get("first",false):
+	var threshold := float(v.get("walk_fraction",v.get("patience",.50)))
+	if v.has("walk_fraction"): threshold += (float(v.patience)-.515)*.42
+	var walk_at := ceili(int(v.offer)*threshold) if v.has("patience") else ceili(floor_price*0.5)
+	if final_attempt or price < walk_at:
 		v.done = true
 		v.result = "出价太低，客人收回了包裹"
 		_record_visit(v,0)
 	else:
 		v.offer = mini(int(v.offer),floor_price+ceili((int(v.offer)-floor_price)*float(v.get("concession",0))))
 	return receipt(before,"")
+
+
+# Each buyer has three possible raises. An old save that already raised
+# once must not receive the first (large) step again.
+const RAISES := [20,5,3]
+
+
+static func buyer_round(v: Dictionary) -> int:
+	return clampi(int(v.get("buyer_round",1 if v.get("haggled",false) else 0)),0,RAISES.size())
+
+
+# Resolve both the displayed source and the physical debit with the same rules.
+# Prefer loose warehouse stock and leave the safe box until last.
+static func request_supply(id: String) -> Dictionary:
+	var stock := {"count_available":0,"held":0,"source":"","goods":null,"grid":null}
+	var stores := StashCases.storage_grids(GameState.stash,false)
+	stores.append_array([GameState.backpack,GameState.rig_inv,GameState.safe_box])
+	for grid in stores:
+		for it in grid.items:
+			if not it.searched or it.def_id!=id: continue
+			if it.for_auction or FirstDay.reserved(it):
+				stock.held += it.count
+				continue
+			stock.count_available += it.count
+			if stock.goods!=null: continue
+			stock.goods = it
+			stock.grid = grid
+			stock.source = "仓库"
+			if grid==GameState.backpack: stock.source = "背包"
+			elif grid==GameState.rig_inv: stock.source = "背具"
+			elif grid==GameState.safe_box: stock.source = "随身安全箱"
+			elif grid!=GameState.stash: stock.source = "仓库箱"
+	return stock
+
+
+static func request_stock(id: String) -> int:
+	return int(request_supply(id).count_available)
+
+
+# The minimum hammer price that matches direct sale after rounding up commission.
+static func parity_price(direct: int, rate: int, opening_charge: int) -> int:
+	var retained := 100-rate
+	return ((direct+opening_charge)*100+retained-1)/retained
+
+
+# Read only the frozen receipt. Never sample the merchant again after a sale.
+static func find_result(v: Dictionary) -> Dictionary:
+	if not v.get("accepted",false) or int(v.get("who",-1))==5 or not v.has("resale_at_sale"): return {}
+	var paid := int(v.offer)+int(v.get("expert_fee",0))
+	var worth := int(v.resale_at_sale)
+	var gain := worth-paid
+	var saved := maxi(0,int(v.get("initial_offer",v.offer))-int(v.offer))
+	var big := gain>=300 or (gain>=30 and worth>=paid*2)
+	var stamp := ""
+	if gain>0:
+		if saved>=gain: stamp="压价翻盘"
+		elif int(v.get("qty",1))>1: stamp="一匣双珍"
+		elif big: stamp="慧眼捡漏"
+		elif saved>0: stamp="议价有方"
+		else: stamp="好眼力"
+	return {"paid":paid,"worth":worth,"gain":gain,"saved":saved,"big":big,"stamp":stamp}
 
 
 static func visit_action(action: String, negotiated := -1) -> String:
@@ -1275,13 +1406,23 @@ static func visit_action(action: String, negotiated := -1) -> String:
 		"evidence":
 			var rate := evidence_rate(v)
 			if v.haggled or rate <= 0: return "请先查验物痕，每位来客只能议价一次"
+			v.reserve_price = _parcel_floor(v)
 			v.haggled = true
 			v.offer = maxi(1,roundi(int(v.offer)*(1-rate*0.01)))
 		"haggle":
-			if v.haggled: return "已经议过价"
+			var step := buyer_round(v) if buying else 0
+			if step>=RAISES.size() or (not buying and v.haggled): return "已经议过价"
+			if not buying: v.reserve_price = _parcel_floor(v)
 			v.haggled = true
-			if float(v.limit) <= 0.8 + evidence_rate(v)*0.004:
-				v.offer = maxi(1,roundi(int(v.offer)*(1.2 if buying else 0.8)))
+			if buying: v.buyer_round = step+1
+			# Keep the first roll unchanged. Independent seeded follow-ups
+			# become less likely and reloading cannot reroll a refusal.
+			var agreed := float(v.limit) <= 0.8 + evidence_rate(v)*0.004
+			if step>0:
+				var patience := clampf(float(v.get("patience",.5)),0,1)
+				agreed = _visit_draw("raise%d"%step,int(v.get("number",1))).randf()<patience*(1.0 if step==1 else .5)
+			if agreed:
+				v.offer = maxi(1,roundi(int(v.offer)*((1.0+RAISES[step]*.01) if buying else 0.8)))
 			else:
 				v.done = true
 				v.result = "议价未成 · 客人离开"
@@ -1291,20 +1432,16 @@ static func visit_action(action: String, negotiated := -1) -> String:
 		"deal":
 			var price := int(v.offer)
 			if negotiated >= 0:
-				if buying or v.haggled or negotiated < maxi(1,ceili(price*float(v.limit))) or negotiated > price: return "请重新出价"
+				if buying or negotiated < _parcel_floor(v) or negotiated > price: return "请重新出价"
 				price = negotiated
 			if buying:
-				var goods: ItemInstance
-				var grid: GridInventory
-				for stock in GameState.owned_grids(true,false):
-					for it in stock.items:
-						if it.searched and it.def_id == v.id:
-							goods = it
-							grid = stock
-							break
-					if goods != null: break
+				var supply := request_supply(v.id)
+				var goods: ItemInstance = supply.goods
+				var grid: GridInventory = supply.grid
+				if goods==null and supply.held>0: return "仅剩待拍藏品"
 				if goods == null: return "缺少已鉴定的求购物品"
 				goods_value = resale_value(goods.def_id)
+				v.resale_at_sale = goods_value
 				var cost := goods.cost_for(1)
 				goods.take_units(1)
 				if goods.count==0: grid.remove_by_uid(goods.uid)
@@ -1336,6 +1473,8 @@ static func visit_action(action: String, negotiated := -1) -> String:
 				for entry: Dictionary in contents:
 					counts[entry.id] = int(counts.get(entry.id,0))+int(entry.count)
 				for id: String in counts: goods_value += resale_value(id,counts[id])
+				# The second sale can change demand. Never derive the first quote by halving the total.
+				if int(v.qty)==2: v.first_resale_at_sale = resale_value(v.id)
 				v.new_find = not GameState.discovered_items.has(v.id)
 				v.delivered = []
 				v.resale_at_sale = goods_value

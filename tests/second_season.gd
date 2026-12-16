@@ -60,11 +60,24 @@ func _buy_upgrade(id: String) -> bool:
 	if offer.is_empty() or offer.locked or wallet<int(offer.price)+GameState.get_insure_all_cost()+ceili(float(offer.price)*0.12)+_reserve_cash():
 		shop.free()
 		return false
+	var before := {}
+	for source in [GameState.backpack,GameState.stash]:
+		for it in source.items: before[it.uid] = true
 	shop._selection=id
 	shop._transact()
+	verify(GameState.equip_slots[slot]==old,"purchase preserves loadout")
+	for source in [GameState.backpack,GameState.stash]:
+		for it in source.items:
+			if it.def_id!=id or before.has(it.uid): continue
+			var grid := TarkovGridView.new()
+			grid.stash_access=true
+			grid.bind_inventory(source,GameState.stash if source==GameState.backpack else GameState.backpack,18)
+			grid.equip_instance(it,slot)
+			grid.free()
+			break
 	shop.free()
 	var bought: ItemInstance = GameState.equip_slots[slot]
-	verify(bought!=null and bought.def_id==id,"merchant equipped "+id)
+	verify(bought!=null and bought.def_id==id,"player equipped "+id)
 	if stopping: return false
 	_book("gear",-int(offer.price))
 	# Keep the previous owned piece, not its resale estimate.

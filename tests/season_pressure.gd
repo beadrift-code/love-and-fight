@@ -528,7 +528,7 @@ func _sortie(day: int) -> void:
 		daily.market.progress=EstateBusiness.freight_progress()
 		daily.market.stock_cost=_inventory(GameState.to_save_dict()).basis
 		daily.market.pending_fees=int(GameState.business.get("fees",0))
-		if day==bill_day: daily.accounts=GameState.business.get("accounts",{}).duplicate(true)
+	if day==bill_day: daily.accounts=GameState.business.get("accounts",{}).duplicate(true)
 	daily.credit=EstateBusiness.freight_credit()
 	daily.reserve=wallet
 	var route := "crypt" if day%5==0 and GameState.departure_quote("crypt").ok else "shallow"

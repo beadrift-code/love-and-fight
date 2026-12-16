@@ -177,6 +177,10 @@ static func draw_icon(canvas: Control, tex: Texture2D, box: Rect2, rotated := fa
 		canvas.draw_texture_rect(tex,Rect2((box.get_center()-size/2).round(),size),false,tint)
 
 
+const GALLERY := preload("res://scripts/data/gallery_regions.json")
+const THUMBNAILS := preload("res://assets/sprites/items/gallery/thumbs.png")
+const PLATES := "res://assets/sprites/items/gallery/"
+
 static var _icons: Dictionary = {}
 static var _previews: Dictionary = {}
 static var _equipment_previews: Dictionary = {}
@@ -210,7 +214,52 @@ static func furniture_preview(id: String) -> Texture2D:
 	return _furniture[id]
 
 
+# Only rotate the thumbnail inside the already allocated footprint. A narrow
+# upright grid cell can contain a horizontal source painting, or vice versa.
+static func weapon_pose(source: Vector2, space: Vector2, rotated: bool) -> Vector2:
+	# The cell dimensions already include the player's rotation. Derive a
+	# single final angle from the source orientation and the destination.
+	var turn := PI*.5 if rotated else 0.0
+	var long_side := maxf(source.x,source.y)
+	var short_side := minf(source.x,source.y)
+	if long_side >= short_side*1.45:
+		if minf(space.x,space.y) >= maxf(space.x,space.y)*.87:
+			turn = -PI*.25 if source.x>source.y else PI*.25
+		elif (source.x>source.y) == (space.x>space.y):
+			turn = 0.0
+		else:
+			turn = -PI*.5 if source.x>source.y else PI*.5
+	var span := Vector2(absf(cos(turn)),absf(sin(turn)))*source.x
+	span += Vector2(absf(sin(turn)),absf(cos(turn)))*source.y
+	return Vector2(turn,minf(space.x/span.x,space.y/span.y))
+
+
+static func weapon_thumbnail(canvas: Control, texture: Texture2D, box: Rect2, rotated := false, tint := Color(1.15,1.13,1.10)) -> void:
+	if texture==null or box.size.x<=0 or box.size.y<=0: return
+	var dims := texture.get_size()
+	var pose := weapon_pose(dims,box.size,rotated)
+	var span := dims*pose.y
+	var dst := Rect2(-span*.5,span)
+	canvas.draw_set_transform(box.get_center()+Vector2.DOWN,pose.x)
+	canvas.draw_texture_rect(texture,dst,false,Color("#060710d4"))
+	canvas.draw_set_transform(box.get_center(),pose.x)
+	canvas.draw_texture_rect(texture,dst,false,tint)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+# The small plate is inked separately at the physical resolution of a
+# 1080p slot. Do not quantize its size a second time as a 2x legacy sprite.
+static func equipment_picture(id: String, space: Vector2) -> Texture2D:
+	if GALLERY.data.has(id):
+		var long_item := id.begins_with("wpn_") or id.begins_with("pick_")
+		if maxf(space.x,space.y) <= (62 if long_item else 44): return item_icon(id)
+	return item_preview(id)
+
+
 static func draw_item(canvas: Control, id: String, box: Rect2, rotated := false, tint := Color.WHITE) -> void:
+	if GALLERY.data.has(id):
+		draw_icon(canvas,equipment_picture(id,box.size),box,rotated,tint)
+		return
 	if ItemDB.get_item(id).get("cat") == "loot":
 		draw_icon(canvas, item_icon(id), box, rotated, tint, 2.0, true)
 		return
@@ -233,13 +282,21 @@ static func item_preview(id: String) -> Texture2D:
 	var limit := 32 if collectible else 256
 	if not cache.has(id):
 		if cache.size() >= limit: cache.erase(cache.keys()[0])
-		var path := "res://assets/sprites/items/inspection/%s.png" % id
+		var path := (PLATES if GALLERY.data.has(id) else "res://assets/sprites/items/inspection/") + id + ".png"
 		cache[id] = load(path) if ResourceLoader.exists(path) else item_icon(id)
 	return cache[id]
 
 
 static func item_icon(id: String) -> Texture2D:
 	if not _icons.has(id):
+		if GALLERY.data.has(id):
+			var r: Array = GALLERY.data[id]
+			var icon := AtlasTexture.new()
+			icon.atlas = THUMBNAILS
+			icon.region = Rect2(r[0],r[1],r[2],r[3])
+			icon.filter_clip = true
+			_icons[id] = icon
+			return icon
 		var path: String = ItemDB.get_item(id).get("icon","")
 		_icons[id] = load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
 	return _icons[id]
@@ -254,13 +311,14 @@ static func style_item_menu(popup: PopupMenu, fill: Color, seam: Color, brass: C
 	popup.add_theme_color_override("font_color",PAPER)
 
 
-static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable, transfer := Callable(), at_home := false, anchor_to_slot := false, local_anchor := Vector2.INF, inspect := Callable()) -> void:
+static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory, primary_label: String, primary: Callable, transfer := Callable(), at_home := false, anchor_to_slot := false, local_anchor := Vector2.INF, inspect := Callable(), quick := Callable()) -> void:
 	var menu := PopupMenu.new()
 	style_item_menu(menu,Color("#191b28"),Color("#454758"),Color("#9d7955"))
 	owner.add_child(menu)
 	var loose := GearCraft.PARTS.has(item.def_id)
 	if inspect.is_valid(): menu.add_item("查看武器插槽",3)
 	menu.add_item(primary_label,0)
+	if quick.is_valid(): menu.add_item("快速转移",4)
 	if not loose and not item.sockets.is_empty():
 		if transfer.is_valid(): menu.add_item("移装到另一把武器…",2)
 		menu.add_item("拆下全部配件",1)
@@ -268,6 +326,7 @@ static func weapon_menu(owner: Control, item: ItemInstance, dest: GridInventory,
 		if id == 0: primary.call()
 		elif id == 2: transfer.call()
 		elif id == 3: inspect.call()
+		elif id == 4: quick.call()
 		elif id == 1:
 			var result := GameState.strip_parts(item,dest,"",at_home)
 			owner.tooltip_text = result.msg
@@ -289,6 +348,70 @@ static func _restore_menu_focus(owner: Control) -> void:
 	if not is_instance_valid(owner) or not owner.is_visible_in_tree(): return
 	var focus := owner.get_viewport().gui_get_focus_owner()
 	if focus == null or focus == owner: owner.grab_focus()
+
+
+# Style C. One logical pixel is three physical pixels at 1080p.
+const SLATE := Color("#161821")
+const RECESS_C := Color("#12141b")
+const INLAY := Color("#20232e")
+const HAIRLINE := Color("#2d303c")
+const GILT := Color("#a99776")
+const HEADING := Color("#e8d6b3")
+const SECONDARY := Color("#8f93a2")
+
+
+static func engrave(label_: Label, pixels := 12) -> void:
+	menu_caption(label_,pixels)
+	label_.add_theme_color_override("font_shadow_color", Color("#090a0f"))
+	label_.add_theme_constant_override("shadow_offset_x",0)
+	label_.add_theme_constant_override("shadow_offset_y",1)
+
+
+# Matching flexible wings keep the caption on the centre line. A long
+# translation can borrow space from the empty wing before the row grows.
+static func ledger_title(parent: Control, mark: String, caption: String) -> HBoxContainer:
+	var balance := Control.new()
+	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	balance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(balance)
+	var title := heading(parent,mark,caption,HEADING)
+	title.get_parent().custom_minimum_size.y = 20
+	engrave(title)
+	var actions := row(parent,3)
+	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	return actions
+
+
+static func ledger_key(button: Button, selected := false) -> void:
+	var role := "brass" if selected else "steel"
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for state in ["normal","hover","pressed","disabled","focus","hover_pressed"]:
+		var mode := "pressed" if state=="hover_pressed" else str(state)
+		button.add_theme_stylebox_override(state,Chrome.face(role,mode,4,2))
+	button.add_theme_color_override("font_color",HEADING if selected else PAPER)
+
+
+static func step_frame(canvas: Control, area: Rect2, ink := GILT) -> void:
+	canvas.draw_rect(area.grow(-.5),ink,false,1)
+	for dx in [-1,1]:
+		for dy in [-1,1]:
+			var corner := Vector2(area.position.x if dx>0 else area.end.x-1,area.position.y if dy>0 else area.end.y-1)
+			for p in [Vector2(1,5),Vector2(2,5),Vector2(3,5),Vector2(3,4),Vector2(3,3),Vector2(4,3),Vector2(5,3),Vector2(5,2),Vector2(5,1)]:
+				canvas.draw_rect(Rect2(corner+p*Vector2(dx,dy),Vector2.ONE),ink)
+
+
+static func inlaid_slot(canvas: Control, box: Rect2, item: ItemInstance = null, secure := false) -> void:
+	var line := GILT.darkened(.32) if secure else HAIRLINE.lightened(.08)
+	var fill := RECESS_C if secure else Color("#1a1b22")
+	if item != null and item.searched:
+		var grade := item.display_grade()
+		var tone: Color = ItemDB.get_rarity_info(grade).color
+		line = tone.darkened(.12) if grade>1 else Color("#616575")
+		fill = INLAY.lerp(tone,.13 if grade>1 else .025)
+	canvas.draw_rect(box,line)
+	canvas.draw_rect(box.grow(-1),fill)
+	canvas.draw_rect(Rect2(box.position+Vector2.ONE,Vector2(box.size.x-2,1)),Color("#00000044"))
 
 
 static func item_slot(canvas: Control, rect: Rect2, item: ItemInstance) -> void:
@@ -417,3 +540,18 @@ static func focus_brackets(canvas: Control, box: Rect2, color := GOLD) -> void:
 			var origin := box.position + Vector2(x,y) * box.size
 			canvas.draw_rect(Rect2(origin-Vector2(7*x,2*y),Vector2(7,2)),color)
 			canvas.draw_rect(Rect2(origin-Vector2(2*x,7*y),Vector2(2,7)),color)
+
+
+static func metal_slider(slider: HSlider) -> void:
+	var track := flat(WELL,LINE,2,3)
+	slider.add_theme_stylebox_override("slider",track)
+	slider.add_theme_stylebox_override("grabber_area",flat(Color("#686e7d"),SILVER,2,3))
+	slider.add_theme_stylebox_override("grabber_area_highlight",flat(Color("#b89566"),GOLD,2,3))
+	for key in ["grabber","grabber_highlight"]:
+		var cap := Image.create_empty(9,14,false,Image.FORMAT_RGBA8)
+		cap.fill_rect(Rect2i(1,0,7,14),INK)
+		cap.fill_rect(Rect2i(0,1,9,12),INK)
+		cap.fill_rect(Rect2i(2,1,5,11),GOLD if key=="grabber_highlight" else Color("#b5946c"))
+		cap.fill_rect(Rect2i(3,3,1,6),PAPER)
+		cap.fill_rect(Rect2i(2,11,5,2),Color("#73553f"))
+		slider.add_theme_icon_override(key,ImageTexture.create_from_image(cap))

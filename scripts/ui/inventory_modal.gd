@@ -1,10 +1,11 @@
 class_name InventoryModal
 extends CanvasLayer
 
+const Trim := preload("res://scripts/ui/ledger_trim.gd")
 const GearUI := preload("res://scripts/ui/gear_ui.gd")
 
 const SALE := preload("res://scripts/ui/sale_confirmation.gd")
-## Pack at the left, equipped hunter at the right. At home the stash opens beside the pack.
+## Personal inventory docks the inspection card. Warehouse and raid views keep their own layout.
 
 signal closed
 signal loadout_requested
@@ -36,7 +37,21 @@ var _safe_label: Label
 var _kc_view: LootContentsView
 var _stash_view: LootContentsView
 var _slot_widgets: Dictionary = {}
+const Inspection := preload("res://scripts/ui/wardrobe_inspect.gd")
 var _doll: CharacterRig
+var _inspect: Inspection
+var _personal := false
+var _nav: Control
+var _tabs: Array[Button] = []
+var _balance: Label
+var _contents: VBoxContainer
+var _kit: VBoxContainer
+var _pouches: HBoxContainer
+var _cargo: VBoxContainer
+var _load: VBoxContainer
+var _manual: PanelContainer
+var _pending_item: ItemInstance
+var _dwell := 0.0
 var _cases: StashCasesPanel
 var _pointer: InventoryPointer
 var _transfer: WeaponTransferPanel
@@ -68,6 +83,8 @@ var _notice_left := 0.0
 var _last_grid: LootContentsView
 var _transfer_origin: Control
 var _help_text: Label
+var _keys: Label
+var _active_rail: Control
 const HOME_CONTROLS := "左键取放　R 旋转　右键穿戴 / 使用\nShift 快移　Alt＋右键拆分\n中键 / F2 检视　Ctrl 查看插槽"
 const CONTROLS := "左键取放　R 旋转　右键穿戴 / 使用\nShift 快移　Alt＋右键拆分　X 丢弃\n中键 / F2 检视　Ctrl 查看插槽"
 
@@ -90,6 +107,7 @@ func _ready() -> void:
 	_equipment = GearUI.panel()
 	_root.add_child(_equipment)
 	_build_equipment()
+	_build_dossier()
 	_cases = StashCasesPanel.new()
 	_root.add_child(_cases)
 	_cases.closed.connect(_return_from_cases)
@@ -107,6 +125,194 @@ func _ready() -> void:
 			_restore_focus.call_deferred(_transfer_origin)
 			_transfer_origin = null)
 	get_viewport().size_changed.connect(_position_panels)
+
+
+func _chrome(panel: PanelContainer) -> void:
+	panel.add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.SLATE,Color("#4e5362"),7,6))
+	panel.draw.connect(func():
+		var frame := Rect2(Vector2.ZERO,panel.size)
+		Trim.header(panel)
+		var active := panel==_active_rail
+		InventorySkin.step_frame(panel,frame.grow(-2),InventorySkin.GILT.darkened(.18) if active else Color("#454755"))
+		if active: InventorySkin.corners(panel,frame.grow(-2),InventorySkin.GILT))
+
+
+func _build_dossier() -> void:
+	_inspect = Inspection.new()
+	_root.add_child(_inspect)
+	_inspect.act.connect(_inspect_action)
+	_inspect.hide()
+	for panel: PanelContainer in [_pack,_equipment,_stash_box,_inspect]: _chrome(panel)
+	_nav=Control.new()
+	_root.add_child(_nav)
+	_nav.size=Vector2(640,28)
+	_nav.position=Vector2.ZERO
+	_nav.draw.connect(func():
+		_nav.draw_rect(Rect2(0,0,640,27),Color("#14171df5"))
+		_nav.draw_rect(Rect2(0,26,640,1),Color("#827459"))
+		Trim.wings(_nav,Vector2(320,13),72 if Loc.is_english() else 33,68))
+	var row:=InventorySkin.row(_nav,4)
+	row.position=Vector2(7,3)
+	for caption in ["人物","仓库"]:
+		var words: String = "Gear" if caption=="人物" and Loc.is_english() else caption
+		var tab:=GearUI.action(row,words,_switch_bank.bind(caption=="人物"))
+		tab.custom_minimum_size=Vector2(58,20)
+		_tabs.append(tab)
+	var brand:=InventorySkin.label(_nav,"鸦 巢",InventorySkin.HEADING)
+	InventorySkin.engrave(brand,18 if not Loc.is_english() else 16)
+	brand.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	brand.position=Vector2(228,2)
+	brand.size=Vector2(184,21)
+	_balance=InventorySkin.label(_nav,"",InventorySkin.GOLD)
+	_balance.position=Vector2(447,5)
+	_balance.size=Vector2(182,16)
+	_balance.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	InventorySkin.menu_caption(_balance,11)
+	_nav.hide()
+	_manual = PanelContainer.new()
+	_manual.add_theme_stylebox_override("panel",InventorySkin.flat(InventorySkin.RECESS_C,InventorySkin.GILT,8,7))
+	_root.add_child(_manual)
+	_help_text.reparent(_manual,false)
+	_manual.z_index = 3
+	_manual.hide()
+
+
+func _group(parent: Control, gold := false) -> VBoxContainer:
+	var group := InventorySkin.column(parent,2)
+	group.alignment = BoxContainer.ALIGNMENT_CENTER
+	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	group.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	group.draw.connect(func():
+		if not _personal: return
+		var area := Rect2(Vector2.ZERO,group.size)
+		group.draw_rect(area,Color("#1a1b22"))
+		if gold: InventorySkin.step_frame(group,area)
+		else: group.draw_rect(area.grow(-.5),InventorySkin.HAIRLINE.lightened(.06),false,1))
+	return group
+
+
+func _layout_pockets() -> void:
+	# Keep each actual grid and its drag, focus and shortcut bindings alive.
+	if _personal and _kit.get_parent()!=_contents:
+		_kit.reparent(_contents,false)
+		_contents.move_child(_kit,_cargo.get_index())
+		_load.reparent(_equipment_overview,false)
+		_contents.move_child(_keys,-1)
+	elif not _personal and _kit.get_parent()==_contents:
+		_kit.reparent(_pouches,false)
+		_pouches.move_child(_kit,0)
+		_load.reparent(_contents,false)
+		_contents.move_child(_load,_pouches.get_index()+2)
+	_manual.visible = _help.button_pressed
+	_bonus.visible = not _personal
+	_style.get_parent().get_parent().visible = not _personal or _style.visible
+	_cargo.get_child(0).visible = _personal
+	for view: LootContentsView in [_bp_view,_rig_view,_sb_view,_kc_view]:
+		view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		view.inlaid = show_stash and not _gift
+		view.get_parent().queue_redraw()
+		view.queue_redraw()
+	for slot: EquipmentSlot in _slot_widgets.values():
+		slot.inlaid = show_stash and not _gift
+		if slot.key in ["helmet","armor","legs","primary","secondary","pickaxe"]:
+			slot.custom_minimum_size = Vector2(37,34) if _personal else Vector2(32,32)
+		slot.queue_redraw()
+
+
+func _switch_bank(personal: bool) -> void:
+	if not show_stash or _gift or _transfer.visible or _cases.visible or not TarkovGridView.drag_state.is_empty(): return
+	if _page_weapon!=null: _close_weapon_page()
+	_personal=personal
+	_pointer.dismiss()
+	refresh_ui()
+	_restore_focus(_bp_view)
+	AudioManager.play_sfx("sfx_page",-10)
+
+
+func _sync_view() -> void:
+	_layout_pockets()
+	_nav.visible=show_stash and not _gift and not _cases.visible
+	_stash_box.visible=show_stash and not _gift and not _personal
+	if not _personal: _inspect.present(null,null)
+	_inspect.visible=_personal
+	_pointer.docked=_personal
+	_balance.text=GameState.format_money(GameState.gold)
+	GearUI.style_tab(_tabs[0],_personal)
+	GearUI.style_tab(_tabs[1],not _personal)
+	preload("res://scripts/ui/style_c.gd").nav(_tabs[0],_personal)
+	preload("res://scripts/ui/style_c.gd").nav(_tabs[1],not _personal)
+	if _personal: _select_plate()
+	_link_columns()
+
+
+func _link_columns() -> void:
+	# The stash and inspect plate share the middle. Never wrap left from
+	# the backpack to the far-right equipment rail.
+	_bp_view.focus_neighbor_left=NodePath()
+	if _page_weapon!=null and not _socket_widgets.is_empty():
+		_bp_view.focus_neighbor_right=_bp_view.get_path_to(_socket_widgets[0])
+		for socket in _socket_widgets:
+			socket.focus_neighbor_left=socket.get_path_to(_bp_view)
+		return
+	var target: Control = _stash_view if show_stash and not _personal else _slot_widgets.primary
+	if _personal and _inspect._details.visible: target=_inspect._details
+	_bp_view.focus_neighbor_right=_bp_view.get_path_to(target)
+	_inspect._details.focus_neighbor_left=_inspect._details.get_path_to(_bp_view)
+	_inspect._action.focus_neighbor_right=_inspect._action.get_path_to(_slot_widgets.primary)
+
+
+func _select_plate(delta := 0.0) -> void:
+	if not TarkovGridView.drag_state.is_empty(): return
+	if _page_weapon != null and is_instance_valid(_page_anchor):
+		# While sockets replace the equipment rail, keep the host in view.
+		var part := _pointer._tip_item
+		if _pointer._tip_source is LootContentsView and part != null and part.searched and GearCraft.PARTS.has(part.def_id):
+			_inspect.present(part,_pointer._tip_source,true)
+		else:
+			_inspect.present(_page_weapon,_page_anchor,true)
+		return
+	var origin:=_pointer._tip_source
+	var hovered:=_pointer._tip_item
+	# Avoid changing the action under the cursor when crossing adjacent items.
+	if hovered != _pending_item:
+		_pending_item = hovered
+		_dwell = 0.0
+	_dwell += delta
+	if _inspect.valid() and not _inspect._mounted and _dwell < .095 and not UiFeedback.navigating and UiFeedback.active_pad < 0:
+		return
+	if is_instance_valid(origin) and hovered!=null and origin.is_visible_in_tree() and not origin is WeaponSocketSlot:
+		_inspect.present(hovered,origin)
+		if _inspect.valid(): return
+	if _inspect.valid() and _inspect.source.is_visible_in_tree():
+		_inspect.present(_inspect.item,_inspect.source)
+		return
+	for key in ["armor","primary","helmet","legs","bag","rig","secondary","acc1","acc2","acc3","pickaxe"]:
+		var slot: EquipmentSlot=_slot_widgets[key]
+		if slot.item!=null and slot.is_visible_in_tree():
+			_inspect.present(slot.item,slot)
+			return
+	for grid: LootContentsView in [_bp_view,_rig_view,_sb_view,_kc_view]:
+		if grid.inventory!=null and not grid.inventory.items.is_empty():
+			_inspect.present(grid.inventory.items[0],grid)
+			return
+	_inspect.present(null,null)
+
+
+func _inspect_action(item: ItemInstance, origin: Control, socket: bool) -> void:
+	if socket:
+		_open_weapon_page(item,origin)
+	elif origin is EquipmentSlot:
+		_unequip_slot(origin.key)
+	elif origin is LootContentsView:
+		var slot:=GameState.slot_for_item_def(item.def_id)
+		if origin._reserved_at_home(item): return
+		origin.select_item(item)
+		if slot.is_empty(): _open_item_actions(item,origin)
+		else: origin.equip_instance(item,slot)
+
+
+func open_personal() -> void:
+	open_modal(true,FirstDay.stage()!="rescue")
 
 
 func _grid(parent: Control, name_: String) -> LootContentsView:
@@ -127,35 +333,44 @@ func _grid(parent: Control, name_: String) -> LootContentsView:
 
 func _build_pack() -> void:
 	_pack.custom_minimum_size.x = 216
-	var content := InventorySkin.column(_pack,4)
+	var content := InventorySkin.column(_pack,3)
+	_contents = content
 	var head := InventorySkin.row(content)
-	GearUI.title(head,"bag","随身背包")
-	_bp_dims = InventorySkin.label(head,"",InventorySkin.MUTED)
+	var tools := InventorySkin.ledger_title(head,"bag","随身背包")
+	_bp_dims = InventorySkin.label(tools,"",InventorySkin.MUTED)
 	var hint := InventorySkin.label(content,CONTROLS,InventorySkin.SILVER)
 	_help_text = hint
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = 196
-	_help = GearUI.disclosure(head,"?",hint,"背包操作 · F1")
-	_help.toggled.connect(func(_on: bool): _position_panels.call_deferred())
+	_help = GearUI.disclosure(tools,"?",hint,"背包操作 · F1")
+	InventorySkin.ledger_key(_help)
+	_help.toggled.connect(func(on: bool):
+		_manual.visible = on
+		_position_panels.call_deferred())
 	GearUI.rule(content)
-	_bp_view = _grid(content, "随身背包")
-	GearUI.spring(content,true)
-	var lower := InventorySkin.row(content,4)
-	var kit := InventorySkin.column(lower,2)
-	InventorySkin.heading(kit,"rig","装备袋",InventorySkin.SILVER)
-	_rig_view = _grid(kit, "装备袋")
-	GearUI.spring(lower)
-	var vault := InventorySkin.column(lower,2)
-	var safe := InventorySkin.heading(vault,"safe","安全箱",InventorySkin.SAFE)
+	_cargo = _group(content)
+	var label := InventorySkin.label(_cargo,"背包",InventorySkin.HEADING)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bp_view = _grid(_cargo,"随身背包")
+	_light_title(_bp_view,label)
+	_pouches = InventorySkin.row(content,4)
+	_pouches.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_kit = _group(_pouches)
+	var kit_title := InventorySkin.heading(_kit,"rig","装备袋",InventorySkin.HEADING)
+	kit_title.get_parent().alignment = BoxContainer.ALIGNMENT_CENTER
+	_rig_view = _grid(_kit, "装备袋")
+	_light_title(_rig_view,kit_title)
+	var vault := _group(_pouches,true)
+	var safe := InventorySkin.heading(vault,"safe","安全箱",InventorySkin.HEADING)
 	_safe_label = safe
 	safe.clip_text = true
 	safe.custom_minimum_size.x = 30
 	safe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	safe.mouse_filter = Control.MOUSE_FILTER_PASS
-	safe.tooltip_text = "阵亡时保留箱内物品"
+	safe.tooltip_text = "阵亡保留 · 图鉴 180 件加一行，露娜同行加一列"
 	_sb_view = _grid(vault, "安全箱")
-	GearUI.spring(lower)
-	var keys_col := InventorySkin.column(lower,2)
+	_light_title(_sb_view,safe)
+	var keys_col := _group(_pouches)
 	var kc_lbl := InventorySkin.heading(keys_col,"safe","Keys" if Loc.is_english() else "钥匙串",InventorySkin.GOLD)
 	kc_lbl.clip_text = true
 	kc_lbl.custom_minimum_size.x = 30
@@ -164,7 +379,13 @@ func _build_pack() -> void:
 	kc_lbl.tooltip_text = "阵亡永久保留 · 仅限收纳钥匙、门禁卡与开锁器具\n鸦羽声望 2/3 阶自动扩容至 6/9 格"
 	_kc_view = _grid(keys_col, "钥匙串")
 	GearUI.rule(content)
-	var weight := InventorySkin.row(content)
+	for view: LootContentsView in [_rig_view,_sb_view,_kc_view]:
+		view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for caption: Label in [kc_lbl,safe]:
+		caption.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		caption.custom_minimum_size.x = 36 if Loc.is_english() else 30
+	_load = InventorySkin.column(content,2)
+	var weight := InventorySkin.row(_load)
 	InventorySkin.picture(weight,InventorySkin.symbol("scale"),Vector2(12,12),"随身负重")
 	_weight_lbl = InventorySkin.label(weight,"")
 	_weight_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -173,27 +394,35 @@ func _build_pack() -> void:
 	_weight_bar.custom_minimum_size.y = 3
 	_weight_bar.show_percentage = false
 	_weight_bar.add_theme_stylebox_override("background",InventorySkin.flat(InventorySkin.INK,InventorySkin.INK,0,0))
-	content.add_child(_weight_bar)
+	_load.add_child(_weight_bar)
 	var foot := InventorySkin.row(content,3)
 	_info_lbl = InventorySkin.label(foot,"",InventorySkin.MUTED)
 	_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_info_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_info_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	_info_lbl.tooltip_text = HOME_CONTROLS if show_stash else CONTROLS
+	_info_lbl.tooltip_text = _pack_help()
 	_worth_box = InventorySkin.money_box(foot, 0)
-	content.move_child(hint,-1)
+	_keys = InventorySkin.label(content,"",InventorySkin.SILVER)
+	_keys.name = "ActionStrip"
+	_keys.add_theme_font_size_override("font_size",10)
+	_keys.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_keys.add_theme_stylebox_override("normal",InventorySkin.flat(InventorySkin.RECESS_C,Color("#393b47"),3,2))
 
 
 func _build_stash() -> void:
 	_stash_box.custom_minimum_size.x = 216
 	var content := InventorySkin.column(_stash_box,4)
 	var head := InventorySkin.row(content)
-	GearUI.title(head,"stash","庄园仓库")
-	_stash_dims = InventorySkin.label(head,"",InventorySkin.MUTED)
+	var tools := InventorySkin.ledger_title(head,"stash","庄园仓库")
+	_stash_dims = InventorySkin.label(tools,"",InventorySkin.MUTED)
 	GearUI.rule(content)
 	var toolbar := InventorySkin.row(content, 3)
 	var category := OptionButton.new()
-	category.fit_to_longest_item = true
+	category.fit_to_longest_item = false
+	category.clip_text = true
+	category.custom_minimum_size.x = 62
+	category.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	category.add_theme_font_override("font", InventorySkin.FONT)
 	category.add_theme_font_size_override("font_size", 9)
 	GearUI.style_key(category)
@@ -210,9 +439,13 @@ func _build_stash() -> void:
 	_stash_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_stash_scroll)
 	_stash_view = _grid(_stash_scroll, "庄园仓库")
+	_light_title(_stash_view,head.get_child(1))
 	_stash_view.case_open_requested.connect(_open_cases)
 	var management := InventorySkin.row(content, 3)
 	_expand_button = GearUI.action(management, "", _expand_stash)
+	_expand_button.clip_text = true
+	_expand_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_expand_button.custom_minimum_size.x = 58
 	_expand_warning = InventorySkin.label(content,"",InventorySkin.DANGER)
 	_expand_warning.hide()
 	GearUI.action(management, "补给", func(): close_modal(); restock_requested.emit())
@@ -222,6 +455,7 @@ func _build_stash() -> void:
 	_insure_btn = GearUI.action(actions,"投保",_on_insure_all)
 	_insure_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sell_btn = GearUI.action(actions,"售背包散货",_on_sell_loot)
+	_sell_btn.clip_text = true
 	_sell_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_parcels_btn = GearUI.action(content, "", _collect_parcels)
@@ -232,6 +466,9 @@ func _open_cases(item: ItemInstance = null) -> void:
 	_pack.hide()
 	_equipment.hide()
 	_stash_box.hide()
+	_nav.hide()
+	_manual.hide()
+	_inspect.hide()
 	_pointer.dismiss()
 	_cases.open_panel(item)
 
@@ -278,19 +515,27 @@ func _slot(parent: Control, key: String, title: String) -> void:
 	if key in ["primary","secondary"]:
 		slot.open_weapon_page = func(weapon: ItemInstance): _open_weapon_page(weapon,slot)
 		slot.tooltip_text = "按住 Ctrl 查看插槽"
+	if key in ["helmet","armor","legs","primary","secondary","pickaxe"]:
+		var caption := InventorySkin.label(parent,title,Color("#dbc89f"))
+		caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		caption.clip_text=true
+		caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		caption.custom_minimum_size.x=32
+		slot.custom_minimum_size=Vector2(32,32)
+		slot.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	parent.add_child(slot)
 	_slot_widgets[key] = slot
 
 
 func _build_equipment() -> void:
 	_equipment.custom_minimum_size.x = 176
-	var content := InventorySkin.column(_equipment,4)
+	var content := InventorySkin.column(_equipment,3)
 	_equipment_overview = content
 	_weapon_page = InventorySkin.column(_equipment,5)
 	_weapon_page.hide()
 	var top := InventorySkin.row(content)
-	GearUI.title(top,"armor","装备")
-	GearUI.close_button(top,close_modal,"关闭装备 · Tab / I / Esc")
+	var tools := InventorySkin.ledger_title(top,"armor","装备")
+	InventorySkin.ledger_key(GearUI.close_button(tools,close_modal,"关闭装备 · Tab / I / Esc"))
 	GearUI.rule(content)
 	var body := InventorySkin.row(content,4)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -299,19 +544,18 @@ func _build_equipment() -> void:
 	_slot(armor,"helmet","头盔")
 	_slot(armor,"armor","胸甲")
 	_slot(armor,"legs","护腿")
-	var niche := TextureRect.new()
-	niche.texture = preload("res://assets/sprites/ui/ui_hunter_niche.png")
+	var niche := Control.new()
+	niche.draw.connect(Trim.alcove.bind(niche))
 	niche.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	niche.clip_contents = true
 	niche.custom_minimum_size.x = 88
 	niche.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	niche.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	niche.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	body.add_child(niche)
 	_doll = CharacterRig.new()
 	niche.add_child(_doll)
 	_doll.z_index = 1
-	niche.resized.connect(func(): _doll.position = (niche.size/2).floor() + Vector2(-3,32))
+	_doll.scale = Vector2(1.12, 1.12)
+	niche.resized.connect(func(): _doll.position = (niche.size/2).floor() + Vector2(-4, 38))
 	var arms := InventorySkin.column(body,2)
 	arms.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_slot(arms,"primary","主手")
@@ -372,6 +616,7 @@ func _refresh_style(status: PackedStringArray) -> void:
 	_bonus.text = "移速 %+d%%   负重 %.1fkg" % [speed,GameState.get_max_carry_kg()]
 	if profile.cut!="": status.append(ArmorBagsCatalog.CUT_NOTES[profile.cut])
 	if profile.count>=2: status.append("%s ×%d · %s" % [ArmorBagsCatalog.TRAITS[profile.crest],profile.count,ArmorBagsCatalog.RESONANCE])
+	if _personal: status.append(_bonus.text)
 	_style.tooltip_text = "\n".join(status)
 	_style.mouse_filter = Control.MOUSE_FILTER_PASS
 	_style.accessibility_name = _style.tooltip_text
@@ -385,6 +630,7 @@ func open_gift() -> void:
 	for part in GameState.backpack.items:
 		if part.def_id != "mod_brass_shroud": continue
 		_gift = true
+		_sync_view()
 		_pointer.guided_fitting = true
 		_bp_view.quick_transfer_override = _gift_transfer
 		_bp_view.select_item(part)
@@ -407,8 +653,8 @@ func _end_gift() -> void:
 	_pointer.guided_fitting = false
 	_bp_view.quick_transfer_override = Callable()
 	_bp_view.focus_neighbor_right = _bp_view.get_path_to(_stash_view)
-	_stash_box.visible = show_stash
-	_shade.color.a = .56
+	_sync_view()
+	_shade.color.a = .94
 	_notice_left = 0
 	_restore_hint()
 
@@ -435,6 +681,7 @@ func _open_weapon_page(weapon: ItemInstance, anchor: Control) -> void:
 	InventorySkin.menu_caption(title)
 	title.tooltip_text = title.text
 	title.mouse_filter = Control.MOUSE_FILTER_PASS
+	GearUI.close_button(header,_close_weapon_page,"关闭 · Esc")
 	var display := Control.new()
 	display.custom_minimum_size = Vector2(138,73)
 	display.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -476,6 +723,7 @@ func _open_weapon_page(weapon: ItemInstance, anchor: Control) -> void:
 	_weapon_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_refresh_weapon_page()
 	_weapon_page.show()
+	_link_columns()
 	_refresh_guide()
 	_position_panels.call_deferred()
 	if UiFeedback.navigating: _socket_widgets[0].grab_focus()
@@ -523,6 +771,7 @@ func _close_weapon_page() -> void:
 	_weapon_page.hide()
 	_refresh_guide()
 	_equipment_overview.show()
+	_link_columns()
 	TarkovGridView.cancel_drag_restore()
 	_pointer.dismiss()
 	_position_panels.call_deferred()
@@ -531,16 +780,36 @@ func _close_weapon_page() -> void:
 
 
 func _position_panels() -> void:
-	if not visible: return
+	if not visible or _cases.visible: return
 	# The same rail is used for both equipment views. Keep the gap free for comparison.
 	var screen := get_viewport().get_visible_rect().size
 	var left := _pack.get_combined_minimum_size()
 	var center := _stash_box.get_combined_minimum_size()
 	var right := _equipment.get_combined_minimum_size()
-	var height := maxf(296,maxf(left.y,right.y))
+	var height := maxf(318,maxf(left.y,right.y))
+	if _personal:
+		var width:=maxf(202,right.x)
+		var pack_width:=maxf(216,left.x)
+		var top:=maxf(2,minf(32,screen.y-height-5))
+		height=screen.y-top-5
+		_nav.visible=top>=27
+		_equipment.position=Vector2(screen.x-width-6,top)
+		_equipment.size=Vector2(width,height)
+		_pack.position=Vector2(6,top)
+		_pack.size=Vector2(pack_width,height)
+		_inspect.position=Vector2(_pack.position.x+pack_width+6,top)
+		_inspect.size=Vector2(_equipment.position.x-_inspect.position.x-6,height)
+		_manual.position = _inspect.position + Vector2(-24,36)
+		_manual.size = Vector2(_inspect.size.x+20,0)
+		return
 	if _gift: right.x = maxf(right.x,184)
 	if _stash_box.visible: height = maxf(height,center.y)
 	var y := floorf((screen.y-height)*0.5)
+	if show_stash and not _gift:
+		_nav.visible=height<=screen.y-30
+		if _nav.visible:
+			y=minf(32,screen.y-height-2)
+			height=screen.y-y-2
 	var spacing := minf(8,floorf((screen.x-left.x-right.x-center.x)/4))
 	var edge := maxf(2,spacing) if show_stash else 8.0
 	if _gift: edge = maxf(4,floorf((screen.x-left.x-right.x-28)*.5))
@@ -550,6 +819,8 @@ func _position_panels() -> void:
 	_pack.position = Vector2(edge,y)
 	_equipment.position = Vector2(screen.x-edge-right.x,y)
 	_stash_box.position = Vector2(floorf((screen.x+left.x-right.x-center.x)/2),y)
+	_manual.size = Vector2(236,0)
+	_manual.position = Vector2(minf(screen.x-240,_pack.position.x+_pack.size.x+3),y+24)
 
 
 func _open_transfer(item: ItemInstance, origin: Control) -> void:
@@ -565,9 +836,14 @@ func _open_item_actions(item: ItemInstance, view: LootContentsView) -> void:
 		_socket_widgets[0].drop_held_item()
 		if not TarkovGridView.drag_state.is_empty(): TarkovGridView.cancel_drag_restore()
 		return
-	if ItemDB.get_item(item.def_id).cat == "weapon":
-		_open_weapon_page(item,view)
-		return
+	var inspect := _open_weapon_page.bind(item,view) if ItemDB.get_item(item.def_id).cat=="weapon" else Callable()
+	if _weapon_page.visible and GearCraft.PARTS.has(item.def_id):
+		for socket in _socket_widgets:
+			if not socket.accepts(item): continue
+			view._handle_left_click(item.gx,item.gy)
+			socket.drop_held_item()
+			if not TarkovGridView.drag_state.is_empty(): TarkovGridView.cancel_drag_restore()
+			return
 	var origin := view.inventory
 	if origin == GameState.stash and StashCases.TYPES.has(item.def_id):
 		_open_cases(item)
@@ -581,7 +857,7 @@ func _open_item_actions(item: ItemInstance, view: LootContentsView) -> void:
 		elif drink: view._handle_right_click(item.gx, item.gy)
 		else: view._quick_transfer_at(item.gx, item.gy)
 	InventorySkin.weapon_menu(view, item, origin, label, primary,
-		_open_transfer.bind(item, view), show_stash, true, view.selection_rect().end)
+		_open_transfer.bind(item, view), show_stash, true, view.selection_rect().end, inspect, view._quick_transfer_at.bind(item.gx,item.gy) if not slot.is_empty() else Callable())
 
 
 func _restore_focus(preferred: Control = null) -> void:
@@ -596,22 +872,26 @@ func _restore_focus(preferred: Control = null) -> void:
 	_slot_widgets.primary.grab_focus()
 
 
-func open_modal(include_stash: bool) -> void:
+func open_modal(include_stash: bool, personal := false) -> void:
+	_pending_item = null
+	_dwell = 0.0
+	_personal = personal and include_stash
+	_pointer.dismiss()
+	_active_rail = _pack
 	_ctrl_down = false
 	_transfer.dismiss()
 	_help.button_pressed = false
 	show_stash = include_stash
-	_help_text.text = HOME_CONTROLS if show_stash else CONTROLS
+	_help_text.text = _pack_help()
 	if _page_weapon != null: _close_weapon_page()
 	for slot: EquipmentSlot in _slot_widgets.values(): slot.stash_access = show_stash
 	for view: TarkovGridView in [_bp_view,_rig_view,_sb_view,_kc_view,_stash_view]:
 		view.stash_access = show_stash
-	_shade.color = Color(0.07,0.065,0.10,0.56 if show_stash else 0.33)
+	_shade.color = Color(0.043,0.052,0.072,0.94 if show_stash else 0.33)
 	_notice_left = 0
 	_restore_hint()
 	visible = true
 	refresh_ui()
-	_bp_view.focus_neighbor_right = _bp_view.get_path_to(_stash_view if show_stash else _slot_widgets.primary)
 	_stash_view.focus_neighbor_left = _stash_view.get_path_to(_bp_view)
 	if FirstDay.stage() == "rescue" and show_stash: _slot_widgets.primary.grab_focus()
 	elif is_instance_valid(_last_grid) and _last_grid.selected_item() != null: _restore_focus(_last_grid)
@@ -649,7 +929,12 @@ func refresh_ui() -> void:
 	if _page_weapon != null:
 		if GameState.owned_gear(show_stash).has(_page_weapon): _refresh_weapon_page()
 		else: _close_weapon_page()
-	var pack_cell := mini(27,mini(floori(198.0/GameState.backpack.cols),floori(138.0/GameState.backpack.rows)))
+	var pack_height := 133
+	if _personal:
+		var belt_height := GameState.rig_inv.rows * (15 if GameState.rig_inv.rows>3 or GameState.rig_inv.cols>=6 else 17)
+		var vault_height := maxi(GameState.safe_box.rows*17,GameState.keychain.rows*(15 if GameState.keychain.cols>=3 else 17))
+		pack_height = mini(132,182-belt_height-vault_height)
+	var pack_cell := mini(32 if _personal else 27,mini(floori(198.0/GameState.backpack.cols),floori(float(pack_height)/GameState.backpack.rows)))
 	_bp_view.bind_inventory(GameState.backpack,GameState.stash if show_stash else GameState.safe_box,pack_cell)
 	_bp_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_rig_view.bind_inventory(GameState.rig_inv,GameState.backpack,15 if GameState.rig_inv.rows>3 or GameState.rig_inv.cols>=6 else 17)
@@ -657,7 +942,7 @@ func refresh_ui() -> void:
 	_kc_view.bind_inventory(GameState.keychain,GameState.backpack,15 if GameState.keychain.cols>=3 else 17)
 	_stash_view.bind_inventory(GameState.stash,GameState.backpack,18)
 	_stash_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_stash_box.visible = show_stash and not _gift
+	_sync_view()
 	_parcels_btn.visible = not GameState.home_parcels.is_empty()
 	_parcels_btn.text = "领取待领包裹（%d 组）" % GameState.home_parcels.size()
 	var level := GameState.stash_level
@@ -685,6 +970,7 @@ func refresh_ui() -> void:
 	status.append("重砸偏头部，地刺偏腿部。")
 	if not GameState.armor_cut().is_empty(): status.append(ItemDB.get_item(GameState.equipped_armor).cut_note)
 	_refresh_style(status)
+	_style.get_parent().get_parent().visible = not _personal or _style.visible
 	_armor.tooltip_text = "\n".join(status)
 	_armor.mouse_filter = Control.MOUSE_FILTER_PASS
 	_armor.accessibility_name = "护甲 " + _armor.text
@@ -723,6 +1009,7 @@ func _refresh_guide() -> void:
 			target.queue_redraw()
 	if not intro or _gift: _sb_view.highlight_core(null)
 	_safe_label.custom_minimum_size.x = 53 if intro else 30
+	_safe_label.add_theme_color_override("font_color",InventorySkin.SAFE if intro and FirstDay.secured() else InventorySkin.HEADING)
 	_safe_label.text = "随身安全箱" if intro else ("Safe" if Loc.is_english() else "安全箱")
 	if _gift:
 		if _notice_left <= 0:
@@ -742,7 +1029,7 @@ func _refresh_guide() -> void:
 			_info_lbl.text = "请腾出相邻两格" if blocked else "晶核拖入安全箱"
 		elif FirstDay.secured(): _info_lbl.text = "晶核已保全"
 		elif show_stash:
-			_info_lbl.text = "按住 Ctrl 查看插槽" if _page_weapon == null else "安全箱 · 阵亡保留"
+			_info_lbl.text = ("确认查看插槽" if UiFeedback.active_pad>=0 else "按住 Ctrl 查看插槽") if _page_weapon == null else "安全箱 · 阵亡保留"
 			_sb_view.guide_cells = Rect2i(0,0,2,2)
 		else: _info_lbl.text = ""
 		_info_lbl.add_theme_color_override("font_color", InventorySkin.GOLD)
@@ -752,6 +1039,7 @@ func _refresh_totals() -> void:
 	if not visible: return
 	_refresh_guide()
 	if show_stash:
+		_balance.text=GameState.format_money(GameState.gold)
 		_sale_quote = EstateBuyback.quote("smith", EstateBuyback.BACKPACK)
 		_sell_btn.disabled = _sale_quote.count == 0
 		_sell_btn.text = "售背包散货" if _sell_btn.disabled else "散货　%s" % GameState.format_money(_sale_quote.gold)
@@ -766,6 +1054,7 @@ func _refresh_totals() -> void:
 	var col := InventorySkin.DANGER if tier==2 else (InventorySkin.GOLD if tier==1 else InventorySkin.SAFE)
 	_weight_lbl.text = "%.1f / %.0f kg" % [wt,cap]
 	_weight_lbl.add_theme_color_override("font_color",col)
+	if tier == 0 and _personal: col = InventorySkin.GILT
 	_weight_bar.value = 100*wt/maxf(1,cap)
 	_weight_bar.add_theme_stylebox_override("fill",InventorySkin.flat(col,col,0,0))
 	var total_val: int = GameState.backpack.total_sell_value()+GameState.rig_inv.total_sell_value()+GameState.safe_box.total_sell_value()+GameState.keychain.total_sell_value()
@@ -774,7 +1063,7 @@ func _refresh_totals() -> void:
 
 func _restore_hint() -> void:
 	_info_lbl.text = "随身估值"
-	_info_lbl.tooltip_text = HOME_CONTROLS if show_stash else CONTROLS
+	_info_lbl.tooltip_text = _pack_help()
 	_info_lbl.add_theme_color_override("font_color",InventorySkin.MUTED)
 	_refresh_guide()
 
@@ -823,9 +1112,53 @@ func _check_ctrl_page() -> void:
 	_ctrl_page = true
 
 
+func _pack_help() -> String:
+	if UiFeedback.active_pad >= 0: return LootContentsView.PAD_HELP
+	return HOME_CONTROLS if show_stash else CONTROLS
+
+
+func _update_strip() -> void:
+	var pad := UiFeedback.active_pad>=0
+	var focus := get_viewport().gui_get_focus_owner()
+	var target := focus if pad or UiFeedback.navigating else get_viewport().gui_get_hovered_control()
+	var rail: Control
+	for panel: Control in [_pack,_stash_box,_equipment,_inspect]:
+		if target and (panel==target or panel.is_ancestor_of(target)): rail=panel
+	if rail!=null and rail!=_active_rail:
+		if _active_rail: _active_rail.queue_redraw()
+		_active_rail=rail
+		rail.queue_redraw()
+	_keys.visible = not _gift
+	if _gift: return
+	var item: ItemInstance
+	if target is LootContentsView: item=target.selected_item() if pad or UiFeedback.navigating else target.pointed_item()
+	elif target is EquipmentSlot: item=target.item
+	var line := LootContentsView.drag_legend()
+	if line.is_empty():
+		if _manual.visible: line = ("B" if pad else "Esc")+"  "+Loc.t("关闭")
+		elif pad:
+			line = ("R3  "+Loc.t("拿起") if item and target is LootContentsView else "LB/RB  "+Loc.t("换栏"))+"     L3  "+Loc.t("检视")
+		elif item and item.searched:
+			var def := ItemDB.get_item(item.def_id)
+			if def.get("cat")=="weapon" and not GearCraft.sockets_for(def).is_empty():
+				line = "Ctrl  "+Loc.t("查看插槽")
+			elif item.count>1 and target is LootContentsView:
+				line = "Alt+RMB  "+Loc.t("拆分")
+			elif target is LootContentsView:
+				line = "R  "+Loc.t("旋转")
+			if not line.is_empty(): line+="     "
+			line+="F2  "+Loc.t("检视")
+		else: line="F1  "+Loc.t("操作")+"     Esc  "+Loc.t("关闭")
+	if _keys.text!=line: _keys.text=line
+
+
 func _process(delta: float) -> void:
 	if not visible: return
+	_update_strip()
+	if _help.button_pressed and _help_text.text != _pack_help(): _help_text.text = _pack_help()
 	if _gift and _notice_left <= 0 and not _socket_widgets.is_empty() and _socket_widgets[0].guided:
+		_bp_view.queue_redraw()
+		_socket_widgets[0].queue_redraw()
 		var confirm := UiFeedback.navigating or UiFeedback.active_pad >= 0
 		if confirm != _gift_confirm:
 			_gift_confirm = confirm
@@ -833,6 +1166,7 @@ func _process(delta: float) -> void:
 	if _ctrl_down and not Input.is_key_pressed(KEY_CTRL): _ctrl_down = false
 	if _ctrl_down or _ctrl_page: _check_ctrl_page()
 	_doll.update_equipment_preview(delta)
+	if _personal and not _transfer.visible and not _cases.visible and not _manual.visible: _select_plate(delta)
 	if _notice_left>0:
 		_notice_left -= delta
 		if _notice_left<=0:
@@ -897,9 +1231,19 @@ func _input(event: InputEvent) -> void:
 		_check_ctrl_page()
 		return
 	if not visible or _transfer.visible or has_node("SaleConfirmation"): return
+	if _personal and not _cases.visible and not _manual.visible and event.is_pressed() and not event.is_echo() and TarkovGridView.drag_state.is_empty():
+		if (event is InputEventKey and event.keycode==KEY_F2) or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_LEFT_STICK):
+			_inspect.flip()
+			get_viewport().set_input_as_handled()
+			return
+	if not _gift and LootContentsView.pad_input(_cases if _cases.visible else self,event):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
-		if _cases.visible: _cases.close_panel()
-		elif _page_weapon != null and not TarkovGridView.drag_state.is_empty(): TarkovGridView.cancel_drag_restore()
+		if not TarkovGridView.drag_state.is_empty(): TarkovGridView.cancel_drag_restore()
+		elif _cases.visible: _cases.close_panel()
+		elif _manual.visible: _help.button_pressed = false
+		elif _personal and _inspect._flip: _inspect.flip()
 		elif _page_weapon != null:
 			_ctrl_down = false
 			_close_weapon_page()
@@ -935,3 +1279,12 @@ func _input(event: InputEvent) -> void:
 				_stash_view.discard_hovered_item()
 		_: return
 	get_viewport().set_input_as_handled()
+
+
+func _light_title(grid: Control, caption: Control) -> void:
+	caption.modulate=Color("#c6c8d8")
+	grid.focus_entered.connect(func():
+		caption.modulate=Color.WHITE
+		if not AudioManager.reduce_flash:
+			caption.create_tween().tween_property(caption,"modulate",Color(1.23,1.13,1),.14))
+	grid.focus_exited.connect(func(): caption.modulate=Color("#c6c8d8"))

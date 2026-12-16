@@ -17,7 +17,10 @@ var cost_basis := 0  # Purchase and repair cost of this physical stack, in coppe
 var count: int = 1
 var raid_count := 0  # Units of this stack found on the current expedition.
 var treasure_revealed := false
+const Finish := preload("res://scripts/data/clock_finish.gd")
+var finish := {}
 var quality := 1
+var forge_value_limit := -1
 var affixes: Array[Dictionary] = []
 # A socket holds the serialized physical part, including its UID and insurance.
 var sockets: Dictionary = {}
@@ -123,11 +126,13 @@ func unit_value() -> int:
 	if issued: return 0
 	var d := _lookup_def(def_id)
 	var base := float(d.get("sell_value", d.get("price", 10)))
-	var total := base
+	var total := base * (1.0 + Finish.bonus(finish)*.01)
 	if not affixes.is_empty():
 		var sum := 0.0
 		for a in affixes: sum += float(a.value) / GearCraft.AFFIX[a.id][2]
 		total += base * (float(GearCraft.QUALITY_SCALE[quality]) - 1.0) * sum / affixes.size()
+	# Forging changes combat stats. Cap the resale premium before counting fittings.
+	if forge_value_limit >= 0: total = minf(total,forge_value_limit)
 	for part: Dictionary in sockets.values(): total += float(GearCraft.PARTS[part.def_id][4])
 	return roundi(total)
 
@@ -153,7 +158,8 @@ func noise_factor() -> float:
 
 
 func ammo_penetration_bonus(ammunition: Dictionary) -> int:
-	return maxi(0, int(ammunition.get("pen_level",1)) - int(_lookup_def(def_id).get("pen_level",1)))
+	var minimum := int(ammunition.get("bonus_pen",0))
+	return maxi(minimum, int(ammunition.get("pen_level",1)) - int(_lookup_def(def_id).get("pen_level",1)))
 
 
 func magazine_capacity(excluding_slots: Array = [], fitting_bonus := 0) -> int:
@@ -173,6 +179,7 @@ func split_off(amount: int) -> ItemInstance:
 	part.for_auction = for_auction
 	part.rotated = rotated
 	part.treasure_revealed = treasure_revealed
+	part.finish = finish.duplicate()
 	part.cost_basis = cost_for(amount)
 	part.raid_count = take_units(amount)
 	return part
@@ -198,7 +205,7 @@ func take_units(amount: int) -> int:
 
 
 func can_stack_with(other: ItemInstance) -> bool:
-	return def_id == other.def_id and for_auction == other.for_auction and searched == other.searched and issued == other.issued and starter_cover == other.starter_cover and insured == other.insured and durability == other.durability
+	return def_id == other.def_id and finish == other.finish and for_auction == other.for_auction and searched == other.searched and issued == other.issued and starter_cover == other.starter_cover and insured == other.insured and durability == other.durability
 
 
 func get_max_durability() -> float:
@@ -235,6 +242,8 @@ func to_dict() -> Dictionary:
 	# A previous build stored only absolute durability. Remember the actual maximum including reforges.
 	if durability >= 0 and _lookup_def(def_id).has("cut"):
 		record["armor_capacity"] = get_max_durability()
+	if forge_value_limit >= 0: record["forge_value_limit"] = forge_value_limit
+	if not finish.is_empty(): record.finish = finish.duplicate()
 	if issued: record["issued"] = true
 	if for_auction: record["for_auction"] = true
 	if _case_grid != null: record["contents"] = _case_grid.to_array()
@@ -262,6 +271,7 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	inst.cost_basis = maxi(0,int(d.get("cost_basis",0)))
 	var saved_id := str(d.get("def_id", ""))
 	inst.def_id = RETIRED_IDS.get(saved_id, saved_id)
+	inst.finish = Finish.read(inst.def_id,d.get("finish"))
 	inst.count = maxi(1, int(d.get("count", 1)))
 	inst.rotated = bool(d.get("rotated", false)) and inst.can_rotate()
 	inst.raid_count = clampi(int(d.get("raid_count", 0)), 0, inst.count)
@@ -278,6 +288,7 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 		inst.case_inventory().load_array(d.contents.filter(func(entry): return entry is Dictionary and not StashCases.TYPES.has(entry.get("def_id"))))
 	var data := _lookup_def(inst.def_id)
 	if data.get("cat") in GearCraft.ROLLABLE:
+		inst.forge_value_limit = maxi(-1,int(d.get("forge_value_limit",-1)))
 		inst.quality = clampi(int(d.get("quality",1)), 1, 6)
 		var traits: Array = d.affixes if d.get("affixes") is Array else []
 		for entry in traits:

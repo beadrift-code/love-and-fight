@@ -110,6 +110,11 @@ func _lens() -> void:
 	if lots.is_empty(): return
 	var held := lots[0]
 	GameState.stash.remove_by_uid(held.uid)
+	GameState.home_parcels.append(held)
+	expect(EstateBusiness.delivery(EstateBusiness.visitor())==[held] and held in EstateBusiness.lots(),"full warehouse keeps reserved parcel available")
+	expect(EstateBusiness.earmark(EstateBusiness.visitor()).is_empty() and held not in EstateBusiness.lots(),"release while on parcel shelf")
+	expect(EstateBusiness.earmark(EstateBusiness.visitor()).is_empty() and held in EstateBusiness.lots(),"receipt can re-reserve an overflow parcel")
+	GameState.home_parcels.erase(held)
 	GameState.backpack.try_place_instance_auto(held)
 	expect(not EstateBuyback.quote("smith",EstateBuyback.BACKPACK).stacks.has(held.uid),"bulk sale skips hold")
 	expect(EstateBusiness.earmark(EstateBusiness.visitor()).is_empty() and not held.for_auction,"release hold")
@@ -146,8 +151,14 @@ func _journey(day: int) -> void:
 		expect(EstateBusiness.visit_action("pass").is_empty() and EstateBusiness.next_visitor().is_empty(),"queue to match")
 		v=EstateBusiness.visitor()
 	expect(v.id==job.mate and Card.IDS.has(v.id),"same-series fitting available at desk")
+	expect(not EstateBusiness.can_restore_delivery(v),"no shortcut before purchase")
 	var paid := int(v.offer)
 	expect(EstateBusiness.parcel_bid(paid).is_empty(),"buy second piece")
+	expect(EstateBusiness.can_restore_delivery(v),"counter points to the active work order")
+	physical=GameState.backpack.get_by_uid(physical.uid)
+	physical.for_auction=true
+	expect(not EstateBusiness.can_restore_delivery(v),"earmarked components cannot be spent")
+	physical.for_auction=false
 	var gold := GameState.gold
 	var path := SaveSystem.save_path
 	SaveSystem.save_path = "user://absent_market_dir_%d/fail.json" % OS.get_process_id()
@@ -155,6 +166,7 @@ func _journey(day: int) -> void:
 	SaveSystem.save_path=path
 	expect(GameState.gold==gold and EstateBusiness.has_material(job.part) and EstateBusiness.has_material(job.mate),"rollback materials and cash")
 	expect(EstateBusiness.restore_curio(day).is_empty() and SaveSystem.load_game(),"restore and reload")
+	expect(not EstateBusiness.can_restore_delivery(EstateBusiness.visitor()),"no repeated shortcut after restoration")
 	expect(not EstateBusiness.restore_curio(day).is_empty() and GameState.gold==gold-int(job.price),"one commission per event")
 	var items := EstateBusiness.lots()
 	expect(not items.is_empty() and items[0].def_id==job.output and items[0].for_auction,"restored item is first on shelf")
@@ -170,11 +182,33 @@ func _journey(day: int) -> void:
 		expect(EstateBusiness.record_bid().is_empty(),"collector bid")
 	expect(lot.bids.size()>=2 and EstateBusiness.settle_lot().is_empty() and EstateBusiness.close_session().is_empty(),"sale on announced date")
 	var book := EstateBusiness.auction_report()
+	expect(str(lot.result).ends_with("盈亏 "+GameState.format_money(book.profit)),"single lot profit includes opening charge")
 	expect(book.basis==int(job.price)+paid and book.profit==GameState.gold-2400 and GameState.business.profit==book.profit,"no double charge to profit or tax")
 	expect(SaveSystem.load_game() and EstateBusiness.next_auction_day()==day+3,"next event")
 
 
 func _net_sales() -> void:
+	for previous in [0,3000,4500,5400,7500,12000]:
+		var baseline := {}
+		for timing in [0,31,59,60]:
+			reset(31)
+			GameState.business.last_accounts={"商人回收":previous+600,"已售货成本":-600}
+			var cap := EstateBusiness.freight_cap()
+			expect(cap==maxi(0,3000-maxi(0,previous-3000)/60*40),"Closed ledger sets the whole allowance")
+			for day in range(31,61):
+				GameState.day=day
+				if timing==0 or timing==day:
+					EstateBusiness.post_sale(GameState.business,"商人回收",300 if timing==0 else 9000,50 if timing==0 else 1500)
+				var report := {"day_completed":day,"extracted":true,"finds":[{"id":"ore_iron","qty":1},{"id":"ore_copper","qty":5},{"id":"find_binding_clasp","qty":1}]}
+				EstateBusiness.stamp_freight(report)
+				EstateBusiness.stamp_freight(report.duplicate(true))
+				expect(EstateBusiness.freight_credit()==mini(cap,(day-30)*120),"Sale timing, duplicate settlement and tax day")
+			var result := {"bill":EstateBusiness.tax(),"credit":EstateBusiness.freight_credit()}
+			if timing==0: baseline=result
+			else: expect(result==baseline,"No day-59 or tax-day hoarding premium")
+	reset(55)
+	GameState.business.merge({"last_accounts":{"商人回收":10000},"freight_day":54,"freight_credit":880},true)
+	expect(EstateBusiness.freight_credit()==880,"Previously earned credit survives an upgrade")
 	reset(31)
 	var b := GameState.business
 	b.closed_season=30
@@ -191,7 +225,7 @@ func _net_sales() -> void:
 	GameState.day=32
 	EstateBusiness.post_sale(GameState.business,"商人回收",50,0)
 	EstateBusiness.stamp_freight({"day_completed":32,"extracted":true,"finds":haul})
-	expect(EstateBusiness.freight_progress()==5500 and EstateBusiness.freight_credit()==40,"exact threshold retains existing credit")
+	expect(EstateBusiness.freight_progress()==5500 and EstateBusiness.freight_credit()==80,"crossing the former threshold cannot cancel stamps")
 	var bad := GameState.to_save_dict()
 	bad.business.freight_basis=-2
 	expect(not SaveSystem.Schema.valid(bad),"malformed principal rejected")

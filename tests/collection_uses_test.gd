@@ -130,6 +130,11 @@ static func _deliveries_and_gifts(host: Node, check: Callable) -> void:
 	var hand_in := book._list_box.get_child(2).find_children("*", "Button", true, false)[0] as Button
 	var gold := GameState.gold
 	hand_in.pressed.emit()
+	check.call(book.has_node("SaleConfirmation") and not q.claimed and GameState.gold==gold,"Preview material spend")
+	book.get_node("SaleConfirmation")._back.pressed.emit()
+	check.call(GameState.count_all_owned(q.item)>0 and not q.claimed,"Cancel keeps the material")
+	hand_in.pressed.emit()
+	book.get_node("SaleConfirmation")._sell.pressed.emit()
 	check.call(q.claimed and GameState.gold == gold + int(q.reward_gold) and GameState.count_all_owned(q.item) == 0 and not GameState.claim_quest_reward(2).ok, "Hand-in spends the requested item and pays the pictured bounty just once")
 	GameState._roll_daily_quests()
 	check.call(GameState.active_quests.back().id != order, "Completing an order releases the next named delivery")

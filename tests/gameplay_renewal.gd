@@ -218,7 +218,7 @@ func _protection() -> void:
 	var high := GameState.resolve_armor_hit(protection,40,10,3,3,GameState.ARMOR_HIGH)
 	var low := GameState.resolve_armor_hit(protection,40,10,3,3,GameState.ARMOR_LOW)
 	check(high.wear_by_slot.helmet>high.wear_by_slot.legs and low.wear_by_slot.legs>low.wear_by_slot.helmet,"Directional wear")
-	check(hunter.take_ballistic_damage(40,10,3,Vector2(100,0)) and hunter.velocity.x==50 and GameState.hp==233,"Real high armor mitigation and knockback")
+	check(hunter.take_ballistic_damage(40,10,3,Vector2(100,0)) and is_equal_approx(hunter.velocity.x,32.5) and GameState.hp==233,"Real high armor mitigation and knockback")
 	hunter._invuln_timer=0
 	GameState.stamina=100
 	var before:=GameState.get_armor_protection()

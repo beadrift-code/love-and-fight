@@ -11,8 +11,12 @@ var _destination: Label
 var _status: Label
 var _balance: HBoxContainer
 var _postage: HBoxContainer
+var _hold_uid := -1
+var _held := 0.0
+const POST_HOLD := .36
 var _send: Button
 var _buy: Button
+var _close_btn: Button
 var _selected_uid := 0
 var _quote := {}
 
@@ -33,7 +37,7 @@ func _ready() -> void:
 	var head := InventorySkin.row(body,7)
 	InventorySkin.heading(head,"stash","铜牙索道营地").get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_balance = InventorySkin.money_box(head)
-	InventorySkin.close_button(head,close_modal,"返回矿道 · Esc")
+	_close_btn = InventorySkin.close_button(head,close_modal,"返回矿道 · Esc")
 	InventorySkin.rule(body)
 	var halves := InventorySkin.row(body,10)
 	var pack := InventorySkin.column(halves,3)
@@ -65,6 +69,16 @@ func _ready() -> void:
 	var postage_row := InventorySkin.row(detail,5)
 	_send = InventorySkin.action(postage_row,"托运",_dispatch,true)
 	_send.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_send.icon=InventorySkin.symbol("stash")
+	_send.button_down.connect(func():
+		_hold_uid=_selected_uid
+		_held=0.0)
+	_send.button_up.connect(_reset_hold.call_deferred)
+	_send.focus_exited.connect(_reset_hold)
+	_send.mouse_exited.connect(func():
+		if not UiFeedback.navigating:_reset_hold())
+	_send.draw.connect(func():
+		if _held>0: _send.draw_rect(Rect2(2,_send.size.y-4,(_send.size.x-4)*_held/POST_HOLD,2),InventorySkin.GOLD))
 	_postage = InventorySkin.money_box(postage_row,MineCamp.POSTAGE)
 	InventorySkin.rule(body)
 	var supplies := InventorySkin.row(body,5)
@@ -87,20 +101,35 @@ func open_modal() -> void:
 	_status.hide()
 	_refresh()
 	show()
+	_focus_primary()
+
+
+func _focus_primary() -> void:
+	for tile in _slots.get_children():
+		if tile is Button and tile.is_visible_in_tree() and not tile.disabled:
+			tile.grab_focus()
+			return
+	for btn: Button in [_send, _buy, _close_btn]:
+		if btn != null and btn.is_visible_in_tree() and not btn.disabled:
+			btn.grab_focus()
+			return
 
 
 func _refresh() -> void:
+	var had_slot_focus := false
 	for tile in _slots.get_children():
+		if tile is Control and tile.has_focus(): had_slot_focus = true
 		_slots.remove_child(tile)
 		tile.queue_free()
 	var stock := GameState.backpack.items.filter(func(it: ItemInstance): return it.searched)
-	stock.sort_custom(func(a: ItemInstance,b: ItemInstance): return a.unit_value()*a.count > b.unit_value()*b.count)
+	var val_of := func(it: ItemInstance) -> int: return 0 if it.unit_value() <= 0 else EstateBusiness.valuation(it)
+	stock.sort_custom(func(a: ItemInstance,b: ItemInstance): return val_of.call(a) > val_of.call(b))
 	var posted := MineCamp.cargo_remaining()==0
 	if not stock.is_empty() and GameState.backpack.get_by_uid(_selected_uid) == null: _selected_uid = stock[0].uid
 	for item: ItemInstance in stock:
 		var tile := ShopOfferTile.new()
 		tile.setup({"type":"cargo","item":item.def_id,"name":ItemDB.get_item(item.def_id).name,"qty":item.count,
-			"price":item.unit_value()*item.count,"color":ItemDB.get_rarity_info(item.display_grade()).color})
+			"price":val_of.call(item),"color":ItemDB.get_rarity_info(item.display_grade()).color})
 		tile.custom_minimum_size = Vector2(61,55)
 		tile.set_meta("uid",item.uid)
 		tile.disabled = posted
@@ -110,6 +139,7 @@ func _refresh() -> void:
 			tile.pressed.connect(_select.bind(item.uid))
 		_slots.add_child(tile)
 	_select(_selected_uid)
+	if had_slot_focus and visible: _focus_primary()
 	var kit := MineCamp.supply_offer()
 	_buy.disabled = not kit.ok
 	_buy.tooltip_text = kit.msg if not kit.ok else "绷带 ×2、开锁器 ×1，装入装备袋或背包"
@@ -148,13 +178,36 @@ func _select(uid: int) -> void:
 	_destination.tooltip_text = "收件位置 · " + location if posted or _quote.ok else _destination.text
 	_destination.mouse_filter = Control.MOUSE_FILTER_PASS
 	_send.text = "已送达" if posted else "托运 · 余 %d 组" % MineCamp.cargo_remaining()
-	_send.tooltip_text = "剩余货位 %d/%d · 每组运费 %s · 货值至少 %s" % [MineCamp.cargo_remaining(),MineCamp.cargo_limit(),GameState.format_money(MineCamp.POSTAGE),GameState.format_money(MineCamp.MIN_CARGO_VALUE)]
-	_send.accessibility_name = _send.text if posted else "托运这组货物 · " + GameState.format_money(MineCamp.POSTAGE)
+	var fee := int(_quote.get("fee",MineCamp.POSTAGE))
+	InventorySkin.set_money_box(_postage,fee)
+	if not posted and MineCamp.cargo_remaining()==1: _send.text=Loc.t("按住托运")+" · 1"
+	if not posted and _quote.ok: _destination.text+="  ·  "+Loc.t("余款")+" "+GameState.format_money(GameState.gold-fee)
+	_send.tooltip_text = "剩余货位 %d/%d · 每组运费 %s · 货值至少 %s" % [MineCamp.cargo_remaining(),MineCamp.cargo_limit(),GameState.format_money(fee),GameState.format_money(MineCamp.MIN_CARGO_VALUE)]
+	_send.accessibility_name = _send.text if posted else "托运这组货物 · " + GameState.format_money(fee)
 	_postage.visible = not posted
 	_send.disabled = posted or not _quote.ok
 
 
+func _reset_hold() -> void:
+	_hold_uid=-1
+	_held=0
+	_send.queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _hold_uid<0 or not visible or MineCamp.cargo_remaining()!=1 or not _send.button_pressed: return
+	var prev:=_held
+	_held=minf(_held+delta,POST_HOLD)
+	if prev<POST_HOLD and _held>=POST_HOLD: AudioManager.play_sfx("sfx_safe_lock",-11,.02)
+	_send.queue_redraw()
+
+
 func _dispatch() -> void:
+	if _send.disabled: return
+	if MineCamp.cargo_remaining()==1 and (_hold_uid!=_selected_uid or _held<POST_HOLD):
+		UiFeedback.mark_result(_send,false)
+		return
+	_reset_hold()
 	if not visible or not at_counter.call():
 		close_modal()
 		return
@@ -180,11 +233,12 @@ func _buy_supplies() -> void:
 
 func close_modal() -> void:
 	if not visible: return
+	_reset_hold()
 	hide()
 	closed.emit()
 
 
 func _input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E,KEY_TAB]:
+	if visible and (event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E,KEY_TAB])):
 		close_modal()
 		get_viewport().set_input_as_handled()

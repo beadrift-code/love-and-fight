@@ -34,7 +34,7 @@ static func _premium(price: int) -> int:
 
 static func _discount(raw: int) -> int:
 	if raw==0: return 0
-	var disc := clampf(float(GameState.get_accessory_modifiers().insure_discount),0,.75)
+	var disc := clampf(float(GameState.get_accessory_modifiers().insure_discount),0,.50)
 	return maxi(1,roundi(raw*(1.0-.15*EstateBusiness.level("workshop"))*(1.0-disc)))
 
 

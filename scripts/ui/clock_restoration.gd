@@ -8,16 +8,25 @@ var _art: Array[Texture2D] = []
 var _captions: Array[String] = []
 var _have: Array[bool] = []
 var _time := 1.0
+var _quote := ""
 
 
 func configure(job: Dictionary, complete: bool, just_finished := false) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	custom_minimum_size = Vector2(284,80)
 	size_flags_horizontal = SIZE_EXPAND_FILL
+	_quote = Loc.t("商人回收")+" "+GameState.format_money(EstateBusiness.resale_value(job.output))
+	var receipt:Dictionary=GameState.business.get("clock_receipt",{})
+	var output_name:=Loc.t(ItemDB.get_item(job.output).name)
+	if complete and receipt.get("id","")==job.output and int(receipt.get("day",0))==EstateBusiness.commission_day():
+		var finish:=ItemInstance.Finish.read(job.output,receipt.get("finish"))
+		if not finish.is_empty():
+			_quote=ItemInstance.Finish.caption(job.output,finish)+"  "+GameState.format_money(receipt.direct)
+	_art.clear()
 	_ids.assign([job.part,job.mate,job.output])
 	_have.assign([complete or EstateBusiness.has_material(job.part),complete or EstateBusiness.has_material(job.mate),complete])
 	for id in _ids: _art.append(InventorySkin.item_preview(id))
-	_captions.assign([job.where,"回收小屋",ItemDB.get_item(job.output).name])
+	_captions.assign([job.where,"回收小屋",output_name])
 	_time = 0.0 if just_finished else 1.0
 	set_process(just_finished)
 	tooltip_text = "%s + %s → %s" % [ItemDB.get_item(job.part).name,ItemDB.get_item(job.mate).name,ItemDB.get_item(job.output).name]
@@ -39,6 +48,16 @@ func _label_at(x: float, y: int, width: int, title: String, color: Color) -> voi
 
 func _draw() -> void:
 	if _ids.is_empty(): return
+	if _have[2] and _time>=1.0:
+		var tray:=Rect2(3,3,size.x-6,74)
+		draw_style_box(InventorySkin.Chrome.panel(1,1,true,Desk.FELT),tray)
+		var span:=_art[2].get_size()
+		span=(span*(62/maxf(span.x,span.y))).round()
+		draw_texture_rect(_art[2],Rect2((Vector2(45,40)-span*.5).round(),span),false)
+		var middle:=floorf(size.x*.5)+39
+		_label_at(middle,31,int(size.x)-100,_captions[2],Desk.BRASS)
+		_label_at(middle,52,int(size.x)-100,_quote,Desk.CREAM)
+		return
 	var pitch := floorf(size.x/3)
 	var centers := [Vector2(pitch*.5,26).round(),Vector2(pitch*1.5,26).round(),Vector2(pitch*2.5,26).round()]
 	var target: Vector2 = centers[2]
@@ -63,10 +82,10 @@ func _draw() -> void:
 		draw_texture_rect(_art[i],Rect2((c-wh*.5).round(),wh),false,col)
 		if i<2:
 			_label_at(c.x,64,int(pitch)-6,ItemDB.get_item(_ids[i]).name,Desk.CREAM)
-			_label_at(c.x,78,int(pitch)-6,"已备齐" if lit else _captions[i],Color("#96d0aa") if lit else Desk.BRASS)
+			_label_at(c.x,78,int(pitch)-6,("已使用" if _have[2] else "已备齐") if lit else _captions[i],Color("#96d0aa") if lit else Desk.BRASS)
 		else:
 			_label_at(c.x,64,int(pitch)-6,_captions[i],Desk.BRASS)
-			_label_at(c.x,78,int(pitch)-6,GameState.format_money(ItemDB.get_item(_ids[i]).sell_value),Desk.CREAM)
+			_label_at(c.x,78,int(pitch)-6,_quote,Desk.CREAM)
 	if _time<.40:
 		for i in 2:
 			for k in 9:

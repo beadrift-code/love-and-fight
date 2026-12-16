@@ -3,6 +3,8 @@ extends ColorRect
 signal dismissed
 
 const CounterSkin := preload("res://scripts/ui/counter_skin.gd")
+const Brass := preload("res://scripts/ui/gatehouse_pixels.gd")
+var plates := Brass.new(false)
 const Reveal := preload("res://scripts/ui/settlement_reveal.gd")
 var _paper: PanelContainer
 var _body: VBoxContainer
@@ -71,6 +73,7 @@ func present(book: Dictionary) -> void:
 	_headline(caption,value,EstateBusiness.gatehouse_verdict(book),true,"未留账")
 	if recorded:
 		var net := int(book.received)-int(book.spent)+int(book.stock_in)-int(book.stock_out)
+		_result_line("钱袋净变化",_signed(int(book.received)-int(book.spent)),"")
 		_result_line("预估盈亏 · 未兑现",_signed(net),"收货 %d　供货 %d　送客 %d" % [book.bought,book.sold,book.passed])
 		if partial: CounterSkin.label(_overview,"旧账缺页 · 从第 %d 位来客起计" % book.first,CounterSkin.RUBRIC)
 		CounterSkin.label(_details,"盈利  %s　　亏损及费用  %s" % [GameState.format_money(book.gain),GameState.format_money(book.loss)],CounterSkin.INK)
@@ -163,10 +166,32 @@ func _finish(detail_caption: String) -> void:
 		for side in [SIDE_TOP,SIDE_BOTTOM]: button.set_focus_neighbor(side,NodePath("."))
 		button.focus_next = button.get_path_to(other)
 		button.focus_previous = button.focus_next
+	_style_receipt()
 	show()
 	_close.grab_focus()
 	_start_reveal()
-	AudioManager.play_sfx("sfx_counter_unfold",-6.0,0.03)
+	AudioManager.play_sfx("sfx_page",-6.0,0.03)
+
+
+func _style_receipt() -> void:
+	_paper.custom_minimum_size.x=468
+	_paper.add_theme_stylebox_override("panel",plates.plate(3,"normal").duplicate())
+	var rim := _paper.get_theme_stylebox("panel")
+	rim.set_content_margin_all(16)
+	for parent in [_overview,_details]:
+		for panel in parent.find_children("*","PanelContainer",true,false):
+			if panel.has_meta("lot_card"): continue
+			panel.add_theme_stylebox_override("panel",InventorySkin.flat(Color("#111623"),Color("#745d46"),10,6))
+	for label: Label in _body.find_children("*","Label",true,false):
+		label.material=null
+		var ink := label.get_theme_color("font_color")
+		if ink==CounterSkin.INK: label.add_theme_color_override("font_color",Color("#f7e5c5"))
+		if ink==CounterSkin.FADED: label.add_theme_color_override("font_color",Color("#c0bac0"))
+		if ink==CounterSkin.RUBRIC: label.add_theme_color_override("font_color",Color("#ff998d") if label==_error else Brass.LIGHT)
+	for button in [_more,_close]:
+		if button==null: continue
+		plates.style_button(button,int(button==_close))
+		button.custom_minimum_size=Vector2(128,34)
 
 
 func _signed(amount: int) -> String:

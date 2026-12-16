@@ -192,6 +192,7 @@ func counter() -> void:
 					await frames(62)
 				if h._look.visible: await press(h._look)
 		var buy:bool=(inspect and ask<=budget and want!="pass") or (not inspect and GameState.count_all_owned(v.id)>0)
+		if buy and inspect and not h._card.found.is_empty() and h._lens.visible: await press(h._lens)
 		if buy and h._evidence.visible: await press(h._evidence)
 		if buy and not h._main.disabled: await press(h._main)
 		else: await press(h._pass)

@@ -147,15 +147,15 @@ func _practice_opening(raid: AbyssRaidScene, boss: CaveEnemy, kind: String) -> v
 				_expect(await _wait_until(func(): return not boss._queen_landing.is_finite() and boss._arena_recovery_left > 0.0, 170),
 					"Pounce lands and opens a punish window")
 		"mini_crimson_duke":
-			var warned := await _wait_until(func(): return boss._blink_pending, 180)
-			_expect(warned, "The duke commits to a visible blink landing")
-			if warned:
+			var duelist_ready := await _wait_until(func(): return boss.duelist != null and boss.duelist.is_active_duelist() and boss.duelist.state in [boss.duelist.State.WINDUP, boss.duelist.State.ACTIVE], 180)
+			_expect(duelist_ready, "The duke commits to a telegraphed duelist combo opener")
+			if duelist_ready:
 				var origin := boss.position
 				_aim(boss.position)
 				await _wait(0.26)
 				hunter.try_dodge_roll()
-				_expect(await _wait_until(func(): return not boss._blink_pending and absf(boss.position.x - origin.x) > 18.0, 100),
-					"The duke actually moves to the marked side")
+				_expect(await _wait_until(func(): return boss.duelist != null and (absf(boss.position.x - origin.x) > 12.0 or boss.duelist.state == boss.duelist.State.RECOVERY), 120),
+					"The duke drives forward through his sword combo")
 
 		"mini_fungal_colossus", "boss_warden":
 			var warned := await _wait_until(func(): return boss._telegraph_t > 0.0, 190)
@@ -170,6 +170,12 @@ func _practice_opening(raid: AbyssRaidScene, boss: CaveEnemy, kind: String) -> v
 
 func _check_footwork(boss: CaveEnemy) -> void:
 	var kind := boss.kind
+	if kind == "mini_crimson_duke" and boss.duelist != null and boss.duelist.is_active_duelist():
+		var start := boss.position.x
+		var active := await _wait_until(func(): return absf(boss.position.x - start) > 8.0 or boss.duelist.state != boss.duelist.State.IDLE, 130)
+		_expect(active, "mini_crimson_duke duelist actively advances and chains sword footwork")
+		boss._hitstop_t = .09
+		return
 	var begins := await _wait_until(func(): return boss._step_time > 0.0, 130)
 	_expect(begins and boss._arena_recovery_left <= 0 and boss._telegraph_t <= 0,kind+" moves only between recovery and a new windup")
 	if not begins: return

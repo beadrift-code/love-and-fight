@@ -1,0 +1,59 @@
+{
+  "scene": "res://tests/trade_rehearsal.tscn",
+  "assets": [
+    {
+      "id": "trade_rooms",
+      "path": "assets/sprites/auction/trade_rooms.png",
+      "source": "OpenAI image generation / 76c99e17-3acd-4ef6-8fa8-fce037846bff",
+      "date": "2026-12-15",
+      "license": "Generated for this project under applicable OpenAI account terms. No third-party asset license asserted.",
+      "terms": "https://openai.com/policies/terms-of-use/",
+      "rights_review": "Confirm account and distribution terms before commercial release.",
+      "generation_note": "Two stage backdrops. Left counter and right podium, cropped at runtime.",
+      "edits": "Original PNG, Godot atlas regions only",
+      "size": [
+        1983,
+        793
+      ],
+      "alpha": false,
+      "sha256": "1d505b0b6926be4038bfd8da92aa0187e5b8fc6fbd42857d4858302e6cfb55d6",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "salon_backs",
+      "path": "assets/sprites/auction/salon_backs.png",
+      "source": "OpenAI image generation / 98589324-877f-4a02-b647-9ab97fdf961f",
+      "date": "2026-12-15",
+      "license": "Generated for this project under applicable OpenAI account terms. No third-party asset license asserted.",
+      "terms": "https://openai.com/policies/terms-of-use/",
+      "rights_review": "Confirm account and distribution terms before commercial release.",
+      "generation_note": "Six interchangeable buyer backs. 3 x 2 grid.",
+      "edits": "Original PNG, Godot atlas regions only",
+      "size": [
+        1536,
+        1024
+      ],
+      "alpha": true,
+      "sha256": "2f7470ec269a401b0ba88d8c73f27ff399ccd309f0ea31be2bddbb6a429f02ac",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "salon_paddle",
+      "path": "assets/sprites/auction/salon_paddle.png",
+      "source": "OpenAI image generation / 382f7eba-553f-403f-919d-f165675b2daa",
+      "date": "2026-12-15",
+      "license": "Generated for this project under applicable OpenAI account terms. No third-party asset license asserted.",
+      "terms": "https://openai.com/policies/terms-of-use/",
+      "rights_review": "Confirm account and distribution terms before commercial release.",
+      "generation_note": "Blank paddle with gloved hand. Runtime lettering uses the actual seat number.",
+      "edits": "Original PNG, Godot atlas regions only",
+      "size": [
+        724,
+        2172
+      ],
+      "alpha": true,
+      "sha256": "f1ce21634184425a295c2641338375cbd596dae45bcef8e96c9a4b4f190dee22",
+      "technical_checks_passed": true
+    }
+  ]
+}

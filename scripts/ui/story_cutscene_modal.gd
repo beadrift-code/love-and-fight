@@ -17,6 +17,8 @@ var _dimmer: ColorRect
 var _title_lbl: Label = null
 var _speaker_lbl: Label = null
 var _body_lbl: Label = null
+var _aside := Label.new()
+var _reading := ScrollContainer.new()
 var _hint_lbl: Label = null
 var _next_btn: Button = null
 var _portrait_rect: TextureRect = null
@@ -123,7 +125,16 @@ func _build_ui() -> void:
 	_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body_lbl.add_theme_font_size_override("font_size", 9)
 	_body_lbl.add_theme_color_override("font_color", Color("#eee6ec"))
-	text_vb.add_child(_body_lbl)
+	_reading.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_reading.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text_vb.add_child(_reading)
+	var lines := VBoxContainer.new()
+	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reading.add_child(lines)
+	lines.add_child(_body_lbl)
+	_aside.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_aside.add_theme_color_override("font_color",Color("#d5bcc2"))
+	lines.add_child(_aside)
 
 	_accounts.columns = 2
 	_accounts.add_theme_constant_override("h_separation", 12)
@@ -194,11 +205,21 @@ func _render_step() -> void:
 	_portrait_rect.custom_minimum_size = Vector2(96,96) if letter else (Vector2(64,64) if dialogue else Vector2(78,98))
 	_speaker_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if reply else HORIZONTAL_ALIGNMENT_LEFT
 	_body_lbl.horizontal_alignment = _speaker_lbl.horizontal_alignment
+	_aside.horizontal_alignment = _speaker_lbl.horizontal_alignment
 	_body_lbl.add_theme_font_size_override("font_size", UiFeedback.reading_size(13 if opening else (12 if campaign else 9)))
 	_title_lbl.text = str(st.get("title", _title_lbl.text))
 	_speaker_lbl.text = str(st.get("speaker", ""))
 	_speaker_lbl.add_theme_color_override("font_color", Color(str(st.get("color", "#edc586"))))
 	_body_lbl.text = str(st.get("text", ""))
+	_reading.scroll_vertical = 0
+	_aside.hide()
+	if st.get("rose",false):
+		var lines := Loc.t(_body_lbl.text).split("\n",false,1)
+		if lines.size()==2:
+			_body_lbl.text = lines[0]
+			_aside.text = lines[1]
+			_aside.add_theme_font_size_override("font_size",UiFeedback.reading_size(10))
+			_aside.show()
 	# Use the pause in the opening line without editing the translated dialogue key.
 	var short_line := first_line and Loc.lang in ["zh","zh_tw"] and not reply
 	_body_lbl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if short_line else Control.SIZE_FILL
@@ -217,6 +238,7 @@ func _render_step() -> void:
 		_portrait_atlas.region = st.get("portrait_region",Rect2(0,0,cell,cell) if st.get("square",false) else Rect2(0,0,128,160))
 		_portrait_atlas.filter_clip = true
 		_portrait_rect.show()
+		preload("res://scripts/ui/style_c.gd").settle(_portrait_rect)
 	else:
 		_portrait_rect.hide()
 	var is_last: bool = (_idx >= _steps.size() - 1)
@@ -231,16 +253,24 @@ func _render_step() -> void:
 		for child in _accounts.get_children():
 			_accounts.remove_child(child)
 			child.queue_free()
-		for row in st.figures:
+		var ordered: Array=st.figures.duplicate()
+		ordered.push_front(ordered.pop_back())
+		for row in ordered:
 			var last: bool = row == st.figures.back()
 			var ink := (Color("#ff9585") if st.shortfall else Color("#96e6b0")) if last else CounterSkin.CREAM
 			var field := CounterSkin.label(_accounts,row[0],ink)
 			field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var amount := CounterSkin.label(_accounts,GameState.format_money(row[1]),ink)
-			amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			var amount := InventorySkin.money_box(_accounts,int(row[1]))
+			amount.size_flags_horizontal=Control.SIZE_SHRINK_END
+			if last:
+				field.add_theme_font_size_override("font_size",12)
+				UiFeedback.mark_result(amount,not st.shortfall)
 		_hint_lbl.text = str(st.speaker)
 		_accounts.accessibility_name = str(st.text)
+	_next_btn.add_theme_font_size_override("font_size",mini(13,UiFeedback.reading_size(10)))
 	_next_btn.text = str(st.get("next",action)) + ("  [A]" if UiFeedback.active_pad >= 0 else "  [E]")
+	if visible and _next_btn.is_visible_in_tree():
+		_next_btn.grab_focus()
 
 
 func _advance() -> void:
@@ -268,6 +298,10 @@ func _finish_now() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if event is InputEventJoypadButton and event.is_action_pressed("ui_cancel") and not _accounts.visible:
+		_finish_now()
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventJoypadButton and event.is_action_pressed("ui_accept"):
 		_advance()

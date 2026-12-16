@@ -63,7 +63,14 @@ func campaign() -> void:
 	key(KEY_W,false)
 	steer(0)
 	key(KEY_SPACE,false)
-	if is_instance_valid(raid) and not raid.raid_finished: await fail("survived gallery")
+	# A generated gallery may have no more reachable hostiles. Continue to
+	# natural dawn without modifying the clock, damage, or save.
+	if is_instance_valid(raid) and not raid.raid_finished:
+		trace("survived gallery, staying until dawn")
+		for i in ceili((raid.raid_time_left+60.0)*Engine.physics_ticks_per_second):
+			if not is_instance_valid(raid) or raid.raid_finished: break
+			await frames(1)
+	if is_instance_valid(raid) and not raid.raid_finished: await fail("survived dawn")
 	while not get_tree().current_scene is HomesteadScene: await frames(1)
 	home=get_tree().current_scene
 	p=home.player

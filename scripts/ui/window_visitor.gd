@@ -29,6 +29,6 @@ func _draw() -> void:
 	var row := (portrait / 3) % 2
 	var edges := [0,512,1024,1536] if row==0 else [0,GUTTERS[page][0],GUTTERS[page][1],1536]
 	var source := Rect2(edges[col],row*512,edges[col+1]-edges[col],512)
-	var k := float(SHORT.get(portrait,151)) / 512.0
+	var k := float(SHORT.get(portrait,151)) * 1.10 / 512.0
 	var rect := Rect2(-roundf(source.size.x*k*0.5),-roundf(BASES[portrait]*k),roundf(source.size.x*k),roundf(512*k))
 	draw_texture_rect_region(SHEETS[page],rect,source)

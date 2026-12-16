@@ -18,6 +18,7 @@ var _bank: Control
 var equipment_panel: Control
 var pack_panel: Control
 var beside_window := false
+var docked := false
 var guided_fitting := false
 var _values: Label
 var _price_box: HBoxContainer
@@ -41,6 +42,7 @@ var _return_box := Rect2()
 var _return_id := ""
 var _targets := []
 var _drag_mark := ""
+var _blocked_fit := ""
 var _drag_id := ""
 var _drag_box := Rect2()
 var _drag_rot := false
@@ -219,6 +221,8 @@ func _input(event: InputEvent) -> void:
 	if not toggle and not (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE): return
 	_expanded = not _expanded
 	_present(_tip_item,_tip_source as EquipmentSlot)
+	if _expanded and discovery and _tip_item.display_grade()==6 and ItemDB.get_item(_tip_item.def_id).cat=="loot":
+		discovery.review(_tip_item)
 	_card.reset_size()
 	UiFeedback.press_tick()
 	get_viewport().set_input_as_handled()
@@ -271,6 +275,7 @@ func _process(delta: float) -> void:
 		var dims: Vector2i = carried.get_size_for_rot(rot)
 		var fits := true
 		_drag_mark = ""
+		_blocked_fit=""
 		_return_id = ""
 		_targets.clear()
 		for candidate: EquipmentSlot in get_tree().get_nodes_in_group(&"inventory_drop_slot"):
@@ -278,6 +283,8 @@ func _process(delta: float) -> void:
 			var panel := candidate.drop_rect()
 			var hot := panel.has_point(pointer)
 			var accepts := candidate.preview_accepts(carried)
+			if hot and candidate is WeaponSocketSlot and not accepts and candidate.accepts(carried):
+				_blocked_fit=TarkovGridView.install_held_part(candidate.weapon,candidate.stash_access,true).get("msg","")
 			if not hot and not accepts: continue
 			var mark := "swap" if candidate.is_replacement(carried) else "add"
 			if not accepts: mark = "block"
@@ -308,7 +315,9 @@ func _process(delta: float) -> void:
 				else:
 					rot = preview.rotation
 					_drag_box = Rect2((grid_offset + box.position).round(),box.size).grow(-2)
-		if GearCraft.PARTS.has(carried.def_id) and active_grid==null:
+		# The inset icon can miss the pointer by two pixels on a grid seam.
+		# Keep hit testing on the original grid; only recenter the carried art.
+		if GearCraft.PARTS.has(carried.def_id) and (active_grid==null or not _drag_box.has_point(pointer-global_position)):
 			_drag_box = Rect2((pointer-global_position).round()-Vector2(12,12),Vector2(24,24))
 		_drag_id = carried.def_id
 		_drag_rot = rot
@@ -326,6 +335,9 @@ func _process(delta: float) -> void:
 	var item: ItemInstance
 	if in_window:
 		if grid is LootContentsView and focused_item: item = grid.selected_item()
+		elif docked and grid is LootContentsView and grid.inventory != null and grid._pointer_uid >= 0:
+			# Match the GUI event position for virtual cursors as well as the system mouse.
+			item = grid.inventory.get_by_uid(grid._pointer_uid)
 		elif grid != null: item = grid.pointed_item()
 		elif slot != null: item = slot.item
 	# The gift and socket already have inline details. Keep both drag endpoints exposed.
@@ -335,6 +347,11 @@ func _process(delta: float) -> void:
 	if not in_window or (item == null and slot == null):
 		_tip_source = null
 		_tip_item = null
+		_card.hide()
+		return
+	if docked:
+		_tip_source=hover
+		_tip_item=item
 		_card.hide()
 		return
 	var changed := _tip_source != hover or _tip_item != item
@@ -417,6 +434,12 @@ func _draw() -> void:
 	for cue in _targets:
 		var rect: Rect2 = cue.box
 		Feedback.target(self,rect,cue.tone,cue.hot)
+		if cue.hot and not _blocked_fit.is_empty():
+			var why:=Loc.t(_blocked_fit)
+			var wide:=minf(272,InventorySkin.FONT.get_string_size(why,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x+10)
+			var pos:=Vector2(clampf(rect.get_center().x-wide*.5,3,size.x-wide-3),maxf(3,rect.position.y-20)).floor()
+			draw_rect(Rect2(pos,Vector2(wide,16)),GearUI.INK)
+			draw_string(InventorySkin.FONT,pos+Vector2(0,12),why,HORIZONTAL_ALIGNMENT_CENTER,wide,10,InventorySkin.DANGER)
 		if cue.hot and GearCraft.PARTS.has(_drag_id):
 			# Keep the old fitting, weapon silhouette and socket effect readable.
 			if rect.size.x>48 and rect.position.x>40:

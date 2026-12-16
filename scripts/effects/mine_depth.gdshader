@@ -1,59 +1,72 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "res://scripts/effects/mine_openings.gdshaderinc"
 
-// This panel is between the tile backing and the solid terrain. No screen read,
-// so actor sprites, map icons and enemy cues never enter the background pass.
-uniform sampler2D ruins : source_color, filter_nearest, repeat_disable;
+// Natural rock all the way to the deepest background. Draw behind the
+// playable terrain so no shaft, pollen or reflection can cover the hunter.
+uniform sampler2D caverns : source_color, filter_nearest, repeat_disable;
 uniform vec2 center;
+uniform vec2 drift;
+uniform bool reverse;
 uniform vec2 transitions;
 uniform float surface;
 varying vec2 world;
+void vertex() { world = VERTEX; }
 
-void vertex(){
-	world = VERTEX;
+float hash2(vec2 p) {
+	vec3 q = fract(p.xyx*vec3(.1031,.103,.0973));
+	q += dot(q,q.yzx+33.33);
+	return fract((q.x+q.y)*q.z);
 }
 
-vec3 horizon(vec2 p, float row) {
-	vec2 uv = (clamp(floor(p), vec2(1.0), vec2(1022.0,510.0))+0.5)/vec2(1024.0,1536.0);
-	return texture(ruins, uv + vec2(0.0,row/3.0)).rgb;
+vec3 panorama(vec2 pixel,float row){
+	vec2 uv = clamp(floor(pixel),vec2(2.),vec2(1021.,509.))+.5;
+	return texture(caverns,(uv+vec2(0.,row*512.))/vec2(1024.,1536.)).rgb;
 }
 
 void fragment(){
 	vec2 p = floor(world);
-	vec2 view = p - floor(center);
-	float visibility = smoothstep(surface+24.0,surface+128.0,p.y);
-	// Pan across the three original paintings, mixing only at a stratum boundary.
-	vec2 far_point = view * 0.50 + vec2(512.0,230.0) + floor((center-vec2(1280.,1440.))*0.025);
-	float crypt = smoothstep(transitions.x-128.0,transitions.x+128.0,center.y);
-	float abyss = smoothstep(transitions.y-176.0,transitions.y+176.0,center.y);
-	vec3 skyline = horizon(far_point,0.0);
-	if (crypt>0.0) { skyline = mix(skyline,horizon(far_point,1.0),crypt); }
-	if (abyss>0.0) { skyline = mix(skyline,horizon(far_point,2.0),abyss); }
-	vec3 fog = mix(mix(vec3(.10,.19,.26),vec3(.19,.15,.29),crypt),vec3(.27,.10,.15),abyss);
-	vec3 ink = fog*.22 + skyline*.60;
-	// A broken aqueduct with masonry caps, a thin, moving fall and distant spray.
-	vec2 col = mod(view + floor(center*.15) + vec2(48.,64.),vec2(232.,312.));
-	float edge = min(col.x,232.-col.x);
-	float arch = length(vec2(116.-edge,col.y-136.));
-	float pier = float(edge < 12. || (col.y<136. && arch>104. && col.y>25.)
-		|| (edge<17. && abs(col.y-137.)<5.) || abs(col.y-25.)<4.);
-	ink = mix(ink,fog*.36,pier*.49);
-	float fall = step(42.,col.x)*step(col.x,51.)*step(30.,col.y);
-	float streak = step(.67,fract((col.y-floor(TIME*32.0)+col.x*15.)/37.));
-	ink += fog*(.16+.19*streak)*fall*(1.0-smoothstep(92.,232.,col.y));
-	// Slack hoist cable, hangers, timber uprights and iron chain links.
-	vec2 rig = mod(view + floor(center*.35),vec2(302.,248.));
-	float cable = abs(rig.y-70.+floor(pow(abs(rig.x-151.)/29.,2.0)));
-	float chain = abs(rig.x-38.);
-	float link = abs(mod(rig.y,10.)-5.);
-	float timber = float(rig.x<6. || abs(rig.x-12.)<1. || cable<.9
-		|| (chain<2.5 && (link>3. || chain>1.)) || (abs(rig.y-44.)<2. && (rig.x<27. || rig.x>292.)));
-	ink = mix(ink,fog*.34,timber*.42);
-	// Last recess before solid rock. Retain the local wall grain around each opening.
-	vec2 bay = mod(view+floor(center*.65)+vec2(162.,156.),vec2(344.,260.));
-	float lip = min(min(bay.x,344.-bay.x),min(bay.y,260.-bay.y));
-	float window = smoothstep(3.,24.,lip);
-	float mist = smoothstep(5.,54.,bay.y)*(1.-smoothstep(54.,122.,bay.y));
-	ink += fog*.14*mist;
-	COLOR = vec4(ink,visibility*(.25+.49*window));
+	vec2 view = p-floor(center);
+	float hall = gallery(p/16.);
+	float mid = smoothstep(transitions.x-132.,transitions.x+132.,p.y);
+	float low = smoothstep(transitions.y-144.,transitions.y+144.,p.y);
+	float grove = mid-low;
+	vec2 far = floor(view*vec2(1.04,.90)+vec2(512.+108.*low,342.+58.*low-47.*grove)+floor((center-vec2(1280.,1440.))*vec2(.104,.018)));
+	far += drift;
+	if (reverse) { far.x = 1023.-far.x; }
+	// The deep shafts extend beyond the plate. Fade out before the edge
+	// so no stretched columns of pixels appear when looking down a drop.
+	vec2 border = min(far,vec2(1023.,511.)-far);
+	float recess = 1.-smoothstep(3.,61.,min(border.x,border.y));
+	vec3 ink = panorama(far,0.);
+	if (mid>0.) { ink = mix(ink,panorama(far,1.),mid); }
+	if (low>0.) { ink = mix(ink,panorama(far,2.),low); }
+	vec3 mist = mix(mix(vec3(.06,.22,.24),vec3(.21,.13,.34),mid),vec3(.31,.085,.10),low);
+
+	// Reflect the flow only within the painted water and lava, never on cliffs.
+	float water = smoothstep(.13,.41,ink.g-ink.r)*smoothstep(.63,.92,ink.b)*(1.-mid);
+	float magma = smoothstep(.50,.92,ink.r)*smoothstep(.12,.58,ink.g)*low;
+	float flow = fract((far.y-floor(TIME*mix(62.,16.,low))+floor(far.x/2.)*23.)/47.);
+	float glints = step(.88,hash2(vec2(floor(far.x/9.),far.y)+floor(TIME*6.)));
+	float glimmer = mix(smoothstep(.87,.99,flow),glints,smoothstep(344.,410.,far.y));
+	ink += mix(vec3(.45,.97,1.),vec3(1.,.62,.15),low)*(water+magma)*glimmer*.28;
+	ink += vec3(.12,.62,.79)*grove*smoothstep(.42,.95,ink.b)*(.07+.07*sin(TIME*1.4+far.x*.021));
+
+	// Staggered, independently drifting pockets of spores, condensation and ash.
+	vec2 layer = view+floor(center*.43);
+	vec2 id = floor(layer/vec2(58.,96.));
+	float phase = hash2(id);
+	float t = fract(TIME*(.10+phase*.21)+phase);
+	float travel = mix(t,1.-t,mid);
+	vec2 mote = floor(vec2(10.+phase*38.+sin(t*6.28+phase*12.)*8.,travel*94.));
+	vec2 delta = abs(mod(layer,vec2(58.,96.))-mote);
+	float sparkle = 1.-smoothstep(0.,3.,length(delta));
+	vec3 hue = mix(mix(vec3(.69,1.,.65),vec3(.52,.96,1.),mid),vec3(1.,.51,.12),low);
+	float haze = .5+.5*sin(p.x*.012+sin(p.y*.03)+TIME*.4);
+	ink = mix(ink,mist,.10+.13*haze);
+	ink = mix(ink,mist*.34,recess);
+	ink *= (.77+.23*hall);
+	ink += hue*sparkle*sin(3.14159*t)*.62;
+	float depth = smoothstep(surface+12.,surface+108.,p.y);
+	COLOR = vec4(ink,depth*mix(.68,1.,hall));
 }

@@ -9,6 +9,7 @@ extends Node
 
 signal state_changed
 signal gold_changed(new_gold: int)
+signal carrier_replaced
 signal furniture_changed
 signal romance_changed(girl_id: String)
 
@@ -96,8 +97,16 @@ var divination_active_today: bool = false
 var blood_feast_hp_bonus: int = 0
 
 # 5 大塔科夫空间网格（背包 / 战术胸挂 / 秘银安全箱 / 暗月钥匙串 / 主宅仓库）
-var backpack: GridInventory = GridInventory.new(6, 5)
-var rig_inv: GridInventory = GridInventory.new(3, 2)
+var backpack: GridInventory = GridInventory.new(6, 5):
+	set(value):
+		if value == backpack: return
+		backpack = value
+		carrier_replaced.emit()
+var rig_inv: GridInventory = GridInventory.new(3, 2):
+	set(value):
+		if value == rig_inv: return
+		rig_inv = value
+		carrier_replaced.emit()
 var safe_box: GridInventory = GridInventory.new(2, 2)
 var keychain: GridInventory = GridInventory.new(2, 2)
 const STASH_ROWS := [14, 20, 26, 32]
@@ -136,6 +145,8 @@ var secondary_partner_id: String = ""
 # 肉鸽夜晚战局参数：随机种子、夜象词条、局内临时肉鸽祝福
 var raid_route := "shallow"
 var raid_entry_fee := 0
+var paid_crypt_day := 0
+var vent_carriers: Array[Dictionary] = []
 var raid_shipment := {}
 var relief_day := 0
 var current_raid_seed: int = 104729
@@ -173,6 +184,8 @@ func reset_new_game() -> void:
 	business = {}
 	day = 1
 	raid_route = "shallow"
+	paid_crypt_day = 0
+	vent_carriers.clear()
 	raid_entry_fee = 0
 	raid_shipment = {}
 	relief_day = 0
@@ -531,6 +544,8 @@ func get_accessory_modifiers() -> Dictionary:
 		var aura: Dictionary = EstateCollection.AURAS.get(id, {})
 		if not aura.is_empty():
 			m[aura.stat] += aura.value
+	if business.get("salon",{}).has("originals"):
+		m.carry_bonus+=preload("res://scripts/data/estate_salon.gd").load_bonus()*.1
 	m.speed_bonus += armor_bonus("stride") * 0.01
 	m.hp_bonus += armor_bonus("vigor")
 	var profile := armor_profile()
@@ -829,6 +844,11 @@ func reforge_gear(item: ItemInstance, master: bool) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	var roll := rng.randf()
 	var grade := (5 if roll < 0.14 else (4 if roll < 0.74 else 3)) if master else (4 if roll < 0.08 else (3 if roll < 0.45 else 2))
+	if master: grade = maxi(grade,item.quality)
+	if item.forge_value_limit < 0:
+		item.forge_value_limit = item.unit_value()
+		for part: Dictionary in item.sockets.values():
+			item.forge_value_limit -= int(GearCraft.PARTS[part.def_id][4])
 	item.roll_gear(grade, rng)
 	consume_any_owned(ore,1)
 	if cost>0:
@@ -951,7 +971,7 @@ const ORE_RECIPES := {
 	"craft_lockpick": {"out": "item_lockpick", "qty": 2, "ores": {"ore_iron": 1}},
 	"craft_bomb": {"out": "item_bomb", "qty": 2, "ores": {"ore_copper": 2}},
 	"craft_ap_ammo": {"out": "ammo_silver_ap", "qty": 15, "ores": {"ore_iron": 1, "ore_mithril": 1}},
-	"craft_elixir": {"out": "pot_crimson_elixir", "qty": 1, "ores": {"ore_bloodstone": 1}},
+	"craft_elixir": {"out": "pot_crimson_elixir", "qty": 2, "ores": {"ore_bloodstone": 1}},
 	"craft_rope": {"out": "item_rope", "qty": 10, "ores": {"ore_copper": 1}},
 	"foundry_type": {"out":"ammo_lead", "qty":18, "ores":{"find_printer_slug":1}},
 	"riveted_pommel": {"out":"mod_lead_pommel", "qty":1, "ores":{"find_rail_spike":2, "find_washer_stack":2}},
@@ -1457,6 +1477,7 @@ func _restock(storage: GridInventory, rig: GridInventory, pack: GridInventory) -
 	var discount := float(get_accessory_modifiers().shop_discount)
 	var stocked := 0
 	var purchased := 0
+	var lines := {}
 	var missing := 0
 	# Pack owned supplies first so purchased goods cannot take their last free cells.
 	for buy in [false, true]:
@@ -1480,12 +1501,16 @@ func _restock(storage: GridInventory, rig: GridInventory, pack: GridInventory) -
 							break
 						remaining = goods.count
 				var bought := allowed - remaining
+				var line: Vector3i=lines.get(id,Vector3i.ZERO)
+				lines[id]=Vector3i(line.x,bought,need-bought)
 				budget -= bought * price
 				purchased += bought
 				missing += need - bought
 			else:
-				stocked += _pack_stored_supply(id, need, stock_grids, bags)
-	return {"ok": stocked+purchased+int(surplus.returned)>0, "stored":stocked, "bought":purchased,
+				var moved := _pack_stored_supply(id, need, stock_grids, bags)
+				stocked += moved
+				lines[id]=Vector3i(moved,0,0)
+	return {"ok": stocked+purchased+int(surplus.returned)>0, "stored":stocked, "bought":purchased,"lines":lines,
 		"returned":surplus.returned, "kept":surplus.kept, "cost":gold-budget, "missing":missing}
 
 
@@ -1620,6 +1645,7 @@ func _magazine_weight(slot: String, magazine: Dictionary) -> float:
 
 func get_max_carry_kg() -> float:
 	var base: float = 28.0 + float(get_accessory_modifiers()["carry_bonus"])
+	if armor_cut()=="heavy" and ItemDB.get_item_rarity(equip_slots.armor.def_id)<=2: base += 2.0
 	var bag_inst: ItemInstance = equip_slots.get("bag")
 	if bag_inst != null:
 		base += float(ItemDB.get_item(bag_inst.def_id).get("carry_bonus", 0.0))
@@ -1824,7 +1850,10 @@ func repair_weight(inst: ItemInstance) -> int:
 	if inst==null or inst.get_max_durability()<=inst.durability or inst.get_max_durability()<=0: return 0
 	var rate := 0.8+0.45*maxi(1,ItemDB.get_item_rarity(inst.def_id))
 	rate *= float(ArmorBagsCatalog.REPAIR.get(ItemDB.get_item(inst.def_id).get("cut",""),1.0))
-	var cost := maxi(8,roundi((inst.get_max_durability()-inst.durability)*rate))
+	var missing := inst.get_max_durability()-inst.durability
+	var retail := int(ItemDB.get_item(inst.def_id).get("price",0))
+	if retail>0: rate = minf(rate, .42 * retail / inst.get_max_durability())
+	var cost := maxi(1,roundi(missing*rate))
 	return (cost+1)/2 if has_starter_repair_discount(inst) else cost
 
 
@@ -2469,6 +2498,7 @@ func _settle_raid_finds(extracted: bool, finds: Array = []) -> Array[String]:
 			finale.guild_cache = true
 		var entry := _return_line(item,item.raid_count)
 		if not entry.is_empty():
+			if item.finish.get("mark",false): entry.inscribed=true
 			finds.append(entry)
 			if extracted:
 				discover_item(item.def_id)
@@ -2568,7 +2598,7 @@ func _move_return_finds(sell: bool, grids: Dictionary, warehouse: GridInventory,
 			var moved := 0
 			var line := {"item":item.to_dict(), "source":source}
 			if sell:
-				var unit := loot_buyback_price(item.def_id,"smith")
+				var unit := EstateBuyback.bulk_price(item,"smith")
 				if source != "backpack" or unit < 0: break
 				proceeds += unit * amount
 				basis += item.cost_for(amount)
@@ -2620,6 +2650,7 @@ func begin_deployment(route: String, custom_seed := -1, accept_tax := false, ple
 			if has_lot: load_save_dict(prior)
 			return {"ok":false,"msg":error}
 	if fare.fee > 0:
+		if route=="crypt": paid_crypt_day = day
 		EstateBusiness.ledger(-int(fare.fee),"入井维护",false)
 		add_gold(-int(fare.fee))
 	prepare_night_raid(custom_seed, route)
@@ -2633,6 +2664,7 @@ func begin_deployment(route: String, custom_seed := -1, accept_tax := false, ple
 
 
 func prepare_night_raid(custom_seed: int = -1, route := "shallow") -> int:
+	vent_carriers.clear()
 	raid_route = route if RaidRoutes.ROUTES.has(route) else "shallow"
 	raid_entry_fee = 0
 	raid_shipment = {}
@@ -2687,6 +2719,20 @@ func has_raid_modifier(mod_id: String) -> bool:
 	return false
 
 
+# Only recover the actual insured carrier left in the vent pile, never its contents.
+func _settle_vent_bags() -> void:
+	for entry in vent_carriers:
+		var pile: GridInventory = entry.pile
+		var carrier := pile.get_by_uid(entry.uid)
+		if carrier == null or not carrier.insured: continue
+		pile.remove_by_uid(carrier.uid)
+		if not carrier.starter_cover:
+			carrier.insured = false
+		if equip_slots.bag == null: equip_slots.bag = carrier
+		elif not stash.try_place_instance_auto(carrier): home_parcels.append(carrier)
+	vent_carriers.clear()
+
+
 func complete_raid_extraction(extract_name: String, kills: int, blocks_mined: int, max_depth_m: int, exit_fee := 0, escorted := false) -> Dictionary:
 	if not pending_raid_settlement.is_empty(): return retry_raid_settlement()
 	var prior := to_save_dict()
@@ -2711,6 +2757,7 @@ func complete_raid_extraction(extract_name: String, kills: int, blocks_mined: in
 	if not rescue:
 		Journal.returned(last_raid_report)
 		EstateBusiness.stamp_freight(last_raid_report)
+	_settle_vent_bags()
 	_refresh_container_capacities()
 	_advance_to_next_day()
 	if rescue:
@@ -2740,6 +2787,7 @@ func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: 
 	var cover := Cover.new()
 	var outcome := cover.resolve(true)
 	var lost_count := int(outcome.lost_items)
+	_settle_vent_bags()
 	var insured_fittings := cover.returned
 	# Guarantee starter fallback tools so player is never soft-locked
 	_restore_hands()
@@ -2762,7 +2810,15 @@ func fail_raid_death(cause: String, kills: int, blocks_mined: int, max_depth_m: 
 		"kills": kills, "blocks_mined": blocks_mined, "max_depth_m": max_depth_m,
 		"loot_value": safe_box.total_sell_value(), "lost_items": lost_count, "day_completed": day,
 	})
-	_advance_to_next_day()
+	if FirstDay.stage() == "rescue":
+		hp = get_max_hp()
+		stamina = get_max_stamina()
+		bleeding_time = 0.0
+		fracture_time = 0.0
+		poison_time = 0.0
+		raid_run_buffs.clear()
+	else:
+		_advance_to_next_day()
 	if insured_fittings > 0:
 		last_raid_report.subtitle += "　领地收回了 %d 件单独投保的配件，可从仓库或待领取包裹取回。" % insured_fittings
 	if relief_status().is_empty():
@@ -2779,6 +2835,8 @@ func loot_buyback_price(def_id: String, merchant_kind: String, individual := fal
 	if d.get("cat", "") != "loot": return -1
 	if not individual and (int(d.get("rarity", 1)) >= 5 or int(d.get("gift_affection", 0)) != 0): return -1
 	var unit := float(d.get("sell_value", 10))
+	if physical!=null and physical.def_id==def_id and not physical.finish.is_empty():
+		unit = float(physical.unit_value())
 	var tag: String = d.get("buyback_tag", "")
 	if (merchant_kind == "furniture" and tag == "antique") or (merchant_kind == "alchemy" and tag == "ore"):
 		unit *= 1.20
@@ -2799,6 +2857,8 @@ func merchant_buyback_price(def_id: String, merchant_kind: String, instance: Ite
 		base_val = floor(float(d.get("price", 0)) * 0.45)
 	if base_val <= 0.0:
 		return -1
+	if instance != null and instance.get_max_durability() > 0:
+		base_val *= .35 + .65 * clampf(instance.durability/instance.get_max_durability(),0,1)
 	# 铁匠巴林高价回收闲置/替换下来的武器护甲与携行装备 (+10%)
 	if merchant_kind == "smith" and cat in GEAR_BUYBACK_CATS:
 		base_val *= 1.10
@@ -2849,7 +2909,8 @@ func _advance_to_next_day() -> void:
 			var ev: Dictionary = evaluate_room(int(gs.get("lair_idx", -1)))
 			gs["affection"] = int(gs.get("affection", 0)) + maxi(1, int(ev.get("daily_aff", 1)))
 
-	if get_day_in_month() == 1 and FirstDay.stage() != "rescue":
+	var new_vacancy: bool = current_visitor_id != "" and girls_state.get(current_visitor_id,{}).get("status","") == "settled"
+	if (get_day_in_month() == 1 or (new_vacancy and day >= 4)) and FirstDay.stage() != "rescue":
 		if current_visitor_id != "" and girls_state.has(current_visitor_id):
 			if str(girls_state[current_visitor_id].get("status", "")) == "visiting":
 				girls_state[current_visitor_id]["status"] = "away"
@@ -2858,7 +2919,8 @@ func _advance_to_next_day() -> void:
 			if str(girls_state[gid].get("status", "")) != "settled":
 				candidates.append(gid)
 		if not candidates.is_empty():
-			current_visitor_id = candidates[(get_month() - 1) % candidates.size()]
+			var idx := candidates.find(current_visitor_id)
+			current_visitor_id = candidates[(idx + 1) % candidates.size()] if idx >= 0 else candidates[0]
 			girls_state[current_visitor_id]["status"] = "visiting"
 		else:
 			current_visitor_id = ""
@@ -2875,7 +2937,7 @@ func to_save_dict() -> Dictionary:
 		parcels_out.append(item.to_dict())
 	return {
 		"version": 6, "cover_version":1, "business": business.duplicate(true), "patron_seed":patron_seed, "relief_day": relief_day, "raid_route": raid_route, "home_parcels": parcels_out, "day": day, "gold": gold,
-		"ward_used": ward_used, "raid_entry_fee":raid_entry_fee, "raid_shipment":raid_shipment.duplicate(true),
+		"ward_used": ward_used, "paid_crypt_day":paid_crypt_day, "raid_entry_fee":raid_entry_fee, "raid_shipment":raid_shipment.duplicate(true),
 		"equip_slots": eq_out,
 		"primary_mag": primary_mag.duplicate(),
 		"secondary_mag": secondary_mag.duplicate(),
@@ -2983,6 +3045,7 @@ func _apply_snapshot(d: Dictionary) -> bool:
 	EstateBusiness.restore_counter_numbers(business)
 	pending_return_chime = false
 	last_raid_report = d.last_raid_report.duplicate(true) if d.get("last_raid_report") is Dictionary else {}
+	paid_crypt_day = int(d.get("paid_crypt_day",0))
 	raid_entry_fee = maxi(0,int(d.get("raid_entry_fee",0)))
 	raid_shipment = d.raid_shipment.duplicate(true) if d.get("raid_shipment") is Dictionary else {}
 	museum_origins = d.museum_origins.duplicate(true) if d.get("museum_origins") is Dictionary else {}
@@ -3007,6 +3070,7 @@ func _apply_snapshot(d: Dictionary) -> bool:
 	var lot: Dictionary = business.get("auction", {})
 	if business.get("first_auction",{}).get("active",false): lot = business.first_auction
 	if lot.get("item") is Dictionary: saved_instances.append(lot.item)
+	saved_instances.append_array(business.get("salon",{}).get("originals",{}).values())
 	for raw in saved_instances:
 		if raw is Dictionary: ItemInstance.reserve_saved_ids(raw)
 	if d.has("equip_slots") and d["equip_slots"] is Dictionary:
@@ -3048,7 +3112,7 @@ func _apply_snapshot(d: Dictionary) -> bool:
 	keychain = GridInventory.new(2, 2)
 	keychain.accepts_filter = Callable(ItemDB, "is_keychain_item")
 	var safe_size: Array = d.get("safe_box_size", [2, 2])
-	if safe_size.size() == 2: safe_box.resize_grid(clampi(int(safe_size[0]), 2, 3), 2)
+	if safe_size.size() == 2: safe_box.resize_grid(clampi(int(safe_size[0]), 2, 3), clampi(int(safe_size[1]), 2, 3))
 	var key_size: Array = d.get("keychain_size", [2, 2])
 	if key_size.size() == 2: keychain.resize_grid(clampi(int(key_size[0]), 2, 3), clampi(int(key_size[1]), 2, 3))
 	_refresh_container_capacities()
@@ -3085,6 +3149,7 @@ func _apply_snapshot(d: Dictionary) -> bool:
 	if manor_decor.is_empty(): preload("res://scripts/world/manor_layout.gd").seed_rooms()
 	if d.has("placed_furniture") and d["placed_furniture"] is Array:
 		placed_furniture = (d["placed_furniture"] as Array).duplicate(true)
+	preload("res://scripts/world/manor_layout.gd").clear_old_threshold()
 	# Keep a valid new game's next ID across reloads. Legacy saves may
 	# lack the counter or point it at furniture already installed.
 	_next_furn_uid = maxi(1, int(d.get("next_furn_uid", 20)))

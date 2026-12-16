@@ -5,7 +5,7 @@ extends Node2D
 ## 2. 真实体积丁达尔光柱（god_rays.gdshader）：双频滚动噪声云隙光束（远景穿山光柱 + 前景空气光纱，零硬边）
 ## 3. 真实 CanvasModulate + PointLight2D 冷暖打光（维多利亚领地）：冷暮环境底色 + 暖琥珀路灯/壁炉/彩窗真实照亮砖墙与人物
 ## 4. 加色柔光辉光层（BLEND_MODE_ADD）：火把、矿脉、提灯、头盔方向性矿灯光柱、瞬态战斗爆闪
-## 5. 生态微粒与全屏暗黑哥特/维多利亚调色层（CanvasLayer layer=18，严格位于 UI 之下）
+## 5. 生态微粒与全屏暗黑哥特/维多利亚调色层（CanvasLayer layer=9，严格位于 UI 之下）
 
 const GRADE_SHADER := preload("res://scripts/effects/atmosphere_grade.gdshader")
 const SKY_SHADER := preload("res://scripts/effects/sky_atmosphere.gdshader")
@@ -118,7 +118,7 @@ func _ready() -> void:
 	# 1. 维多利亚领地真实 CanvasModulate + PointLight2D 容器 + 丝滑远景雾
 	if mode == "victorian_estate":
 		_estate_modulate = CanvasModulate.new()
-		_estate_modulate.color = Color(0.76, 0.73, 0.87, 1.0)
+		_estate_modulate.color = Color(0.68, 0.64, 0.82, 1.0)
 		add_child(_estate_modulate)
 
 		_point_lights_root = Node2D.new()
@@ -164,9 +164,9 @@ func _ready() -> void:
 	_ambient_layer.draw.connect(_draw_ambient_particles)
 	add_child(_ambient_layer)
 
-	# 5. 全屏暗黑哥特 / 维多利亚后处理调色与暗角层（layer=18，严格低于 HUD layer=20+ 与弹窗）
+	# 5. 全屏暗黑哥特 / 维多利亚后处理调色与暗角层（layer=9，严格低于 HUD layer=11+ 与弹窗）
 	_post_layer = CanvasLayer.new()
-	_post_layer.layer = 18
+	_post_layer.layer = 9
 	add_child(_post_layer)
 	_post_rect = ColorRect.new()
 	_post_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,19 +234,19 @@ func _setup_sky_and_god_rays() -> void:
 		_sky_ray_mat.set_shader_parameter("angle", -0.34)
 		_sky_ray_mat.set_shader_parameter("position", 0.24)
 		_sky_ray_mat.set_shader_parameter("spread", 0.48)
-		_sky_ray_mat.set_shader_parameter("cutoff", 0.16)
-		_sky_ray_mat.set_shader_parameter("falloff", 0.42)
+		_sky_ray_mat.set_shader_parameter("cutoff", 0.14)
+		_sky_ray_mat.set_shader_parameter("falloff", 0.40)
 		_sky_ray_mat.set_shader_parameter("edge_fade", 0.18)
 		_sky_ray_mat.set_shader_parameter("speed", 0.85)
 		_sky_ray_mat.set_shader_parameter("ray1_density", 8.5)
 		_sky_ray_mat.set_shader_parameter("ray2_density", 24.0)
-		_sky_ray_mat.set_shader_parameter("ray2_intensity", 0.38)
-		_sky_ray_mat.set_shader_parameter("intensity", 0.46)
-		_sky_ray_mat.set_shader_parameter("ray_color", Color(1.0, 0.82, 0.54, 1.0))
+		_sky_ray_mat.set_shader_parameter("ray2_intensity", 0.42)
+		_sky_ray_mat.set_shader_parameter("intensity", 0.56)
+		_sky_ray_mat.set_shader_parameter("ray_color", Color(1.0, 0.80, 0.50, 1.0))
 
 		# 前景柔和空气光纱（极轻量丁达尔余晖，轻抚屋檐与街道，绝不遮挡画面）
 		_fg_ray_layer = CanvasLayer.new()
-		_fg_ray_layer.layer = 14
+		_fg_ray_layer.layer = 8
 		add_child(_fg_ray_layer)
 		_fg_ray_rect = ColorRect.new()
 		_fg_ray_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -258,15 +258,15 @@ func _setup_sky_and_god_rays() -> void:
 		_fg_ray_mat.set_shader_parameter("angle", -0.34)
 		_fg_ray_mat.set_shader_parameter("position", 0.24)
 		_fg_ray_mat.set_shader_parameter("spread", 0.50)
-		_fg_ray_mat.set_shader_parameter("cutoff", 0.28)
-		_fg_ray_mat.set_shader_parameter("falloff", 0.65)
+		_fg_ray_mat.set_shader_parameter("cutoff", 0.26)
+		_fg_ray_mat.set_shader_parameter("falloff", 0.62)
 		_fg_ray_mat.set_shader_parameter("edge_fade", 0.22)
 		_fg_ray_mat.set_shader_parameter("speed", 0.85)
 		_fg_ray_mat.set_shader_parameter("ray1_density", 8.5)
 		_fg_ray_mat.set_shader_parameter("ray2_density", 22.0)
-		_fg_ray_mat.set_shader_parameter("ray2_intensity", 0.30)
-		_fg_ray_mat.set_shader_parameter("intensity", 0.16)
-		_fg_ray_mat.set_shader_parameter("ray_color", Color(1.0, 0.85, 0.60, 1.0))
+		_fg_ray_mat.set_shader_parameter("ray2_intensity", 0.34)
+		_fg_ray_mat.set_shader_parameter("intensity", 0.22)
+		_fg_ray_mat.set_shader_parameter("ray_color", Color(1.0, 0.84, 0.56, 1.0))
 	else:
 		# 矿渊地表清冷月光（或血月猩红光束），下井后自动淡出至 0
 		_sky_ray_mat.set_shader_parameter("angle", 0.26)
@@ -352,16 +352,16 @@ func _apply_initial_grade() -> void:
 	if _post_mat == null:
 		return
 	if mode == "victorian_estate":
-		_cur_shadow = Color(0.10, 0.08, 0.20)
-		_cur_vig = 0.24
+		_cur_shadow = Color(0.11, 0.08, 0.22)
+		_cur_vig = 0.30
 		_post_mat.set_shader_parameter("shadow_tint", _cur_shadow)
-		_post_mat.set_shader_parameter("highlight_tint", Color(1.08, 0.96, 0.80))
-		_post_mat.set_shader_parameter("grade_strength", 0.26)
-		_post_mat.set_shader_parameter("contrast_amt", 1.05)
+		_post_mat.set_shader_parameter("highlight_tint", Color(1.10, 0.96, 0.78))
+		_post_mat.set_shader_parameter("grade_strength", 0.34)
+		_post_mat.set_shader_parameter("contrast_amt", 1.09)
 		_post_mat.set_shader_parameter("vignette_strength", _cur_vig)
-		_post_mat.set_shader_parameter("vignette_color", Color(0.05, 0.04, 0.10))
+		_post_mat.set_shader_parameter("vignette_color", Color(0.05, 0.04, 0.11))
 		_post_mat.set_shader_parameter("haze_strength", 0.03)
-		_post_mat.set_shader_parameter("haze_color", Color(0.20, 0.16, 0.28))
+		_post_mat.set_shader_parameter("haze_color", Color(0.20, 0.16, 0.30))
 	else:
 		_cur_shadow = Color(0.07, 0.08, 0.16)
 		_cur_vig = 0.36
@@ -419,8 +419,8 @@ func _process(delta: float) -> void:
 			_sky_mat.set_shader_parameter("blood_moon", 1.0 if is_blood_moon else 0.0)
 			# 下井越深，地表夜空平滑隐藏，让位给深渊洞穴背景
 			var ref_y: float = player.global_position.y if (player != null and is_instance_valid(player)) else c.y
-			var depth_px: float = maxf(0.0, ref_y - (ground_y_px + 32.0))
-			var sky_vis: float = clampf(1.0 - depth_px / 240.0, 0.0, 1.0)
+			var depth_px: float = maxf(0.0, ref_y - ground_y_px)
+			var sky_vis: float = 1.0 - smoothstep(0., 12. * TileWorld.TILE_SIZE, depth_px)
 			_sky_rect.modulate.a = sky_vis
 			if _sky_ray_mat != null:
 				_sky_ray_mat.set_shader_parameter("intensity", 0.34 * sky_vis)
@@ -552,23 +552,28 @@ func _draw_victorian_depth_fog() -> void:
 
 
 func _draw_rays_and_mist() -> void:
-	if mode == "mine" and tile_world != null and player != null:
-		# 地下群系贴地氛围微雾（仅在被光照亮的区域显现，绝不破坏泰拉瑞亚暗处纯黑！）
-		var mist_col := Color(0.18, 0.22, 0.30, 0.08)
-		if active_biome == "fungal":
-			mist_col = Color(0.14, 0.48, 0.44, 0.11)
-		elif active_biome == "crimson_abyss" or is_blood_moon:
-			mist_col = Color(0.45, 0.10, 0.16, 0.11)
-		elif active_biome == "spider_den":
-			mist_col = Color(0.24, 0.16, 0.34, 0.09)
-		var ptc: Vector2i = tile_world.world_to_tile(player.global_position + Vector2(0, -14))
-		var pl: Color = tile_world.get_tile_light_rgb(ptc.x, ptc.y)
-		var lit_factor: float = clampf(maxf(pl.r, maxf(pl.g, pl.b)), 0.0, 1.0)
-		if lit_factor > 0.15 and _glow_tex != null:
-			for m_i in range(3):
-				var drift_x: float = sin(_time * (0.4 + float(m_i) * 0.18) + float(m_i) * 2.0) * 48.0
-				var mpos: Vector2 = player.global_position + Vector2(drift_x + float(m_i - 1) * 78.0, -4.0)
-				_draw_bloom(_ray_layer, mpos, Vector2(110.0, 34.0), Color(mist_col.r, mist_col.g, mist_col.b, mist_col.a * lit_factor))
+	if mode!="mine" or tile_world==null: return
+	_draw_flashes(_ray_layer)
+	for beam in tile_world.patrol_beams:
+		_draw_miner_beam_cone(_ray_layer,Vector2(beam.x,beam.y),Vector2.from_angle(beam.z),
+			TileWorld.PATROL_RANGE,TileWorld.PATROL_ANGLE,Color(1.,.55,.21,.30*beam.w))
+	# Mist belongs to lit ledges. Keep patch positions stable during scrolling.
+	if _glow_tex==null or tile_world.sight==null: return
+	var view := (tile_world.get_canvas_transform().affine_inverse()*tile_world.get_viewport_rect()).grow(86)
+	var first := tile_world.world_to_tile(view.position)
+	var last := tile_world.world_to_tile(view.end)
+	for x in range(floori(first.x/8.)*8,last.x+1,8):
+		if x<0 or x>=tile_world.width: continue
+		for y in range(maxi(first.y,11),mini(last.y+1,tile_world.height-1)):
+			if tile_world.is_solid(x,y) or not tile_world.is_solid(x,y+1): continue
+			var light := tile_world.get_tile_light_rgb(x,y)
+			var value := maxf(light.r,maxf(light.g,light.b))
+			if value<.14: continue
+			var mist := Color(.19,.46,.48) if y<AbyssRaidScene.CAVERN_Y else Color(.38,.24,.49)
+			if y>=AbyssRaidScene.ABYSS_Y or is_blood_moon: mist = Color(.56,.17,.10)
+			var drift := sin(_time*.43+x*.8+y*.6)*19.
+			var point := tile_world.tile_to_world_center(x,y)+Vector2(roundf(drift),3)
+			_draw_bloom(_ray_layer,point,Vector2(125,30),Color(mist.lerp(light,.28),value*.14))
 
 
 func _draw_bloom(canvas: Node2D, pos: Vector2, half_size: Vector2, col: Color) -> void:
@@ -648,7 +653,7 @@ func _draw_active_lights() -> void:
 			var lens := rig.get_lamp_origin(false)
 			var halo := Vector2.ONE * (36.0 + strength * 28.0)
 			_draw_bloom(_active_light_layer, lens, halo, Color(0.92, 0.80, 0.62, (0.15 + strength * 0.14) * flk_p))
-			_draw_miner_beam_cone(lens, rig.headlamp_direction(), TileWorld.beam_length(strength), TileWorld.BEAM_HALF_ANGLE,
+			_draw_miner_beam_cone(_active_light_layer,lens, rig.headlamp_direction(), TileWorld.beam_length(strength), TileWorld.BEAM_HALF_ANGLE,
 				Color(0.98, 0.86, 0.64, 0.16 + strength * 0.14))
 		elif lamp_on and not holding_torch:
 			var vision_bonus := GameState.get_helmet_light_bonus()
@@ -657,29 +662,35 @@ func _draw_active_lights() -> void:
 				_draw_bloom(_active_light_layer, rig.get_lamp_origin(false), halo,
 					Color(0.92, 0.80, 0.62, (0.15 + vision_bonus * 0.14) * flk_p))
 
-	# 4. 瞬态战斗发光（开火、爆炸、剑气、法术、弹反金闪）
+	if mode!="mine" or tile_world==null: _draw_flashes(_active_light_layer)
+
+func _draw_flashes(layer: Node2D) -> void:
 	for fl in _flashes:
+		if mode=="mine" and tile_world!=null and tile_world.sight!=null:
+			if tile_world.first_wall(tile_world.sight.observer,fl.pos)!=TileWorld.NO_WALL: continue
 		var p: float = float(fl["life"]) / maxf(0.01, float(fl["max_life"]))
 		var fade: float = (1.0 - p) * (1.0 - p)
 		var rad_f: float = float(fl["radius"]) * (0.85 + 0.35 * p)
 		var fc: Color = fl["col"]
-		_draw_bloom(_active_light_layer, fl["pos"] as Vector2, Vector2(rad_f, rad_f), Color(fc.r, fc.g, fc.b, fc.a * fade))
+		_draw_bloom(layer, fl["pos"] as Vector2, Vector2(rad_f, rad_f), Color(fc.r, fc.g, fc.b, fc.a * fade))
 
 
-func _draw_miner_beam_cone(origin: Vector2, direction: Vector2, max_dist: float, half_angle: float, col: Color) -> void:
-	var rays := 10
-	var poly := PackedVector2Array([origin])
-	var cols := PackedColorArray([Color(col.r, col.g, col.b, col.a * 1.15)])
-	for i in range(rays + 1):
-		var angle := lerpf(-half_angle, half_angle, float(i) / rays)
-		var ray := direction.rotated(angle)
-		var reach := _headlamp_reach(origin, ray, max_dist)
-		if reach == 0.0: continue
-		poly.append(origin + ray * reach)
-		cols.append(Color(col.r, col.g, col.b, 0.0))
-	# A lamp pressed into rock can have no forward-facing drawable area.
-	if poly.size() >= 3:
-		_active_light_layer.draw_polygon(poly, cols)
+func _draw_miner_beam_cone(layer: Node2D, origin: Vector2, direction: Vector2, max_dist: float, half_angle: float, col: Color) -> void:
+	# A soft centre and a feathered edge. An occluded ray vanishes instead
+	# of connecting the two lit sectors across the blocking rock.
+	var rays := 24
+	var prev := origin
+	var transparent := Color(col,0.)
+	for i in range(rays+1):
+		var u := float(i)*2./rays-1.
+		var ray := direction.rotated(half_angle*u)
+		var reach := _headlamp_reach(origin,ray,max_dist)
+		var tip := origin+ray*reach
+		if i>0 and prev!=origin and reach>0.:
+			var weight := 1.-smoothstep(.15,1.,absf(u-1./rays))
+			var start := Color(col,col.a*.72*weight)
+			layer.draw_primitive(PackedVector2Array([origin,prev,tip]),PackedColorArray([start,transparent,transparent]),PackedVector2Array())
+		prev = tip
 
 
 func _headlamp_reach(origin: Vector2, direction: Vector2, max_dist: float) -> float:

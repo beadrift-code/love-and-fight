@@ -130,5 +130,5 @@ void fragment() {
 		// 在远山上方保留一丝柔和的金色地平线空气透视
 		alpha = max(alpha, (1.0 - smoothstep(horizon_fade_bottom - 0.10, horizon_fade_bottom + 0.12, puv.y)) * 0.22);
 	}
-	COLOR = vec4(clamp(sky, 0.0, 1.0), clamp(alpha, 0.0, 1.0));
+	COLOR = vec4(clamp(sky, 0.0, 1.0), clamp(alpha, 0.0, 1.0) * COLOR.a);
 }

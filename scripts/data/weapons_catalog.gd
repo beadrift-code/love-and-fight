@@ -93,7 +93,7 @@ static func _ranged(id: String, name: String, subtype: String, tier: int, w: int
 	# by the actual ammo cost of one normal attack so multi-arrow volleys do not
 	# get the same reload allowance as a single-arrow shot.
 	var ammo_per_attack: int = maxi(1, pellets) if subtype in ["shortbow", "longbow", "crossbow"] else 1
-	var eff_cycle: float = cd + (reload * float(ammo_per_attack) / maxf(1.0, float(mag))) * 0.35
+	var eff_cycle: float = cd + (reload * float(ammo_per_attack) / maxf(1.0, float(mag))) * (0.35 if subtype=="longbow" else (1.0 if subtype=="shortbow" else .80))
 	var norm_dmg: int = maxi(4, int(round((target_dps * eff_cycle) / float(maxi(1, pellets)))))
 	var has_blast: bool = float(extra.get("blast_radius", 0.0)) > 0.0
 	var def_bal: Dictionary = Projectile.default_ballistics(subtype, pellets, has_blast)

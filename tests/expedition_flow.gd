@@ -399,6 +399,7 @@ func _run() -> void:
 	for i in 2: await tree.process_frame
 	var pact := raid.inv_modal._partner
 	_check(pact.is_visible_in_tree() and not pact.text.is_empty() and pact.size.x >= pact.get_theme_font("font").get_string_size(pact.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pact.get_theme_font_size("font_size")).x,"The equipment footer leaves room for the active partner's name beside the pact icon")
+	_check(not raid.hud._hp_lbl.is_visible_in_tree() and raid.hud._time_lbl.is_visible_in_tree(),"One HP count, live extraction clock")
 	await _capture("p4-field-pack.png")
 	_tap_key(KEY_TAB)
 	if not await _search_native_find(raid,"find_oldmoon_astrolabe"): return _finish()
@@ -413,7 +414,20 @@ func _run() -> void:
 		if tile.offer.item==DISPATCH_FIND: tile.pressed.emit()
 	_check(raid.camp_modal._quote.get("id")==DISPATCH_FIND,"Selecting the antique did not update the cargo quote")
 	await _capture("p4-mine-camp.png")
-	raid.camp_modal._send.pressed.emit()
+	var send := raid.camp_modal._send
+	send.grab_focus()
+	var key := InputEventKey.new()
+	key.keycode=KEY_ENTER
+	key.pressed=true
+	get_viewport().push_input(key,true)
+	for i in 30: await get_tree().process_frame
+	key=key.duplicate()
+	key.pressed=false
+	get_viewport().push_input(key,true)
+	await get_tree().process_frame
+	if GameState.raid_shipment.is_empty():
+		_check(false,"Holding dispatch and releasing over the quoted lot should ship it")
+		return _finish()
 	raid.camp_modal.close_modal()
 	var trophy := await _fight_guard(raid)
 	if trophy.is_empty(): return _finish()
@@ -434,7 +448,7 @@ func _run() -> void:
 	_check(report.kills >= 1 and report.finds.any(func(e): return e.id == trophy and e.qty == recovered_qty) and GameState.museum_collection.get(trophy) == recovered_qty,
 		"The completed cart countdown must settle the guard kill and physically recovered trophy")
 	_check(home.report_modal.visible and report.get("first_reds",[])==["find_oldmoon_astrolabe"] and report.shipment.id==DISPATCH_FIND
-		and report.entry_fee==entry.fee and report.exit_fee==cart.fare and GameState.gold==balance-int(entry.fee)-MineCamp.POSTAGE-int(cart.fare),
+		and report.entry_fee==entry.fee and report.exit_fee==cart.fare and GameState.gold==balance-int(entry.fee)-int(report.shipment.fee)-int(cart.fare),
 		"Returning across the actual scene transition did not preserve the ticket, parcel, postage and first-red stamp")
 	await _capture("p4-expedition-return.png")
 	var slip := home.report_modal

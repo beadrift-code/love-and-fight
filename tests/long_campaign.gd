@@ -449,12 +449,12 @@ func _night(reenter: bool) -> void:
 		verify(EstateBusiness.trade_receipts()==sales,"sales exclude expenses, bounties and entry fees")
 		verify(EstateBusiness.freight_progress()==sales-int(journal.recovered),"freight excludes realized principal")
 	var first_eligible := day>=2 and day<30 and int(journal.profit)<3500
-	var second_eligible := day>=31 and day<60 and sales-int(journal.recovered)<5500
+	var second_eligible := day>=31 and day<60
 	if first_eligible or second_eligible:
 		for id: String in pickup:
 			if (id.begins_with("ore_") or id.begins_with("find_")) and ItemDB.get_item_rarity(id)<=2:
 				credit += 20 if first_eligible else 40
-		credit = mini((600 if first_eligible else 3000)-int(journal.freight),mini(40 if first_eligible else 120,credit))
+		credit = mini((600 if first_eligible else EstateBusiness.second_cap(GameState.business.last_accounts))-int(journal.freight),mini(40 if first_eligible else 120,credit))
 	journal.freight += credit
 	verify(int(slip.get("freight_earned",0))==credit and EstateBusiness.freight_credit()==int(journal.freight),"seasonal freight credit from distinct recovered goods")
 	_check_books("return")

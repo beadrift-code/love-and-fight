@@ -1,6 +1,6 @@
 import {ink,brass,ivory,ramp} from './loom.mjs'
 
-const satchels=[
+export const satchels=[
   '482b26 805233 b47c50 d7ad75', '422a29 6f3f2b a96037 e29552',
   '2c2d36 41504c 768065 c19b64', '342536 62444a 996455 e1ad60',
   '262039 3c3654 675d86 61ccca', '231e32 43304d 7d5069 d59961',

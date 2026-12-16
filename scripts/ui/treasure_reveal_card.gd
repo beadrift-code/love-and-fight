@@ -38,10 +38,29 @@ func _ready() -> void:
 	dismiss()
 
 
+var _flight: Tween
+
+
+func to_slot(at: Vector2) -> void:
+	if not visible or (_flight and _flight.is_running()): return
+	set_process(false)
+	if AudioManager.reduce_flash:
+		dismiss()
+		return
+	var center := card_rect().get_center()
+	pivot_offset=center
+	_flight=create_tween()
+	_flight.set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_flight.tween_property(self,"scale",Vector2(.07,.07),.21)
+	_flight.tween_property(self,"position",at-center,.21)
+	_flight.chain().tween_callback(dismiss)
+
+
 func reveal(item: ItemInstance, panel: Control = null, source := Vector2.INF) -> void:
 	if item == null or not item.searched or item.treasure_revealed: return
 	var data := ItemDB.get_item(item.def_id)
 	if data.get("cat") != "loot" or (data.get("rarity") != 6 and not FirstDay.reserved(item)): return
+	dismiss()
 	item.treasure_revealed = true
 	GameState.discover_item(item.def_id)
 	_uid = item.uid
@@ -68,6 +87,11 @@ func dismiss_from(panel: Control) -> void:
 
 
 func dismiss() -> void:
+	if _flight: _flight.kill()
+	_flight=null
+	scale=Vector2.ONE
+	position=Vector2.ZERO
+	pivot_offset=Vector2.ZERO
 	hide()
 	set_process(false)
 	item_id = ""
@@ -332,3 +356,16 @@ func _spark(at: Vector2, color: Color) -> void:
 	draw_rect(Rect2(p - Vector2(2, 0), Vector2(5, 1)), color)
 	draw_rect(Rect2(p - Vector2(0, 2), Vector2(1, 5)), color)
 	draw_rect(Rect2(p, Vector2.ONE), Color(Color.WHITE, color.a))
+
+
+func review(item: ItemInstance) -> void:
+	if visible or not item.treasure_revealed or not item.searched: return
+	_uid=item.uid
+	item_id=item.def_id
+	_data=ItemDB.get_item(item_id)
+	_art=InventorySkin.item_preview(item_id)
+	elapsed=.36
+	self_modulate.a=1.0
+	show()
+	set_process(true)
+	queue_redraw()

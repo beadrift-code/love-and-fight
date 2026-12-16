@@ -6,6 +6,10 @@ const MIN_CARGO_VALUE := 80
 const KIT_PRICE := 65
 
 
+static func postage(value: int) -> int:
+	return mini(POSTAGE,ceili(value * 0.45))
+
+
 static func cargo_limit() -> int:
 	return 1 + 2 * EstateBusiness.level("winch")
 
@@ -18,7 +22,8 @@ static func cargo_remaining() -> int:
 static func offer(item: ItemInstance) -> Dictionary:
 	if item == null or not item.searched or GameState.backpack.get_by_uid(item.uid) != item:
 		return {"ok":false,"msg":"请选择背包里的已鉴定物品"}
-	var value := item.unit_value() * item.count
+	var value := 0 if item.unit_value() <= 0 else EstateBusiness.valuation(item)
+	var fee := postage(value)
 	var places := StashCases.delivery_plan(GameState.stash,item,item.count)
 	var space := 0
 	for place in places: space += int(place.count)
@@ -26,9 +31,9 @@ static func offer(item: ItemInstance) -> Dictionary:
 	if cargo_remaining()==0: problem = "本趟货位已用完"
 	elif value < MIN_CARGO_VALUE: problem = "整组货值须达 " + GameState.format_money(MIN_CARGO_VALUE)
 	elif space < item.count: problem = "庄园仓库还差 %d 件的位置" % (item.count-space)
-	elif GameState.gold < POSTAGE: problem = "运费差 " + GameState.format_money(POSTAGE-GameState.gold)
+	elif GameState.gold < fee: problem = "运费差 " + GameState.format_money(fee-GameState.gold)
 	return {"ok":problem.is_empty(),"msg":problem,"id":item.def_id,"uid":item.uid,"count":item.count,
-		"value":value,"places":places,"physical":item.to_dict()}
+		"value":value,"fee":fee,"places":places,"physical":item.to_dict()}
 
 
 static func dispatch(item: ItemInstance, displayed: Dictionary) -> Dictionary:
@@ -37,7 +42,7 @@ static func dispatch(item: ItemInstance, displayed: Dictionary) -> Dictionary:
 	if displayed != quote: return {"ok":false,"msg":"货物或收件位置已变，请核对新货单"}
 	# The entire group must fit before any unit leaves the field. Spent and unsent quotes cannot be reused.
 	var receipt := {"id":item.def_id,"uid":item.uid,"count":item.count,"grade":item.display_grade(),
-		"value":quote.value,"fee":POSTAGE,"places":quote.places}
+		"value":quote.value,"fee":quote.fee,"places":quote.places}
 	if not GameState.raid_shipment.is_empty():
 		var last := GameState.raid_shipment.duplicate(true)
 		var earlier: Array = last.get("earlier",[])
@@ -49,7 +54,8 @@ static func dispatch(item: ItemInstance, displayed: Dictionary) -> Dictionary:
 	if item.def_id==GameState.Finale.SCORE and item.raid_count>0: GameState.finale.guild_cache=true
 	item.raid_count = 0
 	StashCases.deliver(GameState.backpack,item,GameState.stash,quote.places)
-	GameState.add_gold(-POSTAGE)
+	EstateBusiness.ledger(-int(quote.fee),"矿区邮费",false)
+	GameState.add_gold(-int(quote.fee))
 	return {"ok":true,"msg":"货物已送达庄园","receipt":receipt}
 
 
@@ -71,5 +77,6 @@ static func buy_supplies() -> Dictionary:
 	var quote := supply_offer()
 	if not quote.ok: return quote
 	_pack_kit(GameState.rig_inv,GameState.backpack)
+	EstateBusiness.ledger(-KIT_PRICE,"营地补给",false)
 	GameState.add_gold(-KIT_PRICE)
 	return {"ok":true,"msg":"已领到绷带 ×2、开锁器 ×1"}

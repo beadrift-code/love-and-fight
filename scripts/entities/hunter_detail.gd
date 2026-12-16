@@ -1,44 +1,53 @@
 extends Node2D
 ## Additional native-pixel keys, relative to the same shoulder as the shirt.
-const INK := Color("21172b")
-const HAIR := Color("50303c")
-const COPPER := Color("aa5840")
-const BRASS := Color("da8c42")
-const GOLD := Color("ffcf79")
-const PEARL := Color("fff1c3")
-const RED := Color("da3647")
-const SHADOW := Color("432336")
-const BLUE := Color("384867")
+const TAILOR := preload("res://assets/sprites/characters/regent_tailor.png")
+# Masks and closed visors already paint an uninterrupted front plate.
+const CLOSED := ["helm_guild_cinder","helm_t3_bone","helm_guild_stag","helm_t4_inquisitor",
+	"helm_guild_hound","helm_guild_vessel","helm_abyss_crown","helm_t5_dragon","helm_guild_kiln",
+	"helm_t6_crimson","helm_guild_deep"]
 const TRIM := preload("res://assets/sprites/characters/worn_trim.png")
 const TAILS := preload("res://assets/sprites/characters/worn_tails.png")
 const PINS := ["arm_guild_sexton", "arm_guild_lamp", "arm_guild_forge", "arm_guild_sapper",
 	"arm_guild_shaft", "arm_guild_clock", "arm_guild_abyss", "arm_guild_oracle", "arm_guild_celestial"]
 
 var helm := ""
+var dressed := false
 var armor := ""
 var time := 0.0
 var flow := 0.0
 var hurt := false
-var _glove: Node2D
+var gaze := 0
+var concentrating := false
+var face := Sprite2D.new()
+var hair := Sprite2D.new()
+var stand := Sprite2D.new()
+var vest := Sprite2D.new()
+var mask := Sprite2D.new()
 var _tails := Sprite2D.new()
 var _pauldron := Sprite2D.new()
 var _pendant := Sprite2D.new()
 var _sway := 0.0
 var _lift := 0.0
 var _has_pin := false
-
-
-func cuff(hand: Node2D) -> void:
-	_glove = Node2D.new()
-	hand.add_child(_glove)
-	_glove.draw.connect(func():
-		if armor.is_empty(): return
-		_glove.draw_rect(Rect2(-2,1,4,2),SHADOW)
-		_glove.draw_rect(Rect2(-1,1,3,1),COPPER))
-	_glove.name = "Cuff"
+var _hem := 0.0
+var _hem_speed := 0.0
 
 
 func mount(body: Node2D) -> void:
+	for layer in [face,hair,stand,vest,mask]:
+		layer.texture = TAILOR
+		layer.hframes = 8
+		layer.vframes = 6
+		layer.hide()
+	body.add_child(stand)
+	stand.frame = 7
+	body.add_child(vest)
+	vest.frame = 14
+	add_child(face)
+	add_child(mask)
+	mask.frame = 13
+	add_child(hair)
+	hair.frame = 5
 	body.add_child(_tails)
 	body.move_child(_tails,0)
 	_tails.texture = TAILS
@@ -63,13 +72,17 @@ func mount(body: Node2D) -> void:
 func equip(hat: ItemInstance, coat: ItemInstance, row: int) -> void:
 	var next_helm := hat.def_id if hat else ""
 	var next_armor := coat.def_id if coat else ""
-	if next_armor == armor and next_helm == helm: return
+	if dressed and next_armor == armor and next_helm == helm: return
+	dressed = true
 	helm = next_helm
 	if next_armor != armor: _sway = 0.0
 	armor = next_armor
-	_glove.queue_redraw()
-	queue_redraw()
-	_pauldron.visible = row >= 0
+	vest.visible = armor.is_empty()
+	mask.visible = helm == "helm_guild_rag"
+	face.visible = helm not in CLOSED
+	hair.visible = helm.is_empty()
+	_refresh_face()
+	_pauldron.visible = row >= 0 and armor != "arm_hunter_coat"
 	_has_pin = armor in PINS
 	_pendant.visible = _has_pin
 	_tails.visible = row >= 0 and armor != "arm_hunter_coat"
@@ -79,81 +92,40 @@ func equip(hat: ItemInstance, coat: ItemInstance, row: int) -> void:
 	_tails.frame_coords = Vector2i(_tails.frame_coords.x,row)
 
 
-func dress(shoulder: Vector2, moving: float, lift: float, injured: bool, delta: float) -> void:
+func dress(shoulder: Vector2, moving: float, lift: float, injured: bool, delta: float, drive := 0.0) -> void:
 	position = shoulder
 	_tails.position = shoulder
+	vest.position = shoulder
 	time += delta
 	flow = lerpf(flow,moving,1.0-exp(-11.0*delta))
 	_lift = lerpf(_lift,lift,1.0-exp(-8.0*delta))
 	hurt = injured
+	# Let the free end follow the cut and swing back after the shoulders stop.
+	var dt := clampf(delta,0.,.033)
+	_hem_speed += (drive-_hem)*265.*dt
+	_hem_speed *= exp(-15.*dt)
+	_hem += _hem_speed*dt
 	if _tails.visible:
 		# A drape rises on a jump or a cut, then settles more slowly than the torso.
 		var flutter := sin(time*6.3) * (0.25 + 0.68*flow)
-		var angle := maxf(flow*6.2,_lift*7.0) + flutter
+		var angle := maxf(flow*6.2,_lift*7.0) + flutter + 4.0*_hem
 		_tails.frame_coords = Vector2i(clampi(roundi(angle),0,_tails.hframes-1),_tails.frame_coords.y)
 	if _has_pin:
 		# Hinge at the belt, independent of which hand is aiming.
 		var target := flow*(0.32 + sin(time*12.0)*0.34) + sin(time*3.1)*0.08 + 0.45*_lift
 		_sway = lerpf(_sway,target,1.0-exp(-14.0*delta))
 		_pendant.rotation = _sway
-	if helm in ["", "helm_leather"]:
-		queue_redraw()
+	_refresh_face()
 
 
-func _bar(x: int,y: int,w: int,h: int,c: Color) -> void:
-	draw_rect(Rect2(x,y,w,h),c)
+func look(pitch: float, focused: bool) -> void:
+	gaze = -1 if pitch<-.48 else (1 if pitch>.48 else 0)
+	concentrating = focused
+	_refresh_face()
 
 
-func _draw() -> void:
-	if helm in ["","helm_leather"]:
-		_face()
-		if helm == "helm_leather": _brim()
-
-
-func _face() -> void:
-	# A side-lit cheek, asymmetric brow, amber iris and loose auburn locks.
-	_bar(-5,-10,13,6,HAIR)
-	_bar(-3,-8,13,4,Color("c07960"))
-	_bar(0,-8,9,6,Color("efa274"))
-	_bar(3,-7,7,4,Color("ffce93"))
-	_bar(6,-6,4,2,PEARL)
-	_bar(8,-4,2,1,COPPER)
-	_bar(7,-3,2,1,SHADOW)
-	_bar(3,-3,3,1,Color("ea855e"))
-	_bar(-2,-9,3,6,HAIR)
-	_bar(1,-9,5,1,INK)
-	_bar(5,-8,1,1,INK)
-	var blink := fmod(time+0.7,3.65)<0.105 or hurt
-	if blink:
-		_bar(2,-7,4,1,INK)
-	else:
-		_bar(2,-8,3,3,INK)
-		_bar(2,-7,1,1,PEARL)
-		_bar(4,-6,1,1,BRASS)
-		_bar(5,-7,1,2,PEARL)
-		_bar(8,-8,1,2,INK)
-	_bar(-6,-10,2,5,INK)
-	_bar(-5,-9,2,4,COPPER)
-	_bar(-3,-9,2,2,BRASS)
-	_bar(-4,-5,2,2,HAIR)
-	_bar(-7,-6,2,2,HAIR)
-	_bar(-8,-5,2,1,COPPER)
-	_bar(-3,-5,1,2,GOLD)
-
-
-func _brim() -> void:
-	_bar(-9,-11,12,2,INK)
-	_bar(-6,-12,10,1,BLUE)
-	_bar(3,-12,6,2,INK)
-	_bar(9,-13,4,2,INK)
-	_bar(-8,-11,10,1,BRASS)
-	_bar(2,-12,6,1,GOLD)
-	_bar(8,-13,5,1,BRASS)
-	_bar(11,-14,3,1,GOLD)
-	_bar(-2,-18,7,1,BLUE)
-	_bar(-2,-15,5,2,Color("9d2639"))
-	_bar(3,-16,5,2,Color("9d2639"))
-	_bar(1,-15,3,1,RED)
-	_bar(4,-16,3,1,GOLD)
-	_bar(-1,-20,5,1,Color("858ca6"))
-	_bar(0,-20,2,1,Color("e6cab0"))
+func _refresh_face() -> void:
+	if not face.visible: return
+	var blink := hurt or (not concentrating and fmod(time+.7,3.65)<.095)
+	var index := 3 if blink else (4 if concentrating and gaze==0 else 1+gaze)
+	face.frame = index if helm in ["","helm_leather"] else 8+index

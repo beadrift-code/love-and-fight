@@ -199,6 +199,8 @@ var _spore_drift := PackedFloat32Array()
 var _blink_pending := false
 var _blink_destination := Vector2.ZERO
 var _body_size := Vector2.ZERO
+var _liquid_depth := 0
+var _heat_wait := 0.0
 var _cue: EnemyAttackCue
 var _observer: PlayerSide
 # 0 is the cavern fauna. Each expedition party has a positive crew number.
@@ -232,7 +234,9 @@ var _patrol_dir: int = 1
 var _fuse_t: float = 0.0
 var _rupturing := false
 var _phase_two_hp := 0
+const DUKE_DUELIST := preload("res://scripts/combat/duke_duelist.gd")
 var arena_form: Node2D
+var duelist: Node2D
 var _shell_heal_t: float = 0.0
 var _shell_heal_remainder := 0.0
 var _active_boss_nodes: Array[Node] = []
@@ -344,25 +348,25 @@ func _ready() -> void:
 			mob_weight = 1
 		"bat":
 			max_hp = int(38.0 * hp_mult); contact_dmg = 10 + dmg_bonus
-			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 20); attack_pen = mini(5, depth_tier)
+			armor_class = mini(2, arm_bonus); max_armor_dur = float(armor_class * 20); attack_pen = mini(5, depth_tier)
 			hit_radius = 12.0; shape.size = Vector2(14, 14)
 			collision_mask = 1; max_poise = 20.0; mob_weight = 0
 		"slime":
 			max_hp = int((24.0 if is_split_child else 52.0) * hp_mult); contact_dmg = 13 + dmg_bonus
-			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 24); attack_pen = mini(5, depth_tier + 1)
+			armor_class = mini(2, arm_bonus); max_armor_dur = float(armor_class * 24); attack_pen = mini(5, depth_tier + 1)
 			hit_radius = 10.0 if is_split_child else 13.0; shape.size = Vector2(16, 14)
 			if is_split_child: _spr.scale = Vector2(0.7, 0.7)
 			max_poise = 16.0 if is_split_child else 28.0; mob_weight = 0
 
 		"goblin_bomber":
 			max_hp = int(46.0 * hp_mult); contact_dmg = 11 + dmg_bonus
-			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 20); attack_pen = mini(5, depth_tier + 1)
+			armor_class = mini(3, arm_bonus); max_armor_dur = float(armor_class * 20); attack_pen = mini(5, depth_tier + 1)
 			hit_radius = 14.0; shape.size = Vector2(14, 24)
 			max_poise = 30.0; mob_weight = 0
 
 		"cave_spider":
 			max_hp = int(44.0 * hp_mult); contact_dmg = 12 + dmg_bonus
-			armor_class = mini(4, arm_bonus); max_armor_dur = float(armor_class * 18); attack_pen = mini(5, depth_tier)
+			armor_class = mini(3, arm_bonus); max_armor_dur = float(armor_class * 18); attack_pen = mini(5, depth_tier)
 			hit_radius = 13.0; shape.size = Vector2(16, 14)
 			max_poise = 26.0; mob_weight = 0
 
@@ -512,7 +516,35 @@ func on_noise_heard(noise_pos: Vector2, radius: float) -> void:
 			dormant_mimic = false
 
 
+func move_in_mine() -> void:
+	if _liquid_depth!=0:
+		velocity.x *= maxf(.4,1.-.18*absi(_liquid_depth))
+		if absi(_liquid_depth)>=2: velocity.y = minf(velocity.y,52.)
+	move_and_slide()
+
+
+func _liquid_contact(delta: float) -> void:
+	_heat_wait = maxf(0,_heat_wait-delta)
+	_liquid_depth = 0
+	if tile_world==null or tile_world.liquids==null or is_boss() or hp<=0: return
+	var fluid := tile_world.liquids
+	_liquid_depth = fluid.contact(global_position,_body_size.y)
+	if _liquid_depth>=2: burn_t = 0
+	if _liquid_depth>=0 or kind=="lava_golem" or _heat_wait>0: return
+	_heat_wait = .78
+	var damage := 6+absi(_liquid_depth)*3
+	hp -= damage
+	_hurt_flash = .14
+	fluid.event(tile_world.world_to_tile(global_position-Vector2.DOWN),"steam",.7)
+	if hp<=0:
+		_wild_death = true
+		_die()
+
+
 func _physics_process(delta: float) -> void:
+	if not _rupturing:
+		_liquid_contact(delta)
+		if is_queued_for_deletion(): return
 	if _rupturing:
 		if tile_world!=null and tile_world.sight!=null:
 			visible = tile_world.sight.sees(tile_world,global_position-Vector2(0,8),10.0)
@@ -528,7 +560,8 @@ func _physics_process(delta: float) -> void:
 			_active_boss_nodes.remove_at(i)
 
 	# 局部受击顿帧：冻结动作并在原位产生高频受击微颤，顿帧结束瞬间释放击退动量！
-	if _hitstop_t > 0.0:
+	var duelist_armor: bool = duelist != null and bool(duelist.is_active_duelist()) and bool(duelist.has_super_armor())
+	if _hitstop_t > 0.0 and not duelist_armor:
 		_hitstop_t = maxf(0.0, _hitstop_t - delta)
 		var recoil := _hit_recoil * clampf(_hitstop_t / 0.06, 0.0, 1.0)
 		if is_instance_valid(_arena_assault): recoil *= cos(_hitstop_t * 210.0)
@@ -542,6 +575,9 @@ func _physics_process(delta: float) -> void:
 				_has_pending_kb = false
 		queue_redraw()
 		return
+	elif duelist_armor and _hitstop_t > 0.0:
+		_hitstop_t = 0.0
+		_has_pending_kb = false
 	_spr.position.x = 0.0
 
 	_swing_left = maxf(0.0,_swing_left-delta)
@@ -628,10 +664,18 @@ func _physics_process(delta: float) -> void:
 		_arena_recovery_left = arena_form.opening_left()
 		velocity = Vector2.ZERO
 		return
+	if kind == "mini_crimson_duke" and arena_bounds.has_area() and boss_phase == 1:
+		if duelist == null:
+			duelist = DUKE_DUELIST.new()
+			duelist.attach(self)
+		if duelist.is_active_duelist():
+			duelist.tick(delta, player)
+			queue_redraw()
+			return
 	if arena_bounds.has_area() and _update_arena_assault(delta, player):
 		velocity.x = move_toward(velocity.x, 0.0, delta * 540.0)
 		velocity.y = minf(350.0, velocity.y + 700.0 * delta)
-		move_and_slide()
+		move_in_mine()
 		var release: float = _arena_assault.release_progress()
 		var pose := Pose.LOCK if _arena_assault.warning_left < 0.27 else Pose.CHANNEL
 		if release >= 0.0: pose = Pose.STRIKE if release < 0.52 else Pose.FOLLOW
@@ -692,7 +736,7 @@ func _physics_process(delta: float) -> void:
 	if dormant_mimic:
 		_cue.hide()
 		_spr.frame = 0; velocity.x = 0.0; velocity.y = minf(velocity.y + 680.0 * delta, 320.0)
-		move_and_slide()
+		move_in_mine()
 		if habit!=null: _combat_art(Pose.REST)
 		if dist_to_p < 46.0:
 			dormant_mimic = false
@@ -709,7 +753,7 @@ func _physics_process(delta: float) -> void:
 	if _arena_recovery_left > 0.0 or _arena_storm_reserved():
 		velocity.x = move_toward(velocity.x, 0.0, delta * 700.0)
 		velocity.y = minf(350.0, velocity.y + 700.0 * delta)
-		move_and_slide()
+		move_in_mine()
 		var pose := Pose.SETTLE if _arena_recovery_left > 0.36 else Pose.REST
 		if _arena_storm_reserved(): pose = Pose.CHANNEL
 		elif _strike_pose > 0.0: pose = Pose.FOLLOW
@@ -722,7 +766,7 @@ func _physics_process(delta: float) -> void:
 		_combat_art(Pose.CHANNEL)
 		velocity.x = 0.0
 		velocity.y = minf(velocity.y + 700.0 * delta, 350.0)
-		move_and_slide()
+		move_in_mine()
 		queue_redraw()
 		return
 
@@ -983,7 +1027,7 @@ func _slide_with_wall_slam(delta: float) -> void:
 	# A separation correction is movement only, never stored knockback or wall damage.
 	var adjusted := not is_equal_approx(incoming,velocity.x)
 	var pre_vx := 0.0 if adjusted else incoming
-	move_and_slide()
+	move_in_mine()
 	if adjusted: velocity.x = 0.0
 	if _knockback_t > 0.0 and _wall_slam_cd <= 0.0 and absf(pre_vx) >= 130.0 and is_on_wall() and hp > 0:
 		_wall_slam_cd = 0.42
@@ -1092,7 +1136,7 @@ func _choose_arena_opener(player: PlayerSide, offset: Vector2) -> void:
 	_act_cd = 0.0
 
 
-# Two close-range residents can surround the hunter, but their red flashes
+# Two close-range residents can surround the hunter, but their windups
 # must stay readable. Leave fights against scavengers and boss patterns alone.
 func _yield_melee(target: CharacterBody2D) -> bool:
 	if not target is PlayerSide or crew != 0: return false
@@ -1210,7 +1254,7 @@ func _update_queen_pounce(delta: float, player: PlayerSide) -> void:
 		velocity.y = minf(350.0, velocity.y + 700.0 * delta)
 		_telegraph_t = maxf(0.0, _telegraph_t - delta)
 		if _telegraph_t > 0.0:
-			move_and_slide()
+			move_in_mine()
 			_combat_art(Pose.COIL)
 			return
 		_attack_sound(true)
@@ -1222,7 +1266,7 @@ func _update_queen_pounce(delta: float, player: PlayerSide) -> void:
 		velocity = Vector2((_queen_landing.x - global_position.x) / flight, -rise_speed)
 	else:
 		velocity.y = minf(380.0, velocity.y + QUEEN_POUNCE_GRAVITY * delta)
-	move_and_slide()
+	move_in_mine()
 	_combat_art(Pose.STRIKE)
 	if not is_on_floor(): return
 
@@ -1529,6 +1573,9 @@ func _enter_arena_final_form() -> void:
 	airborne_t = 0.0
 	velocity = Vector2.ZERO
 	_has_pending_kb = false
+	if is_instance_valid(duelist):
+		duelist.dismiss()
+		duelist = null
 	_spr.hide()
 	_cue.hide()
 	for shot: Projectile in get_tree().get_nodes_in_group("arena_projectile"):
@@ -1612,8 +1659,13 @@ func restore_arena_health(amount: int, show_heal := true) -> void:
 	hp += restored
 	_arena_restore_left -= restored
 	if show_heal:
-		Fx.float_text(get_parent(), global_position + Vector2(0, _rest_y), "+%d" % restored, Color("#b2e4b1"))
-		Fx.play_vfx(get_parent(), "fire-ring", global_position + Vector2(0, _rest_y), 0.34, 0.0, false, false, 8, Color("#9bd3a6"))
+		if duelist != null and duelist.is_active_duelist():
+			# Gothic crimson blood-siphon pixel wisps instead of ugly green fire-ring!
+			var src := global_position + Vector2(float(duelist.facing) * 32.0, -34.0)
+			preload("res://scripts/combat/combat_juice_vfx.gd").spawn_blood_siphon(get_parent(), src, global_position + Vector2(0.0, -44.0))
+		else:
+			Fx.float_text(get_parent(), global_position + Vector2(0, _rest_y), "+%d" % restored, Color("#b2e4b1"))
+			preload("res://scripts/combat/combat_juice_vfx.gd").spawn_blood_siphon(get_parent(), global_position + Vector2(0.0, _rest_y + 12.0), global_position + Vector2(0.0, _rest_y - 12.0))
 
 
 func _arm_arena_hazard(target_x: float, count: int) -> void:
@@ -1850,7 +1902,7 @@ func _trigger_spore_self_destruct() -> void:
 
 
 func _draw() -> void:
-	if dormant_mimic or _rupturing or is_instance_valid(arena_form):
+	if dormant_mimic or _rupturing or is_instance_valid(arena_form) or (duelist != null and duelist.is_active_duelist()):
 		return
 	if _bat_dive > 0.0:
 		var tail := -_bat_heading*minf(24.0,_bat_dive*165)
@@ -1912,6 +1964,9 @@ func combat_bar_height() -> float:
 
 ## Insertion order determines the two most actionable marks over this target.
 func combat_conditions() -> Dictionary:
+	# Active duelist renders cinematic in-world status cues (chest execution lozenge, blood mist, Boss HUD posture bar).
+	if duelist != null and bool(duelist.is_active_duelist()):
+		return {}
 	var active := {}
 	if vulnerable_t > 0: active[&"opening"] = vulnerable_t
 	if pinned_t > 0: active[&"pin"] = pinned_t
@@ -2077,6 +2132,9 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 	var is_execution: bool = false
 	var eff_pen: int = pen_level
 	var status_scale := 1.0
+	if duelist != null and duelist.is_active_duelist():
+		var hunter := get_tree().get_first_node_in_group("player") as PlayerSide
+		status_scale *= duelist.on_hit_received(hunter, raw_dmg, poise_dmg >= 28.0 or is_crit)
 	var crit_in: bool = is_crit
 	if gear == null and from_melee and trigger_lifesteal: gear = GameState.equip_slots.primary
 	var eff_poise: float = poise_dmg
@@ -2170,9 +2228,10 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 			_interrupt_attack()
 			poise = 0.0
 
-	# 韧性削减与体型硬直判定（被护甲完全弹开时韧性削减减半）
+	# 韧性削减与体型硬直判定（被护甲完全弹开时韧性削减减半；剑客决斗态由架势条管理破防）
 	var poise_broken: bool = false
-	if not is_execution:
+	var duelist_live: bool = duelist != null and bool(duelist.is_active_duelist())
+	if not is_execution and not duelist_live:
 		var p_mult: float = 0.35 if front_shielded else (0.50 if out_str == "block" else (1.35 if armor_broken else 1.0))
 		poise_broken = apply_poise_damage(eff_poise * p_mult, knock_vec)
 		if not poise_broken and out_str != "block":
@@ -2204,7 +2263,9 @@ func take_combat_hit(raw_dmg: int, armor_dmg: float, pen_level: int, knock_vec: 
 		_knockback_t = 0.28
 	if hp > 0 and not is_instance_valid(arena_form):
 		_combat_art(6)
-	if _hitstop_t > 0.0:
+	if duelist_live and duelist.has_super_armor():
+		pass
+	elif _hitstop_t > 0.0:
 		_pending_kb_vel = applied_kb
 		_has_pending_kb = true
 	else:
@@ -2295,6 +2356,9 @@ func _die(dispersed := false) -> void:
 		scavenger.fall()
 		queue_free()
 		return
+	if is_instance_valid(duelist):
+		duelist.dismiss()
+		duelist = null
 	for nd in _active_boss_nodes:
 		if is_instance_valid(nd): nd.queue_free()
 	_active_boss_nodes.clear()

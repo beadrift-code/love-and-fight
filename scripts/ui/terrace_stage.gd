@@ -112,7 +112,20 @@ func _draw() -> void:
 func _place(i: int) -> void:
 	var x: int = X[i]
 	var owns := Investment.built(Investment.IDS[i])
-	if not owns and (i!=selected or clean): return
+	if not owns and clean: return
+	if not owns and i!=selected:
+		var at:=Vector2(x,FLOOR-26)
+		var tone:=Color(INKS[i],.53)
+		if i==0:
+			for j in 5: draw_circle((at+Vector2.from_angle(j*TAU/5)*7).round(),4,tone,false,1)
+			draw_line(at+Vector2(0,9),at+Vector2(0,19),tone,1)
+		elif i==1:
+			draw_rect(Rect2(at-Vector2(10,10),Vector2(20,22)),tone,false,2)
+			draw_rect(Rect2(at+Vector2(-14,12),Vector2(28,2)),tone)
+		else:
+			draw_arc(at,12,0,TAU,18,tone,1)
+			for dx in [-8,0,8]: _spark(at+Vector2(dx,dx*.5),tone,2)
+		return
 	var fraction := smoothstep(.0,.73,rise) if i==lit else 1.0
 	var ink: Color = INKS[i]
 	var height := roundi(168*fraction)

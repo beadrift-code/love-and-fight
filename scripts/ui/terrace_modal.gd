@@ -347,7 +347,7 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_VISIBILITY_CHANGED] and _progress!=null:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_VISIBILITY_CHANGED] and _progress!=null:
 		_cancel()
 
 
@@ -406,17 +406,23 @@ func _open_shelf() -> void:
 	help.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	help.text=Loc.t("限选亲自带回的藏品" if hall.visible else "只展出复刻品，原件仍可出售")
 	var first: Button
-	for k in N:
+	var count := mini(N,_ids.size()-_page*N)
+	var cols := mini(4,count)
+	var rows := ceili(float(count)/4)
+	var step := Vector2(104,67) if count>4 else Vector2(mini(170,416/maxi(1,cols)),138)
+	for k in count:
 		var idx := _page*N+k
 		if idx>=_ids.size(): break
 		var id := _ids[idx]
 		var displayed: bool= id==(hall.artifact() if hall.visible else Invest.book().get("cabinet",""))
-		var b := _button(_shelf,"",Rect2(115+k%4*104,80+k/4*67,98,61),_mount.bind(id))
+		var length := mini(cols,count-(k/4)*4)
+		var pos := Vector2(320-length*step.x*.5+3+float(k%4)*step.x,180-rows*step.y*.5+3+(k/4)*step.y)
+		var b := _button(_shelf,"",Rect2(pos.floor(),step-Vector2(6,6)),_mount.bind(id))
 		b.add_theme_stylebox_override("normal",InventorySkin.Chrome.panel(6,5,true,Color("#493536") if displayed else Desk.INK))
 		var rarity := ItemDB.get_item_color(id)
 		b.draw.connect(func():
-			b.draw_rect(Rect2(34,57,30,2),rarity)
-			if displayed: b.draw_texture(InventorySkin.Chrome.icon("check"),Vector2(80,6)))
+			b.draw_rect(Rect2(floorf(b.size.x/2)-15,b.size.y-4,30,2),rarity)
+			if displayed: b.draw_texture(InventorySkin.Chrome.icon("check"),Vector2(b.size.x-18,6)))
 		b.name="Plate%d"%k
 		b.icon=InventorySkin.item_preview(id)
 		b.expand_icon=true

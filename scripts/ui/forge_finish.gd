@@ -1,6 +1,7 @@
 extends Control
 ## The two tracks pair retained engravings by ID first. A replacement is never
 ## presented as an upgrade just because it happens to occupy the same column.
+const Niche := preload("res://scripts/ui/counter_niche.gd")
 const G := preload("res://scripts/ui/gear_ui.gd")
 const Showcase := preload("res://scripts/ui/item_showcase.gd")
 const Face := preload("res://scripts/ui/inventory_skin.gd")
@@ -67,6 +68,10 @@ func _draw() -> void:
 			draw_rect(Rect2(1+8*i,y+14,6,2),tone if i<(old_grade if track==0 else new_grade) else G.SEAM)
 		for j in pairs.size():
 			var box := Rect2(margin+j*span,y,span-4,18)
+			if track==1:
+				var joint:=box.position+Vector2(floorf(box.size.x*.5),-1)
+				for step in 3:
+					draw_rect(Rect2(joint+Vector2(step-3,step-1),Vector2(7-step*2,1)),G.GOLD)
 			var pair := pairs[j]
 			var data: Dictionary = pair.old if track==0 else pair.new
 			var mark := ""
@@ -98,7 +103,8 @@ func _draw() -> void:
 
 
 static func draw_mount(c: Control, art: Texture2D, color: Color, heat: float, impact: float) -> void:
-	Showcase.present(c,art,color)
+	Niche.draw(c,"smith",heat)
+	Niche.exhibit(c,art)
 	if heat<=0 and impact<=0: return
 	var center := c.size.floor()/2
 	var power := clampf(maxf(heat,impact),0,1)
@@ -117,3 +123,21 @@ static func draw_mount(c: Control, art: Texture2D, color: Color, heat: float, im
 		var at := Vector2(center.x+dx*center.x*(.75+.32*t),c.size.y-10-rise).round()
 		var ember := Color(G.GOLD if i%3 else G.WHITE,power*(1-t)*.94)
 		c.draw_rect(Rect2(at,Vector2(1,2 if i%3 else 1)),ember)
+
+
+static func repair_stand(c: Control, art: Texture2D, ratio: float, equipped: bool) -> void:
+	Niche.draw(c,"smith")
+	if not equipped:
+		c.draw_texture_rect(art,Rect2((c.size*.5).floor()-Vector2(12,12),Vector2(24,24)),false,G.SOFT)
+		return
+	Niche.exhibit(c,art,Color("#ccc9ca") if ratio>=1 else Color.WHITE)
+	if ratio>=1: return
+	var origin := (c.size*.5).floor()
+	for i in range(1,ceili((1-ratio)*3)+1):
+		var path := PackedVector2Array()
+		var p := origin + Vector2(9*(i-2),-15+i*3)
+		for step in 5:
+			path.append(p)
+			p+=Vector2(3 if (step+i)%2 else -5,4)
+		c.draw_polyline(path,Color("#160f17"),2)
+		c.draw_polyline(path,Face.DANGER if ratio<.35 else G.BRONZE,1)

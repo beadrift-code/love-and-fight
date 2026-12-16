@@ -74,7 +74,8 @@ func _auction(room: AuctionModal) -> void:
 	_check(price.fields[1].has_focus() and price.active_unit == 1, "D-pad selects silver")
 	await _click(price._more)
 	_check(price.value() == 1902, "One silver carries into the gold column")
-	_check(price.get_global_rect().end.x <= room._main.get_global_rect().position.x, "Price controls fit beside the auction action")
+	_check(price.get_global_rect().end.y <= room._price_label.get_global_rect().position.y and room._price_label.get_global_rect().end.y <= room._main.get_global_rect().position.y, "Price, suggestion and submit have separate rows")
+	_check(room._stage.get_global_rect().encloses(price.get_global_rect()) and price._more.size.x>=16 and price._less.size.x>=16,"All denominations and step buttons fit the ledger")
 	await _snap("asking_price")
 	await _hold(20)
 	price.fields[1].grab_focus()
@@ -101,8 +102,7 @@ func _auction(room: AuctionModal) -> void:
 
 func _gatehouse(room: AuctionModal) -> void:
 	room.open_modal()
-	await _hold(10)
-	await _click(room._main)
+	await _hold(4)
 	_check(room.phase==AuctionModal.Phase.ARRIVING and not room._skip_entry.visible,"First arrival keeps its full entrance")
 	for i in 900:
 		if room.phase == AuctionModal.Phase.OFFER: break
@@ -111,10 +111,11 @@ func _gatehouse(room: AuctionModal) -> void:
 	_check(GameState.format_money(GameState.gold-room.offer) in room._main.tooltip_text and room._props.object==room.PARCEL
 		and not room._card.visible, "A blind offer shows remaining cash but keeps the contents sealed")
 	await _hold(16)
+	_check(room.offer==EstateBusiness.visitor().offer and room._view.shadow_item.visible and not room._speech.visible and room._painting.find_children("*","Polygon2D").is_empty(),"Desk shows the sealed lot at the current ask without portraits")
 	await _snap("buyback-seller")
 	await _click(room._lens)
 	var wallet := GameState.gold
-	_check(room._junior.visible and room._senior.visible and room._junior.has_focus(), "Two appraisal prices, junior selected by default")
+	_check(room._junior.visible and room._senior.visible and room._view.booth.cancel.has_focus(), "Opening the popup focuses cancel, not a paid action")
 	_check(not room._junior.get_global_rect().intersects(room._senior.get_global_rect()), "Appraiser buttons fit side by side")
 	await _snap("appraisal-choices")
 	_key(KEY_ESCAPE)

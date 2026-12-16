@@ -292,35 +292,49 @@ func _draw() -> void:
 
 func _draw_final_form_shot() -> void:
 	var row := 0 if flight == Flight.WEB else (1 if flight == Flight.CRESCENT else 2)
+	var id_hash := absi(get_instance_id())
+	var frame := (_flight_frame + id_hash) % 4
+	var scale_var := 0.90 + float(id_hash % 5) * 0.055
 	var start := Vector2.ZERO
 	for i in range(_orb_wake.size() - 1, -1, -1):
 		var end := to_local(_orb_wake[i]).round()
 		var weight := float(i + 1) / _orb_wake.size()
 		var ink := proj_color.lightened(0.32)
 		if row == 1:
-			draw_line(start,end,Color(ink,0.36*weight),maxf(1,3.0*weight))
+			draw_line(start, end, Color(ink, 0.44 * weight), maxf(1.0, 4.5 * weight))
+			draw_line(start, end, Color(1.0, 0.92, 0.94, 0.25 * weight), maxf(1.0, 1.5 * weight))
 		else:
-			draw_rect(Rect2(end,Vector2.ONE*(2 if weight>.55 else 1)),Color(ink,0.67*weight))
+			draw_line(start, end, Color(ink, 0.26 * weight), maxf(1.0, 2.2 * weight))
+			draw_rect(Rect2(end, Vector2.ONE * (2 if weight > 0.55 else 1)), Color(ink, 0.72 * weight))
 		start = end
-	var size := Vector2(20, 17) if row == 0 else (Vector2(22, 30) if row == 1 else Vector2(29, 17))
+	var halo_r := (12.0 if row == 0 else (15.0 if row == 1 else 14.0)) * scale_var
+	draw_circle(Vector2.ZERO, halo_r, Color(proj_color, 0.16))
+	draw_circle(Vector2.ZERO, halo_r * 0.55, Color(proj_color.lightened(0.45), 0.18))
+	var size := (Vector2(20, 17) if row == 0 else (Vector2(22, 30) if row == 1 else Vector2(29, 17))) * scale_var
 	draw_texture_rect_region(FINAL_FORM_ART, Rect2(-size * 0.5, size),
-		Rect2(Vector2(_flight_frame, row) * FUNGAL_CELL, FUNGAL_CELL))
+		Rect2(Vector2(frame, row) * FUNGAL_CELL, FUNGAL_CELL))
 
 
 func _draw_fungal_spore() -> void:
 	var orbital := fungal_spore == FungalSpore.ORBIT
+	var id_hash := absi(get_instance_id())
+	var frame := (_flight_frame + id_hash) % 4
+	var scale_var := 0.86 + float(id_hash % 5) * 0.065
 	var previous := Vector2.ZERO
 	for i in range(_orb_wake.size() - 1, -1, -1):
 		var point := to_local(_orb_wake[i]).round()
 		var weight := float(i + 1) / _orb_wake.size()
-		draw_line(previous,point,Color(proj_color.lightened(0.18),weight*0.5),lerpf(1,2,weight))
+		draw_line(previous, point, Color(proj_color.lightened(0.18), weight * 0.46), lerpf(1.0, 2.4, weight))
 		if orbital and i % 2 == 0:
-			draw_rect(Rect2(point - Vector2(1, 1), Vector2(2, 2)), Color("#f5aeca", weight * 0.75))
+			draw_rect(Rect2(point - Vector2(1, 1), Vector2(2, 2)), Color("#f5aeca", weight * 0.78))
 		previous = point
-	var size := Vector2(26, 26) if orbital else Vector2(29, 21)
+	var halo_r := (13.0 if orbital else 11.5) * scale_var
+	draw_circle(Vector2.ZERO, halo_r, Color(proj_color, 0.16))
+	draw_circle(Vector2.ZERO, halo_r * 0.52, Color("#f2ffd6", 0.16))
+	var size := (Vector2(26, 26) if orbital else Vector2(29, 21)) * scale_var
 	var row := 1 if orbital else 0
 	draw_texture_rect_region(FUNGAL_ART, Rect2(-size * 0.5, size),
-		Rect2(Vector2(_flight_frame, row) * FUNGAL_CELL, FUNGAL_CELL))
+		Rect2(Vector2(frame, row) * FUNGAL_CELL, FUNGAL_CELL))
 
 
 func _physics_process(delta: float) -> void:
@@ -502,7 +516,7 @@ func _physics_process(delta: float) -> void:
 			if tile_world==null or tile_world.sight==null or tile_world.first_wall(player_hit,p2d.global_position+HOSTILE_TARGET_OFFSET)==TileWorld.NO_WALL:
 				# Perfect Parry reflects enemy projectiles back at 2x damage!
 				if p.has_method("is_parry_active") and bool(p.call("is_parry_active")):
-					p.call("on_parry_success", null)
+					hunter.on_parry_success(null, player_hit)
 					from_player = true
 					strike = WeaponVfx.Strike.PLAIN
 					_orb_wake.clear()

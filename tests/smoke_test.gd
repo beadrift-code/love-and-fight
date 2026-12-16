@@ -183,8 +183,17 @@ func _test_market_counters() -> void:
 	shop._tiles["wpn_sbow_t1_oak"].pressed.emit()
 	var cost: int = shop._offers[shop._selection].price
 	shop._action.pressed.emit()
+	_assert(GameState.equip_slots.secondary.def_id=="wpn_crossbow" and GameState.backpack.count_def("wpn_sbow_t1_oak")==1 and GameState.gold==balance-cost,"Buying puts new gear in the pack without displacing the insured sidearm")
+	var purchase_grid := TarkovGridView.new()
+	purchase_grid.stash_access=true
+	purchase_grid.bind_inventory(GameState.backpack,GameState.stash,18)
+	for purchase in GameState.backpack.items:
+		if purchase.def_id=="wpn_sbow_t1_oak":
+			purchase_grid.equip_instance(purchase,"secondary")
+			break
+	purchase_grid.free()
 	var sec_after: ItemInstance = GameState.equip_slots.get("secondary")
-	_assert(sec_after != null and sec_after.def_id == "wpn_sbow_t1_oak" and GameState.gold == balance - cost, "Counter equips ranged weapon to ranged slot and charges the quoted price")
+	_assert(sec_after != null and sec_after.def_id == "wpn_sbow_t1_oak" and GameState.gold == balance - cost, "The backpack equips the purchased weapon without charging twice")
 	_assert(GameState.equipped_weapon == "wpn_shortsword" and GameState.count_all_owned("wpn_crossbow") >= 1, "Counter keeps melee weapon intact and returns the previously equipped ranged weapon")
 	shop._set_filter("ammo_pick")
 	shop._select("ammo_lead")
@@ -345,7 +354,7 @@ func _test_town_art_and_weapon_scale() -> void:
 					var pixel := pose.get_pixel(x,y)
 					visible_pixels.append(pixel.to_rgba32() if pixel.a > 0.0 else 0)
 			poses[hash(visible_pixels)] = true
-		_assert(sheet.get_size() == Vector2i(300,54) and poses.size() == 5,
+		_assert(sheet.get_size() == Vector2i(300,54) and poses.size() == (6 if id == "vivian" else 5),
 			"%s has idle, stepping and gift poses at world resolution" % id)
 
 
@@ -1431,6 +1440,10 @@ func _test_12_procedural_biomes_pois_and_camp() -> void:
 	_assert(raid.camp_modal.visible and GameState.gold == 500 and GameState.raid_shipment.is_empty(),
 		"The underground counter opens the cargo offer before collecting postage")
 	raid.camp_modal._send.pressed.emit()
+	_assert(GameState.raid_shipment.is_empty() and GameState.gold==500,"Last shipment rejects a tap")
+	raid.camp_modal._send.button_down.emit()
+	raid.camp_modal._held=raid.camp_modal.POST_HOLD
+	raid.camp_modal._send.pressed.emit()
 	_assert(GameState.stash.count_def("relic_heart_of_moon") == 1 and GameState.backpack.count_def("relic_heart_of_moon") == 0,
 		"T6 Heart of Moon safely transferred from Backpack to permanent Stash")
 	raid.camp_modal._buy.pressed.emit()
@@ -1581,10 +1594,15 @@ func _test_equipped_art_and_gifts() -> void:
 	var world_shirt := rig._layers[CharacterRig.Part.SHIRT]
 	var panel_shirt := doll._layers[CharacterRig.Part.SHIRT]
 	var fitted_head := world_shirt.frame_coords.y == CharacterRig.SHIRT_UNDER_HELMET and panel_shirt.frame_coords.y == world_shirt.frame_coords.y
+	for model in [rig,doll]:
+		fitted_head = fitted_head and model._detail.face.visible and model._detail.face.frame in range(8,13)
 	GameState.equip_item_by_id("helmet","helm_leather",false)
 	rig._update_equipment()
 	doll._update_equipment()
-	var bare_head := world_shirt.frame_coords.y == CharacterRig.Part.SHIRT and panel_shirt.frame_coords.y == world_shirt.frame_coords.y
+	var bare_head := true
+	for model in [rig,doll]:
+		var hat: Sprite2D = model._layers[CharacterRig.Part.HELMET]
+		bare_head = bare_head and hat.visible and hat.texture == CharacterRig.REGENT and model._detail.face.visible and model._detail.face.frame in range(5) and not model._detail.hair.visible
 	_assert(fitted_head and bare_head, "Switching from the hood to the brimmed hat restores the full profile in the world and equipment panel")
 	var pack := rig._layers[CharacterRig.Part.BAG]
 	_assert(pack.visible and pack.frame_coords == Vector2i(CharacterRig.Pose.KNEEL,5), "Loaded expedition pack follows the hunter into the chest-search pose")
@@ -1718,7 +1736,7 @@ func _test_inventory_interface() -> void:
 	loot.close_modal()
 	loot.open_container(contents,title)
 	loot._process(3.6)
-	_assert(loot._status_lbl.text == "%d/%d" % [loot._search_total,loot._search_total] and loot._status_lbl.tooltip_text == "搜索完毕" and not loot._take_all.disabled, "Returning to a partly emptied container can finish its final appraisal")
+	_assert(loot._origin.text==Loc.t("剩余") and loot._status_lbl.text == "×1" and loot._status_lbl.tooltip_text == "搜索完毕" and not loot._take_all.disabled, "Returning to a partly emptied container can finish its final appraisal")
 	var gear := ItemInstance.create("wpn_mace_t4_inquisitor")
 	var timings := [2.0, 0.30, 0.45, 0.50, 1.0, 1.4, 2.0]
 	for grade in range(1, 7):
@@ -1761,9 +1779,14 @@ func _test_item_packing() -> void:
 		clean_names = clean_names and not str(def.name).begins_with("绝密·")
 		var preview := InventorySkin.item_preview(id)
 		var icon := InventorySkin.item_icon(id)
+		var family := id.get_slice("_",0)
+		var equipped := family in ["arm","helm","legs","bag","rig","wpn","acc","pick","mod"]
+		var path := "res://assets/sprites/items/gallery/%s.png" if equipped else "res://assets/sprites/items/inspection/%s.png"
+		if equipped:
+			all_previews = all_previews and icon is AtlasTexture and icon.atlas == InventorySkin.THUMBNAILS and icon.filter_clip
 		all_previews = all_previews and (
 			preview != null and icon != null
-			and preview.resource_path == "res://assets/sprites/items/inspection/%s.png" % id
+			and preview.resource_path == path % id
 			and preview.get_size().length_squared() > icon.get_size().length_squared()
 		)
 		if def.cat in ["consumable", "ammo"] or id == "item_bomb":
@@ -1788,7 +1811,7 @@ func _test_item_packing() -> void:
 	var secure := GridInventory.new(2, 2)
 	_assert(secure.has_space_for("relic_chalice") and secure.has_space_for("relic_abyss_core") and not secure.has_space_for("relic_heart_of_moon"), "A basic secure box can protect a chalice or a crystal core")
 	secure.resize_grid(3, 2)
-	_assert(secure.has_space_for("relic_heart_of_moon") and not secure.has_space_for("relic_painting"), "The expanded secure box can hold the moon gem on its side, while a framed painting needs the pack")
+	_assert(secure.has_space_for("relic_heart_of_moon") and secure.has_space_for("relic_painting"), "The expanded secure box can hold either rotated relic")
 	var rounds := GridInventory.new(4, 1)
 	_assert(rounds.add_item_auto("ammo_lead", 61) == 0 and rounds.items[0].count == 60 and rounds.items[1].count == 1 and rounds.free_cells() == 0, "The sixty-first ordinary round requires a second 2x1 box")
 	_assert(is_equal_approx(rounds.items[0].get_weight_kg(), 2.60) and is_equal_approx(rounds.total_weight_kg(), 2.84), "Every ammunition box adds tare weight and every round adds its unit mass")

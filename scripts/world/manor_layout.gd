@@ -7,6 +7,7 @@ const PLAN := [Vector2i.ZERO, Vector2i.UP, Vector2i(1,-1), Vector2i.RIGHT,
 	Vector2i(-1,-1), Vector2i.LEFT, Vector2i.DOWN]
 const PASSAGE_HALF_WIDTH := 1.35
 const BEDROOM := 6
+const DISPLAY_SPOT := Vector2(8,1.25)
 const TABLE := "furn_dining_table"
 const CHAIR := "manor_chair"
 const CUP := "manor_cup"
@@ -28,7 +29,7 @@ static func ensure_fixtures() -> void:
 	if GameState.manor_decor.is_empty(): seed_rooms()
 	var installed := {}
 	for p in GameState.manor_decor: installed[int(p.uid)] = true
-	var defaults := [[STASH,7,6],[BENCH,7,3],[GALLERY,4.5,8.75]]
+	var defaults := [[STASH,7,6],[BENCH,7,3.75],[GALLERY,DISPLAY_SPOT.x,DISPLAY_SPOT.y]]
 	for i in defaults.size():
 		var uid := -101-i
 		if installed.has(uid): continue
@@ -47,6 +48,21 @@ static func ensure_fixtures() -> void:
 				if placed: break
 			if not placed: p.room_idx = -1
 		GameState.manor_decor.append(p)
+
+# Only the untouched legacy stand can move. Do not replace a player's
+# arrangement, displace an exhibit or overwrite a piece at the new spot.
+static func clear_old_threshold() -> void:
+	var hall := pieces(0)
+	for stand in hall:
+		if int(stand.uid) != -103 or stand.furn_id != GALLERY or int(stand.get("turn",0)) != 0: continue
+		if point(stand) != Vector2(4.5,8.75): continue
+		var target := stand.duplicate()
+		target.mx = DISPLAY_SPOT.x
+		target.my = DISPLAY_SPOT.y
+		if valid(target,hall,[]):
+			stand.merge(target,true)
+		return
+
 
 static func seed_rooms() -> void:
 	for i in START.size():
@@ -118,7 +134,12 @@ static func valid(piece: Dictionary, others: Array[Dictionary], ignored: Array[i
 	if layer == "floor" and not floor_cover(id):
 		if int(piece.room_idx)==0 and rect.grow(0.25).has_point(Vector2(8.5,8.5)): return false
 		for entrance: Vector2 in doors(int(piece.room_idx)).values():
-			if rect.grow(0.3).has_point(entrance): return false
+			var depth := 1.5 if int(piece.room_idx) == 0 and entrance == Vector2(5,SIZE) else .8
+			# Leave the entire threshold clear, but only reserve the centre of the approach.
+			var vertical := entrance.x == 5
+			for clearance in [Vector2(PASSAGE_HALF_WIDTH,.3), Vector2(.85 if depth > .8 else .5,depth)]:
+				var span: Vector2 = clearance if vertical else Vector2(clearance.y,clearance.x)
+				if rect.intersects(Rect2(entrance-span,span*2)): return false
 	var base := support(piece,others)
 	for other in others:
 		if int(other.uid) == int(piece.uid) or int(other.uid) in ignored: continue

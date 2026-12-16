@@ -28,7 +28,7 @@ var _leaving := false
 
 
 func _ready() -> void:
-	layer = 40
+	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	hide()
 	var dim := ColorRect.new()
@@ -56,6 +56,8 @@ func _ready() -> void:
 	_pages.build("游戏")
 	_resume_btn = _action(_pages.actions,"继续游戏",close_modal,true)
 	_moves_focus = _action(_pages.actions,"武器招式表　K",_show_moves)
+	UiFeedback.input_family_changed.connect(_device_moves)
+	_device_moves(UiFeedback.active_pad >= 0)
 	_guide_button = _action(_pages.actions,"恢复指引",func():
 		GameState.fold_guide(false)
 		close_modal())
@@ -77,10 +79,17 @@ func _ready() -> void:
 	_confirm.hide()
 
 
+func _device_moves(pad: bool) -> void:
+	_moves_focus.text = Loc.t("武器招式表" if pad else "武器招式表　K")
+
+
 func _action(parent: Control, caption: String, callback: Callable, primary := false) -> Button:
 	var button := InventorySkin.action(parent,caption,callback,primary)
 	InventorySkin.menu_caption(button)
 	button.custom_minimum_size.y = 24
+	preload("res://scripts/ui/style_c.gd").nav(button,false,true)
+	button.focus_entered.connect(func(): preload("res://scripts/ui/style_c.gd").nav(button,true,true))
+	button.focus_exited.connect(func(): preload("res://scripts/ui/style_c.gd").nav(button,false,true))
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return button
 
@@ -93,7 +102,7 @@ func open_modal(raid_mode := false) -> void:
 	_header.show()
 	_panel.add_theme_stylebox_override("panel",InventorySkin.frame_style())
 	_leaving = false
-	_guide_button.visible = (GameState.guide_folded or GameState.guide_state.dismissed) and not GameState.GUIDE_STEP_ORDER.all(GameState.is_guide_step_done) and (FirstDay.stage()!="done" or GameState.day==2)
+	_guide_button.visible = (GameState.guide_folded or GameState.guide_state.dismissed) and not GameState.GUIDE_STEP_ORDER.all(GameState.is_guide_step_done) and (FirstDay.stage()!="done" or (is_raid_mode and GameState.day==2 and not GameState.is_guide_step_done("extract_loot")))
 	_confirm_action = ""
 	_confirm.hide()
 	_pages.show()
@@ -200,6 +209,8 @@ func _ask(action: String) -> void:
 	_confirm.show()
 	_question.text = "返回主菜单？" if action == "menu" else "退出游戏？"
 	_consequence.text = "本趟探险将被放弃，未撤离的收获不会带回。" if is_raid_mode else "将保存当前领地进度。"
+	if is_raid_mode and GameState.paid_crypt_day == GameState.day:
+		_consequence.text += "\n"+Loc.t("今日重返古墓免维护费。")
 	_consequence.add_theme_color_override("font_color",InventorySkin.DANGER if is_raid_mode else InventorySkin.SILVER)
 	_commit_btn.text = "确认返回" if action == "menu" else "确认退出"
 	_cancel_btn.grab_focus()

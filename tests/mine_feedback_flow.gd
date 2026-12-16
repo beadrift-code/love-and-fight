@@ -190,6 +190,7 @@ func _hotbar_and_timing(raid: TestMine) -> void:
 		var fitted := dims * minf(icon.size.x / dims.x,icon.size.y / dims.y)
 		var bounds := icon.get_transform() * Rect2((icon.size-fitted)*0.5,fitted)
 		var safe := Rect2(2,3,26,26)
-		_check(icon.texture.resource_path.ends_with("/inspection/" + id + ".png") and safe.encloses(bounds),"Shortcut must fit its own plate under the stripe " + id)
+		_check(icon.texture.resource_path == "res://assets/sprites/items/gallery/%s.png" % id,"Shortcut uses its equipment gallery plate " + id)
+		_check(safe.encloses(bounds),"Shortcut must fit under the stripe " + id)
 	raid.hud._set_weapon_icon("")
 	_check(icon.texture == null,"Unequipping clears the last weapon image")

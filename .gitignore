@@ -16,3 +16,10 @@ exports/
 
 # Local promo recordings
 recordings/
+
+# Local Python bytecode
+__pycache__/
+
+# Godot imports of season audit CSVs (keep the source reports)
+/docs/HF*-season*.csv.import
+/docs/HF*-season*.translation

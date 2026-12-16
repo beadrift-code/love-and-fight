@@ -41,7 +41,7 @@ func _snap(id: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if output.is_empty(): return
-	await get_tree().create_timer(0.55).timeout
+	await get_tree().create_timer(1.50 if id=="auction_close_report" else 0.55).timeout
 	await get_tree().process_frame
 	RenderingServer.force_draw(false)
 	var frame := get_viewport().get_texture().get_image()
@@ -61,6 +61,10 @@ func _check_forge_window(bench: WorkbenchModal) -> void:
 	bench._gear_uid = gun.uid
 	bench.open_tab(0)
 	await get_tree().process_frame
+	check(_control_button(bench,"装入")==null,"Reforge view hides fitting actions")
+	_click(bench.find_child("FittingPage",true,false))
+	await get_tree().process_frame
+	check(not bench._forge_footer.visible and bench._gear_uid==gun.uid,"Fitting has no paid reroll actions")
 	var install := _control_button(bench,"装入")
 	check(install!=null,"有适配件时提供安装入口")
 	if install:
@@ -69,6 +73,9 @@ func _check_forge_window(bench: WorkbenchModal) -> void:
 		await _snap("fitting_preview")
 		_click(install)
 		check(gun.sockets.get("breech",{}).get("uid")==part.uid,"点击安装后同一配件进入膛室")
+	await get_tree().process_frame
+	_click(bench.find_child("ReforgePage",true,false))
+	await get_tree().process_frame
 	var reforge := _control_button(bench,"普通重铸")
 	check(reforge != null,"已装备武器显示重铸入口")
 	if reforge:
@@ -98,34 +105,15 @@ func _wait_for(counter: AuctionModal, target: AuctionModal.Phase) -> void:
 func _watch_entrance(counter: AuctionModal, id: String) -> void:
 	await _wait_for(counter,AuctionModal.Phase.ARRIVING)
 	if not counter.gatehouse:
-		check(not counter._bust.visible and not counter._ledger.is_visible_in_tree(),"包厢不展示人脸和身份栏")
+		check(counter._painting.find_children("*","Polygon2D").is_empty() and not counter._ledger.is_visible_in_tree(),"包厢不展示人脸和身份栏")
 		await _wait_for(counter,AuctionModal.Phase.OFFER)
 		var call := "%02d号喊价  %s" % [EstateBusiness.Patrons.paddle(counter._lead), GameState.format_money(counter.offer)]
 		check(counter._props.price_line==call and counter._clock-counter._call_time<0.1,"最新号牌与现场喊价在同一帧出现")
-		check(counter._shadows.material is ShaderMaterial and counter._badges.visible and not counter._bust.visible,"剪影与圆牌分层，不播放举手动作")
+		check(counter._floor.room.material is ShaderMaterial and counter._floor.people.visible and counter._floor.calls.size()==1 and counter._floor.calls[0].buyer==counter._lead and counter._floor.calls[0].amount==counter.offer,"大厅灯光独立，首笔浮价与真实买家和金额对应")
 		return
-	var bust := counter._bust
-	var first_x := bust.position.x
-	var first_y := bust.position.y
-	var clip_dir := OS.get_environment("LAF_COUNTER_MOTION_FRAMES")
-	var frame := 0
-	var steady := true
-	var saw_arrival := false
-	while counter.phase == AuctionModal.Phase.ARRIVING and frame < 1000:
-		steady = steady and bust.scale == Vector2.ONE and absf(bust.position.y-first_y) <= 2
-		if counter._walk > 0.30 and counter._walk < 0.48:
-			saw_arrival = saw_arrival or (bust.modulate.r < 0.80 and bust.modulate.a<1.0)
-		if not clip_dir.is_empty() and frame % 4 == 0:
-			RenderingServer.force_draw(false)
-			var path := clip_dir.path_join("%s_%03d.png" % [id,frame/4])
-			check(get_viewport().get_texture().get_image().save_png(path)==OK,"记录来客进场帧")
-		frame += 1
-		await get_tree().process_frame
-	check(steady and saw_arrival and absf(first_x-bust.position.x)>178,"来客整张侧入，手不离窗沿")
-	check(counter.phase==AuctionModal.Phase.OFFER and bust.modulate==Color.WHITE,"人物完全显影后开始交易")
-	if not clip_dir.is_empty():
-		await RenderingServer.frame_post_draw
-		check(get_viewport().get_texture().get_image().save_png(clip_dir.path_join(id+"_end.png"))==OK,"记录来客停稳帧")
+	check(counter._painting.find_children("*","Polygon2D").is_empty() and not counter._speech.visible,"俯视桌面不展示来客和对白")
+	await _wait_for(counter,AuctionModal.Phase.OFFER)
+	check(counter._view.shadow_item.visible and not counter._card.revealed,"桌面只展示未查验来货")
 
 
 func _enter(estate: HomesteadScene, kind: String) -> void:
@@ -141,7 +129,11 @@ func _enter(estate: HomesteadScene, kind: String) -> void:
 	check(false, "庄园缺少 " + kind)
 
 
-func _walk_to(player: PlayerSide, x: float) -> void:
+func _walk_to(player: PlayerSide, x: float, climb := false) -> void:
+	var up := InputEventKey.new()
+	up.keycode = KEY_W
+	up.pressed = climb
+	if climb: Input.parse_input_event(up)
 	var direction := signf(x-player.position.x)
 	var input := InputEventKey.new()
 	input.keycode = KEY_D if direction > 0 else KEY_A
@@ -151,6 +143,15 @@ func _walk_to(player: PlayerSide, x: float) -> void:
 	for frame in range(320):
 		await get_tree().physics_frame
 		if (x-player.position.x)*direction <= 1.0: break
+		# The window server may clear held input on focus loss during recording.
+		# Reassert only the original held keys, preserving physics and the timeout.
+		if not get_window().has_focus() and DisplayServer.get_name()!="headless":
+			if climb and not Input.is_key_pressed(KEY_W): Input.parse_input_event(up)
+			if not Input.is_key_pressed(input.keycode): Input.parse_input_event(input)
+			Input.flush_buffered_events()
+	if climb:
+		up.pressed = false
+		Input.parse_input_event(up)
 	input.pressed = false
 	Input.parse_input_event(input)
 	Input.flush_buffered_events()
@@ -162,13 +163,16 @@ func _walk_upper_street(estate: HomesteadScene) -> void:
 	var ground := HomesteadScene.GROUND_Y * 16
 	p.position = Vector2(41.4*16,ground-1)
 	for frame in 6: await get_tree().physics_frame
-	await _walk_to(p,22*16)
+	await _walk_to(p,34*16)
+	check(absf(p.position.y-ground)<2,"横走到铁匠铺保持在街面")
+	await _walk_to(p,42*16)
+	await _walk_to(p,22*16,true)
 	check(absf(p.position.y-(ground-64))<5 and estate._nearest_hotspot.get("kind")=="accounts","街面沿楼梯步行到二楼账房")
 	_key(KEY_E)
 	check(estate.workbench_modal.visible and estate.workbench_modal.current_tab==5,"二楼门打开账本")
 	estate.workbench_modal.close_modal()
 	await _walk_to(p,19.2*16)
-	await _walk_to(p,29*16-8)
+	await _walk_to(p,29*16-8,true)
 	check(absf(p.position.y-(ground-128))<5,"折返楼梯步行到三层平台")
 	await _walk_to(p,24*16)
 	await _snap("west_arcade")
@@ -222,7 +226,6 @@ func _ready() -> void:
 	GameState.day = 2
 	await _enter(estate,"gatehouse")
 	var shop := estate.gatehouse_modal
-	_click(shop._main)
 	await _watch_entrance(shop,"gatehouse")
 	var v := EstateBusiness.visitor()
 	var seller: Dictionary = v.patron.duplicate(true)
@@ -240,44 +243,45 @@ func _ready() -> void:
 	check(EstateBusiness.evidence_rate(v)==14 and not shop._card.revealed,"物痕支持议价，不直接揭晓")
 	check(int(v.old_offer)==cost and shop.offer==int(v.offer) and shop._bid==int(v.offer),"卖家改口时原价、现价和报价盘同步")
 	cost = int(v.offer)
-	_key(KEY_ESCAPE)
-	check(shop.visible and not shop._card.visible,"取消先收镜")
+	check(shop.visible and not shop._card.visible and shop._lens.has_focus(),"第三次查验自动收镜，焦点回到出价")
 	check(EstateBusiness.gatehouse_verdict({"bought":0,"sold":0,"spent":100})=="交了学费","只付鉴定费也计损失")
 	_click(shop._lens)
 	check(shop._senior.visible and shop._junior.visible and not shop._card.visible,"两级鉴定可选，密封时不露货物")
 	var fee := EstateBusiness.appraisal_fee(int(v.offer),2)
-	check(fee>=4 and fee<=36 and shop._senior.text.ends_with(GameState.format_money(fee)), "按公开报价明示资深鉴定费")
+	check(fee==100 and shop._senior.text.ends_with(GameState.format_money(100)) and shop._junior.text.ends_with(GameState.format_money(20)), "高级一金、初级两银")
+	check(shop._junior.disabled and not EstateBusiness.appraise_parcel(1).is_empty(),"查完三处不能再付费定位")
 	_click(shop._senior)
+	if cost<fee: _click(shop._senior)
 	var insight := shop._insight(v)
 	var estimate := insight.get_slice("\n",1)
 	check(int(v.get("expert",0))==2 and GameState.gold==balance-fee and "，" in insight.get_slice("\n",0)
-		and estimate.begins_with("预计回收 ") and " 至 " in estimate,"资深鉴定按牌价获得线索和区间")
+		and estimate.begins_with("预计回收 ") and " 至 " in estimate,"高级鉴定按牌价获得线索和区间")
 	check(not EstateBusiness.appraise_parcel(1).is_empty() and GameState.gold==balance-fee,"同一包裹不重复收费")
 	await _snap("shop_estimate")
 	shop.close_modal()
 	check(SaveSystem.load_game(),"鉴定存档可读取")
 	await _enter(estate,"gatehouse")
-	check(EstateBusiness.visitor().found.size()==3 and shop._insight(EstateBusiness.visitor())==insight and not shop._lens.visible,"重进柜台保留线索和估价，不能刷结果")
+	check(EstateBusiness.visitor().found.size()==3 and shop._insight(EstateBusiness.visitor())==insight and not shop._senior.visible and shop._card.windows.size()==3,"重进柜台保留线索和估价，不能刷结果")
 	check(shop.offer==cost and shop._bid==cost,"读档沿用查验后的卖家报价")
 	check(_same_patron(shop._seller,seller) and seller.trade in shop._board_title.text,"读档后卖方身份与肖像一致")
 	var speech := shop._speech
 	await get_tree().process_frame
 	check(Loc.t(shop._advice.text)==Loc.t(insight),"Appraisal keeps its translated clues and estimate")
-	check(shop._stage.get_global_rect().encloses(speech.get_global_rect()) and speech.get_visible_line_count()==speech.get_line_count() and shop._board.get_global_rect().encloses(speech.get_global_rect()) and shop._advice.visible and shop._board.get_global_rect().encloses(shop._advice.get_global_rect()) and not speech.get_global_rect().intersects(shop._advice.get_global_rect()),"鉴定和报价完整显示在右侧墙面")
+	check(not speech.visible and shop._advice.visible and shop._advice.get_visible_line_count()==shop._advice.get_line_count() and shop._board.get_global_rect().encloses(shop._advice.get_global_rect()),"无对白，已付费鉴定完整保留在账本中")
 	check(not str(ItemDB.get_item(v.id).name) in speech.text and shop._props.object==AuctionModal.PARCEL,"买前估价不揭晓具体品名")
 	await _snap("gatehouse_full_speech")
 	EstateBusiness.visitor().limit = 0.70
 	if cost>=5:
-		_click(shop._decrease)
-		check(shop._bid==cost-maxi(1,roundi(cost*.05)) and GameState.gold==balance-fee and not EstateBusiness.visitor().done,"递价前按当前报价调低一档，不会扣款")
+		_click(shop._lens)
+		_click(shop._view.booth.arrows[5])
+		check(shop._bid==cost-1 and GameState.gold==balance-fee and not EstateBusiness.visitor().done,"递价前按当前报价调低一档，不会扣款")
 	cost = shop._bid
 	_click(shop._main)
 	check(shop.phase==AuctionModal.Phase.LEAVING and shop._card.revealed and shop._props.object!=AuctionModal.PARCEL,"卖方接价即付款开箱")
 	await _wait_for(shop,AuctionModal.Phase.DONE)
 	await _snap("shop_verified")
-	var credit := mini(fee/2,cost-1)
-	var spent := cost+fee-credit
-	check(EstateBusiness.gatehouse_book().expert_fees==fee-credit,"成交抵扣且只记净鉴定费")
+	var spent := cost+fee
+	check(EstateBusiness.gatehouse_book().expert_fees==fee,"成交保留全额鉴定费")
 	check(GameState.gold==balance-spent and int(EstateBusiness.visitor().offer)==cost and GameState.stash.count_def(v.id)==1,"实际成交价和鉴定费各扣一次，实物入库")
 	check(not EstateBusiness.parcel_bid(cost).is_empty() and GameState.gold==balance-spent,"禁止重复收货")
 	var seen_faces := [int(seller.portrait)]
@@ -350,6 +354,8 @@ func _ready() -> void:
 	_key(KEY_ESCAPE)
 	GameState.load_save_dict(player_stock)
 	GameState.stash.add_item_auto("find_royal_orrery",1)
+	# The 3x4 shelf needs at least 13 eligible pieces for paging.
+	for i in 7: GameState.stash.add_item_auto("find_pharmacy_tabletpress",1,false,true,true)
 	for sample in ["find_chainpipe_tongs","find_map_roller","find_pharmacy_tabletpress","find_rail_regulator","find_burnisher_wheel","find_vent_anemometer","find_hand_crank_drill","find_bore_corer"]: GameState.stash.add_item_auto(sample,1)
 	await _enter(estate,"auction")
 	var id := -1
@@ -362,7 +368,7 @@ func _ready() -> void:
 		var rejected: ItemInstance = GameState.stash.items.filter(func(it): return it.def_id==blocked)[0]
 		var wallet := GameState.gold
 		check(EstateBusiness.start_lot(rejected,99999).contains(EstateBusiness.AUCTION_VALUE_NOTICE) and GameState.gold==wallet and GameState.stash.get_by_uid(rejected.uid)==rejected and EstateBusiness.auction().is_empty(),"提高起价不能绕过门槛，拒收也不收费")
-	check(c._pages.visible and not c._next.disabled,"拍品超过一页可翻页")
+	check(c._shelf.get_child_count()==12 and c._shelf.columns==3 and c._pages.visible and not c._next.disabled,"拍品超过一页可翻页")
 	_click(c._next)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -390,7 +396,11 @@ func _ready() -> void:
 	c._price.fields[2].text="15"
 	c._price._normalize()
 	check(c._price.value()==125 and c._price.fields[2].text=="5","自动进位")
-	c._price.fill(c.recommended)
+	var wallet_before_reset := GameState.gold
+	_click(c._price_label)
+	check(c._price.value()==c.recommended and GameState.gold==wallet_before_reset and c.phase==AuctionModal.Phase.PREPARE,"建议价只回填，不开拍")
+	var predicted := c.recommended-EstateBusiness.commission_due({"commission_pct":EstateBusiness.commission_percent(c._lots[id])},c.recommended)
+	check(GameState.format_money(predicted) in c._speech.text,"定价展示扣除进位佣金后的到账金额")
 	await _snap("auction_price")
 	c._price.fill(1792) # Explicitly choose the old low reserve for the alternating-buyer fixture.
 	var uid := c._lots[id].uid
@@ -424,7 +434,9 @@ func _ready() -> void:
 	check(c._shill10.visible and c._shill25.visible and Loc.t(c._main.text)==Loc.t("落槌成交"),"买家首次报价后由卖方选择追价或落槌")
 	await _snap("auction_decide")
 	# B-01: shill +10% succeeds because buyer 0 cap (4000) covers +10%
-	_click(c._shill10)
+	c._shill10.grab_focus()
+	_key(KEY_ENTER)
+	check(a.active and not a.has("settlement"),"追价焦点回车不会落槌")
 	await _wait_for(c,AuctionModal.Phase.DECIDE)
 	var post_shill := int(EstateBusiness.last_real_bid(a).amount)
 	check(post_shill > pre_shill and int(a.shills)==1,"追价 +10% 有买家跟价")
@@ -446,7 +458,7 @@ func _ready() -> void:
 	_click(c._main)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(c.phase==AuctionModal.Phase.WELCOME,"同场第二件重新选货")
+	check(c.phase==AuctionModal.Phase.WELCOME and c._props.deal_time < 0,"同场第二件重新选货，清除成交动画")
 	_click(c._shelf.get_child(0))
 	# B-01: shill overbid triggers 流拍 and returns exact item
 	var lot2 := c._lots[0]
@@ -459,8 +471,9 @@ func _ready() -> void:
 	a2.caps = [open2, 0, 0, 0, 0, 0]
 	await _wait_for(c, AuctionModal.Phase.DECIDE)
 	_click(c._shill25)
+	check(c._props.price_line == c.result.get_slice("\n",0) and c._props.deal_time < 0,"流拍退场立即显示回执")
 	await _wait_for(c,AuctionModal.Phase.DONE)
-	check(c.phase == AuctionModal.Phase.DONE and bool(a2.shill_failed),"追价超过所有人的预算立刻流拍")
+	check(c._props.deal_time < 0 and c.phase == AuctionModal.Phase.DONE and bool(a2.shill_failed),"追价超过所有人的预算立刻流拍")
 	check(GameState.stash.get_by_uid(lot2.uid).to_dict()==saved2,"追价流拍原物同一 UID、成本与格位退回")
 	_click(c._main)
 	await get_tree().process_frame
@@ -474,7 +487,7 @@ func _ready() -> void:
 	c._price.fill(99999999)
 	_click(c._main)
 	await _wait_for(c,AuctionModal.Phase.DONE)
-	check(GameState.stash.get_by_uid(item.uid).to_dict()==saved,"流拍原物同一 UID、成本与格位")
+	check(c._props.deal_time < 0 and GameState.stash.get_by_uid(item.uid).to_dict()==saved,"流拍原物同一 UID、成本与格位")
 	var sold_basis := 120
 	for number in [4,5]:
 		_click(c._main)
@@ -505,6 +518,8 @@ func _ready() -> void:
 	check(report.cash==GameState.gold-session_start and report.profit==report.cash-sold_basis and report.unsold_fee==int(a2.fee)+third_fee,"逐笔净利与钱袋、两笔流拍费对账")
 	check(report.valued_lots==5 and report.estimate==expected_estimate,"汇总五次上拍时的估值，包含流拍货")
 	await _snap("auction_close_report")
+	check(c._stage.get_global_rect().encloses(c._day_report._paper.get_global_rect()),"五件拍品总览完整显示在柜台内")
+	check(c._day_report._overview.find_children("*","TextureRect",true,false).size()>=6,"总览展示五件拍品与评语印章")
 	_click(c._day_report._more)
 	await _snap("auction_report_details")
 	check(c._day_report._details.is_visible_in_tree(),"五件拍品明细可展开")
@@ -539,6 +554,13 @@ func _ready() -> void:
 	check(c._day_report.visible,"跨日回来也能领取上场未读报告")
 	check(c._day_report._total.text=="未完整留档","旧账估值缺失时保留提示")
 	_click(c._day_report._close)
+	GameState.day=EstateBusiness.next_auction_day()
+	old_session.erase("book_seen")
+	c.open_modal()
+	check(c._day_report.visible,"开拍日保留上次未读回执")
+	_click(c._day_report._close)
+	check(c.visible and not c._day_report.visible and c.phase==AuctionModal.Phase.WELCOME and old_session.book_seen,"跨期收账后直接回到本期选品")
+	c.close_modal()
 	GameState.load_save_dict(prior_book)
 	GameState.gold=1000
 	GameState.stash.add_item_auto("ore_copper",4)
@@ -948,27 +970,43 @@ func _test_haggle_lines(shop: AuctionModal) -> void:
 		visit.offer=100
 		visit.limit=0.8
 		visit.patience=0.55
+		visit.walk_fraction=0.84 if i==1 else 0.69
 		visit.concession=0.4
 		shop.open_modal()
 		var before:=GameState.gold
 		if i==5:
 			shop._negotiate()
-			check(shop.offer==120 and GameState.format_money(120) in shop._speech.text,"求购客接受提价，更新报价")
+			check(shop.offer==120 and not shop._speech.visible,"求购客接受提价，更新报价")
 		elif i==0:
 			shop._bid=80
 			shop._activate()
 			check(visit.accepted and GameState.gold==before-80 and int(visit.get("expert",0))==0,"无需鉴定直接砍到可接受价格")
 		elif i==1:
-			shop._bid=39
+			shop._bid=75
 			shop._activate()
 			check(visit.done and not visit.accepted and GameState.gold==before,"报价过低，客人离开，不扣货款")
 		else:
-			shop._bid=60
+			shop._bid=75
 			shop._activate()
-			check(visit.haggled and shop._bid==88 and not shop._decrease.visible and Loc.t(shop._speech.text) == Loc.t("底价 %s") % GameState.format_money(88),"还价一次，买家可接受或送客")
-			check(not EstateBusiness.parcel_bid(79).is_empty() and GameState.gold==before,"不能重复还价")
-			shop._activate()
-			check(visit.accepted and GameState.gold==before-88,"最终价成交")
+			check(visit.haggled and shop._bid==88 and shop._lens.visible and not shop._speech.visible,"卖家还价后仍可改价")
+			if i==2:
+				shop._activate()
+				check(visit.accepted and GameState.gold==before-88,"照价收下按卖家回价成交")
+			else:
+				shop.close_modal()
+				check(SaveSystem.load_game(),"恢复卖家回价")
+				visit=EstateBusiness.visitor()
+				shop.open_modal()
+				_click(shop._lens)
+				check(shop._price.visible and not shop._junior.visible and not shop._evidence.visible,"可编辑末次报价，不重复鉴定或锁价")
+				for j in (8 if i==3 else 9): _click(shop._price.down[2])
+				check(shop._bid==(80 if i==3 else 79) and GameState.gold==before,"改价不提前付款")
+				_click(shop._main)
+				if i==3:
+					check(visit.accepted and visit.offer==80 and GameState.gold==before-80,"按原底线接受改价，准确扣款")
+				else:
+					check(visit.done and not visit.accepted and GameState.gold==before,"末次还价低于原底线则送客，不叠加折扣")
+				check(not EstateBusiness.parcel_bid(80).is_empty(),"已离场不得重报")
 		shop.close_modal()
 
 
@@ -993,7 +1031,7 @@ func _test_patrons(shop: AuctionModal) -> void:
 		faces[face]=true
 		visit.welcomed=true
 		shop.open_modal()
-		check(shop._bust.visible and shop._bust.portrait==face and shop._seller==person and not person.has("coat"),"每位来客使用一幅固定整图")
+		check(shop._painting.find_children("*","Polygon2D").is_empty() and not shop._speech.visible and shop._seller==person,"回收小屋保留交易身份，隐藏来客及对白")
 		if face%6==0: await _snap("visitor_%d" % face)
 		shop.close_modal()
 	check(faces.size()==36,"36 张来客肖像全部可达")

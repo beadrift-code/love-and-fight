@@ -113,14 +113,14 @@ const BASE_ITEMS: Dictionary = {
 	"ammo_silver_ap": {
 		"id": "ammo_silver_ap", "name": "圣银穿甲弹", "cat": "ammo", "rarity": 3, "req_rep": 1,
 		"w": 2, "h": 1, "max_stack": 60, "weight": 0.045, "pack_weight": 0.20, "price": 10, "sell_value": 4,
-		"pen_level": 3, "dmg_mult": 1.12, "armor_dmg_mult": 1.35,
+		"pen_level": 3, "bonus_pen": 1, "dmg_mult": 1.12, "armor_dmg_mult": 1.35,
 		"icon": "res://assets/sprites/items/ammo_silver_ap.png",
 		"desc": "穿甲 3 · 猎魔公会制式尖头银弹，弹芯混有秘银屑，专为撕开古堡骨戟卫士的旧甲而生。"
 	},
 	"ammo_abyss_tungsten": {
 		"id": "ammo_abyss_tungsten", "name": "黑钨重弹", "cat": "ammo", "rarity": 5, "req_rep": 2,
 		"w": 2, "h": 1, "max_stack": 60, "weight": 0.05, "pack_weight": 0.20, "price": 28, "sell_value": 12,
-		"pen_level": 5, "dmg_mult": 1.25, "armor_dmg_mult": 1.75,
+		"pen_level": 5, "bonus_pen": 2, "dmg_mult": 1.25, "armor_dmg_mult": 1.75,
 		"icon": "res://assets/sprites/items/ammo_abyss_tungsten.png",
 		"desc": "穿甲 5 · 每一发都在烧金币的重金属穿甲弹，连封渊骑士团的五级黑曜重甲也能硬生生洞穿。"
 	},
@@ -351,7 +351,7 @@ const BASE_ITEMS: Dictionary = {
 	},
 	"ore_bloodstone": {
 		"id": "ore_bloodstone", "name": "深渊血晶", "cat": "loot", "rarity": 5,
-		"w": 1, "h": 2, "max_stack": 5, "weight": 0.45, "price": 165, "sell_value": 135, "buyback_tag": "ore",
+		"w": 1, "h": 1, "max_stack": 5, "weight": 0.45, "price": 165, "sell_value": 135, "buyback_tag": "ore",
 		"gift_affection": 10, "fav_girl": "ignis",
 		"icon": "res://assets/sprites/items/ore_bloodstone.png",
 		"desc": "裂谷地脉凝出的暗红晶石，贴近掌心还能感到灼人的余温。伊格妮丝闻见这股火气总会多看两眼。"
@@ -392,7 +392,7 @@ const BASE_ITEMS: Dictionary = {
 	},
 	"relic_painting": {
 		"id": "relic_painting", "name": "旧王庭油画", "cat": "loot", "rarity": 6,
-		"w": 3, "h": 4, "max_stack": 1, "weight": 6.2, "price": 1580, "sell_value": 1350, "buyback_tag": "antique",
+		"w": 2, "h": 3, "max_stack": 1, "weight": 6.2, "price": 1580, "sell_value": 1350, "buyback_tag": "antique",
 		"gift_affection": 30, "fav_girl": "vivian",
 		"icon": "res://assets/sprites/items/relic_painting.png",
 		"desc": "猩红王庭陷落前的家族肖像，画框背面被人拿餐刀刻着一行小字：「屋子太大了，点满蜡烛还是冷。」薇尔莉特愿出高价，也可改装成镇宅挂画。"

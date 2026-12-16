@@ -33,6 +33,7 @@ static func quote(id: String, value: int, coins: int) -> Dictionary:
 	if value >= int(ROUTES[id].requirement):
 		return {"ok":true,"fee":0,"msg":"免费入井"}
 	if id == "crypt":
+		if GameState.paid_crypt_day == GameState.day: return {"ok":true,"fee":0,"msg":"今日已付维护费"}
 		var rate := CRYPT_FARE-20*EstateBusiness.level("winch")
 		var fare := "维护费 %s" % GameState.format_money(rate)
 		if coins < rate: fare = "维护费差 %s" % GameState.format_money(rate - coins)

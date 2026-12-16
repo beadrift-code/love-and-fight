@@ -7,6 +7,7 @@ var _parts: Button
 var _buy: Button
 var _back: Button
 var _exposure: HBoxContainer
+var _saved: HBoxContainer
 var _amount: HBoxContainer
 var _wallet: HBoxContainer
 var _cargo: Cargo
@@ -34,12 +35,13 @@ func _ready() -> void:
 	add_child(center)
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var panel := InventorySkin.panel()
+	preload("res://scripts/ui/style_c.gd").surface(panel,9,8)
 	center.add_child(panel)
 	var body := InventorySkin.column(panel,6)
 	body.custom_minimum_size.x=496
 	var title := InventorySkin.row(body,6)
-	InventorySkin.menu_caption(InventorySkin.heading(title,"safe","阵亡保全"))
-	InventorySkin.label(title,"赔付一次后失效",InventorySkin.GOLD).size_flags_horizontal=SIZE_EXPAND_FILL
+	InventorySkin.menu_caption(InventorySkin.label(title,"阵亡保全",InventorySkin.HEADING))
+	InventorySkin.label(title,"赔付一次后失效",InventorySkin.MUTED).size_flags_horizontal=SIZE_EXPAND_FILL
 	_wallet=InventorySkin.money_box(title)
 	_back=InventorySkin.close_button(title,close_dialog,"返回")
 	InventorySkin.rule(body)
@@ -50,14 +52,32 @@ func _ready() -> void:
 		b.custom_minimum_size.y=25
 		b.size_flags_horizontal=SIZE_EXPAND_FILL
 		b.toggle_mode=true
-		b.toggled.connect(func(_on: bool): _preview())
+		b.draw.connect(func():
+			if b.disabled:return
+			var at := Vector2(5,floorf(b.size.y*.5)-6)
+			var ink := InventorySkin.SAFE if b.button_pressed else InventorySkin.MUTED
+			b.draw_rect(Rect2(at,Vector2(12,10)),ink,false,1)
+			b.draw_line(at+Vector2(1,9),at+Vector2(6,13),ink)
+			b.draw_line(at+Vector2(6,13),at+Vector2(11,9),ink)
+			if b.button_pressed:
+				b.draw_line(at+Vector2(2,4),at+Vector2(5,7),ink,2)
+				b.draw_line(at+Vector2(5,7),at+Vector2(10,2),ink,2))
+		b.toggled.connect(func(on: bool):
+			_preview()
+			if is_visible_in_tree():
+				AudioManager.play_sfx("sfx_safe_lock",-13,.01,95,1.12 if on else .9)
+				preload("res://scripts/ui/style_c.gd").settle(_saved.get_child(0)))
 	_cargo=Cargo.new()
-	_cargo.custom_minimum_size.y=162
+	_cargo.custom_minimum_size.y=132
 	_cargo.alignment=BoxContainer.ALIGNMENT_CENTER
 	body.add_child(_cargo)
 	var risk := InventorySkin.row(body,6)
-	InventorySkin.label(risk,"损失物资总估值",InventorySkin.DANGER)
+	InventorySkin.label(risk,"损失物资总估值",InventorySkin.SILVER)
 	_exposure=InventorySkin.money_box(risk)
+	InventorySkin.label(risk,"").size_flags_horizontal=SIZE_EXPAND_FILL
+	InventorySkin.label(risk,"减损",InventorySkin.SAFE)
+	_saved=InventorySkin.money_box(risk)
+
 	InventorySkin.rule(body)
 	var footer := InventorySkin.row(body,8)
 	_notice=InventorySkin.label(footer,"",InventorySkin.SILVER)
@@ -94,21 +114,41 @@ func _reset() -> void:
 
 
 func _option(button: Button,title: String,count: int,price: int) -> void:
-	InventorySkin.Chrome.key(button,button.button_pressed,true)
-	var mark := "◆ " if button.button_pressed else "◇ "
+	InventorySkin.ledger_key(button,button.button_pressed)
+	var mark := "     "
 	button.text=Loc.t(title)+"  ×%d"%count
-	if count>0: button.text=mark+button.text+"    "+GameState.format_money(price)
+	button.text=mark+button.text
+	if count>0 and (not button.button_pressed or (_gear.button_pressed and _parts.button_pressed)):
+		button.text+="    "+GameState.format_money(price)
+	button.tooltip_text=Loc.t(title)+"  ×%d  "%count+GameState.format_money(price)
+	button.accessibility_name=button.tooltip_text
 
 
 func _preview() -> void:
-	_option(_gear,"待保装备",_offer.gear.size(),_offer.gear_cost)
-	_option(_parts,"待保配件",_offer.parts.size(),_offer.part_cost)
+	_option(_gear,"装备",_offer.gear.size(),_offer.gear_cost)
+	_option(_parts,"配件",_offer.parts.size(),_offer.part_cost)
 	var cost := GameState.Cover.cost(_offer,_gear.button_pressed,_parts.button_pressed)
 	var preview := GameState.Cover.new().resolve(false,_gear.button_pressed,_parts.button_pressed)
 	_cargo.populate(preview,false,true)
+	for grid in _cargo.find_children("*","GridContainer",true,false):
+		for cell in grid.get_children():
+			if cell.get_index()/grid.columns==(grid.get_child_count()-1)/grid.columns:
+				cell.focus_neighbor_bottom=cell.get_path_to(_buy if cost>0 and cost<=GameState.gold else _back)
+			if cell.get_index()<grid.columns:
+				var option:=_parts if _parts.has_focus() or _gear.disabled else _gear
+				if not option.disabled: cell.focus_neighbor_top=cell.get_path_to(option)
+	var base := GameState.Cover.new().resolve(false,false,false)
+	InventorySkin.set_money_box(_saved,maxi(0,int(base.lost_value)-int(preview.lost_value)))
 	InventorySkin.set_money_box(_exposure,preview.lost_value)
+	# One currency mark for secondary amounts. The exact mixed-denomination
+	# premium stays alongside Confirm and all tooltips retain their breakdown.
+	_exposure.get_child(0).text=str(int(preview.lost_value))+"\ued03"
+	_saved.get_child(0).text=str(maxi(0,int(base.lost_value)-int(preview.lost_value)))+"\ued03"
 	InventorySkin.set_money_box(_amount,cost)
 	_amount.visible=cost>0
+	_amount.tooltip_text=Loc.t("保费")+" · "+GameState.format_money(cost)
+	_saved.get_child(0).add_theme_color_override("font_color",InventorySkin.SAFE)
+	_amount.get_child(0).add_theme_color_override("font_color",InventorySkin.GOLD)
 	_buy.disabled=cost==0 or cost>GameState.gold
 	_message("钱币不足" if cost>GameState.gold else "配件单保 · 弹药与补给不赔",InventorySkin.DANGER if cost>GameState.gold else InventorySkin.SILVER)
 

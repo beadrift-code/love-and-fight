@@ -135,6 +135,11 @@ func _draw() -> void:
 		_draw_impact()
 		return
 	if not is_instance_valid(_enemy) or not is_instance_valid(_enemy._observer): return
+	# Only bosses project danger onto the terrain. Other actors telegraph
+	# through their poses and audio, then play effects on actual release.
+	if not _enemy.is_boss():
+		_draw_resident()
+		return
 	if _enemy._close_cast or _enemy._swing_left>0:
 		var flash := WARNING.intensity(_enemy._telegraph_t,.21) if _enemy._close_cast else _enemy._swing_left/.14
 		WARNING.oval(self,_enemy.swing_center(),Vector2.ONE*_enemy.swing_radius(),flash*.85)
@@ -170,13 +175,6 @@ func _draw() -> void:
 			for side in [-1, 1]:
 				var foot := entry + Vector2(side * gap, -2)
 				_stroke(foot, foot + Vector2(side * 6, -5), COLORS[Mark.BLINK])
-	if _enemy._fuse_t > 0.0:
-		var fuse := 1.0 - _enemy._fuse_t / EnemyAttackPattern.FUSE_TIME
-		WARNING.oval(self, Vector2.ZERO, Vector2.ONE * EnemyAttackPattern.FUSE_RADIUS,
-			WARNING.intensity(_enemy._fuse_t, 0.20) * 0.88)
-		if _sees_body:
-			for side in [-1,1]:
-				_draw_matter(Flourish.GILLS, Vector2(side*(6.0+3.0*fuse),-8.0-4.0*fuse), 0, fuse, 0.42+fuse*0.36)
 	if not _sees_body: return
 	if _enemy._arena_recovery_left > 0.0 and _enemy._strike_pose <= 0.0:
 		var at := Vector2(0, _enemy._rest_y * 2 - 16)
@@ -187,22 +185,29 @@ func _draw() -> void:
 		_draw_links()
 	if _enemy._telegraph_t > 0.0 and not _enemy._blink_pending:
 		var progress := 1.0 - _enemy._telegraph_t / _enemy._windup_total
-		if _enemy.kind in EnemyAttackPattern.HOPPERS:
-			var pulse := _locked_flash()
-			_draw_contact_path(_enemy.hop_launch_velocity(), EnemyAttackPattern.GROUND_GRAVITY, 0.22, pulse)
-		else:
-			_draw_paths(progress)
-	elif _enemy._bat_windup > 0.0:
-		var pulse := WARNING.intensity(_enemy._bat_windup, 0.18)
-		_draw_contact_path(_enemy._bat_heading * EnemyAttackPattern.BAT_DIVE_SPEED, 0.0, EnemyAttackPattern.BAT_DIVE_TIME, pulse)
-	elif _enemy._bat_dive > 0.0:
-		_paint_flourish(4 + clampi(int((1.0-_enemy._bat_dive/EnemyAttackPattern.BAT_DIVE_TIME)*6),0,5))
+		_draw_paths(progress)
 	elif _enemy._strike_pose > 0.0:
 		var progress := 1.0 - _enemy._strike_pose / _enemy.strike_pose_time()
 		if _enemy.has_arena_opener():
 			_draw_arena_opener(progress, true)
 		else:
 			_paint_flourish(4 + clampi(int(progress * 6), 0, 5))
+
+
+func _draw_resident() -> void:
+	if not _sees_body: return
+	if _enemy._fuse_t>0.0:
+		var fuse := 1.0 - _enemy._fuse_t / EnemyAttackPattern.FUSE_TIME
+		for side in [-1,1]:
+			_draw_matter(Flourish.GILLS,Vector2(side*(6.+3.*fuse),-8.-4.*fuse),0,fuse,.42+fuse*.36)
+	if _enemy._swing_left>0:
+		_paint_flourish(4+clampi(int((.14-_enemy._swing_left)*40),0,5))
+	elif _enemy._bat_dive>0:
+		_paint_flourish(4+clampi(int((1.-_enemy._bat_dive/EnemyAttackPattern.BAT_DIVE_TIME)*6),0,5))
+	elif _enemy._strike_pose>0:
+		_paint_flourish(4+clampi(int((1.-_enemy._strike_pose/_enemy.strike_pose_time())*6),0,5))
+	elif _enemy._telegraph_t>0 and _flourish==Flourish.ORB and is_instance_valid(_enemy._heal_target):
+		_draw_mending(1.-_enemy._telegraph_t/_enemy._windup_total,_enemy._heal_target)
 
 
 func _paint_flourish(key: int) -> void:
@@ -266,8 +271,6 @@ func _draw_paths(progress: float) -> void:
 		_draw_arena_shot_flash()
 		if _enemy.has_arena_opener(): _draw_arena_opener(progress, false)
 		return
-	if _flourish == Flourish.ORB and is_instance_valid(_enemy._heal_target):
-		_draw_mending(progress, _enemy._heal_target)
 	var pulse := _locked_flash()
 	if pulse <= 0.0: return
 	for velocity in _enemy._shot_velocities:
@@ -284,9 +287,6 @@ func _draw_projectile_path(vel: Vector2, pulse: float) -> void:
 	var start := _enemy.muzzle_offset(vel)
 	var target := to_local(_enemy._observer.global_position + Projectile.HOSTILE_TARGET_OFFSET)
 	var duration := clampf((target - start).dot(vel) / vel.length_squared(), 0.18, 0.96)
-	if _enemy.kind == "crimson_warlock":
-		# The orb can turn after release, so only show its initial approach.
-		duration = minf(duration, 0.26)
 	var gravity := EnemyAttackPattern.GRAVITY * EnemyAttackPattern.gravity_scale(_enemy.kind)
 	var tick := 1.0 / Engine.physics_ticks_per_second
 	var path := PackedVector2Array([start])
@@ -299,22 +299,6 @@ func _draw_projectile_path(vel: Vector2, pulse: float) -> void:
 		if gravity > 0.0 and i % 4 == 0: path.append(point)
 	if not point.is_equal_approx(path[-1]): path.append(point)
 	if path.size() > 1: WARNING.trail(self, path, Projectile.HOSTILE_HIT_RADIUS, pulse * 0.76)
-
-
-func _draw_contact_path(vel: Vector2, gravity: float, duration: float, pulse: float) -> void:
-	if pulse <= 0.0 or vel.is_zero_approx(): return
-	var body := _enemy.global_transform
-	var tick := 1.0 / Engine.physics_ticks_per_second
-	var path := PackedVector2Array([CaveEnemy.CONTACT_CENTER])
-	for i in maxi(1, roundi(duration / tick)):
-		var motion := vel * tick
-		if _enemy.test_move(body, motion): break
-		body.origin += motion
-		vel.y += gravity * tick
-		if i % 3 == 2: path.append(to_local(body.origin) + CaveEnemy.CONTACT_CENTER)
-	var finish := to_local(body.origin) + CaveEnemy.CONTACT_CENTER
-	if not finish.is_equal_approx(path[-1]): path.append(finish)
-	WARNING.trail(self, path, _enemy.hit_radius + CaveEnemy.CONTACT_PADDING, pulse * 0.80)
 
 
 func _draw_arena_shot_flash() -> void:

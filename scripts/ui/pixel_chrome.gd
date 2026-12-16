@@ -1,10 +1,15 @@
 extends RefCounted
 ## One logical pixel is 2 or 3 screen pixels. Keep button metrics identical in every state.
+# 60 / 30 / 10: quiet surfaces, readable content, one decision accent.
+# Never bake a navigation cursor into the selected or paid state.
+const FOCUS := Color("#e3edf6")
+const STEEL := Color("#4c5361")
+const COPPER := Color("#67462f")
 const INK := Color("#0e101a")
-const FACE := Color("#212333")
-const WELL := Color("#171927")
-const SLOT := Color("#2b2e40")
-const LINE := Color("#484b60")
+const FACE := Color("#1c202b")
+const WELL := Color("#141824")
+const SLOT := Color("#242a38")
+const LINE := Color("#393f50")
 const BRONZE := Color("#ab8254")
 const GOLD := Color("#f1c886")
 const BONE := Color("#f4ead8")
@@ -46,14 +51,14 @@ static func panel(x := 8, y := 8, small := false, fill := FACE) -> StyleBoxTextu
 			var color := fill
 			if edge==0 or d==cut: color=INK
 			elif edge==1 or d==cut+1:
-				color=Color("#826747") if j<16 else Color("#624e3d")
-				if d<=cut+7: color=BRONZE if d>cut+3 else GOLD
+				color=Color("#665541") if j<16 else Color("#483e34")
+				if d<=cut+7: color=BRONZE if d>cut+3 else Color("#c9aa74")
 			elif edge==2: color=INK
 			elif j==3: color=fill.lightened(.085)
 			if not small:
 				if edge==3 and d>=10 and d<15: color=Color("#766047")
 				if edge==3 and d==10: color=BRONZE
-				if u==4 and v==4: color=GOLD
+				if u==4 and v==4: color=BRONZE
 				if u==5 and v==5: color=INK
 			tile.set_pixel(i,j,color)
 	_frames[key]=_box(tile,9 if small else 15,x,y)
@@ -68,16 +73,20 @@ static func face(role: String, state: String, x := 6, y := 2) -> StyleBoxTexture
 	var tab := role in ["tab","current"]
 	var lit := role=="current"
 	var major := role=="commit"
+	var ledger := role in ["brass","steel"]
 	var down := state=="pressed"
 	var disabled := state=="disabled"
-	var body := Color("#75392a") if major else (Color("#473334") if lit else (WELL if tab else Color("#33374a")))
-	var edge := Color("#c49058") if major else (GOLD if lit else Color("#626479"))
+	var body := Color("#68432d") if major else (Color("#473334") if lit else (WELL if tab else Color("#292e3c")))
+	var edge := Color("#c49058") if major else (GOLD if lit else Color("#515868"))
+	if ledger:
+		body = Color("#37302b") if role=="brass" else Color("#222634")
+		edge = Color("#ae986e") if role=="brass" else Color("#474d5d")
 	if state=="hover":
-		body=body.lightened(.09)
-		edge=GOLD
+		body=body.lightened(.065)
+		edge=GOLD if major or lit else SILVER
 	elif down:
-		body=body.darkened(.22)
-		edge=GOLD
+		body=body.darkened(.19)
+		edge=GOLD if major or lit else SILVER
 	elif disabled:
 		body=WELL
 		edge=Color("#393b4b")
@@ -90,7 +99,7 @@ static func face(role: String, state: String, x := 6, y := 2) -> StyleBoxTexture
 			if d<2: continue
 			var color := body
 			if state=="focus":
-				if (mini(u,v)==0 and d<=5) or d==2: tile.set_pixel(i,j,Color("#fff2b2"))
+				if (mini(u,v)==0 and d<=5) or d==2: tile.set_pixel(i,j,FOCUS)
 				continue
 			if d==2 or mini(u,v)==0:
 				color=edge if not tab or j>=14 else body
@@ -98,6 +107,12 @@ static func face(role: String, state: String, x := 6, y := 2) -> StyleBoxTexture
 			elif j==14: color=edge if tab and lit and not disabled else body.darkened(.39)
 			elif u==2 and v==2 and not tab and not disabled: color=GOLD if major else edge
 			if major and not disabled and d==3 and mini(u,v)==1: color=GOLD
+			if ledger and not disabled:
+				if u==1 and v>=2: color = body.darkened(.32)
+				if j==1 and u>=2: color = INK if down else edge.darkened(.16)
+				if j==13 and u>=2: color = body.darkened(.20)
+				if u==3 and v==3: color = edge.lightened(.16)
+				if u+v==3 and mini(u,v)==1: color = edge.lightened(.26)
 			tile.set_pixel(i,j,color)
 	var box := _box(tile,6,x,y,down)
 	if state=="focus":

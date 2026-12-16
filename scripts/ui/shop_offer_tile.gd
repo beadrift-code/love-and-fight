@@ -16,7 +16,7 @@ var selected := false:
 func setup(data: Dictionary) -> void:
 	offer = data
 	flat = true
-	custom_minimum_size = Vector2(354,74) if offer.type in ["repair","insure","relief"] else Vector2(68,62)
+	custom_minimum_size = Vector2(246,68) if offer.type in ["repair","insure","relief"] else Vector2(60,62)
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = str(offer.name)
 	accessibility_name = "%s，%s" % [offer.name, GameState.format_money(int(offer.price))]
@@ -68,15 +68,18 @@ func _draw() -> void:
 	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
 	var travel := 1 if down else 0
 	var pointed := is_hovered() or has_focus()
-	Showcase.slot(self,rect,accent,selected,pointed,down)
+	var live := pointed or selected
+	draw_rect(rect,InventorySkin.INLAY.lerp(accent,.13 if live else .015))
+	draw_rect(rect.grow(-.5),InventorySkin.GILT if selected else (InventorySkin.Chrome.FOCUS if pointed else Color("#383b49")),false,1)
+	if live: InventorySkin.corners(self,rect.grow(-2),InventorySkin.Chrome.FOCUS if pointed else InventorySkin.GILT)
 	if offer.type in ["repair","insure","relief"]:
 		var at := Vector2(10,10+travel)
 		InventorySkin.draw_icon(self,_art_ref,Rect2(at,Vector2(54,54)),false,Color.WHITE,3.0)
-		draw_string(InventorySkin.MENU_FONT,at+Vector2(67,31),Loc.t(offer.name),HORIZONTAL_ALIGNMENT_LEFT,162,12,GearUI.GOLD if selected else GearUI.WHITE)
+		draw_string(InventorySkin.MENU_FONT,at+Vector2(54,28),Loc.t(offer.name),HORIZONTAL_ALIGNMENT_LEFT,99,11,GearUI.GOLD if selected else GearUI.WHITE)
 		if offer.price>0:
-			InventorySkin.draw_money(self,at+Vector2(233,21),offer.price,9,false,offer.price>GameState.gold,98)
+			InventorySkin.draw_money(self,at+Vector2(150,19),offer.price,9,false,offer.price>GameState.gold,80)
 		elif offer.type=="repair":
-			InventorySkin.draw_icon(self,InventorySkin.symbol("armor"),Rect2(at+Vector2(233,18),Vector2(18,18)),false,GearUI.MINT,1.5)
+			InventorySkin.draw_icon(self,InventorySkin.symbol("armor"),Rect2(at+Vector2(178,17),Vector2(18,18)),false,GearUI.MINT,1.5)
 		if selected: draw_rect(Rect2(1,2,2,size.y-4),GearUI.GOLD)
 		if is_hovered() or has_focus(): InventorySkin.corners(self,rect.grow(-2),GearUI.GOLD)
 		return
@@ -85,13 +88,18 @@ func _draw() -> void:
 	if _art_ref!=null:
 		var area := Showcase.fit(_art_ref,art_area.grow(-1))
 		if offer.has("item") and ItemDB.get_item(offer.item).get("cat")=="weapon":
-			area=weapon_display_rect(_art_ref.get_size(),art_area)
-		if pointed and not down: area.position.y-=1
-		draw_texture_rect(_art_ref,Rect2(area.position+Vector2(0,2),area.size),false,Color("#090918ab"))
-		draw_texture_rect(_art_ref,area,false,Color("#9595a6") if unavailable else Color.WHITE)
+			var span := minf(art_area.size.x,art_area.size.y)
+			var square := Rect2(art_area.get_center()-Vector2.ONE*span*.5, Vector2.ONE*span)
+			InventorySkin.weapon_thumbnail(self,_art_ref,square,false,Color("#8e91a2") if unavailable else Color(1.15,1.13,1.10))
+		else:
+			if pointed and not down: area.position.y-=1
+			draw_texture_rect(_art_ref,Rect2(area.position+Vector2(0,2),area.size),false,Color("#090918ab"))
+			draw_texture_rect(_art_ref,area,false,Color("#9595a6") if unavailable else Color.WHITE)
 	var y := size.y-15+travel
-	draw_rect(Rect2(2,y-1,size.x-4,1),GearUI.BRONZE if selected else GearUI.SEAM)
+	draw_rect(Rect2(2,y-1,size.x-4,1),GearUI.BRONZE if selected else Color("#303343"))
 	draw_rect(Rect2(2,y,size.x-4,13-travel),Color("#35292d") if selected else GearUI.INK)
+	if not unavailable and offer.has("item") and ItemDB.get_item_rarity(offer.item)>1:
+		draw_rect(Rect2(3,y-1,size.x-6 if live else 9,1),accent if live else accent.darkened(.22))
 	var cant_afford: bool = (not unavailable and offer.type not in ["sell","cargo"] and offer.price > GameState.gold)
 	if offer.type == "barter":
 		var x := 4
@@ -100,7 +108,7 @@ func _draw() -> void:
 			draw_string(InventorySkin.FONT, Vector2(x + 15, y + 11), str(offer.needs[id]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, InventorySkin.SILVER)
 			x += 27
 	else:
-		InventorySkin.draw_money(self, Vector2(4, y + 1), int(offer.price), 9, unavailable, cant_afford, size.x-8)
+		InventorySkin.draw_money(self, Vector2(4, y + 1), int(offer.price), 9, unavailable or not live, cant_afford, size.x-8)
 	if offer.qty > 1:
 		var qty := "×%d" % int(offer.qty)
 		var w := InventorySkin.FONT.get_string_size(qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
@@ -108,7 +116,7 @@ func _draw() -> void:
 		draw_string(InventorySkin.FONT, Vector2(size.x - w - 2, 12), qty, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, InventorySkin.PAPER)
 	if offer.has("item"):
 		var def := ItemDB.get_item(offer.item)
-		if def.has("cut"):
+		if live and def.has("cut"):
 			const Marks := preload("res://scripts/ui/armor_marks.gd")
 			if not unavailable: Marks.paint(self,Vector2(3,5),def.cut,Marks.color(def.cut))
 			Marks.paint(self,Vector2(size.x-10,5),def.trait,Marks.color(def.trait))

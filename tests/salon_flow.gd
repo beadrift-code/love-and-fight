@@ -35,7 +35,7 @@ func _ready() -> void:
 		await _frames(58)
 		await _snap_if("00-forge")
 		var book := estate.workbench_modal
-		await _tap(book._tab_btns[5])
+		await _tap(book._switch_desk)
 		await _frames(54)
 		await _snap_if("00-ledger")
 		await _tap(book._list_box.find_child("Estate_clock",true,false))
@@ -59,6 +59,7 @@ func _ready() -> void:
 	print("SALON START day ",GameState.day," coins ",before," tax ",target," free ",free," returned ",room._ids.size())
 	_check(hall.visible and free>=2350 and not hall.pay.disabled,"enough free coins")
 	if failures: return _done()
+	_check(GameState.format_money(free-int(Commission.COSTS.museum)) in hall.price.text,"Museum shows spendable balance after purchase")
 	await _snap_if("01-opening")
 	if not recording:
 		await _tap(hall.pay)

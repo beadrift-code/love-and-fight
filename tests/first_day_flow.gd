@@ -53,7 +53,7 @@ func _ready() -> void:
 	var opening := home.story_modal
 	check(opening.visible and not home._girl_ai.has("vivian"),"briefing precedes rescue")
 	check(opening._steps.size()==3,"Open directly on a three-line conversation")
-	var lines := ["小子，薇薇安下东井已经三天没上来，井口只留了朵玫瑰……","我这就下去看看。","早猜到你要去。这套家伙给你备好了，井下黑，顺着玫瑰找——务必活着带她回来。"]
+	var lines := ["领主大人，薇薇安小姐下矿三天了，还没回来……","我会去看看。","领主大人，请带上这套装备吧，矿下太危险了。"]
 	for turn in 3:
 		var speaker := "领主" if turn==1 else "巴林 · 老铁匠"
 		check(Loc.t(opening._speaker_lbl.text)==Loc.t(speaker) and Loc.t(opening._body_lbl.text)==Loc.t(lines[turn]),"Opening line %d"%turn)
@@ -258,8 +258,11 @@ func _ready() -> void:
 	await capture("affection")
 	home.story_modal._advance()
 	check(home.player.controls_locked and home._steward != null,"steward enters before tax")
-	for i in 24: await get_tree().process_frame
-	check(home._steward.frame in [1,2,3,4],"steward walking")
+	var origin_x: float = home._steward.position.x
+	for i in 90:
+		await get_tree().process_frame
+		if home._steward.position.x < origin_x: break
+	check(home._steward.position.x < origin_x and home._steward.frame in [1,2,3,4],"steward walking")
 	await capture("steward")
 	for i in 90:
 		if home.story_modal.visible: break
@@ -300,6 +303,8 @@ func _ready() -> void:
 		check(home._guide_auction_stairs() and home.guide_tracker._point.x==point[1]*16,"auction stair waypoint")
 	home.player.position = Vector2(28*16,street_y-2*height)
 	check(not home._guide_auction_stairs(),"on auction level")
+	for x in [28,29,30]:
+		check(home.tile_world.get_tile(x,home.GROUND_Y-2*home.STREET.STOREY)==TileWorld.T_PLATFORM,"Upper landing supports a running stop")
 	home.player.position = origin
 	home.queue_free()
 	await get_tree().process_frame
@@ -364,12 +369,18 @@ func _business() -> void:
 	hall._shill(0.25)
 	check(hall.offer==775 and not hall._shill25.visible and FirstDay.stage()=="auction","tutorial protects the last offer")
 	check(SaveSystem.load_game() and EstateBusiness.raises_left(EstateBusiness.auction())==0,"declined call survives reload")
+	SaveSystem.save_path = "user://missing_%d/no.json" % OS.get_process_id()
 	hall._activate()
-	check(hall._props.hammer == 0 and not hall._props.sold and not hall._ledger.settled and hall._props.expression()==hall._props.HostPose.CALL,"hammer armed only on successful sale")
-	hall._process(0.36)
-	check(hall._props.sold and hall._ledger.settled and hall._props.expression()==hall._props.HostPose.NOD,"nod and ledger on impact")
-	await capture("hammer")
+	check(hall.phase == AuctionModal.Phase.DECIDE and hall._props.deal_time < 0 and not hall._ledger.settled,"failed save must not celebrate a sale")
+	SaveSystem.save_path = path
+	hall._activate()
+	check(hall._props.deal_time == 0 and hall._ledger.settled and hall._props.expression()==hall._props.HostPose.NOD,"successful sale immediately celebrates and settles the ledger")
+	check(hall._props.price_line == hall.result.get_slice("\n",0),"receipt appears with the deal")
+	hall._process(0.18)
+	await capture("deal")
+	check(hall._props.deal_time >= 0 and not hall._day_report.visible,"deal readable before report")
 	hall._process(4)
+	check(hall._props.deal_time < 0,"deal finished before receipt")
 	check(hall._day_report.visible and FirstDay.stage()=="receipt","receipt")
 	hall._day_report._settle_reveal()
 	await capture("receipt")
@@ -396,6 +407,11 @@ func _business() -> void:
 	var unopened_gold := GameState.gold
 	check(shop._junior.visible and shop._senior.visible and not shop._card.revealed,"optional appraisal with both prices")
 	await capture("appraisal")
+	for tier in [1,2]:
+		var fee := 20 if tier==1 else 100
+		GameState.gold = fee + shop.offer - 1
+		check(EstateBusiness.appraise_parcel(tier)=="请先留足首单货款" and GameState.gold==fee+shop.offer-1 and not EstateBusiness.visitor().has("expert"),"Keep first parcel affordable")
+	GameState.gold = unopened_gold
 	shop._toggle_lens()
 	shop.close_modal()
 	check(SaveSystem.load_game() and not EstateBusiness.visitor().done and GameState.gold==unopened_gold,"declining appraisal preserves the first parcel")

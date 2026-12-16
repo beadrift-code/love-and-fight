@@ -14,10 +14,11 @@ var _current := {}
 var _timer: float = 0.0
 var _active: bool = false
 var compact := false
+var street:=false
 
 
 func _ready() -> void:
-	layer = 28
+	layer = 30
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -32,21 +33,25 @@ func _ready() -> void:
 	_panel.offset_bottom = -26
 	if compact:
 		_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		_panel.offset_left = -104
-		_panel.offset_right = 104
-		_panel.offset_top = -39
-		_panel.offset_bottom = -12
+		_panel.offset_left = -124
+		_panel.offset_right = 124
+		_panel.offset_top = -32
+		_panel.offset_bottom = -8
 		_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.06, 0.10, 0.86)
-	sb.border_color = Color("#5d4b6e")
+	sb.bg_color = Color(0.08, 0.06, 0.12, 0.94)
+	sb.border_color = InventorySkin.GILT.darkened(0.18) if compact else Color("#5d4b6e")
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
-	sb.content_margin_top = 5
-	sb.content_margin_bottom = 5
+	sb.set_corner_radius_all(2)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
 	_panel.add_theme_stylebox_override("panel", sb)
+	if compact:
+		_panel.draw.connect(func():
+			InventorySkin.corners(_panel, Rect2(Vector2.ZERO, _panel.size).grow(-1), InventorySkin.GILT)
+		)
 	_panel.visible = false
 	root.add_child(_panel)
 
@@ -82,6 +87,8 @@ func _ready() -> void:
 	if compact: _text_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text_lbl.add_theme_font_size_override("font_size", 9)
 	_text_lbl.add_theme_color_override("font_color", Color("#eae2e8"))
+	_text_lbl.add_theme_constant_override("outline_size", 2)
+	_text_lbl.add_theme_color_override("font_outline_color", Color("#0d0912"))
 	vb.add_child(_text_lbl)
 	UiFeedback.reading_changed.connect(_resize_caption)
 	_resize_caption()
@@ -91,9 +98,17 @@ func _resize_caption() -> void:
 	for label in [_speaker_lbl,_text_lbl]:
 		label.add_theme_font_size_override("font_size",UiFeedback.reading_size(9))
 	if compact:
-		_panel.offset_left = -104 - 32*UiFeedback.reading_level
+		_panel.offset_left = -124 - 32*UiFeedback.reading_level
 		_panel.offset_right = -_panel.offset_left
-		_panel.offset_top = -39 - 8*UiFeedback.reading_level
+		_panel.offset_bottom = -8
+		_panel.offset_top = -32 - 8*UiFeedback.reading_level
+		if street:
+			_panel.anchor_left=0
+			_panel.anchor_right=0
+			_panel.offset_left=8
+			_panel.offset_right=302+32*UiFeedback.reading_level
+			_panel.offset_bottom=-37
+			_panel.offset_top=-66-8*UiFeedback.reading_level
 	else:
 		_panel.offset_top = -78 - 14*UiFeedback.reading_level
 
@@ -134,7 +149,7 @@ func _display(entry: Dictionary) -> void:
 	_speaker_lbl.visible = not _speaker_lbl.text.is_empty()
 	_speaker_lbl.add_theme_color_override("font_color", Color(str(entry.get("color", "#edc586"))))
 	_text_lbl.text = str(entry.get("text", ""))
-	if compact: _text_lbl.add_theme_color_override("font_color",Color(str(entry.get("color","#edc586"))))
+	if compact: _text_lbl.add_theme_color_override("font_color", Color(str(entry.get("color", "#edc586"))).lightened(0.32))
 	var ppath: String = str(entry.get("portrait", ""))
 	if ppath != "" and ResourceLoader.exists(ppath):
 		_portrait_atlas.atlas = load(ppath) as Texture2D
@@ -154,8 +169,8 @@ func _process(delta: float) -> void:
 	if not _active or not visible or not _panel.visible:
 		return
 	_timer -= delta
-	if _timer <= 0.45 and _timer > 0.0:
-		_panel.modulate.a = clampf(_timer / 0.45, 0.0, 1.0)
+	if _timer <= 0.22 and _timer > 0.0:
+		_panel.modulate.a = clampf(_timer / 0.22, 0.0, 1.0)
 	elif _timer <= 0.0:
 		if not _queue.is_empty():
 			_display(_queue.pop_front())

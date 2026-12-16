@@ -544,8 +544,8 @@ static func _release_charge(p: PlayerSide, wdef: Dictionary, target_pos: Vector2
 			PhysicsFx.spawn_impact_sparks(p.get_parent(), p.tile_world, muzzle, aim_dir, 8, Color("#ffe89c"))
 			WeaponVfx.spawn_muzzle_cone(p.get_parent(), muzzle, aim_dir, 42.0, 0.22, subtype)
 			var lpr := Projectile.spawn(p.get_parent(), p.tile_world, muzzle, aim_dir.rotated(lb_lift) * (float(ItemDB.get_item(wdef.id).proj_speed)+150.0),
-				int(round(base_dmg * 1.60 * float(lb_syn["dmg_mult"]))), 240.0, Color("#fae078"), true, 0,
-				int(wdef.get("pierce", 0)) + 2, false, pen + 1 + int(lb_syn["pen_bonus"]), armor_dmg * 1.5, 1.0, lb_grav, 0.0, 1.85)
+				int(round(base_dmg * 1.40 * float(lb_syn["dmg_mult"]))), 240.0, Color("#fae078"), true, 0,
+				int(wdef.get("pierce", 0)) + 2, false, pen + 1 + int(lb_syn["pen_bonus"]), armor_dmg * 1.5, 1.0, lb_grav, 0.0, 1.60)
 			lpr.air_drag = 0.18
 			lpr.strike = strike
 			lpr.flight = Projectile.Flight.ARROW
@@ -779,7 +779,7 @@ static func perform_grapple_melee_strike(p: PlayerSide, wdef: Dictionary, target
 	var subtype: String = str(wdef.get("subtype", "sword"))
 	var center: Vector2 = p.global_position + Vector2(0, -19)
 	var hooked: Node2D = p._grapple_enemy if (p._grapple_enemy != null and is_instance_valid(p._grapple_enemy)) else null
-	var aim_dir: Vector2 = ((hooked.global_position + Vector2(0, -16)) - center).normalized() if hooked != null else (target_pos - center).normalized()
+	var aim_dir: Vector2 = (p._hook_anchor(hooked) - center).normalized() if hooked != null else (target_pos - center).normalized()
 	if aim_dir.length_squared() < 0.01:
 		aim_dir = Vector2(p.facing, 0.0)
 	if absf(aim_dir.x) > 0.05:

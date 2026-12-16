@@ -27,6 +27,8 @@ var storage_mode := false
 var opened_case_uid := -1
 var allow_equip_right_click := true
 var stash_access := false
+var _discard_uid := -1
+var _discard_until := 0
 var searching_uid := -1
 var search_progress := 0.0
 var search_elapsed := 0.0
@@ -66,6 +68,9 @@ static func rotate_active_drag() -> bool:
 
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT] and drag_state.get("source_view")==self:
+		cancel_drag_restore()
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_VISIBILITY_CHANGED]: _discard_uid = -1
 	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
 		_arrivals.clear()
 		_reveal_time = 0.0
@@ -185,6 +190,8 @@ func _process(delta: float) -> void:
 	if _was_dragging != dragging:
 		_was_dragging = dragging
 		queue_redraw()
+	if dragging and drag_state.get("pad_grid")==self:
+		drag_state.pointer = get_global_transform()*_rect_at(drag_state.pad_cell).get_center()
 	var pointer: Vector2 = drag_state.get("pointer",get_global_mouse_position()) if dragging else get_global_mouse_position()
 	var hovered := contains_visible_point(pointer) if dragging else get_viewport().gui_get_hovered_control()==self
 	var cell := _cell_at(get_global_transform().affine_inverse()*pointer) if hovered else Vector2i(-1,-1)
@@ -328,6 +335,21 @@ func _reserved_at_home(item: ItemInstance, announce := true) -> bool:
 	return true
 
 
+func _block_discard(item: ItemInstance) -> bool:
+	if inventory in [GameState.safe_box,GameState.keychain] or FirstDay.reserved(item) or ItemDB.is_keychain_item(item.def_id):
+		operation_denied.emit("受保护的物品，无法直接丢弃")
+		return true
+	if item.display_grade() >= 5 or item.insured:
+		var now := Time.get_ticks_msec()
+		if _discard_uid != item.uid or now > _discard_until:
+			_discard_uid = item.uid
+			_discard_until = now + 1600
+			operation_denied.emit("再次按下以丢弃贵重物品")
+			return true
+	_discard_uid = -1
+	return false
+
+
 func discard_hovered_item() -> bool:
 	if inventory == null: return false
 	if stash_access or inventory == GameState.stash or not item_discarded.has_connections() or (drop_available.is_valid() and not drop_available.call()):
@@ -343,7 +365,7 @@ func discard_hovered_item() -> bool:
 		if drag_state.get("source_view") == self:
 			var held: ItemInstance = drag_state.get("inst")
 			if held != null and held.searched and inventory.get_by_uid(held.uid) == held:
-				if _reserved_at_home(held): return false
+				if _block_discard(held): return true
 				if inventory.remove_by_uid(held.uid) != held: return false
 				item_discarded.emit(held)
 				cancel_drag_restore()
@@ -351,10 +373,14 @@ func discard_hovered_item() -> bool:
 				return true
 		return false
 	if get_viewport().gui_get_hovered_control() != self and not is_mouse_over(): return false
-	var it := pointed_item()
-	if it == null or not it.searched: return false
-	if _reserved_at_home(it): return false
-	inventory.remove_by_uid(it.uid)
+	return discard_selected(pointed_item())
+
+
+func discard_selected(it: ItemInstance) -> bool:
+	if inventory==null or it==null or not it.searched or inventory.get_by_uid(it.uid)!=it: return false
+	if stash_access or inventory==GameState.stash or not item_discarded.has_connections() or (drop_available.is_valid() and not drop_available.call()): return false
+	if _block_discard(it): return true
+	if inventory.remove_by_uid(it.uid) != it: return false
 	item_discarded.emit(it)
 	AudioManager.play_sfx("sfx_pack",-6.0,0.1)
 	return true
@@ -540,7 +566,7 @@ func _handle_right_click(cx: int, cy: int) -> void:
 		var eq_verb := "装备至副手" if slot == "secondary" else "装备至主手"
 		InventorySkin.weapon_menu(self,hit,inventory,eq_verb if equip else "快速转移",primary,
 			transfer if part_transfer_requested.has_connections() else Callable(),stash_access,false,Vector2.INF,
-			inspect if can_inspect and UiFeedback.navigating else Callable())
+			inspect if can_inspect else Callable())
 		return
 	if allow_equip_right_click and not slot.is_empty():
 		equip_instance(hit,slot)
@@ -591,6 +617,10 @@ func _rect_at(cell: Vector2i, cells := Vector2i.ONE) -> Rect2:
 	return Rect2(Vector2.ONE+Vector2(cell*cell_px), Vector2(cells*cell_px)-Vector2.ONE)
 
 
+func _source_beat() -> bool:
+	return drag_state.is_empty() and (AudioManager.reduce_flash or fmod(Time.get_ticks_msec()*.001,1.6)<.65)
+
+
 var guide_cells := Rect2i()
 var guide_blocked := false
 
@@ -607,22 +637,29 @@ func highlight_core(core: ItemInstance) -> bool:
 	return guide_blocked
 
 
+var inlaid := false
+
+
 func _draw() -> void:
 	if inventory == null: return
 	draw_rect(Rect2(Vector2.ZERO,custom_minimum_size),GearUI.INK)
 	for y in inventory.rows:
 		for x in inventory.cols:
 			var cell := _rect_at(Vector2i(x,y))
-			if inventory == GameState.safe_box:
+			if inlaid:
+				InventorySkin.inlaid_slot(self,cell,null,inventory==GameState.safe_box)
+				if inventory!=GameState.safe_box: draw_rect(cell,Color(GearUI.RECESS,.48 if has_focus() or not drag_state.is_empty() else .77))
+			elif inventory == GameState.safe_box:
 				InventorySkin.slot(self,cell,Color("#17282b"),Color("#54716b"))
 				draw_texture_rect(InventorySkin.symbol("safe"),Rect2(cell.get_center().floor()-Vector2(5,5),Vector2(10,10)),false,Color("#86ac9870"))
 			else:
-				InventorySkin.slot(self,cell,GearUI.RECESS,GearUI.SEAM)
+				InventorySkin.slot(self,cell,GearUI.RECESS,GearUI.SEAM.lerp(GearUI.RECESS,.26 if has_focus() or not drag_state.is_empty() else .57))
 			if guide_cells.has_point(Vector2i(x,y)):
 				InventorySkin.slot(self,cell,Color("#315247"),InventorySkin.SAFE)
 			elif guide_blocked: InventorySkin.corners(self,cell,InventorySkin.DANGER)
 			if y >= inventory.rows-inventory.closed_rows or inventory.reserved_return.has_point(Vector2i(x,y)):
 				draw_line(cell.position+Vector2(2,2),cell.end-Vector2(2,2),InventorySkin.MUTED)
+	if has_focus(): InventorySkin.corners(self,Rect2(Vector2.ZERO,size),InventorySkin.GOLD)
 	var picked: ItemInstance = drag_state.get("inst")
 	var wanted := GameState.Journal.wanted()
 	for it in inventory.items:
@@ -636,14 +673,22 @@ func _draw() -> void:
 			InventorySkin.draw_item(self,it.def_id,box.grow(-2),it.rotated,Color("#ada5c044"))
 			InventorySkin.corners(self,box,InventorySkin.MUTED)
 		elif it.searched:
-			InventorySkin.item_slot(self,box,it)
+			if inlaid: InventorySkin.inlaid_slot(self,box,it)
+			else: InventorySkin.item_slot(self,box,it)
 			var art_box := box.grow(-2)
 			if box.size.y>=16:
 				art_box.position.y += 1
 				art_box.size.y -= 1
 			if it.count > 1 and box.size.x >= 2 * box.size.y - 2:
 				art_box.size.x -= 5
-			InventorySkin.draw_item(self, it.def_id, art_box, it.rotated)
+			if ItemDB.get_item(it.def_id).cat=="weapon":
+				InventorySkin.weapon_thumbnail(self,InventorySkin.equipment_picture(it.def_id,art_box.size),art_box,it.rotated)
+			elif inlaid and minf(art_box.size.x,art_box.size.y)>=30 and ItemDB.get_item(it.def_id).cat=="loot":
+				InventorySkin.draw_icon(self,InventorySkin.item_preview(it.def_id),art_box,it.rotated,Color.WHITE,2)
+			else:
+				InventorySkin.draw_item(self, it.def_id, art_box, it.rotated)
+			if not it.finish.is_empty() and minf(box.size.x,box.size.y)>=22:
+				preload("res://scripts/ui/clock_seal.gd").badge(self,Vector2(box.end.x-10,box.position.y+10),it.def_id,it.finish)
 			if it.def_id==wanted:
 				preload("res://scripts/ui/journal_ink.gd").glyph(self,box.position+Vector2(6,6),"quill",InventorySkin.GOLD)
 			if it.count > 1:
@@ -664,10 +709,14 @@ func _draw() -> void:
 				draw_texture_rect_region(CombatMarks.BADGES,at,CombatMarks.badge_region(GearCraft.TRAIT_MARK[key]))
 			if picked!=null and not loot_fitting_source and is_fitting_drop(picked,it) and install_held_part(it,stash_access,true).ok:
 				Feedback.target(self,box,InventorySkin.SAFE,false)
-			if guide_cells.has_point(Vector2i(it.gx,it.gy)):
+			if guide_cells.has_point(Vector2i(it.gx,it.gy)) and _source_beat():
 				InventorySkin.focus_brackets(self,box)
 			if it.uid == opened_case_uid: InventorySkin.corners(self,box.grow(-1),InventorySkin.GOLD)
 			if it.insured and it.cover_eligible(): draw_rect(Rect2(box.end.x-4,box.position.y+2,2,2),InventorySkin.SAFE if it.starter_cover else InventorySkin.GOLD)
+			if inventory==GameState.safe_box and it.def_id==FirstDay.CORE and it.uid==FirstDay.core_uid():
+				var lock:=box.end-Vector2(12,12)
+				draw_rect(Rect2(lock,Vector2(11,11)),GearUI.INK)
+				draw_texture_rect(InventorySkin.symbol("sealed"),Rect2(lock,Vector2(11,11)),false,InventorySkin.SAFE)
 			if _arrivals.has(it.uid):
 				Feedback.arrival(self,box,InventorySkin.SAFE if inventory!=GameState.safe_box else InventorySkin.GOLD,_arrivals[it.uid])
 			if it.uid == _reveal_uid and _reveal_time > 0.0:
@@ -700,6 +749,8 @@ func _draw() -> void:
 	if _hover_cell.x<0 or (picked == null and has_focus() and UiFeedback.navigating): return
 	if picked == null:
 		var it := inventory.get_at(_hover_cell.x,_hover_cell.y)
+		# Empty cells stay quiet while the inspected item retains its gold corners.
+		if inlaid and it == null: return
 		if not matches_category(it): return
 		var hover := _rect_at(Vector2i(it.gx,it.gy),it.get_size()) if it != null else _rect_at(_hover_cell)
 		Feedback.target(self,hover,InventorySkin.GOLD,false)

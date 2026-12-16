@@ -3,7 +3,7 @@ extends VBoxContainer
 
 const GearUI := preload("res://scripts/ui/gear_ui.gd")
 ## Quick comparison, supplementary effects and merchant inspection share one instance.
-enum Page { QUICK, DETAILS, SHOP }
+enum Page { QUICK, DETAILS, SHOP, INSPECT }
 const TRAITS := preload("res://scripts/ui/gear_trait_row.gd")
 const SIGNS := preload("res://scripts/ui/armor_marks.gd")
 const CAT_LABELS := {
@@ -58,6 +58,21 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func _delta(row: Control, value: int, suffix := "", lower_better := false) -> void:
+	if value != 0:
+		var good := value < 0 if lower_better else value > 0
+		var tint:=InventorySkin.SAFE if good else InventorySkin.DANGER
+		var chip:=InventorySkin.label(row,"%+d%s" % [value,suffix],tint)
+		chip.add_theme_stylebox_override("normal",InventorySkin.flat(Color(tint,.14),Color(tint,.35),2,0))
+
+
+func _cycle_dps(d: Dictionary) -> int:
+	var shots := maxi(1,int(d.get("pellets",1)))
+	var spent := shots if d.subtype in ["shortbow","longbow","crossbow"] else 1
+	var reload := float(d.get("reload_time",0.0))*spent/maxi(1,int(d.get("mag_size",1)))
+	return roundi(float(d.damage)*shots/maxf(.01,float(d.cooldown)+reload))
+
+
 func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = true, max_w: int = 216, compact_uses := false, page := Page.SHOP) -> void:
 	for ch in get_children():
 		remove_child(ch)
@@ -73,6 +88,10 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 	var damaged: bool = d.has("cut") and inst != null and inst.durability <= 0
 	if page == Page.SHOP: InventorySkin.label(self,category(d),GearUI.SOFT)
 	if inst != null:
+		if inst.searched and not inst.finish.is_empty():
+			var pct:=ItemInstance.Finish.bonus(inst.finish)
+			_line(ItemInstance.Finish.caption(def_id,inst.finish)+("  +%d%%"%pct if pct else ""),GearUI.GOLD,max_w)
+			if inst.finish.mark and not quick: _line(Loc.t(ItemInstance.Finish.SIGNS[def_id][1]),GearUI.SOFT,max_w)
 		var warnings := PackedStringArray()
 		if inst.issued: warnings.append("配给 · 不可出售")
 		if inst.starter_cover: warnings.append("新手常保")
@@ -116,6 +135,18 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 			InventorySkin.label(summary,Moves.ammo_label(d) + " / %d" % d.mag_size,GearUI.GOLD)
 		InventorySkin.label(summary,Loc.t("体力") + Moves.stamina_text(Moves.cost(d)),InventorySkin.SILVER)
 		InventorySkin.label(summary,Loc.t("声程") + str(roundi(Moves.noise_radius(d))),InventorySkin.MUTED)
+		if not eq_def.is_empty() and not quick:
+			var compare := InventorySkin.row(self,3)
+			InventorySkin.label(compare,"DPS %d" % _cycle_dps(d),InventorySkin.PAPER)
+			_delta(compare,_cycle_dps(d)-_cycle_dps(eq_def))
+			InventorySkin.label(compare,"◆ %d%%" % roundi(d.crit_chance*100),InventorySkin.GOLD)
+			_delta(compare,roundi((d.crit_chance-eq_def.crit_chance)*100),"%")
+			if d.wtype=="ranged" and eq_def.wtype=="ranged":
+				var mag := InventorySkin.row(self,3)
+				InventorySkin.label(mag,"▥ %d" % d.mag_size,InventorySkin.SILVER)
+				_delta(mag,d.mag_size-eq_def.mag_size)
+				InventorySkin.label(mag,"↻ %.2fs" % d.reload_time,InventorySkin.SILVER)
+				_delta(mag,roundi((d.reload_time-eq_def.reload_time)*1000),"ms",true)
 		if quick: _line(Loc.t(d.combat_risk),GearUI.SOFT,max_w)
 		else: _weapon_notes(d,inst,max_w)
 	elif cat in ["helmet", "armor", "legs"]:
@@ -143,8 +174,9 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 			if eq_hp >= 0 and hp_b != eq_hp:
 				hp_str += (" ▲+%d" % (hp_b - eq_hp)) if hp_b > eq_hp else (" ▼%d" % (hp_b - eq_hp))
 			InventorySkin.label(sub_row, hp_str, InventorySkin.SAFE if (eq_hp < 0 or hp_b >= eq_hp) else InventorySkin.DANGER)
-		if float(d.get("light_bonus", 0.0)) > 0.01:
+		if float(d.get("light_bonus", 0.0)) > 0.01 or float(eq_def.get("light_bonus",0))>0.01:
 			InventorySkin.label(sub_row, "矿灯 +%d%%" % int(round(float(d.get("light_bonus", 0.0)) * 100.0)), InventorySkin.GOLD)
+			if not eq_def.is_empty(): _delta(sub_row,roundi((float(d.get("light_bonus",0))-float(eq_def.get("light_bonus",0)))*100),"%")
 		if float(d.get("speed_bonus", 0.0)) > 0.005:
 			InventorySkin.label(sub_row, "移速 +%d%%" % int(round(float(d.get("speed_bonus", 0.0)) * 100.0)), Color("#8ce6eb"))
 	elif cat == "bag":
@@ -168,7 +200,9 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		var rrow := InventorySkin.row(self, 8)
 		rrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		InventorySkin.label(rrow, "换弹 +%d%%" % int(round(float(d.get("reload_bonus", 0.0)) * 100.0)), InventorySkin.SAFE)
+		if not eq_def.is_empty(): _delta(rrow,roundi((float(d.get("reload_bonus",0))-float(eq_def.get("reload_bonus",0)))*100),"%")
 		InventorySkin.label(rrow, "用药 +%d%%" % int(round(float(d.get("med_speed_bonus", 0.0)) * 100.0)), Color("#8ce6eb"))
+		if not eq_def.is_empty(): _delta(rrow,roundi((float(d.get("med_speed_bonus",0))-float(eq_def.get("med_speed_bonus",0)))*100),"%")
 	elif cat == "loot" and inst != null and inst.searched and not FirstDay.reserved(inst):
 		var area := maxi(1,inst.get_size().x * inst.get_size().y)
 		var total := inst.unit_value() * inst.count
@@ -181,13 +215,28 @@ func populate(def_id: String, inst: ItemInstance = null, show_compare: bool = tr
 		var arow := InventorySkin.row(self, 8)
 		arow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		InventorySkin.label(arow, "伤害 ×%.2f" % float(d.get("dmg_mult", 1.0)), InventorySkin.GOLD)
+		if int(d.get("bonus_pen", 0)) > 0:
+			InventorySkin.label(arow, Loc.t("保底穿甲 +%d") % int(d.bonus_pen), InventorySkin.SAFE)
 		InventorySkin.label(arow, ("每支 %.2f kg" if d.has("family") else "每发 %.2f kg") % float(d.get("weight", 0.04)), InventorySkin.MUTED)
 	elif cat == "pickaxe":
-		_add_tier_pips("镐力", int(d.get("pick_power", 1)), 3, Color("#8ce6eb"), 0)
-		InventorySkin.label(self, "基础间隔 %.2f 秒" % GameState.pick_interval(float(d.get("mine_speed", 1.0))), InventorySkin.SILVER)
+		_add_tier_pips("镐力", int(d.get("pick_power", 1)), 3, Color("#8ce6eb"), int(d.pick_power)-int(eq_def.get("pick_power",d.pick_power)))
+		var interval := GameState.pick_interval(float(d.get("mine_speed",1.0)))
+		var timing := InventorySkin.row(self,4)
+		InventorySkin.label(timing, "基础间隔 %.2f 秒" % interval, InventorySkin.SILVER)
+		if not eq_def.is_empty(): _delta(timing,roundi((interval-GameState.pick_interval(float(eq_def.get("mine_speed",1.0))))*1000),"ms",true)
 
 	_affixes(inst,rarity,quick)
-	if not quick or not has_details(d):
+	if page==Page.INSPECT and cat in ["weapon","helmet","armor","legs","bag","rig"] and not _extract_flavor(d).is_empty():
+		var fold:=InventorySkin.action(self,"来历",Callable())
+		fold.toggle_mode=true
+		fold.custom_minimum_size.y=16
+		var lore:=InventorySkin.label(self,_extract_flavor(d),GearUI.SOFT)
+		lore.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		lore.hide()
+		fold.toggled.connect(func(open:bool):
+			lore.visible=open
+			if open: AudioManager.play_sfx("sfx_page",-11))
+	elif not quick or not has_details(d):
 		_notes(def_id,d,max_w,compact_uses)
 	elif cat=="consumable" and d.has("heal") and d.has("use_sec"):
 		var row := InventorySkin.row(self,5)
@@ -264,7 +313,10 @@ func _style_details(d: Dictionary, inst: ItemInstance, compare: bool, width: int
 		var note := InventorySkin.label(self,ArmorBagsCatalog.TRAIT_NOTES[d.trait],InventorySkin.GOLD)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.custom_minimum_size.x = width
-		var spec := InventorySkin.label(self,ArmorBagsCatalog.CUT_NOTES[d.cut],InventorySkin.SILVER)
+		var armor_line: String = ArmorBagsCatalog.CUT_NOTES[d.cut]
+		if d.cut=="heavy" and d.rarity==6: armor_line = "移速 −7% · 翻滚冷却 +12% · 减伤 10% · 击退 −67.5%"
+		elif d.cut=="heavy" and d.rarity<=2: armor_line += " · " + Loc.t("负重 +2kg")
+		var spec := InventorySkin.label(self,armor_line,InventorySkin.SILVER)
 		spec.custom_minimum_size.x = width
 		spec.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	elif detailed and not active:

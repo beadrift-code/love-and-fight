@@ -261,7 +261,7 @@ var _contact := -1
 var _rest := 0.0
 
 func art_bounds() -> Rect2:
-	return Rect2(18,39,142,142) if compact else ART
+	return Rect2(4,4,192,180) if compact else ART
 var stock := -1
 var _shine := 0.0
 var guided := false
@@ -273,6 +273,7 @@ var unknown := false
 var revealed := false
 var lens := false
 var found: Array[int] = []
+var windows: Array[Vector2] = []
 var lens_pos := ART.get_center()
 var _art := TextureRect.new()
 var _material := ShaderMaterial.new()
@@ -319,6 +320,7 @@ func display(id: String, sample := -1, units := 1, seed_value := 0) -> void:
 	revealed = false
 	lens = false
 	found.clear()
+	windows.clear()
 	opinion.clear()
 	_key_site = -1
 	_art.texture = InventorySkin.item_preview(item_id)
@@ -377,7 +379,7 @@ func _nearest(at: Vector2, reach: float) -> int:
 
 func _move_lens(at: Vector2) -> void:
 	lens_pos = at.clamp(art_bounds().position,art_bounds().end)
-	if spinning and not verifying and (lens_pos.distance_to(_stop_at)>5 or lens_pos.distance_to(_site(pending_mark))>13):
+	if spinning and not verifying and not compact and lens_pos.distance_to(_stop_at)>5:
 		spinning = false
 		elapsed = 0
 		pending_mark = -1
@@ -396,17 +398,27 @@ func examine(at: Vector2) -> void:
 	if not lens or revealed or verifying: return
 	_move_lens(at)
 	if spinning: return
-	var nearest := _nearest(lens_pos,12)
+	if compact:
+		if not Rect2(_art.position,_art.size).has_point(at): return
+		for uv in windows:
+			if at.distance_to(_art.position+uv*_art.size)<20: return
+	var nearest := _nearest(lens_pos,INF if compact else 12)
 	if nearest>=0:
 		pending_mark = nearest
 		_stop_at = lens_pos
 		_begin_scan(false)
 
 
-func restore_marks(saved: Array) -> void:
+func restore_marks(saved: Array, points: Array=[]) -> void:
 	if not unknown: return
 	for index in saved:
-		if int(index) in [0,1,2] and int(index) not in found: found.append(int(index))
+		if int(index) in [0,1,2] and int(index) not in found:
+			var uv := _mark_uv(int(index))
+			if found.size()<points.size():
+				var point: Dictionary=points[found.size()]
+				uv=Vector2(point.x,point.y)
+			windows.append(uv)
+			found.append(int(index))
 	if not found.is_empty(): _appraise()
 	_sync_lens()
 
@@ -495,7 +507,7 @@ func _process(delta: float) -> void:
 				_repeat_wait = .065
 				_move_lens(lens_pos+_held_direction*6)
 		_rest = maxf(0,_rest-delta)
-		if _armed and not spinning and _rest<=0: examine(lens_pos)
+		if not compact and _armed and not spinning and _rest<=0: examine(lens_pos)
 		if _polish>0:
 			_polish = maxf(0,_polish-delta)
 			_sync_lens()
@@ -521,6 +533,7 @@ func _process(delta: float) -> void:
 			AudioManager.play_sfx("sfx_appraised", -7, 0.02)
 		verification_finished.emit()
 	elif index>=0 and index not in found:
+		windows.append((_stop_at-_art.position)/_art.size)
 		found.append(index)
 		_appraise()
 		observed.emit()
@@ -551,14 +564,14 @@ func _draw_ring() -> void:
 			_ring.draw_line(pos-Vector2(0,radius),pos+Vector2(0,radius),gold,1)
 	if not verifying:
 		if lens or _armed:
-			var at := lens_pos.round()
+			var at := _stop_at.round() if spinning else lens_pos.round()
 			var r := 26 if _armed else 24
 			if _polish>.36: at.x += roundf(sin(_polish*83.0))
 			if spinning or _heat>.06:
 				var fill := minf(1,elapsed/SCAN_TIME) if spinning else _heat*.08
 				_ring.draw_arc(at,r+4,-PI*.5,TAU*fill-PI*.5,48,CounterSkin.CREAM,2)
 			if _polish>0 and not found.is_empty():
-				var origin := _site(int(found.back()))
+				var origin: Vector2 = _art.position+windows.back()*_art.size
 				var f := _polish/.57
 				for k in 5:
 					var tip := origin+Vector2.from_angle(k*TAU/5+.4)*(9+18*(1-f))
@@ -593,14 +606,14 @@ func _draw_ring() -> void:
 func _sync_lens() -> void:
 	_material.set_shader_parameter("obscured", unknown and not revealed)
 	_material.set_shader_parameter("examining", lens)
-	_material.set_shader_parameter("depressed", _armed)
 	_ring.queue_redraw()
 	_material.set_shader_parameter("lens_uv", (lens_pos-_art.position)/_art.size.max(Vector2.ONE))
 	_material.set_shader_parameter("art_size", _art.size)
 	if unknown:
-		_material.set_shader_parameter("focus",maxf(_heat*.52,_polish/.57 if not spinning else minf(1,elapsed/SCAN_TIME)))
+		for i in 3:
+			_material.set_shader_parameter("opening%d"%i,windows[i] if i<windows.size() else Vector2(-1,-1))
 		_material.set_shader_parameter("gloss",_polish/.57)
-		_material.set_shader_parameter("evidence_uv",_mark_uv(int(found.back())) if not found.is_empty() else Vector2(-1,-1))
+		_material.set_shader_parameter("evidence_uv",windows.back() if not windows.is_empty() else Vector2(-1,-1))
 	queue_redraw()
 
 
@@ -612,7 +625,6 @@ func _cancel_press() -> void:
 		elapsed = 0
 	_armed = false
 	_pointer_press = false
-	_material.set_shader_parameter("depressed", false)
 	_ring.queue_redraw()
 	queue_redraw()
 
@@ -632,6 +644,14 @@ func _release(pointer: bool) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if not unknown or revealed or verifying: return
+	if compact and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		examine(event.position)
+		accept_event()
+		return
+	if compact and event.is_action_pressed("ui_accept"):
+		examine(lens_pos)
+		accept_event()
+		return
 	if event is InputEventMouseMotion and (lens or _armed):
 		_held_direction = Vector2.ZERO
 		_move_lens(event.position)
@@ -674,43 +694,6 @@ func _draw() -> void:
 	if not compact:
 		_draw_plinth()
 		return
-	var known := not unknown or revealed
-	var title := str(ItemDB.get_item(item_id).name) if known else "封存旧物"
-	draw_rect(Rect2(3,0,172,27),Color("#161e1bd7"))
-	_line(title,19,CounterSkin.GOLD,13)
-	var center := art_bounds().get_center()
-	# Brass turntable. Keep every clue in item UV space, including long narrow items.
-	for band in [[81,"#201619"],[80,"#95623d"],[79,"#e3ba73"],[78,"#38261e"],[75,"#142329"],[72,"#233737"]]:
-		draw_circle(center,band[0],Color(band[1]))
-	for i in 60:
-		var v := Vector2.RIGHT.rotated(i*TAU/60)
-		draw_line((center+v*77).round(),(center+v*(72 if i%5==0 else 75)).round(),CounterSkin.GOLD)
-	for r in [67,54,35]:
-		draw_arc(center,r,0,TAU,96,Color("#aaad852a"))
-	draw_rect(Rect2(3,193,172,43),Color("#131c19eb"))
-	if known:
-		_line("基础估值" if revealed else caption,209,CounterSkin.CREAM)
-		var value := int(ItemDB.get_item(item_id).sell_value)*quantity if revealed else EstateBusiness.resale_value(item_id,quantity)
-		_line(GameState.format_money(value),229,CounterSkin.GOLD,14)
-	else:
-		var words := "开镜寻找物痕" if not lens else "按住移动 · 停留细看"
-		if not found.is_empty():
-			var mark := _key_site if lens and _key_site in found else int(found.back())
-			words = "物痕 · " + str(clue_for(mark))
-		_line(words,211,CounterSkin.CREAM)
-		# Keep learned clues visible when the lens moves, including after reloading.
-		for i in 3:
-			var at := Vector2(71+i*18,225)
-			draw_circle(at,4,CounterSkin.INK)
-			draw_circle(at,3,CounterSkin.GOLD if i in found else Color("#556660"))
-			var rect := Rect2(60*i,248,58,28)
-			draw_rect(rect.grow(-1),Color("#cda971") if i in found else Color("#34251d"))
-			var name_tag := "·"
-			if i in found:
-				name_tag = clue_for(i)
-			var translated := Loc.t(name_tag)
-			var measured := FONT.get_string_size(translated,HORIZONTAL_ALIGNMENT_CENTER,-1,11).x
-			draw_string(FONT,rect.position+Vector2(0,18),translated,HORIZONTAL_ALIGNMENT_CENTER,58,clampi(floori(11*58/maxf(measured,1)),8,11),CounterSkin.INK if i in found else CounterSkin.GOLD)
 
 
 func _draw_plinth() -> void:

@@ -246,6 +246,8 @@ static func spawn_afterimage(rig: CharacterRig, tint := Color(0.64, 0.81, 0.89, 
 	ghost.global_position = rig.global_position
 	ghost.z_index = rig.z_index - 1
 	ghost.modulate = tint
+	if rig._gait.is_visible_in_tree(): rig._gait.snapshot(ghost)
+	if rig._motion.is_visible_in_tree(): rig._motion.snapshot(ghost)
 	for part: Sprite2D in rig.find_children("*", "Sprite2D", true, false):
 		if part == rig._focus or not part.is_visible_in_tree() or part.texture == null:
 			continue
@@ -269,6 +271,10 @@ static func spawn_afterimage(rig: CharacterRig, tint := Color(0.64, 0.81, 0.89, 
 func bind_swing(player: PlayerSide) -> void:
 	_attacker = player
 	_attack = player._melee_data
+	var hall := player.get_parent()
+	if hall is BossArena and hall.boss_kind=="mini_crimson_duke" and _attack.get("subtype")=="sword" and _attack.get("style")=="":
+		# The live blade ribbon carries the silhouette in the blood gallery.
+		modulate.a = .32 if _attack.get("is_finisher",false) else .20
 	if _ink != null and player.rig != null:
 		_ink.set_grade(player.rig._relic_grade)
 	reparent(player, true)

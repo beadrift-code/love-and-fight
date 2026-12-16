@@ -70,6 +70,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 		home.workbench_modal.open_gallery()
 		check(not home.story_modal.visible and not GameState.seen_ending,"Choice is deferred until confirmation")
+		check(press_action(home.workbench_modal._list_box,"终章") and home.workbench_modal.current_tab==5,"Open separate finale")
 		var label := str({"normal":"买断债契","vow":"永夜誓约","true":"暗月庇护所"}[k])
 		check(press_action(home.workbench_modal._list_box,label) and not GameState.seen_ending,"Select "+k)
 		check(press_action(home.workbench_modal._list_box,"确认 · "),"Confirm "+k)

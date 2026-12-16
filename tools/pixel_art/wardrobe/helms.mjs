@@ -1,12 +1,11 @@
 import {ink,ivory,brass,gold,ramp,thread} from './loom.mjs'
 
-// A fitted shirt has no head. Each open helm carries the same hairline, cheek,
-// near eye and foreshortened far eye. The starter keeps its animated face.
+// Face-free shells. The portrait belongs to the actor and is painted underneath.
 const steel='323342 576274 9cabb6 e0b464', iron='262430 474452 847b7a c69253'
 const red='44182b 982239 dc4350 f7bf5e', copper='4a2930 925038 ce8150 f2c071'
 const linen='62504b b49b7d e5cfa3 f5dcad', night='211e31 383753 686483 c8ae8c'
 const gilt='55322b ab6c35 e8ad52 ffdf8b', silver='334158 6883a3 bbddeb f3d491'
-const specs={
+export const specs={
   helm_leather:'342338 4c3e54 786877 dd5b4f',
   helm_t1_miner:copper,helm_t2_steel:steel,helm_iron_sallet:iron,
   helm_t2_hood:night,helm_t3_bone:'57413f ae8b65 e7cf99 fff2d3 f3654a',
@@ -22,17 +21,12 @@ const specs={
   lion:'24283a 42536d 7a8ba3 f3b957',raven:'20192b 38304b 645475 dca04a f43245',
   clock:gilt,deep:'26212d 4a4041 8a7156 e7a14d',
 }
-function face(p) {
-  p.stamp(12,6,{k:ink,b:'4b2634',s:'70393b',r:'b85c43',m:'ca7755',d:'e98f65',f:'ffbe8a',
-    w:'ffe0a8',p:'fff7d4',o:'a44a37'},
-    '...bbbbbbbbbbb..../.bbsssrssrssssbb../bssrrrsmrmrrsssb../bsrrssmssmdmsmmsb./bssrsbsddmmmmmmmb./bsrsbbdddbbbfffdb./bssbsddfffffwwffdk/bsbmbmdffppkkwfpfk/bbdfmbdffpookwfkkk/.bmdbbdffpkkkwfkkk/.bsbssmdffwwwwffdb/..bbsbmmddfffdffdb/...bbbsmdfffffffmb/......bsmmdfffmmb./........bsmmmmmb..')
-}
 export function helm(p,item){
   const id=item.id.replace('helm_guild_','')
   const r=ramp(specs[id]),{shadow:s,body:b,light:l,edge:h,trim:g,low:z,rim:t,accent:a}=r
   const {dot,box,line,fill,stamp}=p, c=thread(r)
   if(id==='helm_leather'){
-    // The moving feather and hatband belong to the existing starter mantle.
+    // The equipped travelling hat uses the dedicated regent row.
     fill(s,9,11,11,6,15,4,25,4,29,8,30,11)
     fill(b,10,9,14,5,24,5,27,8,17,8)
     line(l,12,7,15,5,20,5)
@@ -41,12 +35,16 @@ export function helm(p,item){
     p.outline()
     return
   }
-  face(p)
+
   function shell(x,y,w=31){
     fill(s,x,12,x+1,y+4,x+5,y+1,x+10,y,w-6,y+1,w-2,y+4,w,11)
     fill(b,x+2,10,x+3,y+4,x+7,y+1,w-7,y+1,w-3,y+4,w-1,9)
     fill(l,x+4,y+5,x+7,y+2,w-9,y+1,w-6,y+2,w-8,y+3,x+8,y+3,x+6,y+6)
     line(h,x+6,y+3,x+9,y+2)
+    line(t,14,11,15,7,19,y+1)
+    line(l,15,11,16,7,20,y+1)
+    line(b,20,y+5,25,y+4,28,y+6)
+    dot(h,16,7)
     line(z,x+2,10,w-3,9)
     fill(s,x+1,11,x+7,11,x+6,18,x+9,20,x+3,19,x+1,16)
     line(b,x+3,12,x+4,17,x+6,19)
@@ -62,31 +60,40 @@ export function helm(p,item){
     fill(ink,x,y-1,end,y-2,end,17,end-4,21,x+1,19)
     fill(s,x,y+2,24,y+3,end,13,end-1,17,26,20,x+2,18)
     fill(b,22,y+3,27,14,26,19,23,18)
-    line(l,26,14,26,19)
+    line(l,26,14,26,18)
+    line(t,19,17,21,19,25,20)
+    dot(h,27,14)
     line(g,x,y,25,y+1,end-1,y)
     line(t,x,13,20,18,25,20)
     box(a===ivory?'efad53':a,22,12,3,1)
-    for(let i=21;i<=29;i+=2)line(ink,i,15,i,17)
+    for(let i=21;i<=29;i+=3){
+      line(ink,i,14,i,17)
+      line(i===24?h:l,i+1,15,i+1,17)
+    }
   }
   function lamp(big,guard){
-    const x=big?23:24
-    fill(t,x,5,26,3,30,3,33,6,33,11,30,13,25,13,x,10)
-    stamp(24,4,{...c,y:'ffbd42',o:'ee6a20',q:'fffbd9'},
-      '.kttggtk./ktggggggk/kltoyyotg/ktoywwyog/ktowqqyog/ktoyqqyog/ktoyyyyog/kttoyoott/.ktgggtk.')
+    // Lens centre is shared with CharacterRig. Stop the brass ring above the eye.
+    if(big) fill(t,23,5,26,3,30,3,33,6,33,10,30,12,25,12,23,10)
+    stamp(25,5,{...c,y:'ffbd42',o:'ee6a20',q:'fffbd9'},
+      '.ktggtk./ktwhlotk/kgoyyyog/kgoyqqyg/ktoyqqog/ktgooogk/.kttttk.')
     if(guard){
-      line(brass,x,6,33,6)
-      line(g,25,5,25,11)
-      line(brass,31,5,31,11)
+      line(brass,24,5,32,5)
+      line(g,25,6,25,10)
+      line(g,31,6,31,10)
       line(h,27,4,29,4)
     }
     box('ffffcf',28,8,2,2)
   }
   function hood(x,y){
-    fill(s,x,17,x+1,10,x+5,y+3,17,y,25,y+1,30,y+4,32,11,27,9,20,10,17,14,15,20,x,21)
+    fill(s,x,17,x+1,10,x+5,y+3,17,y,25,y+1,30,y+4,30,10,26,9,20,11,17,14,16,20,x,21)
     fill(b,x,16,x+2,10,x+6,y+3,17,y+1,25,y+2,29,y+5,23,y+3,17,y+5,x+4,15)
     line(l,x+2,10,x+6,y+3,17,y+1,22,y+1)
     line(z,x+1,17,11,16,15,13)
-    line(l,13,20,16,13,20,9,27,8,31,10)
+    line(l,12,19,16,13,20,9,26,8,30,10)
+    line(z,14,20,18,14,22,11,26,10,29,11)
+    line(b,10,16,15,10,19,8)
+    line(t,11,18,14,15)
+    dot(h,16,5)
     line(z,x,20,11,18,14,18)
     line(b,11,13,14,9,18,7)
   }
@@ -110,14 +117,14 @@ export function helm(p,item){
         for(let i=0;i<4;i++)line(s,11+2*i,9-2*i,13+2*i,10-2*i)
         fill(b,6,16,10,20,6,23,4,21)
       }else if(id==='rag'){
-        fill(s,16,15,23,17,30,15,30,19,26,21,19,20)
-        line(l,17,16,23,17,29,16)
+        fill(s,16,16,23,17,27,16,27,19,25,21,19,20)
+        line(l,17,16,23,17,27,16)
         line(b,19,19,24,20,27,19)
         fill(s,9,6,4,7,8,9,5,13,11,11)
         box(t,11,7,3,2)
       }else if(id==='moth'){
         stamp(7,7,c,'ll.....lg/glg.h.glg/.tgggggt./..tgwgt../.lgtgtgl./.gt.g.tg.')
-        line(g,15,18,18,11,23,8,29,9,31,11)
+        line(g,15,18,18,11,23,8,28,9,30,10)
         dot(g,10,5)
       }else{
         line(b,12,16,7,21,2,22,6,19)
@@ -126,7 +133,7 @@ export function helm(p,item){
       }
       break
     case 'veil':case 'helm_t4_mithril':case 'raven':case 'helm_t6_void':case 'clock':
-      fill('492836',9,14,9,8,13,5,18,4,26,5,30,10,22,8,18,12,15,18,12,19)
+      fill('392033',11,14,11,8,14,5,18,4,26,5,28,9,22,8,18,12,15,18,12,18)
       line('914438',11,12,14,8,20,6,26,7)
       line('bd6747',14,9,17,7,19,7)
       if(id==='veil'){
@@ -202,8 +209,8 @@ export function helm(p,item){
       break
     default:{
       const low=['bowl','helm_t2_steel','helm_t1_miner','lion','quartz'].includes(id)
-      shell(id==='bowl'?8:10,low?3:2)
-      if(low||lanterns.includes(id))brim(id==='bowl'?4:7,12,id==='bowl'?34:33)
+      shell(id==='bowl'?10:11,low?4:3,30)
+      if(low||lanterns.includes(id))brim(id==='bowl'?5:8,11,id==='bowl'?33:32)
       if(!low&&!lanterns.includes(id)&&id!=='pliers')mask()
       if(lanterns.includes(id)){
         if(id==='helm_iron_sallet'){
@@ -227,7 +234,7 @@ export function helm(p,item){
         for(let x of [11,17,23,29])dot(h,x,10)
       }else if(id==='helm_t2_steel'){
         line(h,18,3,19,9)
-        line(b,28,12,30,16,29,18)
+        line(b,28,10,29,12,29,14)
         box(l,11,12,3,5)
       }else if(id==='helm_t3_bone'){
         // Cheekbone flares and the two visible long teeth break the round sallet outline.
@@ -267,7 +274,7 @@ export function helm(p,item){
         box(ink,26,14,2,1)
         box(ink,29,15,2,1)
       }else if(id==='lion'){
-        stamp(18,4,{...c,o:brass},'ggo.....ogg./oggogggoggo./.ogggwgggo../.gogggggogo./..gkooogkg../.oggogoggo../.goowggwoog./.ooogkkgooo./..ogoogoog../....ogggo...')
+        stamp(18,2,{...c,o:brass},'ggo.....ogg./oggogggoggo./.ogggwgggo../.gogggggogo./..gkooogkg../.oggogoggo../.goowggwoog./.ooogkkgooo./..ogoogoog../....ogggo...')
         line(g,10,10,13,6,16,6,17,8)
       }else if(id==='kiln'){
         stamp(15,1,c,'...h..g..../.g.hh.g.g../.hghhgh.hg./hghhhghhhg./.gghhghhgh./..ggghhgg../...ggggg...')

@@ -28,6 +28,8 @@ const HARDWARE := preload("res://assets/vfx/combat_hardware.png")
 const HARDWARE_SIZE := Vector2(48, 48)
 
 var tile_world: TileWorld = null
+var _immersion := 0
+var _heat_wait := 0.0
 var carry_weapon_low := false
 var controls_locked: bool = false
 var raid_resolved := false
@@ -45,6 +47,7 @@ var _action_cd: float = 0.0
 var _ranged_release_left := 0.0
 var _ranged_release_angle := 0.0
 var _invuln_timer: float = 0.0
+var _damage_flash := false
 var rescue_mark: StringName
 var _spike_cd: float = 0.0
 var _peak_fall_speed: float = 0.0
@@ -61,6 +64,7 @@ var _combo_step: int = 0
 var _combo_reset_t: float = 0.0
 var _attack_buf_t: float = 0.0
 var _parry_window: float = 0.0
+var _parry_duration := 0.0
 var _parry_cd: float = 0.0
 var _parry_crit_timer: float = 0.0
 var slow_timer: float = 0.0
@@ -94,6 +98,9 @@ var _pending_time := 0.0
 var _pending_up := false
 var _pending_axis := 0.0
 var _wait_release := false
+var _blocked_clicks := {}
+var _on_rope := false
+var _pad_direction := 0
 var _queued_move := ""
 var _queued_target := Vector2.ZERO
 var _press_move := ""
@@ -152,6 +159,7 @@ var _post_pogo_iaido_t: float = 0.0
 var rig: CharacterRig = null
 var player_light: PointLight2D = null
 var _crosshair_applied: bool = false
+const CURSOR_CENTER := 18
 static var _crosshair_tex: Texture2D = null
 
 
@@ -227,6 +235,12 @@ func enable_cave_lantern() -> void:
 	add_child(player_light)
 
 
+func _notification(what: int) -> void:
+	# The pause menu restores the OS pointer. Reapply the sight on resume.
+	if what == NOTIFICATION_PAUSED:
+		_crosshair_applied = false
+
+
 func _exit_tree() -> void:
 	if _crosshair_applied:
 		_crosshair_applied = false
@@ -237,29 +251,22 @@ func _exit_tree() -> void:
 static func _get_crosshair_cursor() -> Texture2D:
 	if _crosshair_tex != null:
 		return _crosshair_tex
-	var sz: int = 24
-	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	var c: int = 12
-	var ink := Color(0.08, 0.06, 0.12, 0.92)
-	var gold := Color(0.98, 0.86, 0.48, 0.98)
-	var core := Color(1.0, 0.38, 0.42, 0.98)
-	# 1px 暗底描边 + 亮金十字准星刻度（黑洞与白昼天空下均清晰可读）
-	for d in range(4, 10):
-		for o in [-1, 0, 1]:
-			img.set_pixel(c + d, c + o, ink)
-			img.set_pixel(c - d, c + o, ink)
-			img.set_pixel(c + o, c + d, ink)
-			img.set_pixel(c + o, c - d, ink)
-	for d in range(5, 9):
-		img.set_pixel(c + d, c, gold)
-		img.set_pixel(c - d, c, gold)
-		img.set_pixel(c, c + d, gold)
-		img.set_pixel(c, c - d, gold)
-	# 中心红金准点
-	for oy in [-1, 0, 1]:
-		for ox in [-1, 0, 1]:
-			img.set_pixel(c + ox, c + oy, ink)
-	img.set_pixel(c, c, core)
+	# A hardware cursor is in display pixels, independent of the game viewport.
+	var c := CURSOR_CENTER
+	var img := Image.create(2*c+1,2*c+1,false,Image.FORMAT_RGBA8)
+	var ink := Color("#140f22")
+	var gold := Color("#ffd066")
+	for direction: Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+		var side := Vector2i(-direction.y,direction.x)
+		for d in range(5,17):
+			for o in range(-3,4):
+				var color := ink
+				if d>=7 and d<=14 and absi(o)<=1:
+					color = Color("#fff8ce") if o==0 else gold
+				img.set_pixelv(Vector2i(c,c)+direction*d+side*o,color)
+	img.fill_rect(Rect2i(c-3,c-3,7,7),ink)
+	img.fill_rect(Rect2i(c-1,c-1,3,3),Color("#ff8666"))
+	img.set_pixel(c,c,Color.WHITE)
 	_crosshair_tex = ImageTexture.create_from_image(img)
 	return _crosshair_tex
 
@@ -268,14 +275,14 @@ func _update_ranged_cursor() -> void:
 	if DisplayServer.get_name().contains("headless"):
 		return
 	var wtype: String = str(ItemDB.get_item(GameState.equipped_weapon).get("wtype", "melee"))
-	var want: bool = (not controls_locked and not build_mode_override and active_slot == 0 and wtype == "ranged")
+	var want: bool = (UiFeedback.active_pad < 0 and not controls_locked and not build_mode_override and not carry_weapon_low and active_slot == 0 and wtype == "ranged")
 	if want and get_tree() != null and get_tree().paused:
 		want = false
 	if want == _crosshair_applied:
 		return
 	_crosshair_applied = want
 	if want:
-		Input.set_custom_mouse_cursor(_get_crosshair_cursor(), Input.CURSOR_ARROW, Vector2(12, 12))
+		Input.set_custom_mouse_cursor(_get_crosshair_cursor(), Input.CURSOR_ARROW, Vector2.ONE * CURSOR_CENTER)
 	else:
 		Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)
 
@@ -317,54 +324,66 @@ func _aim_point() -> Vector2:
 	return global_position + Vector2(0,-19) + aim.limit_length() * 48
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		_blocked_clicks.erase(event.button_index)
+		if not event.pressed: return
+		var hovered := get_viewport().gui_get_hovered_control()
+		while hovered != null:
+			if controls_locked or hovered is BaseButton or hovered.mouse_filter == Control.MOUSE_FILTER_STOP:
+				_blocked_clicks[event.button_index] = true
+				break
+			hovered = hovered.get_parent_control()
+
+
+func _attack_pressed(button: int, axis: int) -> bool:
+	return (not _blocked_clicks.has(button) and Input.is_mouse_button_pressed(button)) or UiFeedback.pad_axis(axis) > 0.4
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if controls_locked or _landing_stagger > 0.0:
 		return
-	if event is InputEventJoypadButton and event.pressed:
-		match event.button_index:
-			JOY_BUTTON_B: try_dodge_roll()
-			JOY_BUTTON_LEFT_SHOULDER: set_hotbar_slot(posmod(active_slot - 1,6))
-			JOY_BUTTON_RIGHT_SHOULDER: set_hotbar_slot(posmod(active_slot + 1,6))
-			JOY_BUTTON_DPAD_UP: start_reload()
-			JOY_BUTTON_DPAD_DOWN: start_smart_medical_channel()
-			JOY_BUTTON_DPAD_LEFT: toggle_grapple(_aim_point())
-			JOY_BUTTON_DPAD_RIGHT: trigger_weapon_swap()
-			_: return
+	if carry_weapon_low: return
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		set_hotbar_slot(posmod(active_slot + (-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1),6))
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
+	var pad := event is InputEventJoypadButton
+	if not (pad or event is InputEventKey) or not event.is_pressed() or event.is_echo(): return
+	if event.is_action_pressed("place_torch"):
+		try_place_tile_item("item_torch", TileWorld.T_TORCH, _aim_point())
+	elif event.is_action_pressed("place_rope"):
+		try_place_tile_item("item_rope", TileWorld.T_ROPE, _aim_point())
+	elif event.is_action_pressed("throw_bomb"):
+		try_throw_bomb(_aim_point())
+	elif event.is_action_pressed("use_medicine"):
+		start_smart_medical_channel()
+	elif event.is_action_pressed("grapple"):
+		toggle_grapple(_aim_point())
+	elif event.is_action_pressed("reload"):
+		start_reload()
+	elif event.is_action_pressed("swap_weapon"):
+		trigger_weapon_swap()
+	elif (pad and event.button_index == JOY_BUTTON_B) or (not pad and event.keycode == KEY_SHIFT):
+		if try_dodge_roll() and Input.is_action_pressed("jump") and _roll_jump():
+			_was_jump_down = true
+	elif pad:
+		match event.button_index:
+			JOY_BUTTON_LEFT_SHOULDER: set_hotbar_slot(posmod(active_slot - 1,6))
+			JOY_BUTTON_RIGHT_SHOULDER: set_hotbar_slot(posmod(active_slot + 1,6))
+			_: return
+	else:
 		var kc: Key = event.keycode
 		if kc in [KEY_A,KEY_LEFT,KEY_D,KEY_RIGHT] and not build_mode_override:
 			_direction_tap(-1 if kc in [KEY_A,KEY_LEFT] else 1)
-		elif kc == KEY_1: set_hotbar_slot(0)
-		elif kc == KEY_2: set_hotbar_slot(1)
-		elif kc == KEY_3: set_hotbar_slot(2)
-		elif kc == KEY_4: set_hotbar_slot(3)
-		elif kc == KEY_5: set_hotbar_slot(4)
-		elif kc == KEY_6: set_hotbar_slot(5)
-		elif kc == KEY_Q:
-			try_place_tile_item("item_torch", TileWorld.T_TORCH, get_global_mouse_position())
-		elif kc == KEY_C:
-			try_place_tile_item("item_rope", TileWorld.T_ROPE, get_global_mouse_position())
-		elif kc == KEY_G:
-			try_throw_bomb(get_global_mouse_position())
-		elif kc == KEY_H:
-			start_smart_medical_channel()
-		elif kc == KEY_F:
-			toggle_grapple(get_global_mouse_position())
-		elif kc == KEY_SHIFT:
-			if try_dodge_roll() and Input.is_key_pressed(KEY_SPACE) and _roll_jump():
-				_was_jump_down = true
-		elif kc == KEY_R:
-			start_reload()
-		elif kc in [KEY_X, KEY_V]:
-			trigger_weapon_swap()
+		elif kc >= KEY_1 and kc <= KEY_6: set_hotbar_slot(kc-KEY_1)
+	if pad: get_viewport().set_input_as_handled()
 
 
 func try_dodge_roll() -> bool:
 	var am: Dictionary = GameState.get_accessory_modifiers()
 	var stam_cost: float = 22.0 * float(am["roll_stam_mult"])
-	if _landing_stagger > 0.0 or roll_timer > 0.0 or _roll_cd > 0.0 or GameState.stamina < stam_cost:
+	if _plunge_active or _landing_stagger > 0.0 or roll_timer > 0.0 or _roll_cd > 0.0 or GameState.stamina < stam_cost:
 		return false
 	# 动作取消规则：前摇与后摇可立即翻滚取消（判定帧极短不可取消，保持出刀承诺感）
 	if _melee_phase == MeleePhase.ACTIVE:
@@ -381,10 +400,10 @@ func try_dodge_roll() -> bool:
 	_invuln_timer = maxf(_invuln_timer, 0.34 + float(am["roll_iframe_bonus"]))
 	if float(am["roll_crit_window"]) > 0.0:
 		_roll_crit_timer = float(am["roll_crit_window"])
-	grapple_active = false
+	release_grapple(false)
 	var input_x := UiFeedback.pad_axis(JOY_AXIS_LEFT_X)
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): input_x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): input_x += 1.0
+	if Input.is_action_pressed("move_left"): input_x -= 1.0
+	if Input.is_action_pressed("move_right"): input_x += 1.0
 	roll_dir = signf(input_x) if absf(input_x) > 0.1 else float(facing)
 	facing = int(roll_dir)
 	AudioManager.play_sfx("sfx_dodge", -5.5, 0.12)
@@ -480,6 +499,7 @@ func trigger_weapon_swap() -> void:
 	var new_id: String = GameState.equipped_weapon
 	if GameState.equip_slots.primary == previous:
 		return
+	if active_slot != 0: set_hotbar_slot(0)
 	_reset_combat_input()
 	_swap_combo_t = 0.0
 	_combo_step = 0
@@ -628,6 +648,7 @@ func _recover_stamina(delta: float, bonus: float) -> void:
 	var rest := maxf(0.0,delta-_rest_wait)
 	_rest_wait = maxf(0.0,_rest_wait-delta)
 	if rest <= 0 or roll_timer > 0 or _sight_time > 0 or _charge_hold_t > 0 or _plunge_active or _melee_phase != MeleePhase.NONE: return
+	if reload_timer > 0: rest *= .5
 	GameState.stamina = minf(GameState.get_max_stamina(),GameState.stamina+Moves.REST_RATE*(1.0+bonus)*rest)
 
 
@@ -851,11 +872,11 @@ func _physics_process(delta: float) -> void:
 	if raid_resolved: return
 	if _hitstop_t > 0.0:
 		_hitstop_t = maxf(0.0, _hitstop_t - delta)
-		if not controls_locked and not _was_lmb_down and not _wait_release and active_slot == 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if not controls_locked and not _was_lmb_down and not _wait_release and active_slot == 0 and not carry_weapon_low and _attack_pressed(MOUSE_BUTTON_LEFT,JOY_AXIS_TRIGGER_RIGHT):
 			_pending_button = 1
 			_pending_time = Moves.CHORD_WINDOW
 			_pending_axis = 0
-			_pending_up = Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
+			_pending_up = UiFeedback.pad_axis(JOY_AXIS_LEFT_Y) < -0.5 or Input.is_action_pressed("move_up")
 		queue_redraw()
 		return
 	_tap_time = maxf(0.0,_tap_time-delta)
@@ -871,6 +892,8 @@ func _physics_process(delta: float) -> void:
 	_ranged_release_left = maxf(0.0, _ranged_release_left - delta)
 	if _invuln_timer > 0.0:
 		_invuln_timer = maxf(0, _invuln_timer - delta)
+		if _invuln_timer <= 0.25:
+			_damage_flash = false
 		if _invuln_timer == 0.0:
 			rescue_mark = &""
 	if _spike_cd > 0.0: _spike_cd -= delta
@@ -961,12 +984,16 @@ func _physics_process(delta: float) -> void:
 
 	if not controls_locked and _landing_stagger <= 0.0:
 		move_x = UiFeedback.pad_axis(JOY_AXIS_LEFT_X)
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): move_x -= 1.0
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move_x += 1.0
+		if Input.is_action_pressed("move_left"): move_x -= 1.0
+		if Input.is_action_pressed("move_right"): move_x += 1.0
 		move_x = clampf(move_x,-1.0,1.0)
-		down_held = UiFeedback.pad_axis(JOY_AXIS_LEFT_Y) > 0.5 or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
-		jump_held = UiFeedback.pad_button(JOY_BUTTON_X) or Input.is_key_pressed(KEY_SPACE)
-		up_held = UiFeedback.pad_axis(JOY_AXIS_LEFT_Y) < -0.5 or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
+		down_held = UiFeedback.pad_axis(JOY_AXIS_LEFT_Y) > 0.5 or Input.is_action_pressed("move_down")
+		jump_held = Input.is_action_pressed("jump")
+		up_held = UiFeedback.pad_axis(JOY_AXIS_LEFT_Y) < -0.5 or Input.is_action_pressed("move_up")
+	var pad_side := int(signf(UiFeedback.pad_axis(JOY_AXIS_LEFT_X))) if not controls_locked and absf(UiFeedback.pad_axis(JOY_AXIS_LEFT_X)) > .65 else 0
+	if pad_side != 0 and pad_side != _pad_direction: _direction_tap(pad_side)
+	_pad_direction = pad_side
+	var jump_released := _was_jump_down and not jump_held
 	var raw_jump_down: bool = not controls_locked and jump_held
 	if raw_jump_down and not _was_jump_down:
 		jump_just = true
@@ -994,15 +1021,17 @@ func _physics_process(delta: float) -> void:
 		if not on_rope and tile_world.is_platform(ptc_r.x,ptc_r.y):
 			on_rope = tile_world.get_tile(ptc_r.x,ptc_r.y-1)==TileWorld.T_ROPE and tile_world.get_tile(ptc_r.x,ptc_r.y+1)==TileWorld.T_ROPE
 
+	if _on_rope and on_rope and jump_just: _coyote_timer = .11
+	_on_rope = on_rope and not grapple_active and not jump_held and not _plunge_active and roll_timer <= 0 and (_on_rope or up_held or down_held)
 	if _plunge_active:
 		_update_plunge_dive(delta)
 	elif roll_timer > 0.0:
 		roll_timer -= delta
 		velocity.x = roll_dir * 245.0
 		velocity.y = minf(velocity.y + GRAVITY * 0.65 * delta, MAX_FALL)
-	elif on_rope and not grapple_active and not jump_held and (up_held or down_held):
+	elif _on_rope:
 		velocity.x = move_x * 90.0
-		velocity.y = -115.0 if up_held else 125.0
+		velocity.y = -115.0 if up_held else (125.0 if down_held else 0.0)
 		cushion_fall()
 		_air_jumps_left = GameState.get_total_extra_jumps()
 	elif not grapple_active:
@@ -1017,6 +1046,7 @@ func _physics_process(delta: float) -> void:
 		if cur_sub == "flail" and _charge_hold_t >= 0.18:
 			charge_mult = 0.5 * (1.0 - _spin_progress())
 		var spd: float = BASE_MOVE_SPEED * enc_mult * med_mult * frac_mult * slow_mult * charge_mult * (1.0 + float(am["speed_bonus"]) + float(GameState.raid_run_buffs.get("speed_bonus", 0.0))) * (1.20 if GameState.feather_buff_time > 0.0 else 1.0)
+		spd *= maxf(.53,1.-.15*absi(_immersion))
 		var accel: float = 1150.0 if is_on_floor() else 780.0
 		if _ranged_release_left > 0 and is_on_floor() and move_x * cos(_ranged_release_angle) < 0:
 			# Respond faster to a deliberate backstep without forcing movement on a stationary shot.
@@ -1070,7 +1100,7 @@ func _physics_process(delta: float) -> void:
 				cushion_fall()
 				Fx.play_vfx(get_parent(), "poof", global_position + Vector2(0, -8), 0.36, 0.0, false, false, 8, Color("#e85d68"))
 
-		if not jump_held and _vault_time <= 0 and velocity.y < -95.0:
+		if jump_released and _vault_time <= 0 and velocity.y < -95.0:
 			velocity.y *= 0.62
 
 	if not is_on_floor():
@@ -1092,6 +1122,8 @@ func _physics_process(delta: float) -> void:
 		var up := Vector2.UP * (TileWorld.TILE_SIZE + 0.5)
 		if test_move(global_transform,ahead) and not test_move(global_transform,up,null,0.001) and not test_move(global_transform.translated(up),ahead):
 			global_position += up
+	_apply_liquid(delta,jump_held or up_held,down_held)
+	if raid_resolved: return
 	move_and_slide()
 	var ground_dx := get_position_delta().x
 	if stepping and (_step_distance <= 0 or is_on_wall()):
@@ -1119,17 +1151,19 @@ func _physics_process(delta: float) -> void:
 	var mpos := _aim_point()
 	if not controls_locked and _landing_stagger <= 0.0 and not build_mode_override and roll_timer <= 0.0:
 		if _ranged_release_left <= 0.0:
-			if absf(mpos.x - global_position.x) > 6.0:
+			if carry_weapon_low:
+				if walking:
+					facing = 1 if ground_dx > 0.0 else -1
+			elif absf(mpos.x - global_position.x) > 6.0:
 				facing = 1 if mpos.x >= global_position.x else -1
-			elif carry_weapon_low and walking:
-				facing = 1 if ground_dx > 0.0 else -1
 
-		var lmb_now: bool = (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or UiFeedback.pad_axis(JOY_AXIS_TRIGGER_RIGHT) > 0.4)
-		var rmb_now: bool = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or UiFeedback.pad_axis(JOY_AXIS_TRIGGER_LEFT) > 0.4)
-		if active_slot == 0:
-			_weapon_buttons(delta,lmb_now,rmb_now,move_x,up_held,mpos)
-		else:
-			if lmb_now: perform_primary_action(mpos)
+		if not carry_weapon_low:
+			var lmb_now: bool = _attack_pressed(MOUSE_BUTTON_LEFT,JOY_AXIS_TRIGGER_RIGHT)
+			var rmb_now: bool = _attack_pressed(MOUSE_BUTTON_RIGHT,JOY_AXIS_TRIGGER_LEFT)
+			if active_slot == 0:
+				_weapon_buttons(delta,lmb_now,rmb_now,move_x,up_held,mpos)
+			else:
+				if lmb_now: perform_primary_action(mpos)
 			if rmb_now: perform_secondary_action(mpos)
 
 	# Drive layered CharacterRig state machine
@@ -1162,7 +1196,12 @@ func _physics_process(delta: float) -> void:
 			var req_r: float = WeaponBehaviors.charge_threshold(c_sub_r)
 			stance_ratio = clampf(_charge_hold_t / maxf(0.18, req_r), 0.0, 1.2) if req_r > 0.0 else 0.0
 		if _sight_time > 0: stance_ratio = _sight_time / Moves.sight_seconds(ItemDB.get_item(GameState.equipped_weapon))
-		rig.set_combat_stance(stance_ratio, _shield_guard_timer > 0.0 or _iron_brace_timer > 0.0, _flail_spin_angle, _flail_fx_timer > 0.0 or _charge_hold_t >= 0.18 or st == CharacterRig.AnimState.DROP_CHAIN)
+		var chain_out := _flail_fx_timer > 0.0 or _charge_hold_t >= 0.18 or st == CharacterRig.AnimState.DROP_CHAIN
+		var parry_progress := -1.0
+		if _parry_duration > 0.0 and is_parry_active():
+			parry_progress = 1.0 - _parry_window / _parry_duration
+		rig.set_combat_stance(stance_ratio, _shield_guard_timer > 0.0 or _iron_brace_timer > 0.0,
+			_flail_spin_angle, chain_out, parry_progress)
 		var pose_side := facing
 		if st == CharacterRig.AnimState.DROP_SPEAR:
 			pose_side = int(signf(_plunge_dir.x)) if absf(_plunge_dir.x) > 0.05 else facing
@@ -1170,7 +1209,7 @@ func _physics_process(delta: float) -> void:
 			var strike_dir: Vector2 = _melee_data.aim_dir
 			aim_ang = strike_dir.angle()
 			pose_side = _melee_data.pose_side
-		rig.update_rig(delta, st, pose_side, aim_ang, reload_timer > 0.0, _invuln_timer > 0.25, ground_dx)
+		rig.update_rig(delta, st, pose_side, aim_ang, reload_timer > 0.0, _damage_flash, ground_dx)
 		rig.grip_hook(grapple_active or grapple_flying, _hook_display_tip())
 	queue_redraw()
 
@@ -1204,6 +1243,13 @@ func _draw() -> void:
 		for ray in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]:
 			draw_line(point + ray*radius, point + ray*(radius+4),ink,1)
 		draw_arc(point, radius+2, -PI/2, -PI/2+ratio*TAU,24,ink,1)
+	elif UiFeedback.active_pad >= 0 and not controls_locked and not carry_weapon_low and not build_mode_override:
+		var aim := Vector2(UiFeedback.pad_axis(JOY_AXIS_RIGHT_X),UiFeedback.pad_axis(JOY_AXIS_RIGHT_Y))
+		if aim.length_squared() >= 0.05:
+			var cursor := to_local(_aim_point()).round()
+			for ray in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]:
+				draw_line(cursor + ray*3, cursor + ray*7,Color("#211725"),3)
+				draw_line(cursor + ray*3, cursor + ray*6,Color("#ffe79a"),1)
 	if grapple_flying or grapple_active:
 		var start_local := to_local(rig.hook_grip()) if rig != null else Vector2(0, -18)
 		var end_local: Vector2 = to_local(_hook_display_tip())
@@ -1235,8 +1281,8 @@ func _draw() -> void:
 			var end := to_local(_flail_fx_target).lerp(hinge, smoothstep(0.48, 1.0, t))
 			_draw_chain(end, sin(t * PI) * 6.0 * facing)
 
-	if _parry_window > 0.0 or _shield_guard_timer > 0.0:
-		_draw_gear_piece(3 if _parry_window > 0.0 else 4, Vector2(facing * 14, -18), 0.0, facing)
+	if _shield_guard_timer > 0.0 and active_slot == 0 and GameState.hand_type(GameState.equip_slots.primary) in ["shield", "mace"]:
+		_draw_gear_piece(4, Vector2(facing * 14, -18), 0.0, facing)
 		draw_set_transform(Vector2.ZERO)
 
 	# Reload timing lives in CombatReadout so the key and band stay pixel-aligned.
@@ -1332,6 +1378,7 @@ func release_grapple(grant_slingshot: bool = false) -> void:
 		rig.grip_hook(false, grapple_tip)
 	grapple_active = false
 	grapple_flying = false
+	_grapple_aim_cell = NO_GRAPPLE_CELL
 	_grapple_enemy = null
 	_grapple_pull_enemy = false
 
@@ -1350,6 +1397,13 @@ func _hook_display_tip() -> Vector2:
 			# Physics holds the centre of the tile. The jaws bite its exposed face.
 			return grapple_tip - grapple_vel / longest * (TileWorld.TILE_SIZE * 0.5)
 	return grapple_tip
+
+
+# The transformed duke keeps a stationary origin at floor level.
+func _hook_anchor(enemy: Node2D) -> Vector2:
+	if enemy is CaveEnemy and enemy.kind == "mini_crimson_duke" and is_instance_valid(enemy.arena_form):
+		return enemy.melee_target(global_position)
+	return enemy.global_position + Vector2(0, -16)
 
 
 func toggle_grapple(target_world_pos: Vector2) -> void:
@@ -1392,7 +1446,7 @@ func _update_grapple(delta: float, jump_just: bool, move_x: float) -> void:
 		if _grapple_aim_cell == NO_GRAPPLE_CELL: candidates = get_tree().get_nodes_in_group("enemy")
 		for e in candidates:
 			var e2d := e as Node2D
-			var epos: Vector2 = e2d.global_position + Vector2(0, -16)
+			var epos: Vector2 = _hook_anchor(e2d)
 			var hit_r: float = (float(e.get("hit_radius")) if e.get("hit_radius") != null else 16.0) + 8.0
 			if grapple_tip.distance_to(epos) <= hit_r:
 				if not can_reach_enemy(e): continue
@@ -1439,7 +1493,7 @@ func _update_grapple(delta: float, jump_just: bool, move_x: float) -> void:
 			if not is_instance_valid(_grapple_enemy):
 				release_grapple(false)
 				return
-			var epos: Vector2 = _grapple_enemy.global_position + Vector2(0, -16)
+			var epos: Vector2 = _hook_anchor(_grapple_enemy)
 			grapple_tip = epos
 			var to_hook: Vector2 = epos - origin
 			var dist: float = to_hook.length()
@@ -1607,6 +1661,7 @@ func try_parry(window_dur: float = 0.22) -> bool:
 		if _melee_phase == MeleePhase.RECOVERY and str(_melee_data.get("weight", "medium")) == "heavy":
 			return false
 		_cancel_melee_swing()
+	_parry_duration = window_dur
 	_parry_window = window_dur
 	_parry_cd = 0.72
 	_shield_guard_timer = maxf(_shield_guard_timer, 0.28)
@@ -1618,24 +1673,73 @@ func is_parry_active() -> bool:
 	return _parry_window > 0.0 and active_slot == 0 and GameState.hand_type(GameState.equip_slots.primary) in ["sword","blade"]
 
 
-func on_parry_success(attacker: Node = null) -> void:
+func on_parry_success(attacker: Node = null, incoming_hit := Vector2.INF) -> void:
 	_parry_window = 0.0
 	_parry_cd = 0.20
 	_invuln_timer = maxf(_invuln_timer, 0.35)
 	_parry_crit_timer = 2.0
 	GameState.stamina = minf(GameState.get_max_stamina(), GameState.stamina + 10.0)
 	AudioManager.play_sfx("sfx_parry_perfect", -1.0, 0.04)
-	AtmosphereEngine.flash(get_parent(), global_position + Vector2(facing * 10, -18), Color(1.0, 0.88, 0.45, 0.55), 76.0, 0.16)
-	Fx.play_vfx(get_parent(), "hunter-parry", global_position + Vector2(facing * 10, -18), 0.55, 0.0, facing < 0)
+	var contact := global_position + Vector2(facing * 18, -32)
+	if rig != null and rig.held_spr.visible:
+		var grip := rig.hand_socket.global_position
+		var tip := rig.get_muzzle_global_pos()
+		# Project low and high shots onto the visible steel, clear of the hand.
+		if incoming_hit.is_finite():
+			contact = Geometry2D.get_closest_point_to_segment(incoming_hit, grip.lerp(tip, 0.14), tip)
+		else:
+			contact = grip.lerp(tip, 0.52)
+	AtmosphereEngine.flash(get_parent(), contact, Color(1.0, 0.85, 0.52, 0.48), 56.0, 0.12)
+	preload("res://scripts/combat/combat_juice_vfx.gd").spawn_blade_parry(get_parent(), contact, facing)
 	CombatFeedback.apply_local_hitstop(self, [attacker] if attacker != null else [], 0.085)
 	Fx.directional_shake(get_tree(), Vector2(facing, -0.2), 4.8, 0.14)
 	Fx.camera_punch_zoom(get_tree(), 1.038, 0.09)
 	CombatReadout.pop(self, &"parry")
-	if attacker != null and is_instance_valid(attacker):
+	if attacker is CaveEnemy and attacker.duelist != null and attacker.duelist.is_active_duelist():
+		attacker.duelist.on_parried_by_player(self)
+	elif attacker != null and is_instance_valid(attacker):
 		if attacker.has_method("apply_poise_damage"):
 			attacker.call("apply_poise_damage", 42.0, Vector2(facing * 140.0, -40.0))
 		if attacker.has_method("apply_stun"):
 			attacker.call("apply_stun", 1.6)
+
+
+func on_blade_clash(opponent: Node2D) -> void:
+	# Scheme A (Sekiro-style high-frequency clash): zero HP loss, crisp hitstop, sparks,
+	# tiny recoil, and immediate cancel window so the player can chain straight into the next slash or parry.
+	var push_dir := signf(global_position.x - opponent.global_position.x)
+	if push_dir == 0.0: push_dir = -float(facing)
+	velocity.x = push_dir * 86.0
+	_invuln_timer = maxf(_invuln_timer, 0.14)
+	_melee_phase = MeleePhase.RECOVERY
+	_melee_phase_t = 0.04
+	_action_cd = 0.04
+	_parry_cd = minf(_parry_cd, 0.06)
+	_combo_reset_t = maxf(_combo_reset_t, 0.95)
+	GameState.stamina = minf(GameState.get_max_stamina(), GameState.stamina + 6.0)
+	var mid := (global_position + opponent.global_position) * 0.5 + Vector2(0, -34)
+	preload("res://scripts/combat/combat_juice_vfx.gd").spawn_clash_burst(get_parent(), mid, 2)
+	AtmosphereEngine.flash(get_parent(), mid, Color("#fff2c2"), 88.0, 0.14)
+	Fx.directional_shake(get_tree(), Vector2(-push_dir, -0.15), 4.2, 0.11)
+	Fx.camera_punch_zoom(get_tree(), 1.028, 0.08)
+	CombatFeedback.apply_local_hitstop(self, [opponent], 0.082)
+	CombatReadout.pop(self, &"parry")
+
+
+func on_boss_deflected(opponent: Node2D) -> void:
+	# Boss deflected a predictable light slash: push back slightly, keep parry ready so player can parry the counter-slash!
+	var push_dir := signf(global_position.x - opponent.global_position.x)
+	if push_dir == 0.0: push_dir = -float(facing)
+	velocity.x = push_dir * 125.0
+	_melee_phase = MeleePhase.RECOVERY
+	_melee_phase_t = 0.14
+	_action_cd = 0.14
+	_parry_cd = 0.0
+	var mid := (global_position + opponent.global_position) * 0.5 + Vector2(0, -34)
+	preload("res://scripts/combat/combat_juice_vfx.gd").spawn_deflect_burst(get_parent(), mid, Vector2(-push_dir, -0.2))
+	AtmosphereEngine.flash(get_parent(), mid, Color("#d4e8ff"), 72.0, 0.12)
+	Fx.camera_shake(get_tree(), 3.2, 0.10)
+	CombatFeedback.apply_local_hitstop(self, [opponent], 0.065)
 
 
 func perform_secondary_action(target_pos: Vector2, axis := 0.0) -> void:
@@ -1776,7 +1880,7 @@ func _attack_with_weapon(target_pos: Vector2, move := "") -> void:
 		if grapple_active:
 			WeaponBehaviors.perform_grapple_melee_strike(self, wdef, target_pos, dmg, pen, armor_dmg, crit, crit_mult, kb)
 			return
-		var is_down_pogo: bool = (not is_on_floor() and not grapple_active and (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
+		var is_down_pogo: bool = (not is_on_floor() and not grapple_active and (UiFeedback.pad_axis(JOY_AXIS_LEFT_Y) > 0.5 or Input.is_action_pressed("move_down")))
 		# B. 空中按住 S + 左键：斧/锤/长枪/连枷进入专属高速俯冲派生（陨石坠击/龙骑贯刺/旋链钻坠）！
 		if is_down_pogo and gear != null:
 			CombatReadout.trigger_trait(self,gear,"falcon")
@@ -1797,7 +1901,7 @@ func _attack_with_weapon(target_pos: Vector2, move := "") -> void:
 		var spd_div: float = maxf(0.55, m_spd * tempo)
 		var windup_t: float = float(feel["windup"]) * (1.18 if is_finisher else 1.0) / spd_div
 		var active_t: float = float(feel["active"]) * (1.12 if is_finisher else 1.0)
-		var recov_t: float = maxf(0.05, float(wdef.get("cooldown", 0.32)) / maxf(0.5, m_spd) * (1.12 if is_finisher else 1.0) - windup_t - active_t * 0.5)
+		var recov_t: float = maxf(0.03 if subtype=="dagger" else 0.05, float(wdef.get("cooldown", 0.32)) / maxf(0.5, m_spd) * (1.12 if is_finisher else 1.0) - windup_t - active_t * 0.5)
 		_action_cd = windup_t + active_t + recov_t
 		var reach: float = Moves.reach(wdef) * (1.0 + float(am["melee_reach_bonus"])) * (1.22 if is_finisher else 1.0)
 		kb *= (1.0 + float(am["melee_kb_bonus"])) * (1.35 if is_finisher else 1.0)
@@ -2093,6 +2197,7 @@ func _poll_melee_hits() -> void:
 				st.call("on_shot_hit")
 
 	var newly_hit: Array[Node] = []
+	var contact := center
 	var best_stop: float = float(_melee_data.get("hitstop", 0.045))
 	var any_kill: bool = false
 	var any_exec: bool = false
@@ -2104,9 +2209,23 @@ func _poll_melee_hits() -> void:
 		var e2d := e as Node2D
 		var to_e: Vector2 = (e2d as CaveEnemy).melee_target(center) - center
 		var hit_r: float = float(e.get("hit_radius")) if e.get("hit_radius") != null else 16.0
+		if e is CaveEnemy and e.duelist != null and e.duelist.is_active_duelist():
+			hit_r = maxf(hit_r, 34.0)
 		var dist_e: float = to_e.length()
 		if dist_e <= reach + hit_r and (dist_e < 18.0 or to_e.normalized().dot(aim_dir) > min_dot):
 			if not can_reach_enemy(e): continue
+			if e is CaveEnemy and e.duelist != null and e.duelist.is_active_duelist():
+				var heavy_hit: bool = bool(_melee_data.get("is_finisher", false)) or str(_melee_data.get("style", "")) in ["kick", "slam", "iaido", "thrust"] or str(_melee_data.get("subtype", "")) in ["axe", "mace"]
+				var from_behind: bool = bool(e.is_hit_from_behind(global_position.x))
+				var intercept: String = e.duelist.intercept_player_melee(self, heavy_hit, from_behind, float(_melee_data.get("poise_dmg", 20.0)))
+				if intercept == "clash":
+					_melee_hit_ids[eid] = true
+					on_blade_clash(e)
+					return
+				elif intercept == "deflect":
+					_melee_hit_ids[eid] = true
+					on_boss_deflected(e)
+					return
 			_melee_hit_ids[eid] = true
 			var sub_m: String = str(_melee_data.get("subtype", "sword"))
 			var is_c: bool = randf() < float(_melee_data.get("crit", 0.12))
@@ -2145,6 +2264,9 @@ func _poll_melee_hits() -> void:
 				if hres.get("outcome") == "dead": continue
 				if bool(_melee_data.get("up_launch", false)) and e.has_method("apply_launch_airborne"):
 					e.call("apply_launch_airborne", 0.52, -205.0)
+				if e.kind=="mini_crimson_duke" and is_instance_valid(e.arena_form) and e.arena_form.opening_left()>0 and _melee_data.get("is_finisher",false):
+					best_stop = maxf(best_stop,0.123)
+				if newly_hit.is_empty(): contact = center + to_e
 				newly_hit.append(e)
 				notify_landed_hit("melee")
 				if bool(hres.get("executed", false)):
@@ -2186,6 +2308,10 @@ func _poll_melee_hits() -> void:
 	if not newly_hit.is_empty() and not _melee_hitstop_fired:
 		_melee_hitstop_fired = true
 		AudioManager.land_melee_swing()
+		# One reflected glint per swing, even on a multi-hit. No extra screen flash.
+		if tile_world != null and tile_world.sight != null and not AudioManager.reduce_flash:
+			var heavy := any_kill or bool(_melee_data.get("is_finisher",false))
+			tile_world.add_dynamic_light(contact,Color(1.12,.78,.38) if heavy else Color(.56,.73,.92),.15 if heavy else .09)
 		CombatFeedback.apply_local_hitstop(self, newly_hit, minf(0.14, best_stop), any_kill)
 
 
@@ -2309,24 +2435,15 @@ func try_throw_bomb(target_pos: Vector2) -> bool:
 
 
 func try_drink_potion(pot_id: String) -> bool:
-	var pdef: Dictionary = ItemDB.get_item(pot_id)
-	if pdef.is_empty():
-		return false
-	var heal_amt := _medicine_amount(pdef)
-	if heal_amt > 0 and GameState.hp >= GameState.get_max_hp():
-		return false
-	if GameState.count_carried_item(pot_id) <= 0:
-		return false
-	if GameState.consume_carried_item(pot_id, 1)<=0: return false
-	if heal_amt > 0:
-		heal(heal_amt)
-		if pot_id == "pot_crimson_elixir":
-			GameState.stamina = GameState.max_stamina
-	var f_dur: float = float(pdef.get("buff_feather", 0.0))
-	if f_dur > 0.0:
-		GameState.feather_buff_time = maxf(GameState.feather_buff_time, f_dur)
-	AudioManager.play_sfx("sfx_heal", -5.0, 0.08)
-	return true
+	var d := ItemDB.get_item(pot_id)
+	if d.is_empty() or roll_timer > 0 or _plunge_active: return false
+	var cure: String = d.get("cures","")
+	var needed := (cure in ["bleed","all"] and GameState.bleeding_time > 0) \
+		or (cure in ["poison","all"] and GameState.poison_time > 0) \
+		or (cure in ["fracture","all"] and GameState.fracture_time > 0)
+	if not needed and float(d.get("buff_feather",0)) <= 0:
+		if _medicine_amount(d) <= 0 or GameState.hp >= GameState.get_max_hp(): return false
+	return start_med_channel(pot_id)
 
 
 func heal(amount: int, quiet: bool = false) -> void:
@@ -2371,6 +2488,38 @@ func on_dealt_damage_to_enemy(dmg: int, source_id: String = GameState.equipped_w
 		if GameState.hp > old_hp:
 			CombatReadout.pop(self, &"heal", GameState.hp - old_hp, CombatMarks.MINT)
 			if GameState.armor_trait()=="blood": ARMOR_FX.flash(self,"blood")
+
+
+func _apply_liquid(delta: float, swim: bool, dive: bool) -> void:
+	_heat_wait = maxf(0,_heat_wait-delta)
+	if tile_world==null or tile_world.liquids==null:
+		_immersion = 0
+		return
+	var fluid := tile_world.liquids
+	var depth: int = fluid.contact(global_position,32.)
+	if depth!=0 and signi(depth)!=signi(_immersion):
+		fluid.event(tile_world.world_to_tile(global_position-Vector2.DOWN),"splash" if depth>0 else "magma",1.)
+	_immersion = depth
+	if depth==0: return
+	if depth<0 and _heat_wait<=0 and not _rescue_protected() and GameState.hp>0:
+		# Environmental heat must not trigger parry, thorns or cancel escape.
+		_heat_wait = .72
+		var damage := 5+3*absi(depth)
+		GameState.hp = maxi(0,GameState.hp-damage)
+		damage_received.emit(damage,"熔岩灼伤")
+		CombatReadout.injury(self,damage,&"burn",Vector2.DOWN)
+		fluid.event(tile_world.world_to_tile(global_position-Vector2.DOWN),"steam",.8)
+		if GameState.hp<=0:
+			_resolve_lethal_damage("熔岩灼伤",_ward_duration(),bool(GameState.get_accessory_modifiers().revive_totem))
+			return
+	if grapple_active or _on_rope or roll_timer>0 or _plunge_active: return
+	var drag := 3.0+absi(depth)*2.5 if depth>0 else 9.
+	velocity.x *= exp(-drag*delta)
+	if absi(depth)>=2:
+		cushion_fall()
+		velocity.y = minf(velocity.y,90. if dive else 32.)
+		if swim and not dive: velocity.y = minf(velocity.y,-205.)
+		elif depth==3 and not dive: velocity.y = minf(velocity.y,-32.)
 
 
 func cushion_fall() -> void:
@@ -2429,6 +2578,7 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 	elif impact == Impact.CRUSH or source_direction.y < -.72:
 		distribution = GameState.ARMOR_HIGH
 	var heavy := GameState.armor_cut()=="heavy"
+	var reinforced := heavy and ItemDB.get_item_rarity(GameState.equip_slots.armor.def_id)==6
 	var blessed := GameState.armor_trait()=="holy"
 	var res := GameState.resolve_armor_hit(prot,float(raw_dmg),armor_dmg,pen_level,attacker_rank,distribution)
 	var final_dmg: int = int(res["flesh_dmg"])
@@ -2444,6 +2594,7 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 	final_dmg = roundi(final_dmg * (1.0 - shd_block))
 	# Global 82% combined damage reduction cap -> minimum 18% of raw_dmg (or 1)
 	final_dmg = roundi(final_dmg * (1 - GameState.armor_bonus("padding") * 0.01))
+	if reinforced: final_dmg = roundi(final_dmg * .90)
 	final_dmg = maxi(1, maxi(final_dmg, int(floor(float(raw_dmg) * 0.18))))
 	var ward_time := _ward_duration()
 	# Apply the hit before clamping to the reduced maximum if this hit breaks a plate.
@@ -2468,11 +2619,12 @@ func take_ballistic_damage(raw_dmg: int, armor_dmg: float, pen_level: int, knock
 		_apply_fracture()
 	_reset_combat_input()
 	if rig != null: rig.trigger_hurt()
+	_damage_flash = true
 	_invuln_timer = 0.55
 	rescue_mark = &""
-	grapple_active = false
+	release_grapple(false)
 	if not GameState.has_knockback_immunity() and _iron_brace_timer <= 0.0:
-		velocity = knock_vec * float(am.knock_mult)
+		velocity = knock_vec * float(am.knock_mult) * (.65 if reinforced else 1.0)
 	# Thorns Ring reflection to nearby enemies
 	var thorns: float = float(am["thorns_pct"])
 	if thorns > 0.0 and impact != Impact.FALL:

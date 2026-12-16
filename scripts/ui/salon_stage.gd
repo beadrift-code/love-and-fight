@@ -9,6 +9,8 @@ const TINT := [Color("#ff8599"),Color("#aef4ff"),Color("#c598ff")]
 const TOASTS := [Color("#ff6383"),Color("#d4a9ff"),Color("#8bf4ff"),Color("#ff983f"),Color("#fff3bc")]
 var mode := 0
 var change := 1.0
+var gain:=0
+var gift_earned:=false
 var play := -1.0
 var touring := false
 var featured := ""
@@ -31,6 +33,8 @@ func present(tab: int, focus: int, who: String, pieces: Array) -> void:
 
 
 func perform() -> void:
+	gain=0
+	gift_earned=false
 	play=0
 	AudioManager.play_sfx(["sfx_unlock","sfx_bond_up","sfx_exhibit"][mode],-4,.02)
 
@@ -167,6 +171,14 @@ func _dinner() -> void:
 		if i<2: x-=side*lean
 		var feet := Vector2(x+side*(1-appear)*96,233+sin(2.6*t+i)-lift)
 		_halo(feet-Vector2(0,42),68,Color(ink,.34*appear))
+		if i==1 and gain>0 and play>1.37 and play<3.9:
+			var fill:=smoothstep(1.37,2.02,play)
+			var pos:=(feet-Vector2(25,116+6*fill)).round()
+			draw_rect(Rect2(pos,Vector2(50,17)),Color("#241b2d"))
+			draw_rect(Rect2(pos+Vector2(2,13),Vector2(roundf(46*fill),2)),ink)
+			draw_string(InventorySkin.FONT,pos+Vector2(0,11),"+%d"%roundi(gain*fill),HORIZONTAL_ALIGNMENT_CENTER,50,11,ink)
+			preload("res://scripts/ui/journal_ink.gd").glyph(self,pos+Vector2(8,6),"rose",Color("#ed8294"))
+			if gift_earned and fill>=1: _spark(pos+Vector2(40,7),Color("#ffd784"),4)
 		var crop: Rect2=CROP[person]
 		var origin := (crop.position.x-int(FEET[person]))*.5
 		draw_set_transform(feet.round(),0,Vector2(1.45*(-1 if side>0 else 1),1.45))

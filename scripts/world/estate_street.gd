@@ -15,7 +15,7 @@ const AUCTION_DOOR := Vector2i(24, 2)
 const GATEHOUSE_DOOR := Vector2i(18, 0)
 const ACCOUNTS_DOOR := Vector2i(22, 1)
 # Left/right tile edges and height in storeys. The same coordinates drive art and collision.
-const DECKS := [Vector3i(16,33,1), Vector3i(17,29,2), Vector3i(43,55,1)]
+const DECKS := [Vector3i(16,33,1), Vector3i(17,31,2), Vector3i(43,55,1)]
 # Upper landing, floor, and horizontal direction toward the foot of the stair.
 const STAIRS := [Vector3i(33,1,1), Vector3i(28,2,-1), Vector3i(55,1,1)]
 const FRONTS := preload("res://assets/sprites/furniture/estate_buildings.png")
@@ -31,6 +31,8 @@ const ACTOR_MATERIAL := preload("res://scripts/effects/materials/street_actor.tr
 const TILE := TileWorld.TILE_SIZE
 enum Fitting { WELL, COACH, BOARD, CARGO, CAGE, RACK }
 
+var walker: PlayerSide
+var _stairs: Dictionary[StaticBody2D, bool] = {}
 var _rear_street := Node2D.new()
 var _half_domain: float
 var _square_worker: Sprite2D
@@ -127,6 +129,7 @@ func _stair(top: Vector2, direction: int) -> void:
 	stair.collision_layer = 2
 	stair.collision_mask = 0
 	add_child(stair)
+	_stairs[stair] = false
 	var surface := CollisionShape2D.new()
 	var tread := RectangleShape2D.new()
 	tread.size = Vector2(run.length(),4)
@@ -135,6 +138,21 @@ func _stair(top: Vector2, direction: int) -> void:
 	surface.position = run/2 + Vector2.DOWN.rotated(surface.rotation)*2
 	surface.one_way_collision = true
 	stair.add_child(surface)
+	# Matching brass keycap under the newel arrow, only on approach.
+	var climb := Node2D.new()
+	climb.position=run+Vector2(0,-5)
+	climb.visible=false
+	stair.add_child(climb)
+	climb.draw.connect(func():
+		climb.draw_rect(Rect2(-6,-4,12,9),Color("#332434"))
+		climb.draw_rect(Rect2(-6,-4,12,9),Color("#bf8754"),false)
+		var ink := Color("#ffe59d")
+		for side in [-1,1]:
+			climb.draw_rect(Rect2(side*3,-2,1,4),ink)
+			climb.draw_rect(Rect2(side*2,2,1,1),ink)
+			climb.draw_rect(Rect2(side,1,1,1),ink)
+		climb.draw_rect(Rect2(0,0,1,1),ink))
+	stair.set_meta("climb_key",climb)
 	stair.draw.connect(func():
 		stair.draw_line(Vector2(0,5),run+Vector2(0,5),Color("#4e3e40"),5)
 		for i in range(16):
@@ -142,7 +160,15 @@ func _stair(top: Vector2, direction: int) -> void:
 			stair.draw_rect(Rect2(step+Vector2(mini(0,8*direction),0),Vector2(9,4)),Color("#85664e"))
 			stair.draw_rect(Rect2(step+Vector2(mini(0,8*direction),0),Vector2(9,1)),Color("#c4a482"))
 			if i%4==0: stair.draw_rect(Rect2(step-Vector2(0,16),Vector2(2,18)),Color("#78685b"))
-		stair.draw_line(Vector2(0,-16),run-Vector2(0,16),Color("#a78c6c"),2))
+		stair.draw_line(Vector2(0,-16),run-Vector2(0,16),Color("#a78c6c"),2)
+		# Brass up-arrow plaque on the newel, also visible outside the tutorial.
+		var plate := run - Vector2(0,18)
+		stair.draw_rect(Rect2(plate-Vector2(7,8),Vector2(14,16)),Color("#332434"))
+		stair.draw_rect(Rect2(plate-Vector2(6,7),Vector2(12,14)),Color("#bf8754"),false)
+		stair.draw_rect(Rect2(plate-Vector2(1,4),Vector2(2,9)),Color("#ffe59d"))
+		for i in 4:
+			for side in [-1,1]:
+				stair.draw_rect(Rect2(plate+Vector2(side*i-1,i-4),Vector2(2,2)),Color("#ffe59d")))
 
 
 func _sprite(parent: Node2D, texture: Texture2D, frames: Vector2i, index: int, feet: Vector2, depth: int) -> Sprite2D:
@@ -162,6 +188,34 @@ func _sprite(parent: Node2D, texture: Texture2D, frames: Vector2i, index: int, f
 		sprite.material = SCENERY_MATERIAL
 	parent.add_child(sprite)
 	return sprite
+
+
+func near_stair_foot() -> bool:
+	if not is_instance_valid(walker): return false
+	for stair in _stairs:
+		var at_floor := walker.position.y >= stair.position.y + STOREY*TILE - 1.0
+		var key: Node2D = stair.get_meta("climb_key")
+		if at_floor and key.global_position.distance_to(walker.global_position) < 78.0:
+			return true
+	return false
+
+
+# Ignore only the ramp at the current street level. Never disable the
+# horizontal landing beneath the player, including on the upper switchback.
+func _physics_process(_delta: float) -> void:
+	if not is_instance_valid(walker): return
+	var up := Input.is_action_pressed("move_up") or UiFeedback.pad_button(JOY_BUTTON_DPAD_UP) or UiFeedback.pad_axis(JOY_AXIS_LEFT_Y) < -0.5
+	for stair in _stairs:
+		var at_floor := walker.position.y >= stair.position.y + STOREY*TILE - 1.0
+		var bypass := at_floor and not up
+		var key: Node2D = stair.get_meta("climb_key")
+		key.visible = at_floor and UiFeedback.active_pad<0 and key.global_position.distance_to(walker.global_position)<78.0
+		if bypass == _stairs[stair]: continue
+		_stairs[stair] = bypass
+		if bypass:
+			walker.add_collision_exception_with(stair)
+		else:
+			walker.remove_collision_exception_with(stair)
 
 
 func _process(delta: float) -> void:

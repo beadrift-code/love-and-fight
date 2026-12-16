@@ -7,6 +7,8 @@ signal unequip_requested(key: String)
 signal part_transfer_requested(item: ItemInstance)
 signal fitting_finished(message: String, ok: bool)
 
+var inlaid := false
+var reviewed := false
 var key: String
 var caption: String
 var item: ItemInstance
@@ -67,20 +69,31 @@ func _draw() -> void:
 	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
 	var travel := Vector2.DOWN if down else Vector2.ZERO
 	if item == null:
-		InventorySkin.slot(self,box,GearUI.SLOT.lightened(0.055) if hovered else GearUI.SLOT)
+		if inlaid: InventorySkin.inlaid_slot(self,box)
+		else: InventorySkin.slot(self,box,GearUI.SLOT.lightened(0.055) if hovered else GearUI.SLOT)
 		draw_texture_rect(_mark,Rect2(((size-Vector2(16,16))/2).round() + travel,Vector2(16,16)),false,Color("#787084"))
 	else:
-		InventorySkin.item_slot(self,box,item)
+		if inlaid: InventorySkin.inlaid_slot(self,box,item)
+		else: InventorySkin.item_slot(self,box,item)
 		var frame := Rect2(box.position + travel,box.size).grow(-3)
-		var art := InventorySkin.item_preview(item.def_id)
-		if art != null and key in ["primary","secondary","helmet","armor","legs"]:
+		var art := InventorySkin.equipment_picture(item.def_id,frame.size)
+		if key in ["primary","secondary"]:
+			InventorySkin.weapon_thumbnail(self,art,frame.grow(1))
+		elif art != null and key in ["helmet","armor","legs"]:
 			InventorySkin.draw_icon(self,art,frame,false,Color.WHITE,2.0)
 		else:
 			InventorySkin.draw_item(self,item.def_id,frame)
 		InventorySkin.condition_bar(self,box,item)
+		if inlaid and key in ["primary","secondary"]:
+			var keys := GearCraft.sockets_for(ItemDB.get_item(item.def_id))
+			for i in keys.size():
+				var pos := Vector2(size.x-5-6*i,size.y-5)
+				draw_circle(pos,2.5,InventorySkin.RECESS_C)
+				draw_circle(pos,1.8,InventorySkin.GILT)
+				draw_circle(pos,1.1,InventorySkin.HEADING if item.sockets.has(keys[i]) else InventorySkin.RECESS_C)
 		if item.insured:
 			draw_texture_rect(InventorySkin.symbol("safe"),Rect2(size.x-12,1,11,11),false,InventorySkin.SAFE if item.starter_cover else InventorySkin.GOLD)
-	if hovered:
+	if hovered or (inlaid and reviewed and TarkovGridView.drag_state.is_empty()):
 		var highlight := InventorySkin.GOLD
 		if not TarkovGridView.drag_state.is_empty():
 			var carried: ItemInstance = TarkovGridView.drag_state.inst
@@ -104,7 +117,8 @@ func _activate() -> void:
 		return
 	if item != null and not fittings_only:
 		if key in ["primary","secondary"] and open_weapon_page.is_valid():
-			if not _mouse_press or Input.is_key_pressed(KEY_CTRL): open_weapon_page.call(item)
+			if GearCraft.sockets_for(ItemDB.get_item(item.def_id)).is_empty(): _open_actions(true)
+			else: open_weapon_page.call(item)
 		else: _open_actions(true)
 
 
@@ -131,7 +145,8 @@ func _open_actions(anchor_to_slot: bool) -> void:
 	var transfer := func(): part_transfer_requested.emit(selected)
 	InventorySkin.weapon_menu(self, selected, GameState.backpack, "卸下装备", unequip,
 		transfer if part_transfer_requested.has_connections() and not selected.sockets.is_empty() else Callable(),
-		stash_access, anchor_to_slot)
+		stash_access, anchor_to_slot, Vector2.INF,
+		open_weapon_page.bind(selected) if open_weapon_page.is_valid() else Callable())
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -140,6 +155,10 @@ func _gui_input(event: InputEvent) -> void:
 		else: set_deferred("_mouse_press",false)
 	elif event is InputEventKey or event is InputEventJoypadButton: _mouse_press = false
 	if fittings_only: return
+	if event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_Y and item!=null and TarkovGridView.drag_state.is_empty():
+		_open_actions(true)
+		accept_event()
+		return
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT): return
 	if not TarkovGridView.drag_state.is_empty():
 		TarkovGridView.rotate_active_drag()
@@ -148,7 +167,7 @@ func _gui_input(event: InputEvent) -> void:
 			var result := GameState.strip_parts(item,GameState.backpack,"",stash_access)
 			tooltip_text = result.msg
 			UiFeedback.result(self, result.ok, "sfx_fit")
-		elif not item.sockets.is_empty():
+		elif not item.sockets.is_empty() or open_weapon_page.is_valid():
 			_open_actions(false)
 		else:
 			unequip_requested.emit(key)

@@ -217,7 +217,7 @@ func check_conversation_text(lang: String, money: String) -> void:
 		for price in prices:
 			var speech: String = guest[2] + "\n" + price % money
 			check(Loc.t(speech) == Loc.t(guest[2]) + "\n" + Loc.t(price) % Loc.t(money), lang + " patron " + speech)
-	var fee := Loc.t("成交抵一半资深鉴定费")
+	var fee := Loc.t("每件限鉴定一次，费用不退")
 	check(AuctionModal.FONT.get_string_size(fee, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 260, lang + " expert fee width")
 	for line: String in board_lines:
 		var width := AuctionModal.FONT.get_string_size(Loc.t(line), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x

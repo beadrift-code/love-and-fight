@@ -52,17 +52,17 @@ const knees={
   coin:'..ggg.../.gwglgb./.glgtgb./..gggbb./.bbbgb../..bbs...',
 }
 
-function legStyle(item,near){
+export function legStyle(item,near){
   const id=item.id.replace('legs_guild_','')
   const [pattern,...dyes]=cuts[id].split(' ')
   const [shadow,body,trim]=item.dyes?item.dyes.split(' '):dyes
   const light=mix(body,trim,.65)
   const r=ramp([shadow,body,light,trim].join(' '))
   const c=thread(r)
-  if(!near)for(const key of Object.keys(c))c[key]=mix(c[key],ink,.37)
+  if(!near)for(const key of Object.keys(c))c[key]=mix(c[key],ink,.48)
   return {pattern,c}
 }
-function patch(p,item,part,x,y,near) {
+export function patch(p,item,part,x,y,near) {
   const {pattern,c}=legStyle(item,near)
   const {stamp,box,line,dot}=p
   const heavy=item.cut==='heavy'
@@ -83,8 +83,8 @@ function patch(p,item,part,x,y,near) {
       line(c.s,x-1,y+1,x+2,y-1)
       dot(c.g,x+1,y)
     }else if(heavy){
-      box(c.s,x-3,y-2,7,3)
-      line(c.l,x-3,y-2,x,y-1,x+3,y-2)
+      box(c.s,x-2,y-2,5,3)
+      line(c.l,x-2,y-2,x,y-1,x+2,y-2)
       line(c.g,x-2,y-1,x+1,y)
       if(pattern==='guard'||pattern==='chevron')line(c.g,x-4,y-4,x-3,y-1)
     }else{
@@ -111,16 +111,22 @@ export function stride(page,item,row){
 }
 export function leg(p,item,stance) {
   for(const [near,joints] of stance.entries()){
-    const [[hx,hy],[kx,ky],[x,y],[tx,ty]]=joints.map(([u,v])=>[u*2,v*2])
+    const [[hx,hy],[kneex,ky],[footx,y],[endx,ty]]=joints.map(([u,v])=>[u*2,v*2])
+    // Separate the two boots in the neutral stance; other poses use their authored contacts.
+    const standing=hy===32 && ky===38 && y===44 && ty===46 && (near?footx===22:footx===14)
+    const spread=standing?(near?1:-1):0
+    const kx=kneex+spread,x=footx+spread,tx=endx+spread
     const {c}=legStyle(item,near)
-    const w=item.cut==='heavy'?3:2
+    const w=2
     // A cuff can face back when the feet cross. Paint it on the actual foot.
-    for(let i=-w;i<=w;i++){
-      const col=i===-1?c.l:i>=w-1?c.s:c.b
-      p.line(col,hx+i,hy,kx+i,ky,x+i,y)
+    for(let i=-w;i<=(item.cut==='heavy'?w:w-1);i++){
+      const col=i===1?c.l:i<0?c.s:c.b
+      p.line(i===1?c.b:c.s,hx+i,hy,kx+i,ky)
+      p.line(col,kx+i,ky,x+i,y)
     }
     for(let j=-2;j<2;j++)p.line(j===1?c.s:c.b,x-1,y+j,tx,ty+j)
     p.line(ink,x-2,y+2,tx+1,ty+1)
+    p.line(c.t,kx-2,ky+2,kx+1,ky+2)
     patch(p,item,1,x,y,near)
     patch(p,item,2,tx,ty,near)
     patch(p,item,0,kx,ky,near)

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "横版地下矿井。16 像素地块，640×360 逻辑视口，1920×1080 实机检查。井口以下保持闭合岩顶。浅层苔岩与地下水、中层紫色菌林、深层黑曜岩与地热熔流。角色和可挖掘层独立照明。",
+  "assets": [
+    {
+      "id": "living_caverns",
+      "path": "assets/sprites/backgrounds/living_caverns.png",
+      "role": "三层矿井的远景，逐层过渡，水流、高温熔流、孢子和灰烬由 mine_depth.gdshader 绘制",
+      "status": "integrated",
+      "technical": {
+        "dimensions": "1024x1536", "frames": 3, "frame_layout": "1 column, 1024x512 each",
+        "anchor": "center", "alpha": false, "filtering": "nearest", "mipmaps": false, "collision": "none",
+        "sha256": "2da1269ec2d175be197a1745c90a54b1ca5192c2682976a1acde3062c6fa2673"
+      },
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "OpenAI image_gen",
+        "created_at": "2026-12-16",
+        "license": "Original generated output for this project, no third-party assets supplied.",
+        "prompt_or_source_record": "exec-331742a6-57ab-432f-8823-446817d91f96.png · Stacked pixel panoramas of an enclosed karst aquifer, a phosphorescent mushroom grotto and a volcanic basalt chasm.",
+        "normalization": "Unmodified RGB PNG, Godot lossless import."
+      },
+      "verification": {
+        "native_scale_reviewed": true, "in_engine_reviewed": true, "technical_checks_passed": true
+      }
+    }
+  ]
+}

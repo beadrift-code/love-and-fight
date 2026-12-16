@@ -76,6 +76,9 @@ func steer(dx: float) -> void:
 
 func walk(x: float) -> void:
 	for i in 1200:
+		# A window focus change can release W while steering keeps A/D down.
+		# Reassert only an existing climb command, like the horizontal keys.
+		if held.get(KEY_W,false): key(KEY_W,true)
 		var dx := x - p.position.x
 		if absf(dx)<3.5 and absf(p.velocity.x)<55: break
 		if i%70==60 and p.is_on_floor() and absf(p.velocity.x)<1.0: key(KEY_SPACE,true)
@@ -172,8 +175,15 @@ func receipt(hall) -> void:
 
 func first_deals() -> void:
 	if FirstDay.stage()=="auction":
-		await walk(18*16)
-		await walk(29*16)
+		# Follow the real guided switchbacks. Walking without up now stays on the street.
+		for stair: Vector3i in [home.STREET.STAIRS[0],home.STREET.STAIRS[1]]:
+			var top_y := (home.GROUND_Y-stair.y*home.STREET.STOREY)*16
+			if p.position.y<=top_y+5: continue
+			await walk((stair.x+stair.z*9)*16)
+			key(KEY_W,true)
+			await walk((stair.x-stair.z)*16)
+			key(KEY_W,false)
+			if absf(p.position.y-top_y)>5: await fail("auction stair "+str(stair.y))
 		await street(24,"auction")
 		var hall = home.auction_modal
 		await press(hall._main)
@@ -196,7 +206,6 @@ func first_deals() -> void:
 		await street(18,"gatehouse")
 		key(KEY_S,false)
 		var shop = home.gatehouse_modal
-		await press(shop._main)
 		await frames(170)
 		shop._toggle_observation()
 		shop._card.examine(shop._card._site(0))
@@ -340,7 +349,10 @@ func rope(y: float) -> void:
 		if absf(dy)<3: break
 		key(KEY_W,dy<0)
 		key(KEY_S,dy>0)
-		key(KEY_SPACE,dy>0 and p.is_on_floor() and i%10==0)
+		# Hold the drop chord across a render frame at 30 FPS. A one-tick
+		# tap can be queued and released in the same input flush.
+		if i%10==0: key(KEY_SPACE,dy>0 and p.is_on_floor())
+		elif i%10==3: key(KEY_SPACE,false)
 		await frames(1)
 	key(KEY_S,false)
 	key(KEY_W,false)
@@ -670,7 +682,8 @@ func forge(owner := "smith") -> void:
 	await street(38,"facility")
 	key(KEY_S,false)
 	var w=home.workbench_modal
-	await press(w._tab_btns[0])
+	if w.current_tab in w.ESTATE_PAGES: await press(w._switch_desk)
+	if w.current_tab!=0: await press(w._tab_btns[0])
 	for turn in 2:
 		if J.ready(owner) or GameState.count_all_owned("ore_iron")==0: break
 		var target: Button

@@ -27,7 +27,18 @@ static func summary(parent: Control) -> void:
 		var h := Desk.SKYLINE.get_height()
 		var crop := Rect2(0,maxf(0,h*.62-rect.size.y*.5),w,minf(h,w*rect.size.y/maxf(1.0,rect.size.x)))
 		crop.position.y=minf(crop.position.y,h-crop.size.y)
-		row.draw_texture_rect_region(Desk.SKYLINE,rect,crop,Color(.6,.58,.72,.55)))
+		row.draw_texture_rect_region(Desk.SKYLINE,rect,crop,Color(.6,.58,.72,.55))
+		# The skyline doubles as a permanent record of estate investment.
+		var levels: Dictionary=GameState.business.get("facilities",{})
+		for i in 5:
+			var place: String=["gate","cellar","clock","winch","workshop"][i]
+			var src: Rect2=Desk.FRONT[place]
+			var extent := (src.size * minf(32.0/src.size.x,39.0/src.size.y)).round()
+			var at := Vector2(floorf(row.size.x*.58+(i-2)*33-extent.x*.5),rect.end.y-extent.y)
+			var level:=int(levels.get(place,0))
+			var shade:=Color("#48465a") if level==0 else (Color("#b8adb1") if level==1 else Color.WHITE)
+			row.draw_texture_rect_region(Desk.GATE if place=="gate" else Desk.BUILDINGS,Rect2(at,extent),src,shade)
+			if level==2: row.draw_rect(Rect2(at.x+extent.x*.5,rect.end.y-5,2,3),Desk.BRASS))
 	InventorySkin.picture(row,InventorySkin.item_preview("find_wax_matrix_book"),Vector2(48,44))
 	Desk.label(row,"庄园账本",Desk.BRASS).size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	Desk.label(row,"第 %d 天"%GameState.day,Desk.CREAM)
@@ -42,6 +53,8 @@ static func summary(parent: Control) -> void:
 		_amount(amounts,term,due,Desk.BRASS,HORIZONTAL_ALIGNMENT_CENTER).name="TaxBill"
 		var value := _amount(amounts,"现金缺口" if gap>0 else "缴后可用",gap if gap>0 else GameState.gold-due,Desk.RED if gap>0 else Chrome.MINT,HORIZONTAL_ALIGNMENT_RIGHT)
 		value.name="TaxBalance"
+		InventorySkin.menu_caption(value,14)
+		value.accessibility_name = Loc.t("现金缺口" if gap>0 else "缴后可用")+" "+value.text
 		var meter := Gear.meter(values,tint,6)
 		meter.name="TaxFunding"
 		meter.max_value=maxi(1,due)
@@ -58,6 +71,9 @@ static func summary(parent: Control) -> void:
 		if EstateBusiness.tax_due_today(): status="今日缴税"
 		if arrears>0: status="须补欠税"
 		if gap==0: status="税款已备足"
+		if arrears>0 and GameState.business.get("foreclosure_armed",false):
+			var left := int(GameState.business.get("deadline",0)) - GameState.day
+			status = Loc.t("今日补缴 · 明日查封") if left<=0 else Loc.t("补缴还剩 %d 天")%left
 		var hint := Desk.label(net,status,Chrome.MINT if gap==0 else Desk.BRASS)
 		if EstateBusiness.next_tax_day()>=120 and arrears==0:
 			hint.mouse_filter=Control.MOUSE_FILTER_PASS

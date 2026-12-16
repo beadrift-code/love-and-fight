@@ -105,8 +105,8 @@ func _ready() -> void:
 		popup.add_theme_constant_override("v_separation",5)
 		popup.max_size=Vector2i(310,260)
 	stock.icon=Chrome.icon("chair")
-	undo_button.tooltip_text="撤销  Z"
-	redo_button.tooltip_text="重做  Y"
+	undo_button.tooltip_text="撤销  Ctrl+Z"
+	redo_button.tooltip_text="重做  Ctrl+Y"
 	exit.icon=Chrome.icon("back")
 	exit.offset_left = -72
 	exit.offset_right = -8
@@ -139,6 +139,7 @@ func open() -> void:
 		AudioManager.play_bgm("bgm_manor", -8.5, 1.25)
 		AudioManager.play_ambience("amb_manor", -25.5)
 	Layout.ensure_fixtures()
+	_error_time = 0.0
 	history.clear()
 	future.clear()
 	cancel()
@@ -292,10 +293,16 @@ func refresh_ui() -> void:
 	var menu := stock.get_popup()
 	menu.clear()
 	warehouse_ids.clear()
-	for id: String in GameState.furniture_bag:
+	var fresh: Array=GameState.business.get("salon",{}).get("unplaced",[])
+	var ids:=GameState.furniture_bag.keys()
+	for id in fresh:
+		if ids.has(id):
+			ids.erase(id)
+			ids.push_front(id)
+	for id: String in ids:
 		var count := int(GameState.furniture_bag[id])
 		if count <= 0: continue
-		menu.add_icon_item(InventorySkin.furniture_preview(id),"%s ×%d"%[ItemDB.get_furniture(id).get("name",id),count],warehouse_ids.size())
+		menu.add_icon_item(InventorySkin.furniture_preview(id),("◆ " if id in fresh else "")+"%s ×%d"%[ItemDB.get_furniture(id).get("name",id),count],warehouse_ids.size())
 		menu.set_item_icon_max_width(warehouse_ids.size(),18)
 		warehouse_ids.append(id)
 	for p: Dictionary in GameState.manor_decor:
@@ -407,7 +414,13 @@ func commit(point: Vector2) -> bool:
 		selection.merge(stage.ghost,true)
 	var piece_id := str(selection.furn_id)
 	var soft_piece := Layout.floor_cover(piece_id) or Layout.tabletop(piece_id)
-	if not record(before): return false
+	var fresh: Array=GameState.business.get("salon",{}).get("unplaced",[])
+	var idx:=fresh.find(piece_id) if from_stock else -1
+	if idx>=0: fresh.remove_at(idx)
+	if not record(before):
+		if idx>=0: fresh.insert(idx,piece_id)
+		refresh_ui()
+		return false
 	AudioManager.play_sfx("sfx_pack" if soft_piece else "sfx_place_wood", -9, 0.06)
 	furniture_placed.emit()
 	return true
@@ -478,16 +491,20 @@ func _pointer(event: InputEvent) -> void:
 		root.accept_event()
 
 func nearby_station() -> String:
+	return Layout.STATIONS.get(_nearest_fixture().get("furn_id",""),"")
+
+
+func _nearest_fixture() -> Dictionary:
 	var nearest := 1.1
-	var kind := ""
+	var fixture := {}
 	for p in Layout.pieces(stage.room):
 		if not Layout.STATIONS.has(p.furn_id): continue
 		var area := Layout.bounds(p)
 		var distance := stage.actor.distance_to(stage.actor.clamp(area.position,area.end))
 		if distance < nearest:
 			nearest = distance
-			kind = Layout.STATIONS[p.furn_id]
-	return kind
+			fixture = p
+	return fixture
 
 func nearby_seat() -> Dictionary:
 	for p in Layout.pieces(stage.room):
@@ -545,7 +562,9 @@ func _pad_button(button: int) -> bool:
 		else: commit(_pointer_point(_pointer_pos))
 	elif button == JOY_BUTTON_X:
 		if not selection.is_empty(): stage.ghost.turn = posmod(int(stage.ghost.get("turn",0))+1,4)
-		elif not stock.disabled: stock.show_popup()
+		elif not stock.disabled:
+			stock.show_popup()
+			if stock.get_popup().item_count>0: stock.get_popup().set_focused_item(0)
 	elif button == JOY_BUTTON_BACK and wallpapers.visible: wallpapers.show_popup()
 	elif button == JOY_BUTTON_RIGHT_STICK and not store_button.disabled: store_selection()
 	elif button == JOY_BUTTON_LEFT_SHOULDER: undo()
@@ -571,7 +590,7 @@ func _input(event: InputEvent) -> void:
 		_using_pad = true
 		_pointer_pos = Stage.project(Vector2(5,5))
 		refresh_ui()
-	elif _using_pad and (event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length_squared()>1)):
+	elif _using_pad and UiFeedback.pointer_intent(event):
 		_using_pad = false
 		refresh_ui()
 	if event is InputEventJoypadButton and event.pressed and _pad_button(event.button_index):
@@ -584,16 +603,22 @@ func _input(event: InputEvent) -> void:
 			KEY_R:
 				if not selection.is_empty(): stage.ghost.turn = posmod(int(stage.ghost.get("turn",0))+1,4)
 			KEY_Z:
-				if stage.edit: undo()
+				if stage.edit and (event.ctrl_pressed or event.meta_pressed): undo()
 			KEY_Y:
-				if stage.edit: redo()
+				if stage.edit and (event.ctrl_pressed or event.meta_pressed): redo()
 			KEY_E:
 				if not stage.edit: _interact()
 			_: return
 		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
-	if not visible or (suspended.is_valid() and suspended.call()): return
+	if not visible: return
+	if suspended.is_valid() and suspended.call():
+		_cursor.hide()
+		return
+	if _using_pad and UiFeedback.active_pad < 0:
+		_using_pad = false
+		refresh_ui()
 	if stock.get_popup().visible or wallpapers.get_popup().visible: return
 	var motion := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	if _using_pad and stage.edit:
@@ -610,15 +635,22 @@ func _process(delta: float) -> void:
 		hint.get_parent().show()
 		hint.text = "未能保存 · 已撤销更改"
 		return
+	stage.highlight = {}
+	var fixture := {} if stage.edit else _nearest_fixture()
+	var seat := nearby_seat() if fixture.is_empty() and not stage.edit else {}
 	if _cursor.visible:
 		hint.text = "右摇杆移动　A 拿起　X 家具箱　Y 完成" if selection.is_empty() else "A 放下　X 转向　B 取消"
 	elif stage.edit:
 		hint.text = "拖动家具　 B 完成　 Esc 退出布置" if selection.is_empty() else "点击放下　 R 转向　 右键取消"
 	elif not stage.seated.is_empty(): hint.text = "E　起身"
-	elif stage.near_door()>=0: hint.text = "通往　"+str(TITLES[stage.near_door()])
 	elif not stage.resident.is_empty() and Stage.project(stage.actor).distance_to(stage.guest_feet())<48: hint.text = "E　与%s交谈"%ItemDB.get_girl(stage.resident).get("name","住民")
-	elif not nearby_station().is_empty(): hint.text = "E　"+str(STATION_LABELS[nearby_station()])
-	elif not nearby_seat().is_empty(): hint.text = "E　坐下"
+	elif not fixture.is_empty():
+		stage.highlight = fixture
+		hint.text = "E　"+str(STATION_LABELS[Layout.STATIONS[stage.highlight.furn_id]])
+	elif not seat.is_empty():
+		stage.highlight = seat
+		hint.text = "E　坐下"
+	elif stage.near_door()>=0: hint.text = "通往　"+str(TITLES[stage.near_door()])
 	elif stage.room==0 and stage.door_near(): hint.text = "E　返回街道"
 	else: hint.text = ""
 	if _using_pad and not stage.edit:

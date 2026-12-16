@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《鸦巢》全量五维深度审计报告 v2</title>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #121017;
+      --card: #1b1824;
+      --content: #242031;
+      --border: #362f49;
+      --fg: #f0ecf7;
+      --muted: #a69db8;
+      --primary: #d4a359;
+      --primary-fg: #14111a;
+      --link: #e6bd79;
+      --success: #5cc98f;
+      --warning: #e5a94c;
+      --error: #e6646e;
+      --chart-1: #6ea8fe;
+      --chart-2: #a98eda;
+      --code: #f1d39b;
+    }
+    [data-theme="light"] {
+      --bg: #f6f4ef;
+      --card: #ffffff;
+      --content: #f1ede5;
+      --border: #dcd4c6;
+      --fg: #1f1b24;
+      --muted: #625a6e;
+      --primary: #8a5a18;
+      --primary-fg: #ffffff;
+      --link: #7c4d10;
+      --success: #1b7f4b;
+      --warning: #b36b00;
+      --error: #c22b38;
+      --chart-1: #2563eb;
+      --chart-2: #7c3aed;
+      --code: #7c3f00;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 20px 18px 48px; display: flex; flex-direction: column; gap: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+    .header-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
+    .header-left { flex: 1 1 520px; min-width: 0; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: center; }
+    .badge { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); font-weight: 600; }
+    .sev-p0 { color: var(--error); border-color: var(--error); background: rgba(230, 100, 110, 0.12); }
+    .sev-p1 { color: var(--warning); border-color: var(--warning); background: rgba(229, 169, 76, 0.12); }
+    .sev-p2 { color: var(--primary); border-color: var(--primary); background: rgba(212, 163, 89, 0.12); }
+    .badge-ok { color: var(--success); border-color: var(--success); background: rgba(92, 201, 143, 0.12); }
+    h1 { margin: 0 0 6px; font-size: 22px; line-height: 1.3; }
+    h2 { margin: 0; font-size: 16px; }
+    h3 { margin: 0; font-size: 14px; }
+    .muted { color: var(--muted); }
+    .small { font-size: 12px; }
+    .kpis { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+    .kpi { background: var(--content); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; text-align: center; min-width: 82px; }
+    .kpi-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .kpi-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .code-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: var(--code);
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 6px;
+      display: inline-block;
+      word-break: break-all;
+    }
+    .tabs {
+      margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .tab-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      font-size: 13px; font-weight: 500; padding: 7px 13px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--content); color: var(--fg);
+      cursor: pointer; transition: 0.15s ease;
+    }
+    .btn:hover { border-color: var(--primary); }
+    .btn[data-active="true"] { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+    .pill { font-size: 12px; padding: 5px 10px; border-radius: 7px; }
+    .hidden { display: none !important; }
+    .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .dim-card { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+    .dim-head { display: flex; justify-content: space-between; align-items: center; }
+    .grade { font-size: 15px; font-weight: 700; padding: 2px 9px; border-radius: 6px; border: 1px solid; }
+    .dim-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; }
+    .link-btn { background: none; border: none; color: var(--link); cursor: pointer; font-size: 12px; padding: 0; text-decoration: underline; }
+    .box { background: var(--content); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; }
+    .stack { display: flex; flex-direction: column; gap: 10px; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .bar-bg { width: 100%; height: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; transition: width 0.3s ease; }
+    input[type="search"] {
+      background: var(--content); border: 1px solid var(--border); color: var(--fg);
+      border-radius: 8px; padding: 7px 12px; font-size: 12px; width: 320px; max-width: 100%;
+    }
+    input[type="search"]:focus { outline: none; border-color: var(--primary); }
+    details.issue { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    details.issue.checked { opacity: 0.62; }
+    details.issue summary {
+      list-style: none; padding: 13px 15px; cursor: pointer;
+      display: flex; align-items: flex-start; gap: 12px;
+    }
+    details.issue summary::-webkit-details-marker { display: none; }
+    details.issue summary:hover { background: var(--content); }
+    .issue-body { padding: 12px 16px 14px; border-top: 1px solid var(--border); background: var(--content); font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+    .issue-title { font-weight: 600; font-size: 14px; margin: 4px 0; }
+    .checked .issue-title { text-decoration: line-through; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    tr:hover td { background: var(--content); }
+    .bar-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .bar-row .lbl { width: 66px; color: var(--muted); flex-shrink: 0; }
+    .bar-row .val { width: 46px; text-align: right; font-family: ui-monospace, monospace; flex-shrink: 0; }
+    .bar-row .track { flex: 1; height: 9px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+    @media (max-width: 640px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      input[type="search"] { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="card">
+      <div class="header-top">
+        <div class="header-left">
+          <div class="badges">
+            <span class="badge sev-p0">全量只读审计 v2（离线浏览器版）</span>
+            <span class="badge">Godot 4.7.2</span>
+            <span class="badge">2026-12-15</span>
+          </div>
+          <h1>《鸦巢》（love_and_fight）全量五维深度审计报告</h1>
+          <div class="muted small">
+            维度：<strong>可玩性 · 连续性 · 数值逻辑 · UI 合理性 · 操作合理性</strong>｜基准 <span class="code-chip">fe372b8</span> + 今日 24 个未提交文件｜172 个脚本、20 套 Headless 实测、蒙特卡洛精确验算。
+          </div>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><div class="kpi-val" style="color:var(--error)">24</div><div class="kpi-lbl">P0 硬伤</div></div>
+          <div class="kpi"><div class="kpi-val" style="color:var(--warning)">22</div><div class="kpi-lbl">P1 重要</div></div>
+          <div class="kpi"><div class="kpi-val" style="color:var(--primary)">14</div><div class="kpi-lbl">P2 抛光</div></div>
+          <div class="kpi"><div class="kpi-val"><span style="color:var(--success)">19</span>/<span style="color:var(--error)">1</span></div><div class="kpi-lbl">测试 过/败</div></div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab-group" id="mainTabs">
+          <button class="btn" data-tab="overview" data-active="true">总览与五维评分</button>
+          <button class="btn" data-tab="issues">问题清单（60 项可筛选）</button>
+          <button class="btn" data-tab="charts">数值与层级可视化</button>
+          <button class="btn" data-tab="uncommitted">今日 24 文件复核</button>
+          <button class="btn" data-tab="tests">20 套实测矩阵</button>
+          <button class="btn" data-tab="roadmap">三批修复路线</button>
+        </div>
+        <button class="btn pill" id="themeToggle" title="切换浅色/深色主题">☀ 浅色 / 🌙 深色</button>
+      </div>
+    </header>
+
+    <!-- OVERVIEW -->
+    <section id="tab-overview" class="stack">
+      <div class="grid-5">
+        <div class="card dim-card">
+          <div class="dim-head"><strong>可玩性</strong><span class="grade badge-ok">B+</span></div>
+          <div class="small muted">搜打撤、庄园经营、拍场、当铺、沉钟旧城、露台沙龙体量丰满；但中后期入口隐蔽、阿拉克涅被推到第 41 天、今日改动引入 1 处摆件回归。</div>
+          <div class="dim-foot"><span style="color:var(--error)">P0: 2</span><span style="color:var(--warning)">P1: 4</span><button class="link-btn" onclick="jumpToDimension('可玩性')">查看详情 →</button></div>
+        </div>
+        <div class="card dim-card">
+          <div class="dim-head"><strong>连续性</strong><span class="grade sev-p1">B-</span></div>
+          <div class="small muted">存档校验严谨，但新档季税催缴与查封警告全成死代码；结局被庄园室内截胡；换包/读档后 HudBar 信号脱钩；结算快捷按钮跳过剧情钩子。</div>
+          <div class="dim-foot"><span style="color:var(--error)">P0: 4</span><span style="color:var(--warning)">P1: 3</span><button class="link-btn" onclick="jumpToDimension('连续性')">查看详情 →</button></div>
+        </div>
+        <div class="card dim-card">
+          <div class="dim-head"><strong>数值逻辑</strong><span class="grade sev-p1">C+</span></div>
+          <div class="small muted">拍场 +10% 零风险白嫖、当铺还价 0% 走单、半数护甲修比买贵、第 4 季 78% 边际税崖、重铸洗价套利；T6 重甲 AC 钳死、穿甲弹 +0 AP、短弓崩盘。</div>
+          <div class="dim-foot"><span style="color:var(--error)">P0: 6</span><span style="color:var(--warning)">P1: 5</span><button class="link-btn" onclick="jumpToDimension('数值逻辑')">查看详情 →</button></div>
+        </div>
+        <div class="card dim-card">
+          <div class="dim-head"><strong>UI 合理性</strong><span class="grade sev-p1">C+</span></div>
+          <div class="small muted">画面与文案质感好，但全屏后处理压在 HUD/Boss 血条之上、矿井左上角三块重叠、工作台 6 标签塞满无关系统且英文溢出、武器插槽对鼠标隐形。</div>
+          <div class="dim-foot"><span style="color:var(--error)">P0: 5</span><span style="color:var(--warning)">P1: 5</span><button class="link-btn" onclick="jumpToDimension('UI 合理性')">查看详情 →</button></div>
+        </div>
+        <div class="card dim-card">
+          <div class="dim-head"><strong>操作合理性</strong><span class="grade sev-p0">C</span></div>
+          <div class="small muted">无 [input] 统一映射；6 号键药水 60 瓶/秒瞬喝；翻滚污染钩爪状态；手柄十字键上被吞；背包/插槽/收纳盒/摸箱存在多处手柄死路与丢弃无保护。</div>
+          <div class="dim-foot"><span style="color:var(--error)">P0: 8</span><span style="color:var(--warning)">P1: 5</span><button class="link-btn" onclick="jumpToDimension('操作合理性')">查看详情 →</button></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card stack">
+          <div class="row-between"><h2>最紧迫的 6 个“立即可复现”止血点</h2><span class="badge sev-p0">优先止血</span></div>
+          <div class="box"><strong>1. 今日改动导致 <span class="code-chip">salon_flow.tscn</span> 实测失败</strong><div class="small muted">扩大南门禁摆区后，<span class="code-chip">furn_glacier_tree</span>（1.85×1.85）在 (7, 8.5) 碰撞拒放（<span class="code-chip">manor_layout.gd:136-139</span>）。</div></div>
+          <div class="box"><strong>2. 新档所有季税催缴 / 宽限末日预警成死代码</strong><div class="small muted"><span class="code-chip">FirstDay.stage() == "done"</span> 导致 <span class="code-chip">homestead_scene.gd:549-552</span> 提前 return，跳过第 567–576 行全部查封前预警。</div></div>
+          <div class="box"><strong>3. 快捷栏 6 号键药水 60 瓶/秒瞬喝 + 翻滚污染钩爪</strong><div class="small muted"><span class="code-chip">player_side.gd:2311-2329</span> 无 CD 且绕过 <span class="code-chip">med_timer</span>；翻滚未调用 <span class="code-chip">release_grapple(false)</span>。</div></div>
+          <div class="box"><strong>4. 全屏后处理（Layer 18）压住主 HUD（15）与 Boss 血条（11）</strong><div class="small muted"><span class="code-chip">atmosphere_engine.gd:167-177</span> 压住血条；<span class="code-chip">ManorInterior</span>（29）盖住 <span class="code-chip">StoryBanner</span>（28）并截胡结局按键。</div></div>
+          <div class="box"><strong>5. 经济端四大套利/陷阱破坏中后期循环</strong><div class="small muted">拍场 +10% 0 风险白嫖、当铺还价 0% 走单、49/102 件护甲修比买新贵、第 4 季 78% 边际税崖。</div></div>
+          <div class="box"><strong>6. 访客轮换把阿拉克涅推到第 41 天 & 沉钟旧城零引导</strong><div class="small muted"><span class="code-chip">game_state.gd:2856-2862</span> 缩容取模连续跳过 0 号位三次；沉钟旧城、露台、沙龙全无前置引导。</div></div>
+        </div>
+
+        <div class="card stack">
+          <h2>核心优势与进度追踪</h2>
+          <div class="box small"><strong style="color:var(--success)">✓ 自动化测试体系极其完善</strong><div class="muted">67 个测试场景覆盖武器（2800 试射）、防具（1104 项）、生态（1091 项）、税制（1113 项）、装备 UI（2392 项），今天能秒抓 <span class="code-chip">salon_flow</span> 回归正是底座价值。</div></div>
+          <div class="box small"><strong style="color:var(--success)">✓ 玩法纵深远超同类像素搜打撤</strong><div class="muted">地底 3 层＋沉钟旧城＋竞争者＋4 Boss＋庄园室内装修＋拍场暗托＋当铺鉴伪＋露台晚宴＋四语 6,193 条本地化对齐，差异化卖点已成型。</div></div>
+          <div class="box small"><strong style="color:var(--success)">✓ 今日视觉与氛围改动方向正确</strong><div class="muted"><span class="code-chip">mine_distance.gdshader</span> 程序岩纹、<span class="code-chip">mine_light.gdshader</span> 迷雾边界钳位、薇薇安 2x 精绘精灵、暂停重置准星均属扎实加分项。</div></div>
+          <div class="box small">
+            <div class="row-between" style="margin-bottom:6px;">
+              <strong>本地勾选进度（刷新保留）</strong>
+              <span id="progressText" style="font-family:monospace;font-weight:700;">0 / 60</span>
+            </div>
+            <div class="bar-bg"><div id="progressBar" class="bar-fill" style="width:0%;background:var(--success)"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ISSUES -->
+    <section id="tab-issues" class="hidden stack">
+      <div class="card stack">
+        <div class="row-between">
+          <div class="tab-group" id="sevFilters">
+            <button class="btn pill" data-sev="ALL" data-active="true">全部级别</button>
+            <button class="btn pill" data-sev="P0">P0 硬伤</button>
+            <button class="btn pill" data-sev="P1">P1 重要</button>
+            <button class="btn pill" data-sev="P2">P2 抛光</button>
+          </div>
+          <input id="searchInput" type="search" placeholder="搜索关键词、脚本名或系统（如 auction / 手柄 / 季税）..." />
+        </div>
+        <div class="row-between" style="padding-top:10px;border-top:1px solid var(--border);">
+          <div class="tab-group" id="dimFilters">
+            <button class="btn pill" data-dim="ALL" data-active="true">全部维度</button>
+            <button class="btn pill" data-dim="可玩性">可玩性</button>
+            <button class="btn pill" data-dim="连续性">连续性</button>
+            <button class="btn pill" data-dim="数值逻辑">数值逻辑</button>
+            <button class="btn pill" data-dim="UI 合理性">UI 合理性</button>
+            <button class="btn pill" data-dim="操作合理性">操作合理性</button>
+            <button class="btn pill" data-dim="今日改动">今日未提交改动</button>
+          </div>
+          <span id="issueCountLabel" class="small muted">显示 60 项</span>
+        </div>
+      </div>
+      <div id="issuesList" class="stack"></div>
+    </section>
+
+    <!-- CHARTS -->
+    <section id="tab-charts" class="hidden stack">
+      <div class="grid-2">
+        <div class="card stack">
+          <div>
+            <h3>1. 第 4 季起边际税率断崖（65%→78% 后骤降 28%）</h3>
+            <div class="small muted"><span class="code-chip">estate_business.gd:186-200</span>：4k–17.6k 叠加 +50% 陡坡，17.6k 利润交税 12,178c（综合税 69.2%）。</div>
+          </div>
+          <div style="overflow-x:auto;">
+            <svg viewBox="0 0 520 220" style="width:100%;min-width:400px;height:auto;">
+              <line x1="50" y1="20" x2="50" y2="180" stroke="var(--border)" stroke-width="1"/>
+              <line x1="50" y1="180" x2="495" y2="180" stroke="var(--border)" stroke-width="1"/>
+              <line x1="50" y1="140" x2="495" y2="140" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+              <line x1="50" y1="100" x2="495" y2="100" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+              <line x1="50" y1="60" x2="495" y2="60" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+              <line x1="50" y1="20" x2="495" y2="20" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/>
+              <text x="42" y="184" text-anchor="end" font-size="12" fill="var(--muted)">0%</text>
+              <text x="42" y="144" text-anchor="end" font-size="12" fill="var(--muted)">20%</text>
+              <text x="42" y="104" text-anchor="end" font-size="12" fill="var(--muted)">40%</text>
+              <text x="42" y="64" text-anchor="end" font-size="12" fill="var(--muted)">60%</text>
+              <text x="42" y="24" text-anchor="end" font-size="12" fill="var(--muted)">80%</text>
+              <text x="50" y="198" text-anchor="middle" font-size="12" fill="var(--muted)">0</text>
+              <text x="125" y="198" text-anchor="middle" font-size="12" fill="var(--muted)">4k</text>
+              <text x="235" y="198" text-anchor="middle" font-size="12" fill="var(--muted)">10k</text>
+              <text x="340" y="198" text-anchor="middle" font-size="12" fill="var(--muted)">15k</text>
+              <text x="395" y="198" text-anchor="middle" font-size="12" fill="var(--muted)">17.6k</text>
+              <text x="485" y="198" text-anchor="middle" font-size="12" fill="var(--muted)">25k</text>
+              <polyline fill="none" stroke="var(--chart-1)" stroke-width="2.5" points="50,150 150,150 150,136 340,136 340,124 490,124" />
+              <polygon fill="var(--error)" opacity="0.14" points="125,180 125,50 150,50 150,36 340,36 340,24 395,24 395,180" />
+              <polyline fill="none" stroke="var(--error)" stroke-width="3" points="50,150 125,150 125,50 150,50 150,36 340,36 340,24 395,24 395,124 490,124" />
+              <text x="245" y="30" text-anchor="middle" font-size="12" font-weight="bold" fill="var(--error)">S4+ 边际税 72% → 78%</text>
+              <text x="442" y="116" text-anchor="middle" font-size="12" fill="var(--chart-1)">28% 回落</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div>
+            <h3>2. 拍场暗托蒙特卡洛（20,000 次，底价 500c）</h3>
+            <div class="small muted">+10% 暗托零流拍风险，白送 +48.4c 纯 EV。</div>
+          </div>
+          <div class="stack">
+            <div><div class="row-between small"><span>不暗托（对照组）</span><span>+57.3c · 流拍 0.1%</span></div><div class="bar-bg"><div class="bar-fill" style="width:37%;background:var(--muted)"></div></div></div>
+            <div><div class="row-between small"><strong style="color:var(--error)">无脑点一次 +10%（零风险白嫖）</strong><strong style="color:var(--error)">+105.6c · 失败 0.0%</strong></div><div class="bar-bg"><div class="bar-fill" style="width:69%;background:var(--error)"></div></div></div>
+            <div><div class="row-between small"><span>盲点一次 +25%</span><span>+108.0c · 失败 32.1%</span></div><div class="bar-bg"><div class="bar-fill" style="width:71%;background:var(--warning)"></div></div></div>
+            <div><div class="row-between small"><span>先 +10%，见“多席争抢”再 +25%</span><span>+137.7c · 失败 3.5%</span></div><div class="bar-bg"><div class="bar-fill" style="width:90%;background:var(--chart-2)"></div></div></div>
+            <div><div class="row-between small"><strong style="color:var(--success)">只要“多席争抢”就狂点 +25%</strong><strong style="color:var(--success)">+152.7c · 失败 7.9%</strong></div><div class="bar-bg"><div class="bar-fill" style="width:100%;background:var(--success)"></div></div></div>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div>
+            <h3>3. 护甲“修满” vs “0 耐久卖废买新”（49/102 件倒挂）</h3>
+            <div class="small muted">巴林回购不看耐久度，高阶重甲修满比直接买新贵出 179c～643c。</div>
+          </div>
+          <div class="box stack">
+            <div class="row-between small"><strong>T4 审判官板甲 (510c)</strong><strong style="color:var(--error)">修比换贵 +179c</strong></div>
+            <div class="bar-row"><span class="lbl">修满</span><div class="track"><div class="bar-fill" style="width:84.5%;background:var(--error)"></div></div><span class="val">431c</span></div>
+            <div class="bar-row"><span class="lbl">卖废买新</span><div class="track"><div class="bar-fill" style="width:49.4%;background:var(--success)"></div></div><span class="val">252c</span></div>
+          </div>
+          <div class="box stack">
+            <div class="row-between small"><strong>T5 黑曜石板甲 (840c)</strong><strong style="color:var(--error)">修比换贵 +236c</strong></div>
+            <div class="bar-row"><span class="lbl">修满</span><div class="track"><div class="bar-fill" style="width:77.5%;background:var(--error)"></div></div><span class="val">651c</span></div>
+            <div class="bar-row"><span class="lbl">卖废买新</span><div class="track"><div class="bar-fill" style="width:49.4%;background:var(--success)"></div></div><span class="val">415c</span></div>
+          </div>
+          <div class="box stack">
+            <div class="row-between small"><strong>T6 猩红圣盾甲 (1280c)</strong><strong style="color:var(--error)">+334c / 带卡 +643c</strong></div>
+            <div class="bar-row"><span class="lbl">修满</span><div class="track"><div class="bar-fill" style="width:75.5%;background:var(--error)"></div></div><span class="val">966c</span></div>
+            <div class="bar-row"><span class="lbl">卖废买新</span><div class="track"><div class="bar-fill" style="width:49.4%;background:var(--success)"></div></div><span class="val">632c</span></div>
+            <div class="bar-row"><span class="lbl">折扣+贪币</span><div class="track"><div class="bar-fill" style="width:25.2%;background:var(--chart-1)"></div></div><span class="val">323c</span></div>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div>
+            <h3>4. T6 武器持续 DPS 与弹药成本断层</h3>
+            <div class="small muted">短弓 DPS 崩盘且弹耗 117.6c/千伤；长弓满蓄 387–470 DPS 且弹耗仅 5.1c/千伤。</div>
+          </div>
+          <div class="stack">
+            <div><div class="row-between small"><strong style="color:var(--error)">T6 短弓 (eclipse)</strong><span>187 DPS · <strong style="color:var(--error)">117.6c/1k 伤</strong></span></div><div class="bar-bg"><div class="bar-fill" style="width:39.8%;background:var(--error)"></div></div></div>
+            <div><div class="row-between small"><span>T6 匕首（0.05s 地板卡死）</span><span>291 DPS · 近战 0c</span></div><div class="bar-bg"><div class="bar-fill" style="width:61.9%;background:var(--warning)"></div></div></div>
+            <div><div class="row-between small"><span>T6 战斧（近战标杆）</span><span>349 DPS · 近战 0c</span></div><div class="bar-bg"><div class="bar-fill" style="width:74.2%;background:var(--chart-1)"></div></div></div>
+            <div><div class="row-between small"><strong>T6 长弓 · 满蓄必暴</strong><span>387 DPS · <strong>5.1c/1k 伤</strong></span></div><div class="bar-bg"><div class="bar-fill" style="width:82.3%;background:var(--chart-2)"></div></div></div>
+            <div><div class="row-between small"><strong style="color:var(--warning)">T6 长弓 · 满蓄 + 处决印章</strong><strong>470 DPS · 5.1c/1k 伤</strong></div><div class="bar-bg"><div class="bar-fill" style="width:100%;background:var(--warning)"></div></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <div>
+          <h3>5. CanvasLayer 层级倒挂诊断</h3>
+          <div class="small muted">从底到顶的渲染层级冲突一览。</div>
+        </div>
+        <div class="grid-5">
+          <div class="box small"><strong>Layer 11 · Boss HUD</strong><div class="muted">boss_arena.gd:145</div><div style="color:var(--error);margin-top:4px;font-weight:600;">✗ 被 Layer 14/18 遮压</div></div>
+          <div class="box small sev-p0"><strong>Layer 14 / 18 · 光束/后处理</strong><div>atmosphere_engine.gd:167</div><div style="margin-top:4px;font-weight:600;">⚠ 应降至 Layer 8 / 9</div></div>
+          <div class="box small"><strong>Layer 15 · 主 HudBar</strong><div class="muted">hud_bar.gd:81</div><div style="color:var(--error);margin-top:4px;font-weight:600;">✗ 被 Layer 18 暗角盖住</div></div>
+          <div class="box small sev-p0"><strong>Layer 28 vs 29 · 横幅被室内盖死</strong><div>story_banner &lt; manor</div><div style="margin-top:4px;font-weight:600;">⚠ 横幅应升至 Layer 30</div></div>
+          <div class="box small sev-p1"><strong>Layer 40 vs 45 · 暂停低于过场</strong><div>pause &lt; cutscene</div><div style="margin-top:4px;font-weight:600;">⚠ 暂停应置顶 Layer 50</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- UNCOMMITTED -->
+    <section id="tab-uncommitted" class="hidden">
+      <div class="grid-2">
+        <div class="card stack">
+          <div class="row-between"><h2>今日未提交改动引入的 4 处问题</h2><span class="badge sev-p0">3 P0 · 1 P1</span></div>
+          <div class="box small sev-p0"><strong>[P0] 1. 南门禁摆区扩大致 salon_flow 失败</strong><div><span class="code-chip">manor_layout.gd:136-139</span>：2.7×1.5 矩形与 <span class="code-chip">furn_glacier_tree</span> 在 (7,8.5) 重叠 0.275×0.925 拒放。</div></div>
+          <div class="box small sev-p0"><strong>[P0] 2. 拍场流拍退场缺音效且闪现“起拍 X”</strong><div><span class="code-chip">auction_modal.gd:657-663, 1169-1193</span>：流拍时 <span class="code-chip">deal_time</span> 维持 -1.0，退场 0.65s 期间回退显示旧文案。</div></div>
+          <div class="box small sev-p0"><strong>[P0] 3. 剧情框新增 _aside 无滚动且漏同步对齐</strong><div><span class="code-chip">story_cutscene_modal.gd:128-130, 206-213</span>：固定 130px 高度无 ScrollContainer，大字号或长文本向下裁切。</div></div>
+          <div class="box small sev-p1"><strong>[P1] 4. 街道楼梯穿透缺常驻提示 & 漏判手柄十字键上</strong><div><span class="code-chip">estate_street.gd:180-191</span>：漏检 <span class="code-chip">JOY_BUTTON_DPAD_UP</span>，非首日无提示且首日文案未提 W。</div></div>
+        </div>
+        <div class="card stack">
+          <div class="row-between"><h2>今日未提交改动验证通过的亮点</h2><span class="badge badge-ok">验证健康</span></div>
+          <div class="box small"><strong>✓ 矿井程序岩纹与视野迷雾边界钳位</strong><div class="muted"><span class="code-chip">mine_distance.gdshader</span> 避免透视房间，<span class="code-chip">mine_light.gdshader:25-27</span> 修复 UV 越界溢出。</div></div>
+          <div class="box small"><strong>✓ 暂停菜单后硬件准星光标重置</strong><div class="muted"><span class="code-chip">player_side.gd:150-154</span> 在 <span class="code-chip">NOTIFICATION_PAUSED</span> 正确复位。</div></div>
+          <div class="box small"><strong>✓ 庄园室内交互高亮与实际动作统一</strong><div class="muted"><span class="code-chip">manor_interior.gd:615-634</span> 与 <span class="code-chip">_interact()</span> 优先级完全一致，<span class="code-chip">clear_old_threshold()</span> 安全迁移旧陈列台。</div></div>
+          <div class="box small"><strong>✓ 薇薇安 2x 精绘室内精灵与领主独立肖像</strong><div class="muted"><span class="code-chip">manor_stage.gd</span> 2x 动作表与暖光肤色分带，<span class="code-chip">first_day.gd:135</span> 换用独立立绘。</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TESTS -->
+    <section id="tab-tests" class="hidden">
+      <div class="card stack">
+        <div class="row-between">
+          <div><h2>20 套 Headless Godot 4.7.2 实测结果总表</h2><div class="small muted">19 套 0 失败通过，1 套（salon_flow）检出今日真实回归。</div></div>
+          <span class="badge badge-ok">通过率 95% (19 / 20)</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>测试场景</th><th>覆盖范围</th><th>结果</th><th>备注</th></tr></thead>
+            <tbody id="testsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ROADMAP -->
+    <section id="tab-roadmap" class="hidden stack">
+      <div class="grid-3">
+        <div class="card stack">
+          <div class="row-between"><span class="badge sev-p0">第 1 批 · 止血修复</span><span class="small muted">最优先</span></div>
+          <h3>清理今日回归 + 全部 P0 硬伤</h3>
+          <ul class="small muted" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
+            <li>修复 salon_flow 南门禁摆区、拍场流拍退场文案/音效、剧情 _aside 滚动对齐。</li>
+            <li>解除新档季税催缴死代码；修复 ManorInterior 劫持结局与遮挡横幅；修复 HudBar 容器脱钩。</li>
+            <li>调整后处理至 Layer 8/9、清理左上角 HUD 三重叠并去引导条吞点击。</li>
+            <li>修复 6 号键 60 瓶/秒瞬喝、翻滚污染钩爪、下落斩翻滚、庄园左键耗弹、手柄十字键上被吞、安全箱/钥匙链防误扔、Alt-Tab 卡拖拽。</li>
+          </ul>
+        </div>
+        <div class="card stack">
+          <div class="row-between"><span class="badge sev-p1">第 2 批 · 数值与节奏</span><span class="small muted">体验质变</span></div>
+          <h3>经济止漏 + 战斗平衡 + 内容引导</h3>
+          <ul class="small muted" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
+            <li>拍场 +10% 与当铺 parcel_bid 补回真实风险；回购按耐久折算并修平修甲成本；移除第 4 季 78% 税崖；堵住影尘洗价与红药/邮费倒挂。</li>
+            <li>修正 T6 重甲 AC 钳位、高级穿甲弹 +0 AP、短弓/长弓/匕首异常、3 层怪护甲倒挂、重复 Boss 掉落与 relic_painting 格价。</li>
+            <li>修正访客轮换顺序（让阿拉克涅早期登场）；补齐沉钟旧城、露台、沙龙、街道楼梯引导；修复结算页快捷跳转漏触发事件。</li>
+          </ul>
+        </div>
+        <div class="card stack">
+          <div class="row-between"><span class="badge sev-p2">第 3 批 · UI 减负与手柄全通</span><span class="small muted">上线打磨</span></div>
+          <h3>信息架构重构 + 统一输入映射</h3>
+          <ul class="small muted" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
+            <li>建立 project.godot 统一 [input] 映射；打通背包/插槽/收纳盒/摸箱/恋爱/营地/查封弹窗全手柄焦点；补齐手柄下劈/爬绳/摇杆技能。</li>
+            <li>拆分工作台 6 页签（迁出教会税/终章/沙龙并修英文顶栏溢出）；修复商店强制换装等 4 项误操。</li>
+            <li>武器插槽加鼠标显性入口、补齐装备对比属性、消除 55ms 固有等待与 P2 抛光项。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <h3>待拍板的 3 个设计取舍</h3>
+        <div class="grid-3 small">
+          <div class="box"><strong>1. 拍场 +10% 暗托</strong><div class="muted" style="margin-top:4px;"><strong>方案 A（推荐）</strong>：赋予 8–12% 真实流拍风险，保留轻重两档博弈。<br><strong>方案 B</strong>：保持 0 流拍但整场限用 1 次，并收窄热席提示。</div></div>
+          <div class="box"><strong>2. 阿拉克涅与访客排期</strong><div class="muted" style="margin-top:4px;"><strong>方案 A（推荐）</strong>：固定取 candidates[0] 且允许安顿后提前邀约下一位。<br><strong>方案 B</strong>：保留 10 天周期，仅修取模跳号使阿拉克涅 D11 登场。</div></div>
+          <div class="box"><strong>3. T6 重甲定位</strong><div class="muted" style="margin-top:4px;"><strong>方案 A（推荐）</strong>：保持 AC 6 但给 T6 重甲独立物理减伤/霸体韧性并降修甲费。<br><strong>方案 B</strong>：放宽护甲上限至 AC 7。</div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const ISSUES = [
+      { id:"P0-1", sev:"P0", dim:"连续性", recent:false, title:"新档全程收不到季税催缴、宽限末日与第 2/3 季税额预警", files:"homestead_scene.gd:548-589 · first_day.gd:102", detail:"新档完成首日流程后 FirstDay.stage() 永久停在 \"done\"，而 _show_day_pacing_banner() 在第 549-552 行直接 return，把第 567-576 行的催缴令、最后宽限日警告与季税差额横幅全变死代码，玩家可能在毫无早晨预警的情况下直接被查封。", fix:"仅当 stage 不为空且不为 \"done\" 时跳过日常横幅，让 \"done\" 正常进入季税/催缴播报分支。" },
+      { id:"P0-2", sev:"P0", dim:"连续性", recent:false, title:"结局演出期间，庄园室内截胡所有按键并继续后台移动", files:"homestead_scene.gd:178, 996-1004 · manor_interior.gd:571-598", detail:"manor.suspended 漏掉了 story_modal.visible、pause_modal.visible 与查封弹窗。在庄园内触发终章时，ManorInterior._input() 抢在 StoryCutsceneModal._unhandled_input() 前吃掉 E/A/Esc，按 E 重开工作台、按 Esc 关闭庄园并切回日常 BGM。", fix:"将 story_modal、pause_modal 与 tax_foreclosure 全部加入 manor.suspended，触发终章前收起室内输入。" },
+      { id:"P0-3", sev:"P0", dim:"UI 合理性", recent:false, title:"庄园室内（Layer 29）遮死全局横幅（Layer 28），永久吞掉提示", files:"manor_interior.gd:40-48 · story_banner.gd:20", detail:"ManorInterior 拥有全屏不透明底板，处于 Layer 29 盖住 Layer 28 的 StoryBanner。室内摆件触发的 \"build\"、室内送礼 \"gift\" 与终章存档报错全在背后播完，且被写入 seen_hints 永不再现。", fix:"将 StoryBanner 升至 Layer 30（高于庄园室内 29 与全图 22，低于暂停 40），并在全图打开时按需隐藏。" },
+      { id:"P0-4", sev:"P0", dim:"连续性", recent:false, title:"通风井丢包撤离或读档回滚后，HudBar 信号脱钩", files:"hud_bar.gd:84-95 · abyss_raid_scene.gd:2350-2353 · game_state.gd:2954-2955", detail:"HudBar 只在 _ready() 连接一次 backpack.changed 与 rig_inv.changed。丢包或 load_save_dict() 会 new() 新实例，旧连接悬空，导致 HUD 不再实时更新负重与背包变化。", fix:"在 GameState 统一转发容器变化信号，或每次替换容器实例时广播重绑事件并断开旧连接。" },
+      { id:"P0-5", sev:"P0", dim:"可玩性", recent:true, title:"[今日改动回归] salon_flow 实测失败：大厅南门禁摆区扩大拒放稀有树", files:"manor_layout.gd:136-139 · salon_flow.gd:190-203 · manor_furniture_views.json:54", detail:"今日将大厅南门禁摆区扩大为 2.7×1.5 矩形（x∈[3.65,6.35], y∈[8.5,11.5]），导致 furn_glacier_tree（1.85×1.85）在 (7, 8.5) 重叠 0.275×0.925 被判定非法。自动化测试实测 FAIL，老存档门边摆件移动也会中招。", fix:"收窄南门禁摆区宽度/纵深，使门廊通行留白与大型稀有家具合理摆位兼容，并复跑 salon_flow.tscn。" },
+      { id:"P0-6", sev:"P0", dim:"数值逻辑", recent:false, title:"拍卖行 +10% 暗托 100% 零风险白嫖", files:"estate_business.gd:711-716, 464-478", detail:"live_floor 下 +10% 无人跟价只触发 last_call_declined 直接按原价成交、零惩罚。2 万次蒙特卡洛（底价 500c）：不托 EV +57.3c；无脑 +10% EV +105.6c 且 0.0% 失败；结合“多席争抢”连点 +25% 可达 +152.7c（仅 7.9% 失败）。", fix:"给 +10% 赋予真实但偏低的流拍/撤标风险（或限次），并收紧 room_interest() 对买家上限的直白泄露。" },
+      { id:"P0-7", sev:"P0", dim:"数值逻辑", recent:false, title:"当铺自定义还价（parcel_bid）在 ≥61% 区间 0% 走单，完爆 haggle", files:"estate_business.gd:1094, 1159-1176, 1241-1258", detail:"patience ~ U(0.42, 0.61) 与 limit ~ U(0.69, 0.94) 完全不重叠。5 万次模拟：haggle 砍 20% 有 55.69% 走单；parcel_bid(0.80x) 同等概率直接成交，其余 56% 必给二次还价且 0.00% 走单（配合看 2 暗记读台词白赚 -15.87%）。", fix:"让 patience 与 limit 区间重叠（如 patience ~ U(0.65, 0.85)），让逼近底线的还价承担真实走单风险。" },
+      { id:"P0-8", sev:"P0", dim:"数值逻辑", recent:false, title:"102 件护甲中 49 件“修满比 0 耐久卖废买新更贵”", files:"game_state.gd:1823-1851, 2788-2805 · armor_bags_catalog.gd:6,57", detail:"merchant_buyback_price() 完全不看耐久度（0 耐久仍 50.6%～59.7% 回收）。例：T6 猩红圣盾甲修满 966c，但 0 耐久卖巴林买新仅花 632c（带折扣卡+贪婪币仅 323c，修甲多亏 643c）；伊格妮丝每日免费修甲更直接架空维修池。", fix:"商人回购价必须乘耐久系数（0.35 + 0.65×dur_ratio），同时下调高阶重甲维修斜率并给伊格妮丝免费修设限额。" },
+      { id:"P0-9", sev:"P0", dim:"数值逻辑", recent:false, title:"第 4 季起边际税率飙至 65%–78%（最高 69.2% 综合税）＋现金流陷阱", files:"estate_business.gd:186-200, 420-433, 1465", detail:"S4+ 在 4k–17.6k 区间叠加 +50% 税率，造成 65%/72%/78% 边际税，超 17.6k 后反骤降至 28%。且买装备/维修/投保/重铸/扩建均不抵税，再投资极易资金断裂触发查封；押物抵税仅折 60%，比卖完交税还亏 17%–40%。", fix:"移除 +50% 陡坡改为平滑累进（封顶 ≤40%），将部分生产性开支纳入抵扣或明确降低毛营收税率。" },
+      { id:"P0-10", sev:"P0", dim:"数值逻辑", recent:false, title:"重铸洗价套利（18c 影尘净赚 +301c）与 G5/G6 降级陷阱并存", files:"game_state.gd:810-837 · gear_craft.gd:49 · item_instance.gd:122-132", detail:"QUALITY_SCALE 直接放大商人回购价：白板 T6 甲用 18c harvest_shade 做大师重铸卖巴林净赚 +196c～+301c，打折买了再洗再卖都有正 EV。反过来 G5 大师重铸有 86% 降级，G6 100% 降级。", fix:"限制商人回购价对重铸品级的加成系数，禁止 18c 影尘替代血晶石做大师重铸，给 G5/G6 提供保底词条洗练。" },
+      { id:"P0-11", sev:"P0", dim:"数值逻辑", recent:false, title:"严格亏本配方（craft_elixir）与必亏矿区邮寄门槛", files:"game_state.gd:954 · mine_camp.gd:4-27, 52", detail:"craft_elixir 耗 1 块血晶石（卖 162c～191c）造 1 瓶红药（买仅 92c～115c），合成必亏 47c–110c；矿区邮费 180c 却允许寄 80c–179c 货物且不入账本。", fix:"红药配方改为产出 2–3 瓶或换低阶矿材；邮寄最低货值 ≥ 邮费（或改百分比收费）并写入账本。" },
+      { id:"P0-12", sev:"P0", dim:"UI 合理性", recent:false, title:"全屏后处理（Layer 18）压在主 HUD（15）与 Boss 血条（11）之上", files:"atmosphere_engine.gd:167-177, 248-249 · hud_bar.gd:81 · boss_arena.gd:145", detail:"暗角、色偏和前景光束（Layer 14）渲染在主血条、货币栏和 Boss 血条上方，降低对比度并扭曲稀有度颜色。", fix:"将 _fg_ray_layer 降至 Layer 8、_post_layer 降至 Layer 9，确保所有 HUD 位于后处理之上。" },
+      { id:"P0-13", sev:"P0", dim:"UI 合理性", recent:false, title:"矿井左上角三块 HUD 同坐标叠压，且引导条吞掉鼠标点击", files:"combat_readout.gd:214-219 · guide_tracker.gd:218 · hud_bar.gd:320", detail:"CombatReadout、GuideTracker（Layer 26 且 MOUSE_FILTER_STOP 吃左键射击）与 JournalTrail 全挤在 (8, 41..64)。", fix:"用统一的左侧 VBox 流式排布错开位置，将 GuideTracker 面板设为 MOUSE_FILTER_IGNORE。" },
+      { id:"P0-14", sev:"P0", dim:"UI 合理性", recent:false, title:"工作台 6 标签顶栏在英文模式下横向溢出 556px 容器", files:"workbench_modal.gd:85-103", detail:"6 个页签强行单行排布，英文文本超出右侧边界发生裁切/错位。", fix:"精简工作台页签至 3–4 个（拆出独立入口），或允许自动换行并缩短英文标签。" },
+      { id:"P0-15", sev:"P0", dim:"UI 合理性", recent:false, title:"StoryBanner（Layer 28）盖住庄园全图（Layer 22）", files:"homestead_scene.gd:607-608", detail:"仅在 inv_modal.visible 时隐藏 story_banner，打开庄园全图时横幅仍压在地图上方。", fix:"把 map_overlay.visible 并入 story_banner 隐藏条件。" },
+      { id:"P0-16", sev:"P0", dim:"UI 合理性", recent:true, title:"[今日改动回归] 拍场流拍退场闪旧文案无音效 ＋ 剧情 _aside 裁剪", files:"auction_modal.gd:657-663, 1169-1193 · story_cutscene_modal.gd:128-130, 206-213", detail:"流拍时 _props.deal_time 保持 -1.0，Phase.LEAVING 期间闪现“起拍 X”且无音效；剧情框 _aside 无 ScrollContainer 在 130px 固定高度内易截断且漏同步对齐。", fix:"流拍时显示流拍结果并播音效；剧情正文与 _aside 外包 ScrollContainer 并同步 reply 对齐。" },
+      { id:"P0-17", sev:"P0", dim:"操作合理性", recent:false, title:"快捷栏 6 号键（药水）可 60 瓶/秒瞬喝，无 CD 且绕过读条", files:"player_side.gd:1132, 1596-1597, 2311-2329 · tarkov_grid_view.gd:548-552", detail:"按 6 喝 pot_heal 不设 _action_cd 也不走 med_timer，长按每帧喝一瓶瞬间清仓；矿井内打开背包右键喝药同样零读条瞬回。", fix:"所有回复品统一走 med_timer 读条与按键沿触发（禁连发），背包使用同样进入打药读条。" },
+      { id:"P0-18", sev:"P0", dim:"操作合理性", recent:false, title:"翻滚与受击直接置 grapple_active = false，污染钩爪状态机", files:"player_side.gd:384, 1388, 2473", detail:"未调用 release_grapple(false)，残留 grapple_flying / _grapple_enemy / rig.grip_hook，导致钩爪可在翻滚途中挂墙拉扯。", fix:"所有中断钩爪的分支统一调用 release_grapple(false)。" },
+      { id:"P0-19", sev:"P0", dim:"操作合理性", recent:false, title:"下落斩期间按翻滚：白扣 22 体力并缓存落地幽灵翻滚", files:"player_side.gd:364-392, 997-1002", detail:"空中下劈期间未拦截翻滚扣体与输入缓冲，落地瞬间不受控翻滚进陷阱或怪堆。", fix:"下落斩激活态屏蔽翻滚扣体，或支持显式取消下劈并清空下落状态。" },
+      { id:"P0-20", sev:"P0", dim:"操作合理性", recent:false, title:"庄园手柄十字键上（庄园志）被玩家换弹永久吞掉", files:"player_side.gd:328-333 · homestead_scene.gd:755", detail:"PlayerSide 先吃掉 JOY_BUTTON_DPAD_UP 触发 start_reload()，导致庄园场景永远收不到打开庄园志的指令。", fix:"庄园安全态屏蔽 PlayerSide 的换弹与战斗按键，或将庄园志与换弹拆键。" },
+      { id:"P0-21", sev:"P0", dim:"操作合理性", recent:false, title:"左键轮询穿透 HUD 按钮，且在庄园街道可直接开火耗弹", files:"player_side.gd:1127-1133", detail:"_physics_process 直接轮询 Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)，无 tile_world.destructible 守卫，点 HUD 或庄园左键都会开枪扣弹药。", fix:"庄园安全区禁用攻击；改用 _unhandled_input 跟踪按下态并在 UI 获焦时重置。" },
+      { id:"P0-22", sev:"P0", dim:"操作合理性", recent:false, title:"背包/配件插槽/收纳盒/摸箱存在多处手柄死路", files:"inventory_modal.gd:418,568-583 · weapon_socket_slot.gd:79-92 · stash_cases_panel.gd:47-62 · loot_container_modal.gd:88-92", detail:"手柄无法装备/入库/丢弃武器、无法拆装配件、无法入库护甲；收纳盒与摸箱己方背包 FOCUS_NONE 只能鼠标操作。", fix:"为装备槽、插槽、收纳盒与摸箱己方网格补齐 FOCUS_ALL、手柄快捷菜单与 A/X/Y 操作映射。" },
+      { id:"P0-23", sev:"P0", dim:"操作合理性", recent:false, title:"恋爱/矿区营地/剧情/查封弹窗缺手柄焦点与 B 键关闭", files:"romance_modal.gd:181-193 · mine_camp_modal.gd:84-90 · story_cutscene_modal.gd:281-294 · tax_foreclosure_modal.gd:46", detail:"多个核心弹窗忽略 ui_cancel（JOY_BUTTON_B）且不调用 grab_focus()；TaxForeclosureModal 在 retry_day==0 时焦点悬空。", fix:"统一模态基类或辅助函数：打开时强制首个可用按钮 grab_focus()，并统一响应 ui_cancel。" },
+      { id:"P0-24", sev:"P0", dim:"操作合理性", recent:false, title:"安全箱/钥匙链/任务物零 X 丢弃保护 ＋ 切窗卡死拖拽/长按误触发", files:"tarkov_grid_view.gd:325-360 · terrace_modal.gd:335-346 · salon_modal.gd:318-325", detail:"按 X 可一键丢掉安全箱大红、钥匙链、Boss 钥匙和首日救援物品；拖拽时 Alt-Tab 永久卡住幽灵图标；露台/沙龙长按未校验按键实按状态。", fix:"禁止安全箱与钥匙链直接 X 丢弃，高阶/任务物加确认框；监听 WM_WINDOW_FOCUS_OUT 清理拖拽与长按。" },
+      { id:"P1-1", sev:"P1", dim:"可玩性", recent:false, title:"访客轮换算术跳号，把阿拉克涅（第 4 天蛛后搭档）推迟到第 41 天", files:"game_state.gd:1994-2003, 2852-2864 · estate_finale.gd:50-59", detail:"candidates 每入驻一人缩容 1 而 get_month()-1 递增 1，导致 0 号位 arachne 连跳三轮（D1 薇薇安 → D11 露娜 → D21 赛琳 → D31 伊格妮丝 → D41 阿拉克涅），且安顿后车站空等 8–9 天。", fix:"固定取 candidates[0] 并允许安顿当前住客后提前邀约下一位。" },
+      { id:"P1-2", sev:"P1", dim:"可玩性", recent:false, title:"沉钟旧城、月夜露台、庄园沙龙、安全箱扩容缺乏世界内引导", files:"bell_city.gd:45-48 · estate_terrace.gd:20 · estate_salon.gd:16 · inventory_modal.gd:664-673", detail:"沉钟旧城（D6+ crypt 特定日）在出发页/庄园志/管家台词零提及；露台（D31）与沙龙（D61）静默解锁且无街道入口；安全箱/钥匙链扩容来源无提示。", fix:"在出发弹窗标注沉钟旧城开放日；D31/D61 播早晨横幅与管家提醒；给安全箱/钥匙链加扩容条件 Tooltip。" },
+      { id:"P1-3", sev:"P1", dim:"可玩性", recent:true, title:"[今日改动] 街道楼梯穿透缺少常驻按键提示且漏判手柄十字键上", files:"estate_street.gd:180-191 · homestead_scene.gd:849, 865", detail:"非首日拍卖步骤时没有任何提示告诉玩家按 W/↑ 上楼梯，首日文案只写“↑ + ←”未提 W，且漏检 JOY_BUTTON_DPAD_UP。", fix:"靠近楼梯脚显示轻量“W / ↑ 上楼”提示，并把 JOY_BUTTON_DPAD_UP 加入 up 判定。" },
+      { id:"P1-4", sev:"P1", dim:"连续性", recent:false, title:"RaidReportModal 快捷跳转按钮绕过 _after_raid_report()", files:"homestead_scene.gd:230-244, 527-545 · raid_report_modal.gd:263-284", detail:"点“庄园志/可交付/前往拍卖行/准备再下井”不发射 closed 信号，静默跳过沉钟旧城管家反应、竞争者脚印预警与终章解锁播报。", fix:"所有退出路径统一执行 _after_raid_report() 钩子。" },
+      { id:"P1-5", sev:"P1", dim:"连续性", recent:false, title:"首日救援运行瘴气倒计时，阵亡导致天数跳至 Day 2 节奏错位", files:"abyss_raid_scene.gd:2479-2488 · game_state.gd:2765 · homestead_scene.gd:520", detail:"救援期阵亡使 day=2 但 stage 仍为 \"rescue\"，街道错误显示回收小屋迎客，完成后 day=3 直接撞上首场拍卖日。", fix:"首日救援暂停瘴气计时，救援失败原地重开不推进 day。" },
+      { id:"P1-6", sev:"P1", dim:"连续性", recent:false, title:"付费路线返主菜单二次扣路费 & 丢包井永久吞掉已投保背包", files:"game_state.gd:2622-2627 · pause_menu_modal.gd:202,218 · abyss_raid_scene.gd:2350-2361", detail:"进矿前已扣 80c 写盘，暂停返主菜单未告知重进会再扣费；通风井丢已投保背包不触发保险理赔也不补发初始包。", fix:"在暂停确认与丢包提示中明确告知后果，并为已投保背包在通风井撤离时走保单理赔。" },
+      { id:"P1-7", sev:"P1", dim:"数值逻辑", recent:false, title:"T6 重甲被 AC 6 上限钳死，全面劣于 T6 中甲且相对 T5 重甲零防护提升", files:"armor_bags_catalog.gd:57 · armor_lines.json:30-43", detail:"clampi(tier + heavy - light, 1, 6) 使 T6 重甲与 T6 中甲、T5 重甲同为 AC 6，却白吃 -7% 移速、+12% 翻滚 CD、+20% 维修费与 +2.9kg 负重；T1 轻甲反向完爆 T1 中甲。", fix:"给 T6 重甲独立减伤/韧性或放宽至 AC 7；修正 T1 轻甲 AC/耐久权重。" },
+      { id:"P1-8", sev:"P1", dim:"数值逻辑", recent:false, title:"高阶穿甲弹（银弹/深渊钨弹）在中高阶枪械上提供 +0 AP", files:"item_instance.gd:155-156 · player_side.gd:1868 · item_db.gd:106-126", detail:"有效穿甲为 max(weapon.pen, ammo.pen)：T5/T6 枪用 28c 钨弹（AP 5）得到 0 点额外穿甲，3c 铅弹照样打 AP 5–6。", fix:"改为武器与弹药相加或低级弹药衰减高阶枪穿甲，使高阶弹真正体现穿甲价值。" },
+      { id:"P1-9", sev:"P1", dim:"数值逻辑", recent:false, title:"远程换弹折算偏差、T4–T6 短弓崩盘、长弓满蓄超模、匕首卡地板、体力偏枪", files:"weapons_catalog.gd:95-97 · weapon_behaviors.gd:546-559 · player_side.gd:630,1798-1801", detail:"公式只算 35% 换弹致远程普遍 0.68x–0.85x DPS；T6 短弓 187 DPS 且 117.6c/1k 伤；T6 长弓满蓄 387–470 DPS 且 5.1c/1k 伤；T6 匕首碰 0.05s 地板；枪械换弹回体近乎无限体力而近战 3 秒空蓝。", fix:"换弹按 100% 计入 DPS 归一化；重做短弓弹耗与长弓蓄力倍率；按攻速缩放匕首 active 帧；平衡近战体力恢复。" },
+      { id:"P1-10", sev:"P1", dim:"数值逻辑", recent:false, title:"3 层小怪护甲高于 3 层精英 & 重复刷 Boss 远不如摸普通红箱", files:"cave_enemy.gd:333-406 · abyss_raid_scene.gd:44,1810-1813,2207 · mine_ecology.gd:7", detail:"3 层蝙蝠/史莱姆吃到 +4 变 AC 4，硬过精英刺客/术士（AC 3）；重复 Boss 大红率仅 2% 且红卡不可卖，而 3 层深渊高级箱出红率 55%；小怪 6 样本封顶后清怪纯亏。", fix:"修正深层浅怪护甲上限；把重复 Boss 掉红/高阶装备期望拉至高于单箱收益；提高非首杀 Boss 专属战利品价值。" },
+      { id:"P1-11", sev:"P1", dim:"数值逻辑", recent:false, title:"大红/遗物格子价值严重倒挂（relic_painting 塞不进满级安全箱）", files:"item_db.gd · game_state.gd:1585-1588", detail:"T6 大红 relic_painting（3×4=12 格，1350c）装不进 3×3 满级安全箱，单格 112.5c 低于 T2 铁矿（280c/格）与 T4 金矿（656c/格）；T5 血晶石（1×2×5 = 337.5c/格）反低于 T3 秘银（464c/格）。", fix:"把 relic_painting 改为 2×3 或大幅提价；将血晶石改为 1×1 或提高单价/堆叠数。" },
+      { id:"P1-12", sev:"P1", dim:"UI 合理性", recent:false, title:"工作台（WorkbenchModal）职责严重过载，保险入口分裂 4 处", files:"workbench_modal.gd:85-1376", detail:"教会税、钟楼鉴定、酒窖收菜、护甲修补、露台/沙龙入口乃至主线结局全塞在工作台 Tab 3/6；保险分散在 4 个入口与 2 套界面。", fix:"工作台聚焦锻造/重铸/修补/合成，把教会税务、露台沙龙与终章拆成独立清晰入口，统一保险界面。" },
+      { id:"P1-13", sev:"P1", dim:"UI 合理性", recent:false, title:"武器插槽页对鼠标玩家几乎隐形，且关闭 × 按钮被隐藏", files:"equipment_slot.gd:106-107 · tarkov_grid_view.gd:529,543 · inventory_modal.gd:423-429", detail:"需冷门 Ctrl+点击打开；“查看武器插槽”按钮只在键盘/手柄导航态显示；配件右键无反应；切到武器页隐藏了右上角 ×。", fix:"右键武器直接显示“查看插槽”，配件支持右键/双击快装，保留武器页关闭按钮。" },
+      { id:"P1-14", sev:"P1", dim:"UI 合理性", recent:false, title:"商店（ShopModal）存在 4 处高频误操陷阱", files:"shop_modal.gd:252-253, 585-594, 710-711, 838-843", detail:"带任意战利品就强切出售页；买卖页点击确认交互不统一；买装备强制自动替换身上装备；购买页空筛选错写“这里没有可收购的物品”。", fix:"记住上次或默认停在合理页签；统一双击/按钮确认；新买装备默认入包并给“立即装备”提示；修正空态文案。" },
+      { id:"P1-15", sev:"P1", dim:"UI 合理性", recent:false, title:"装备对比卡片漏掉镐子/胸挂/副手武器/光照等核心属性", files:"item_card_stats.gd", detail:"镐子不比挖掘力与挖速，胸挂不比换弹与打药加速，武器不比副手槽/DPS/暴击/弹匣/换弹，护甲不比光照加成。", fix:"按物品品类补全完整绿/红差值对比行。" },
+      { id:"P1-16", sev:"P1", dim:"UI 合理性", recent:false, title:"640×360 低分挤压、近战隐藏护甲负重、大字号漏覆盖与信号泄漏", files:"loot_container_modal.gd:177-186 · hud_bar.gd:319,559-590 · workbench_modal.gd:1137", detail:"摸箱格子缩到 10px 糊图标且点外部不关闭；拿近战时隐藏 _gear_lbl 护甲负重；禁用按钮缺 Tooltip；reading_size 未覆盖多个核心弹窗；HudBar 切模式泄漏节点与 lambda 连接。", fix:"设定摸箱最小格子 16px 并支持点外关闭；近战始终显示护甲负重；统一应用 reading_size 并清理旧连接。" },
+      { id:"P1-17", sev:"P1", dim:"操作合理性", recent:false, title:"多项核心战斗动作在手柄上完全不可达，跳跃键非标准", files:"player_side.gd:325,337-348,854-858,968,1779 · workbench_modal.gd:1094-1106", detail:"下劈/弹跳、冲刺攻击、爬绳、顿帧缓冲、翻滚跳仅查键盘；跳跃绑在 JOY_BUTTON_X（Xbox X）而非主流 A 键；工作台缺 LB/RB 切页且 SpinBox 锁死焦点。", fix:"建立统一 [input] 映射，把平台跳跃改回 A 键并补全全部战斗与 UI 手柄映射。" },
+      { id:"P1-18", sev:"P1", dim:"操作合理性", recent:false, title:"E 键交互抢焦点 & 战斗中隐藏提示但仍可误触高危交互", files:"abyss_raid_scene.gd:2788-2825, 2887, 3264 · world_drop.gd:71-105", detail:"宝箱带 14px 垂直惩罚易被撤离口/路过商队抢走 E 键；战斗中隐藏 E 提示但按 E 仍立即扣费撤离/献血/烧钥匙；X 丢地的装备会被自动吸回静默重穿。", fix:"调整宝箱优先级；高危交互（扣费/献血/烧钥匙）在战斗中要求长按确认；主动丢弃物加拾取冷却且禁止自动装备。" },
+      { id:"P1-19", sev:"P1", dim:"操作合理性", recent:false, title:"切武器留在 1 号镐子槽、无滚轮切栏、技能硬编码鼠标坐标", files:"player_side.gd:476-504", detail:"X/V 切主副武器后若当前在 1 号槽不会切过去；不支持滚轮切快捷栏；Q/C/G/F 技能写死 get_global_mouse_position() 致手柄无法瞄准。", fix:"切主副武器时自动切到武器槽；支持滚轮切栏；手柄态按面朝/右摇杆方向释放技能。" },
+      { id:"P1-20", sev:"P1", dim:"操作合理性", recent:false, title:"拖拽物品中按 Esc 直接关闭整个背包/摸箱弹窗", files:"inventory_modal.gd:900-906 · loot_container_modal.gd:566-568", detail:"按 Esc 未优先取消当前拖拽，而是把整个界面关掉。", fix:"Esc 优先取消拖拽并归位物品，二次按 Esc 才关闭界面。" },
+      { id:"P1-21", sev:"P1", dim:"操作合理性", recent:false, title:"project.godot 缺失 [input] 动作表导致全项目硬编码按键冲突", files:"project.godot", detail:"全项目直接写死 KEY_* / JOY_BUTTON_*，既无法自定义改键，也极易产生跨节点吞键（如 P0-20）。", fix:"在 project.godot 定义语义化 InputMap 动作，并逐步统一业务脚本读取。" },
+      { id:"P1-22", sev:"P1", dim:"可玩性", recent:false, title:"钟城切场 0.18s 黑屏未暂停矿井战斗空间 & Day 2 无同伴空白过场", files:"bell_city.gd:164-174 · homestead_scene.gd:1032-1042", detail:"进入沉钟旧城黑屏期间仍可能挨打掉血；Day 2 若 active_partner_id 为空仍播空白引语过场。", fix:"淡入淡出期间暂停 _mine_space；无同伴时跳过同伴助战过场。" },
+      { id:"P2-1", sev:"P2", dim:"操作合理性", recent:false, title:"每次攻击与弹反固定吃 55ms _chord_wait 延迟", files:"player_side.gd:765-774", detail:"所有普攻和弹反都先等 55ms 判定组合键，导致出刀/弹反手感偏粘。", fix:"仅在需要组合键的武器/状态下启用短窗，或将弹反改为瞬发。" },
+      { id:"P2-2", sev:"P2", dim:"操作合理性", recent:false, title:"爬绳无法悬停也无法无二段跳离绳，可变跳跃截断武器/钩爪弹射", files:"player_side.gd:976-1007, 1073-1074", detail:"绳索上松键不悬停；平地按 S+Space 吃跳跃；松开跳跃键误截断钩爪与上挑初速；短弓/火绳枪蓄力按下先白射一发。", fix:"允许绳上悬停与普通跳离；区分普通跳与技能弹射速度源；蓄力武器松手发箭。" },
+      { id:"P2-3", sev:"P2", dim:"操作合理性", recent:false, title:"庄园室内缺 Tab/M/J 快捷键，单按 Z/Y 易误撤家具，手柄残留准星", files:"manor_interior.gd · player_side.gd", detail:"室内无法直接开背包/地图/庄园志；不需 Ctrl 单按 Z/Y 就会撤销摆件；手柄模式下仍显示鼠标准星。", fix:"开放常用快捷键，Z/Y 改为 Ctrl+Z/Y，手柄输入态隐藏鼠标准星。" },
+      { id:"P2-4", sev:"P2", dim:"数值逻辑", recent:false, title:"第 2 季货运封缄达 5,500 停盖鼓励囤货至第 59 天集中抛售", files:"estate_business.gd:8-15, 156-183", detail:"达到 5,500 营收即停止盖章但保留已得抵扣，最优解变成全程囤货盖满 25 天章再在第 59 天清空。", fix:"改为按日累计或平滑递增抵扣，消除反直觉囤货策略。" },
+      { id:"P2-5", sev:"P2", dim:"数值逻辑", recent:false, title:"门房高阶鉴定费封顶 36c（成交净 18c）让高价包裹成稳定印钞机", files:"estate_business.gd:1195-1202", detail:"对 800c+ 高货包仅占 1.4%–4.5% 成本，将盲买 EV 从 -102.6c 翻转为 +203.8c。", fix:"放宽鉴定费封顶或按货值档位阶梯定价。" },
+      { id:"P2-6", sev:"P2", dim:"数值逻辑", recent:false, title:"保险折扣上限代码不一致（0.75 vs 0.50）与末期保费偏高", files:"raid_cover.gd:31-64 · game_state.gd:565", detail:"raid_cover.gd 钳 0.75 但 game_state.gd 已先钳死 0.50，前者成死代码；满配 T6 G5 套装基础保费达 1,596c。", fix:"统一折扣上限定义并微调高词条系数保费权重。" },
+      { id:"P2-7", sev:"P2", dim:"数值逻辑", recent:false, title:"T1–T2 重甲前期进井仅剩 4.8–5.3kg 空间 & 初期拍场买家钱包过瘪", files:"game_state.gd:1604-1639 · estate_business.gd:438-445", detail:"前期穿重甲进井即占 71% 负重；第 3 天拍场买家钱包缩水至 484–612c，高货易被压价。", fix:"适度上调前期基础负重或轻化低阶甲重；提高首场拍卖买家起步预算。" },
+      { id:"P2-8", sev:"P2", dim:"数值逻辑", recent:false, title:"T6 遗物转家具性价比仅普通装饰 1/5 & 生态样本标价误导", files:"furniture_catalog.gd · game_state.gd:937-947, 1865-1869", detail:"大红家具 4.2 舒适/100c vs 玫瑰花瓶 21.5 舒适/100c；harvest_plate 标价 11c 但修 T6 甲省 50.4c，矿井里容易被当垃圾扔。", fix:"提升遗物家具舒适度或附带专属光环；在生态材料说明中标注加工/修补价值。" },
+      { id:"P2-9", sev:"P2", dim:"连续性", recent:false, title:"safe_box_size[1] 读档硬编码 2 行 & save_schema 漏检两个字段", files:"game_state.gd:2884,3051 · save_schema.gd:68", detail:"读档先硬设 2 行靠后续刷新补回 3 行；save_schema 未校验 bell_pacts 与 museum_origins。", fix:"读档直接尊重保存的 rows 值，补全 schema 校验字段。" },
+      { id:"P2-10", sev:"P2", dim:"连续性", recent:false, title:"地下消费（钟城摊位/商队/营地邮费）未记入庄园账本", files:"bell_stall.gd:115 · bell_caravan.gd:113 · mine_camp.gd:52,74", detail:"直接调用 GameState.add_gold(-...) 未写 EstateBusiness.ledger(..., false)，导致账本收支对不上。", fix:"统一走账本记录非应税支出。" },
+      { id:"P2-11", sev:"P2", dim:"连续性", recent:false, title:"第 2 天庄园暂停菜单“恢复指引”按钮点击无反应", files:"pause_menu_modal.gd:59-61,96 · guide_tracker.gd:151-156", detail:"stage==\"done\" 时 GuideTracker 在庄园返回空步骤，按钮点击后无任何视觉反馈。", fix:"仅在当前场景存在可恢复指引时显示，或弹出提示告知进矿后生效。" },
+      { id:"P2-12", sev:"P2", dim:"UI 合理性", recent:false, title:"全项目关闭按钮文案与确认/取消顺序不统一", files:"全 UI 弹窗", detail:"关闭同时存在 × / 告别 E / 离席 / 出门 / 返回 五种风格，部分弹窗确认取消左右颠倒。", fix:"制定弹窗按钮规范（统一右上 × 与底部左取消/右确认）。" },
+      { id:"P2-13", sev:"P2", dim:"UI 合理性", recent:false, title:"庄园志残留裸字“铜” & 主菜单仍用 Godot 原生灰框弹窗", files:"lord_journal_modal.gd:270 · main_menu.gd", detail:"货币已全部图标化，但庄园志此处残留“铜”字；主菜单二次确认仍为引擎默认灰框。", fix:"改用 GameState.format_money() 图标组件，主菜单确认换用游戏统一维多利亚弹窗样式。" },
+      { id:"P2-14", sev:"P2", dim:"UI 合理性", recent:false, title:"PauseMenuModal（Layer 40）层级低于过场剧情层（Layer 45–48）", files:"pause_menu_modal.gd · story_cutscene_modal.gd", detail:"若在过场期间打开暂停菜单会被剧情界面遮住。", fix:"将 PauseMenuModal 提升至 Layer 50 置顶。" },
+    ];
+
+    const TESTS = [
+      { name:"tests/salon_flow.tscn", scope:"庄园大厅/宴会/稀有定制摆件", status:"FAIL", note:"24fps 实测 1 处失败：place and consume furn_glacier_tree（manor_layout.gd:136-139 扩大南门禁摆区直接回归）" },
+      { name:"tests/ui_continuity.tscn", scope:"UI 连续性与界面衔接", status:"PASS", note:"0 failures" },
+      { name:"tests/ui_controls_rehearsal.tscn", scope:"基础 UI 控件交互演练", status:"PASS", note:"0 failures" },
+      { name:"tests/manor_interior_test.tscn", scope:"庄园室内进入/摆放/退出", status:"PASS", note:"0 failures" },
+      { name:"tests/weapon_balance.tscn", scope:"全武器数值基础校验", status:"PASS", note:"70 weapons | 2800 trials | 0 failures" },
+      { name:"tests/first_day_flow.tscn", scope:"首日救援→回城→拍卖全流程", status:"PASS", note:"0 failures" },
+      { name:"tests/bell_city_flow.tscn", scope:"沉钟旧城探索/摊位/商队", status:"PASS", note:"555 checks | 0 failures" },
+      { name:"tests/mine_ecology_flow.tscn", scope:"矿井生态样本与采集循环", status:"PASS", note:"1091 checks | 0 failures" },
+      { name:"tests/rivals_flow.tscn", scope:"竞争者遭遇与交互", status:"PASS", note:"518 checks | 0 failures" },
+      { name:"tests/deep_rivals_flow.tscn", scope:"深层竞争者专项流程", status:"PASS", note:"52 checks | 0 failures" },
+      { name:"tests/boss_arena_flow.tscn", scope:"Boss 竞技场切入与战斗结算", status:"PASS", note:"376 checks | 0 failures" },
+      { name:"tests/armor_flow.tscn", scope:"护甲/耐久/词条逻辑", status:"PASS", note:"1104 checks | 0 failures" },
+      { name:"tests/audit_regression.tscn", scope:"历史审计问题回归集", status:"PASS", note:"94 + 94 checks | 0 failures" },
+      { name:"tests/estate_progression.tscn", scope:"庄园建设与成长线", status:"PASS", note:"248 checks | 0 failures" },
+      { name:"tests/estate_mine_tax_flow.tscn", scope:"庄园税制/滞纳/抵税闭环", status:"PASS", note:"1113 checks | 0 failures" },
+      { name:"tests/lord_journal_flow.tscn", scope:"庄园志记录与里程碑", status:"PASS", note:"688 checks | 0 failures" },
+      { name:"tests/gear_ui_flow.tscn", scope:"装备网格/穿脱/插槽基础测试", status:"PASS", note:"2392 checks | 0 failures" },
+      { name:"tests/trade_loadout_flow.tscn", scope:"交易/整备/配装流程", status:"PASS", note:"314 checks | 0 failures" },
+      { name:"tests/terrace_flow.tscn", scope:"月夜露台与晚宴流程", status:"PASS", note:"24fps 基准下 0 failures" },
+      { name:"tests/season_pressure.tscn", scope:"30 天季税压力 harness", status:"PASS", note:"独立运行正常退出（需经 verify_season_pressure.py 驱动）" },
+    ];
+
+    const STORAGE_KEY = "crows_nest_audit_v2_offline_checked";
+    let checkedSet = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
+    let activeSev = "ALL", activeDim = "ALL", searchTerm = "";
+
+    function saveChecked() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...checkedSet]));
+      updateProgress();
+    }
+    function updateProgress() {
+      const n = checkedSet.size;
+      document.getElementById("progressText").textContent = `${n} / ${ISSUES.length}`;
+      document.getElementById("progressBar").style.width = `${Math.round(n / ISSUES.length * 100)}%`;
+    }
+    function switchTab(tabName) {
+      document.querySelectorAll("#mainTabs .btn").forEach(b => b.dataset.active = b.dataset.tab === tabName ? "true" : "false");
+      ["overview","issues","charts","uncommitted","tests","roadmap"].forEach(id => {
+        document.getElementById("tab-" + id).classList.toggle("hidden", id !== tabName);
+      });
+    }
+    window.jumpToDimension = function(dim) {
+      activeDim = dim; activeSev = "ALL";
+      document.querySelectorAll("#sevFilters .btn").forEach(b => b.dataset.active = b.dataset.sev === "ALL" ? "true" : "false");
+      document.querySelectorAll("#dimFilters .btn").forEach(b => b.dataset.active = b.dataset.dim === dim ? "true" : "false");
+      renderIssues(); switchTab("issues");
+    };
+    window.toggleIssue = function(id) {
+      checkedSet.has(id) ? checkedSet.delete(id) : checkedSet.add(id);
+      saveChecked(); renderIssues();
+    };
+    function renderIssues() {
+      const q = searchTerm.trim().toLowerCase();
+      const filtered = ISSUES.filter(item => {
+        if (activeSev !== "ALL" && item.sev !== activeSev) return false;
+        if (activeDim === "今日改动" && !item.recent) return false;
+        if (activeDim !== "ALL" && activeDim !== "今日改动" && item.dim !== activeDim) return false;
+        if (q && !(item.id+" "+item.title+" "+item.files+" "+item.detail+" "+item.fix+" "+item.dim).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById("issueCountLabel").textContent = `显示 ${filtered.length} / ${ISSUES.length} 项`;
+      const container = document.getElementById("issuesList");
+      if (!filtered.length) {
+        container.innerHTML = `<div class="card muted" style="text-align:center;padding:32px;">没有匹配当前筛选条件的问题项。</div>`;
+        return;
+      }
+      container.innerHTML = filtered.map(item => {
+        const sevClass = item.sev === "P0" ? "sev-p0" : item.sev === "P1" ? "sev-p1" : "sev-p2";
+        const isChecked = checkedSet.has(item.id);
+        return `
+          <details class="issue ${isChecked ? 'checked' : ''}" ${item.sev === 'P0' && filtered.length <= 12 ? 'open' : ''}>
+            <summary>
+              <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleIssue('${item.id}')" style="margin-top:4px;cursor:pointer;" />
+              <div style="flex:1;min-width:0;">
+                <div class="badges" style="margin-bottom:4px;">
+                  <span class="badge ${sevClass}">${item.id}</span>
+                  <span class="badge">${item.dim}</span>
+                  ${item.recent ? `<span class="badge sev-p0">今日未提交改动</span>` : ''}
+                </div>
+                <div class="issue-title">${item.title}</div>
+                <div class="small muted" style="font-family:monospace;word-break:break-all;">${item.files}</div>
+              </div>
+              <span class="small muted">展开 ▾</span>
+            </summary>
+            <div class="issue-body">
+              <div><strong>根因与证据：</strong><span class="muted">${item.detail}</span></div>
+              <div><strong style="color:var(--success)">修复建议：</strong><span>${item.fix}</span></div>
+            </div>
+          </details>
+        `;
+      }).join("");
+    }
+    function renderTests() {
+      document.getElementById("testsTableBody").innerHTML = TESTS.map(t => `
+        <tr>
+          <td style="font-family:monospace;">${t.name}</td>
+          <td class="muted">${t.scope}</td>
+          <td><span class="badge ${t.status === 'PASS' ? 'badge-ok' : 'sev-p0'}">${t.status}</span></td>
+          <td class="${t.status === 'FAIL' ? '' : 'muted'}" ${t.status === 'FAIL' ? 'style="color:var(--error);font-weight:600;"' : ''}>${t.note}</td>
+        </tr>
+      `).join("");
+    }
+
+    document.querySelectorAll("#mainTabs .btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    document.querySelectorAll("#sevFilters .btn").forEach(b => b.addEventListener("click", () => {
+      activeSev = b.dataset.sev;
+      document.querySelectorAll("#sevFilters .btn").forEach(x => x.dataset.active = x === b ? "true" : "false");
+      renderIssues();
+    }));
+    document.querySelectorAll("#dimFilters .btn").forEach(b => b.addEventListener("click", () => {
+      activeDim = b.dataset.dim;
+      document.querySelectorAll("#dimFilters .btn").forEach(x => x.dataset.active = x === b ? "true" : "false");
+      renderIssues();
+    }));
+    document.getElementById("searchInput").addEventListener("input", e => { searchTerm = e.target.value; renderIssues(); });
+    document.getElementById("themeToggle").addEventListener("click", () => {
+      const root = document.documentElement;
+      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    });
+
+    updateProgress();
+    renderIssues();
+    renderTests();
+  </script>
+</body>
+</html>

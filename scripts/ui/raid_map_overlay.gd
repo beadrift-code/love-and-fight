@@ -68,7 +68,12 @@ class MapView extends Control:
 
 	func _draw_pin(pin: Dictionary, rect: Rect2) -> void:
 		var at := view_point(pin.tile).floor()
-		if not rect.has_point(at): return
+		if not rect.has_point(at):
+			if guide_id.is_empty() or pin.get("id","")!=guide_id: return
+			var direction := at-rect.get_center()
+			var extent := rect.size*.5-Vector2(10,10)
+			at=(rect.get_center()+direction/maxf(absf(direction.x)/extent.x,absf(direction.y)/extent.y)).round()
+			draw_line(at,at+direction.normalized()*10,InventorySkin.GOLD,2)
 		if pin.get("icon") == null:
 			draw_rect(Rect2(at - Vector2(2, 0), Vector2(5, 2)), pin.color)
 			draw_rect(Rect2(at - Vector2(1, 2), Vector2(3, 2)), pin.color)
@@ -127,6 +132,7 @@ var _routes := {}
 var _return_gate := {}
 var _route_list: VBoxContainer
 var _route_widgets := {}
+var _keep_order := false
 var _zoom_label: Label
 var _auto: Button
 var _route_note: Label
@@ -308,6 +314,7 @@ func toggle_full_map() -> void:
 	if _raid: _compass.visible = not full_map_open and not _guide_id.is_empty()
 	_dragging = false
 	if full_map_open:
+		_keep_order=false
 		if _raid: _journal_button.button_pressed = false
 		if not _raid: _survey_estate()
 		else: _update_guidance()
@@ -556,7 +563,10 @@ func _update_route_list(featured: String) -> void:
 		_route_widgets.erase(id)
 	var routes := _routes.values()
 	routes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if _keep_order and full_map_open and _route_widgets.size()==routes.size() and _route_widgets.has(a.id) and _route_widgets.has(b.id):
+			return _route_widgets[a.id].button.get_index()<_route_widgets[b.id].button.get_index()
 		if a.id == featured or b.id == featured: return a.id == featured and b.id != featured
+		if a.get("ready",true)!=b.get("ready",true): return a.get("ready",true)
 		return int(a.get("depth", 0)) < int(b.get("depth", 0)))
 	var row_index := 0
 	for route: Dictionary in routes:
@@ -583,16 +593,30 @@ func _update_route_list(featured: String) -> void:
 		if button.get_index() != row_index: _route_list.move_child(button, row_index)
 		row_index += 1
 		var active := id == featured
-		InventorySkin.style_key(button, active)
+		if widgets.get("featured") != active:
+			widgets.featured = active
+			preload("res://scripts/ui/style_c.gd").nav(button, active, true)
 		button.set_pressed_no_signal(id == tracked_exit)
 		var name_text := "%d m  %s" % [int(route.get("depth", 0)), Loc.t(route.get("short_name", route.name))]
-		widgets.name_label.text = ("◆ " if active else "") + name_text
+		for other: Dictionary in routes:
+			if other.id!=route.id and other.name==route.name:
+				name_text=("← " if route.tile.x<_player.x else "→ ")+name_text
+				break
+		widgets.name_label.text = name_text
 		widgets.name_label.add_theme_color_override("font_color", InventorySkin.GOLD if active else InventorySkin.PAPER)
 		widgets.detail.text = Loc.t(route.get("detail", ""))
 		widgets.detail.add_theme_color_override("font_color", InventorySkin.SAFE if route.get("ready", true) else InventorySkin.MUTED)
 		widgets.button.tooltip_text = Loc.t(route.name) + " · " + str(widgets.detail.text)
 		var status := Loc.t("已追踪" if id == tracked_exit else "推荐出口") + " · " if active else ""
 		widgets.button.accessibility_name = status + name_text + " · " + str(widgets.detail.text)
+	var previous:=_auto
+	for row:Button in _route_list.get_children():
+		previous.focus_neighbor_bottom=previous.get_path_to(row)
+		row.focus_neighbor_top=row.get_path_to(previous)
+		previous=row
+	previous.focus_neighbor_bottom=previous.get_path_to(_auto)
+	_auto.focus_neighbor_top=_auto.get_path_to(previous)
+	_keep_order=full_map_open
 	_auto.set_pressed_no_signal(tracked_exit.is_empty())
 	var effects := PackedStringArray()
 	for effect in GameState.current_raid_modifiers: effects.append(effect.name)

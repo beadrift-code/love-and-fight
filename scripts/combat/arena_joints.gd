@@ -111,6 +111,17 @@ func dissolve(parent: Node, ink: Color, sink: bool) -> void:
 	remains.global_transform = skin.global_transform
 	var effect := remains.material as ShaderMaterial
 	effect.set_shader_parameter("ember",ink)
+	if enemy.kind=="mini_crimson_duke" and is_instance_valid(enemy.arena_form):
+		# Only the detached mesh survives. Damage, drops and portal access
+		# still resolve on the lethal tick.
+		effect.set_shader_parameter("ember",Color("ffbf64"))
+		effect.set_shader_parameter("quiet",AudioManager.reduce_flash)
+		var part := remains.create_tween().set_parallel()
+		part.tween_method(func(v: float): effect.set_shader_parameter("parting",v),0.0,1.0,1.34)
+		part.tween_method(func(v: float): effect.set_shader_parameter("crumble",v),0.0,1.0,.95).set_delay(.52)
+		part.tween_property(remains,"position:y",remains.position.y-23,.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		part.chain().tween_callback(remains.queue_free)
+		return
 	var t := remains.create_tween().set_parallel()
 	t.tween_method(func(progress: float): effect.set_shader_parameter("crumble",progress),0.0,1.0,.82)
 	t.tween_property(remains,"position:y",remains.position.y+(21.0 if sink else -31.0),.82).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

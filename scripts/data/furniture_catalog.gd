@@ -62,10 +62,10 @@ static func build_extra(items: Dictionary) -> Dictionary:
 			"res://assets/sprites/furniture/furn_astral_orrery.png", "星象秘法 · 舒适 +60。仍在滴答自行运转的铜制星仪，赛琳常在深夜借它眺望镇上幸存者的灯火。", {"abyss_only": true, "luxury": true, "interactive": true}),
 
 		# ==================== 4 件遗物转化奢华家具 ====================
-		_f("furn_relic_painting", "旧庭油画框", 2, 3, 1350, 99, 70, "gothic_crimson", "decor",
-			"res://assets/sprites/furniture/furn_relic_painting.png", "哥特绯红 · 舒适 +70。经薇尔莉特抹去阴寒怨气后的旧王庭真迹，挂在墙上仿佛整间屋子都有了归宿。", {"from_relic_id": "relic_painting", "luxury": true}),
-		_f("furn_relic_heart", "暗月心座", 2, 2, 1800, 99, 75, "astral_mystic", "light",
-			"res://assets/sprites/furniture/furn_relic_heart.png", "全主题奢华 · 舒适 +75。曾经撕裂山谷的旧月核心，如今安稳卧在暖光里，像一颗平复下来的心脏。", {"from_relic_id": "relic_heart_of_moon", "luxury": true}),
+		_f("furn_relic_painting", "旧庭油画框", 2, 3, 1350, 99, 96, "gothic_crimson", "decor",
+			"res://assets/sprites/furniture/furn_relic_painting.png", "哥特绯红 · 舒适 +96。经薇尔莉特抹去阴寒怨气后的旧王庭真迹，挂在墙上仿佛整间屋子都有了归宿。", {"from_relic_id": "relic_painting", "luxury": true}),
+		_f("furn_relic_heart", "暗月心座", 2, 2, 1800, 99, 118, "astral_mystic", "light",
+			"res://assets/sprites/furniture/furn_relic_heart.png", "全主题奢华 · 舒适 +118。曾经撕裂山谷的旧月核心，如今安稳卧在暖光里，像一颗平复下来的心脏。", {"from_relic_id": "relic_heart_of_moon", "luxury": true}),
 		_f("furn_relic_idol", "残月金像座", 2, 2, 560, 99, 52, "glow_alchemy", "decor",
 			"res://assets/sprites/furniture/furn_relic_idol.png", "幽光炼金 · 舒适 +52。安放在胡桃木座上的纯金古像，微光静谧，令露娜不再害怕遗忘。", {"from_relic_id": "relic_idol", "luxury": true}),
 		_f("furn_relic_chalice", "礼拜金爵座", 1, 2, 260, 99, 44, "lava_hearth", "decor",

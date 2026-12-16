@@ -11,6 +11,7 @@ var graph := AStar2D.new()
 var _changed := Rect2i()
 var _clock := 0.0
 var _next := 0.0
+var _lamp_tick := 0.0
 var routes: Array[Dictionary] = []
 var history: Array[Dictionary] = []
 var _tracks: Array[Vector2] = []
@@ -101,7 +102,9 @@ func contest_near(at: Vector2) -> bool:
 func _process(dt: float) -> void:
 	if raid.raid_finished or raid._arena_switching: return
 	_clock += dt
-	if _clock<_next: return
+	if _clock<_next:
+		if _clock>=_lamp_tick: refresh_lamps()
+		return
 	_next = _clock+.18
 	if _changed.has_area():
 		_build(_changed.intersection(Rect2i(2,3,world.width-4,world.height-4)))
@@ -129,13 +132,22 @@ func _process(dt: float) -> void:
 	refresh_lamps()
 
 func refresh_lamps() -> void:
+	_lamp_tick = _clock+.05
 	var lights := {}
+	var beams: Array[Vector4] = []
+	# Cull outside the view plus the maximum light reach, never by the
+	# hunter's line of sight. Light can enter a passage before its owner.
+	var view := (world.get_canvas_transform().affine_inverse()*world.get_viewport_rect()).grow(22*CELL)
 	for body in world.rivals:
 		if not is_instance_valid(body) or body.is_queued_for_deletion(): continue
-		var at := body.position-Vector2(0,22)
-		if world.sight.sees(world,at,9.0):
-			lights[world.world_to_tile(at)] = Color(.92,.48,.22)
-	world.set_actor_lights(lights)
+		if not is_instance_valid(body.scavenger): continue
+		if not view.has_point(body.global_position) and body.global_position.distance_to(raid.player.global_position)>32*CELL: continue
+		var pose: Vector4 = body.scavenger.patrol_pose()
+		var tile := world.world_to_tile(Vector2(pose.x,pose.y))
+		var power := maxf(pose.w,lights.get(tile,Color.BLACK).r)
+		lights[tile] = Color(power,power*.5,power*.2)
+		beams.append(pose)
+	world.set_actor_lights(lights,beams)
 
 func make_noise(actor: Node2D, at: Vector2, radius: float) -> void:
 	# The world dispatches synchronously. A lookout recognises their own

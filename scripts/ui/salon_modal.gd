@@ -50,6 +50,8 @@ var detail: TextureRect
 var heading: Label
 var story: Label
 var dismiss: Button
+var wing := preload("res://scripts/ui/museum_wing.gd").new()
+var wing_button: Button
 var progress := ColorRect.new()
 var tab := 0
 var choice := [1,0,1]
@@ -157,11 +159,15 @@ func _ready() -> void:
 	story.size_flags_horizontal=SIZE_EXPAND_FILL
 	story.vertical_alignment=VERTICAL_ALIGNMENT_TOP
 	dismiss=host._button(panel,"返回",Rect2(455,258,102,28),back)
+	wing_button=host._button(bars,"铭文原作厅",Rect2(244,49,152,28),func(): wing.enter(),true)
+	add_child(wing)
 	panel.hide()
 	hide()
 
 
 func enter(ids: Array[String]) -> void:
+	wing.hide()
+	stage.show()
 	guests=Salon.Terrace.guests()
 	choice=[1,maxi(0,guests.find(Salon.book().get("honour",""))),1]
 	tour.clear()
@@ -212,6 +218,8 @@ func _key() -> String:
 func _refresh() -> void:
 	var key := _key()
 	var built := Salon.owned(key)
+	wing_button.visible=tab==0 and built
+	wing_button.text=Loc.t("铭文原作厅")+"  %d / 3"%Salon.originals().size()
 	view.text="巡展" if built and tab==0 else "赏景"
 	var q := Salon.quote(key,_guest())
 	var show_memory := tab==1 and Salon.days_left()>0
@@ -247,12 +255,12 @@ func _refresh() -> void:
 	match tab:
 		0:
 			title.text=Loc.t("私人博物馆")+"   ·   "+str(host._ids.size())
-			note.text=Loc.t("只展出带回藏品的复刻件，最多三件")
+			note.text=Loc.t("三件复刻 · 三席铭文原作")
 			use.text="更换展品"
 			use.disabled=host._ids.is_empty()
 			if built:
 				title.text=Loc.t(ItemDB.get_item(artifact()).get("name","空展柜"))+"   ·   %d / 3"%(idx+1)
-				note.text=Loc.t("带回 ×%d")%int(GameState.museum_collection.get(artifact(),0))+" · "+Loc.t("复刻")+" · "+Loc.t("馆藏 %d 种")%host._ids.size()
+				note.text=Loc.t("带回 ×%d")%int(GameState.museum_collection.get(artifact(),0))+" · "+Loc.t("复刻 · 原件可售")+" · "+Loc.t("馆藏 %d 种")%host._ids.size()
 				if artifact()!="": title.add_theme_color_override("font_color",ItemDB.get_item_color(artifact()))
 		1:
 			var guest := str(Salon.book().honour) if show_memory else _guest()
@@ -292,11 +300,12 @@ func _cancel() -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_VISIBILITY_CHANGED] and progress!=null:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_VISIBILITY_CHANGED] and progress!=null:
 		_cancel()
 
 
 func _process(delta: float) -> void:
+	if wing.visible: return
 	if not is_visible_in_tree(): return
 	if not tour.is_empty():
 		elapsed+=delta
@@ -322,6 +331,8 @@ func _process(delta: float) -> void:
 	_cancel()
 	var received: bool= tab==1 and GameState.girls_state.get(_guest(),{}).get("reward_claimed",false)
 	var parcels := GameState.home_parcels.size()
+	var before_bond:=GameState.get_affection(_guest()) if tab==1 else 0
+	var old_tier:=GameState.get_affection_tier(_guest()) if tab==1 else 0
 	var error := Salon.purchase(_key(),_guest())
 	if not error.is_empty():
 		_refresh()
@@ -337,6 +348,9 @@ func _process(delta: float) -> void:
 	if tab==0: pieces=Salon.book().exhibits.duplicate()
 	_refresh()
 	_perform()
+	if tab==1:
+		stage.gain=GameState.get_affection(_guest())-before_bond
+		stage.gift_earned=GameState.get_affection_tier(_guest())>old_tier
 
 
 func _error(message: String) -> void:
@@ -422,6 +436,19 @@ func _turn_model() -> void:
 	tex.region=Rect2(f[0],f[1],f[2],f[3])
 	tex.filter_clip=true
 	model.texture=tex
+	var area:=Layout.footprint(_key(),turn)
+	model.set_meta("extent",area)
+	if not model.has_meta("has_floor"):
+		model.set_meta("has_floor",true)
+		model.draw.connect(func():
+			var dims: Vector2=model.get_meta("extent")
+			var p:=Vector2(model.size.x*.5,model.size.y-12)
+			var a:=Vector2(6,3)*dims.x
+			var b:=Vector2(-6,3)*dims.y
+			var shape:=PackedVector2Array([p-a-b,p+a-b,p+a+b,p-a+b,p-a-b])
+			model.draw_colored_polygon(shape.slice(0,4),Color(Desk.BRASS,.17))
+			model.draw_polyline(shape,Desk.BRASS,1))
+	model.queue_redraw()
 	story.text=Loc.t("四向预览")+"   ·   %d / 4\n\n"%(turn+1)+Loc.t("舒适 +%d")%int(ItemDB.get_furniture(_key()).comfort)+"\n"+Loc.t("到领主宅里按 B，选个地方摆放。")
 
 
@@ -492,6 +519,9 @@ func _restore() -> void:
 
 
 func back() -> void:
+	if wing.visible:
+		wing.back()
+		return
 	_cancel()
 	if not bars.visible:
 		_restore()

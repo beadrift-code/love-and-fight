@@ -130,11 +130,11 @@ static func dialogue() -> Array[Dictionary]:
 		"briefing":
 			var balin := {"title":"东井的灯","speaker":"巴林 · 老铁匠","format":"dialogue",
 				"portrait":"res://assets/sprites/portraits/market_merchants.png","square":true}
-			pages.append(balin.merged({"text":"小子，薇薇安下东井已经三天没上来，井口只留了朵玫瑰……","next":"回应"}))
+			pages.append(balin.merged({"text":"领主大人，薇薇安小姐下矿三天了，还没回来……","next":"回应"}))
 			pages.append({"title":"东井的灯","speaker":"领主","format":"dialogue","color":"#a9d4ea",
-				"portrait":"res://assets/sprites/portraits/manor_cast.png","portrait_region":Rect2(86,42,128,128),
-				"reply":true,"text":"我这就下去看看。"})
-			pages.append(balin.merged({"text":"早猜到你要去。这套家伙给你备好了，井下黑，顺着玫瑰找——务必活着带她回来。","next":"接过装备"}))
+				"portrait":"res://assets/sprites/portraits/lord_dialogue.png","square":true,
+				"reply":true,"text":"我会去看看。"})
+			pages.append(balin.merged({"text":"领主大人，请带上这套装备吧，矿下太危险了。","next":"接过装备"}))
 		"reunion":
 			pages.append({"title":"门廊重逢","speaker":"薇薇安","color":"#ed99ac","format":"dialogue",
 				"portrait":ItemDB.get_girl("vivian").portrait,"text":"我就知道……你会来的。\n井下黑成那样……你真认出了我留下的玫瑰？","next":"回应"})

@@ -7,6 +7,7 @@ signal tile_mined(tx: int, ty: int, tile_id: int, world_pos: Vector2)
 signal noise_emitted(world_pos: Vector2, radius: float)
 
 const TILE_SIZE: int = 16
+const TORCH_LIGHT := Color(1.32, 0.89, 0.46)
 const WORLD_ZOOM := Vector2(0.5, 0.5)
 const CAVE_WALL_MATERIAL := preload("res://scripts/effects/materials/cave_background.tres")
 const CORNER_SIDES := [3, 6, 12, 9]
@@ -107,6 +108,9 @@ var _effect_tiles_dirty := true
 var _terrain_materials: Dictionary[bool, ShaderMaterial] = {}
 var _bg_grid := PackedByteArray()
 var _building := false
+# Planned natural cuts have lowest priority. Authored rooms and routes claim
+# their cells even when writing air over air during the generation pass.
+var natural_cuts: Dictionary[Vector2i,int] = {}
 static var _frames := PackedInt32Array()
 static var _solid := PackedByteArray()
 var _damage_map: Dictionary = {}  # key: int(ty * width + tx) -> current damage float
@@ -126,9 +130,16 @@ var _light_b: PackedFloat32Array = PackedFloat32Array()
 var _light_img: Image = null
 var _light_map_tex: ImageTexture = null
 var _light_sprite: Sprite2D = null
+var liquids: Node2D
+var liquid_lights: Dictionary[Vector2i, Color] = {}
+var growth_lights: Dictionary[Vector2i, Color] = {}
 var _fixture_lights: Dictionary[Vector2i, Color] = {}
 var _dynamic_lights: Array[Dictionary] = []
 var _actor_lights := {}
+const PATROL_RANGE := 206.0
+const PATROL_ANGLE := .29
+# World x, world y, bearing, power. Both the fog pass and the lightmap use the same pose.
+var patrol_beams: Array[Vector4] = []
 var _light_dirty := true
 var _fixed_light: Image
 var _relight := Rect2i()
@@ -216,9 +227,16 @@ func setup_world(w: int, h: int, is_destructible: bool, use_lights: bool, defer_
 	_cracking_tiles.clear()
 	lantern_colors.clear()
 	grapple_anchors.clear()
+	natural_cuts.clear()
+	growth_lights.clear()
+	liquid_lights.clear()
+	if is_instance_valid(liquids):
+		liquids.free()
+		liquids = null
 	_fixture_lights.clear()
 	_dynamic_lights.clear()
 	_actor_lights.clear()
+	patrol_beams.clear()
 	_light_dirty = true
 	blocks_mined_count = 0
 
@@ -575,6 +593,7 @@ func set_tile(tx: int, ty: int, tid: int) -> void:
 	var key := ty * width + tx
 	var old := get_tile(tx, ty)
 	var pos := Vector2i(tx, ty)
+	if _building: natural_cuts.erase(pos)
 	_fg_grid[key] = tid
 	if old != tid: _invalidate_effect_tiles()
 	_damage_map.erase(key)
@@ -737,30 +756,30 @@ func set_personal_lights(torch: Vector2i, lens: Vector2, direction: Vector2, str
 	_light_dirty = true
 
 
-func _project_headlamp(bounds: Rect2i) -> void:
-	# Project directly onto the final lightmap, after diffuse propagation. Light the first rock face only.
-	if _beam_strength <= 0.0: return
-	var distance := beam_length(_beam_strength)
-	var region := Rect2i(world_to_tile(_beam_origin), Vector2i.ONE).grow(ceili(distance / TILE_SIZE)).intersection(bounds)
+func _project_beam(bounds: Rect2i, origin: Vector2, direction: Vector2, distance: float, angle: float, power: float, tint: Color) -> void:
+	# Project after diffuse propagation. Stop on the first solid surface.
+	var slope := tan(angle)
+	var region := Rect2i(world_to_tile(origin), Vector2i.ONE).grow(ceili(distance / TILE_SIZE)).intersection(bounds)
 	for y in range(region.position.y, region.end.y):
 		for x in range(region.position.x, region.end.x):
 			var point := tile_to_world_center(x, y)
-			var offset := point - _beam_origin
-			var along := offset.dot(_beam_direction)
+			var offset := point - origin
+			var along := offset.dot(direction)
 			if along <= 0 or along >= distance: continue
-			var width_here := 8.0 + along * tan(BEAM_HALF_ANGLE)
-			var across := absf(offset.cross(_beam_direction))
+			var width_here := 8.0 + along * slope
+			var across := absf(offset.cross(direction))
 			if across >= width_here: continue
-			var wall := first_wall(_beam_origin, point)
+			var wall := first_wall(origin, point)
 			if wall != NO_WALL and wall != Vector2i(x, y): continue
-			var intensity := (0.83 + _beam_strength * 0.55) * (1.0 - smoothstep(0.28, 1.0, along / distance))
+			var intensity := power * (1.0 - smoothstep(0.28, 1.0, along / distance))
 			intensity *= 1.0 - smoothstep(0.5, 1.0, across / width_here)
 			var base := _light_img.get_pixel(x, y)
-			_light_img.set_pixel(x, y, Color(maxf(base.r,intensity),maxf(base.g,intensity*0.91),maxf(base.b,intensity*0.72)))
+			_light_img.set_pixel(x, y, Color(maxf(base.r,intensity),maxf(base.g,intensity*tint.g),maxf(base.b,intensity*tint.b)))
 
 
-func set_actor_lights(sources: Dictionary) -> void:
-	if sources == _actor_lights: return
+func set_actor_lights(sources: Dictionary, beams: Array[Vector4] = []) -> void:
+	if sources == _actor_lights and beams == patrol_beams: return
+	patrol_beams = beams
 	_actor_lights = sources
 	_light_dirty = true
 
@@ -783,8 +802,9 @@ func set_fixture_light(tile: Vector2i, color: Color) -> void:
 func _dirty_lighting(tile: Vector2i) -> void:
 	if not use_terraria_lighting: return
 	_light_dirty = true
-	# Even an unoccluded torch falls below the black cutoff within 26 cells.
-	var patch := Rect2i(tile, Vector2i.ONE).grow(26)
+	# Keep a dark boundary outside even the brightest unoccluded torch.
+	var radius := ceili(log(0.035 / TORCH_LIGHT.r) / log(0.87)) + 1
+	var patch := Rect2i(tile, Vector2i.ONE).grow(radius)
 	_relight = _relight.merge(patch) if _relight.has_area() else patch
 
 
@@ -810,7 +830,8 @@ func update_terraria_lighting(_cam_tile: Vector2i, player_tile: Vector2i, player
 		_relight = bounds
 		_surface_y_light = surface_y
 		_last_floor = ambient_light_floor
-	if not _light_dirty and not _relight.has_area() and player_tile == _last_light_player and player_rgb == _last_light_rgb:
+	var passive := maxf(player_rgb.r,maxf(player_rgb.g,player_rgb.b)) < .035
+	if not _light_dirty and not _relight.has_area() and (passive or player_tile == _last_light_player) and player_rgb == _last_light_rgb:
 		return
 	_light_dirty = false
 	_last_light_player = player_tile
@@ -833,7 +854,7 @@ func update_terraria_lighting(_cam_tile: Vector2i, player_tile: Vector2i, player
 	_light_b.fill(0.0)
 	var area := _moving_lamp(Rect2i(), player_tile, player_rgb)
 	if _torch_tile != NO_WALL:
-		area = _moving_lamp(area, _torch_tile, Color(1.05, 0.82, 0.42))
+		area = _moving_lamp(area, _torch_tile, TORCH_LIGHT)
 	for tile: Vector2i in _actor_lights:
 		area = _moving_lamp(area, tile, _actor_lights[tile])
 	for dl in _dynamic_lights:
@@ -848,7 +869,10 @@ func update_terraria_lighting(_cam_tile: Vector2i, player_tile: Vector2i, player
 				if maxf(_light_r[idx], maxf(_light_g[idx], _light_b[idx])) < 0.035: continue
 				var base := _fixed_light.get_pixel(x, y)
 				_light_img.set_pixel(x, y, Color(maxf(base.r, _light_r[idx]), maxf(base.g, _light_g[idx]), maxf(base.b, _light_b[idx])))
-	_project_headlamp(bounds)
+	if _beam_strength>0:
+		_project_beam(bounds,_beam_origin,_beam_direction,beam_length(_beam_strength),BEAM_HALF_ANGLE,.83+_beam_strength*.55,Color(1,.91,.72))
+	for beam in patrol_beams:
+		_project_beam(bounds,Vector2(beam.x,beam.y),Vector2.from_angle(beam.z),PATROL_RANGE,PATROL_ANGLE,beam.w,Color(1,.58,.26))
 	_light_map_tex.update(_light_img)
 
 
@@ -860,7 +884,7 @@ func _moving_lamp(area: Rect2i, tile: Vector2i, rgb: Color) -> Rect2i:
 	_light_r[idx] = maxf(_light_r[idx],rgb.r)
 	_light_g[idx] = maxf(_light_g[idx],rgb.g)
 	_light_b[idx] = maxf(_light_b[idx],rgb.b)
-	var radius := ceili(log(0.035 / peak) / log(0.87))
+	var radius := ceili(log(0.035 / peak) / log(.835 if sight!=null else .87))
 	var footprint := Rect2i(tile, Vector2i.ONE).grow(radius)
 	return area.merge(footprint) if area.has_area() else footprint
 
@@ -880,7 +904,7 @@ func _rebuild_fixed_light(x0: int, x1: int, y0: int, y1: int) -> void:
 				r = 0.64; g = 0.66; b = 0.84
 			match tid:
 				T_TORCH:
-					r = maxf(r, 1.05); g = maxf(g, 0.82); b = maxf(b, 0.42)
+					r = maxf(r, TORCH_LIGHT.r); g = maxf(g, TORCH_LIGHT.g); b = maxf(b, TORCH_LIGHT.b)
 				T_LANTERN:
 					var lamp: Color = lantern_colors.get(Vector2i(x, y), Color(0.68, 0.56, 0.34))
 					r = maxf(r, lamp.r)
@@ -902,6 +926,8 @@ func _rebuild_fixed_light(x0: int, x1: int, y0: int, y1: int) -> void:
 			_light_g[idx] = g
 			_light_b[idx] = b
 
+	_seed_lamps(growth_lights,x0,x1,y0,y1)
+	_seed_lamps(liquid_lights,x0,x1,y0,y1)
 	_seed_lamps(_fixture_lights,x0,x1,y0,y1)
 	_spread_light(x0,x1,y0,y1)
 	# Keep the original black cutoff in unlit rock.
@@ -920,7 +946,11 @@ func _rebuild_fixed_light(x0: int, x1: int, y0: int, y1: int) -> void:
 
 
 func _spread_light(x0: int, x1: int, y0: int, y1: int) -> void:
-	# Two 8-direction smooth sweeps (cardinal + gentle diagonal blend for round organic cave pools, zero diamond corners!)
+	# A wall receives light on its front but cannot relay it. Diagonal
+	# propagation needs at least one open neighbour to turn the corner.
+	var rock := 0.0 if sight!=null else .48
+	var air := .835 if sight!=null else .87
+	var diagonal := pow(air,sqrt(2.))
 	for _pass in range(2):
 		# Horizontal L -> R and R -> L
 		for y in range(y0, y1 + 1):
@@ -934,7 +964,7 @@ func _spread_light(x0: int, x1: int, y0: int, y1: int) -> void:
 				else: _light_g[idx] = cg
 				if _light_b[idx] > cb: cb = _light_b[idx]
 				else: _light_b[idx] = cb
-				var dec: float = 0.48 if _solid[_fg_grid[idx]] != 0 else 0.87
+				var dec: float = rock if _solid[_fg_grid[idx]] != 0 else air
 				cr *= dec; cg *= dec; cb *= dec
 			cr = 0.0; cg = 0.0; cb = 0.0
 			for x in range(x1, x0 - 1, -1):
@@ -945,10 +975,10 @@ func _spread_light(x0: int, x1: int, y0: int, y1: int) -> void:
 				else: _light_g[idx2] = cg
 				if _light_b[idx2] > cb: cb = _light_b[idx2]
 				else: _light_b[idx2] = cb
-				var dec2: float = 0.48 if _solid[_fg_grid[idx2]] != 0 else 0.87
+				var dec2: float = rock if _solid[_fg_grid[idx2]] != 0 else air
 				cr *= dec2; cg *= dec2; cb *= dec2
 
-		# Vertical T -> B and B -> T + diagonal smoothing (0.81 air / 0.34 solid -> round pools, strong rock occlusion!)
+		# Vertical T -> B and B -> T + diagonal smoothing
 		for x in range(x0, x1 + 1):
 			var cr2: float = 0.0; var cg2: float = 0.0; var cb2: float = 0.0
 			for y in range(y0, y1 + 1):
@@ -960,16 +990,18 @@ func _spread_light(x0: int, x1: int, y0: int, y1: int) -> void:
 				if _light_b[idx3] > cb2: cb2 = _light_b[idx3]
 				else: _light_b[idx3] = cb2
 				var is_sol: bool = (_solid[_fg_grid[idx3]] != 0)
-				var dec3: float = 0.48 if is_sol else 0.87
+				var dec3: float = rock if is_sol else air
 				cr2 *= dec3; cg2 *= dec3; cb2 *= dec3
 				if not is_sol and y + 1 <= y1:
-					var d_air: float = 0.81
-					if x + 1 <= x1 and _solid[_fg_grid[(y + 1) * width + x + 1]] == 0:
+					var d_air: float = diagonal
+					if x + 1 <= x1 and _solid[_fg_grid[(y + 1) * width + x + 1]] == 0 \
+							and (_solid[_fg_grid[idx3 + 1]] == 0 or _solid[_fg_grid[idx3 + width]] == 0):
 						var di1: int = (y + 1) * width + x + 1
 						_light_r[di1] = maxf(_light_r[di1], _light_r[idx3] * d_air)
 						_light_g[di1] = maxf(_light_g[di1], _light_g[idx3] * d_air)
 						_light_b[di1] = maxf(_light_b[di1], _light_b[idx3] * d_air)
-					if x - 1 >= x0 and _solid[_fg_grid[(y + 1) * width + x - 1]] == 0:
+					if x - 1 >= x0 and _solid[_fg_grid[(y + 1) * width + x - 1]] == 0 \
+							and (_solid[_fg_grid[idx3 - 1]] == 0 or _solid[_fg_grid[idx3 + width]] == 0):
 						var di2: int = (y + 1) * width + x - 1
 						_light_r[di2] = maxf(_light_r[di2], _light_r[idx3] * d_air)
 						_light_g[di2] = maxf(_light_g[di2], _light_g[idx3] * d_air)
@@ -984,16 +1016,18 @@ func _spread_light(x0: int, x1: int, y0: int, y1: int) -> void:
 				if _light_b[idx4] > cb2: cb2 = _light_b[idx4]
 				else: _light_b[idx4] = cb2
 				var is_sol4: bool = (_solid[_fg_grid[idx4]] != 0)
-				var dec4: float = 0.48 if is_sol4 else 0.87
+				var dec4: float = rock if is_sol4 else air
 				cr2 *= dec4; cg2 *= dec4; cb2 *= dec4
 				if not is_sol4 and y - 1 >= y0:
-					var d_air4: float = 0.81
-					if x + 1 <= x1 and _solid[_fg_grid[(y - 1) * width + x + 1]] == 0:
+					var d_air4: float = diagonal
+					if x + 1 <= x1 and _solid[_fg_grid[(y - 1) * width + x + 1]] == 0 \
+							and (_solid[_fg_grid[idx4 + 1]] == 0 or _solid[_fg_grid[idx4 - width]] == 0):
 						var di3: int = (y - 1) * width + x + 1
 						_light_r[di3] = maxf(_light_r[di3], _light_r[idx4] * d_air4)
 						_light_g[di3] = maxf(_light_g[di3], _light_g[idx4] * d_air4)
 						_light_b[di3] = maxf(_light_b[di3], _light_b[idx4] * d_air4)
-					if x - 1 >= x0 and _solid[_fg_grid[(y - 1) * width + x - 1]] == 0:
+					if x - 1 >= x0 and _solid[_fg_grid[(y - 1) * width + x - 1]] == 0 \
+							and (_solid[_fg_grid[idx4 - 1]] == 0 or _solid[_fg_grid[idx4 - width]] == 0):
 						var di4: int = (y - 1) * width + x - 1
 						_light_r[di4] = maxf(_light_r[di4], _light_r[idx4] * d_air4)
 						_light_g[di4] = maxf(_light_g[di4], _light_g[idx4] * d_air4)

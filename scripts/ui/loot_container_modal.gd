@@ -31,6 +31,8 @@ var _take_all: Button
 var _hands: HBoxContainer
 var _weapons: Array[EquipmentSlot] = []
 var _help: Button
+var _help_text: Label
+var _mouse_help: String
 var _badge: TextureRect
 var _pointer: InventoryPointer
 var _transfer: WeaponTransferPanel
@@ -40,6 +42,8 @@ var _searching_inst: ItemInstance
 var _search_elapsed := 0.0
 var _search_dur := 0.6
 var _search_beat_stage := 0
+var danger := false
+var _origin: Label
 var treasure_card: TreasureRevealCard
 var _notice_left := 0.0
 
@@ -52,6 +56,7 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if treasure_card == null: treasure_card = TreasureRevealCard.attach(self)
 	_panel = GearUI.panel()
+	preload("res://scripts/ui/style_c.gd").field_panel(_panel,7,6)
 	root.add_child(_panel)
 	_panel.position = Vector2(8,46)
 	_panel.custom_minimum_size.x = 206
@@ -71,6 +76,8 @@ func _ready() -> void:
 	_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	var hint := InventorySkin.label(content,"E 鉴定或收取　Esc 关闭\nR 旋转　X/Del 丢弃　Shift 快移\n左键取放　双击/右键穿戴　Alt＋右键拆分",InventorySkin.SILVER)
+	_help_text = hint
+	_mouse_help = hint.text
 	_help = GearUI.disclosure(header,"?",hint,"搜箱操作 · F1")
 	_help.toggled.connect(func(_on: bool): _fit_panel.call_deferred())
 	GearUI.close_button(header,close_modal,"关闭搜箱 · Esc")
@@ -93,6 +100,8 @@ func _ready() -> void:
 	var box := InventorySkin.column(columns,3)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_lbl = InventorySkin.heading(box,"search","",InventorySkin.GOLD)
+	_origin = InventorySkin.label(_status_lbl.get_parent(),"已查",InventorySkin.SILVER)
+	_status_lbl.get_parent().move_child(_origin,1)
 	_status_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	_status_lbl.accessibility_name = "箱内鉴定进度"
 	_finds = Control.new()
@@ -151,7 +160,9 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_on_viewport_resized)
 
 
-func _grid(parent: Control, grid := TarkovGridView.new()) -> TarkovGridView:
+func _grid(parent: Control, grid := LootContentsView.new()) -> TarkovGridView:
+	if grid != _box_view:
+		grid.item_confirmed.connect(func(it: ItemInstance): grid._quick_transfer_at(it.gx,it.gy))
 	grid.equipment_changed.connect(_on_gear_equipped_in_raid)
 	grid.part_transfer_requested.connect(_open_fitting.bind(grid))
 	grid.fitting_finished.connect(_on_direct_fit)
@@ -304,6 +315,9 @@ func _refresh_status() -> void:
 	_finds.queue_redraw()
 	_take_all.disabled = not can_take
 	_status_lbl.text = "已搜空" if container_inv.items.is_empty() else "%d/%d" % [maxi(0,_search_total-unknown),_search_total]
+	_origin.text=Loc.t("剩余" if unknown==0 else "已查")
+	_origin.visible=not container_inv.items.is_empty()
+	if unknown==0 and _origin.visible: _status_lbl.text="×%d"%container_inv.items.size()
 	_status_lbl.tooltip_text = "搜索完毕" if unknown == 0 else "已鉴定 " + _status_lbl.text
 	_status_lbl.accessibility_name = "箱内 · %s" % _status_lbl.tooltip_text
 	_status_lbl.add_theme_color_override("font_color",InventorySkin.SAFE if unknown == 0 else InventorySkin.GOLD)
@@ -426,6 +440,15 @@ func _announce(words: String,color: Color,detail := "") -> void:
 
 func _process(delta: float) -> void:
 	if not visible: return
+	if _help.button_pressed:
+		var legend := "A 取用　Y 全取" + "\n" + LootContentsView.PAD_HELP if UiFeedback.active_pad>=0 else _mouse_help
+		if _help_text.text != legend: _help_text.text = legend
+	if treasure_card.visible:
+		var safe := GameState.safe_box.get_by_uid(treasure_card._uid)
+		if safe!=null:
+			treasure_card.to_slot(_sb_view.item_screen_center(safe))
+		elif danger:
+			treasure_card.to_slot(_finds.get_global_rect().get_center())
 	if _guide_highlight_safe:
 		_guide_pulse += delta * 5.0
 		var p := 0.5 if AudioManager.reduce_flash else 0.5 + 0.5 * sin(_guide_pulse)
@@ -440,9 +463,13 @@ func _process(delta: float) -> void:
 			_notice.tooltip_text = ""
 	if _notice_left <= 0:
 		var selected := _box_view.selected_item() if _box_view.has_focus() and UiFeedback.navigating else null
-		var caption := ""
-		if selected != null:
-			caption = str(ItemDB.get_item(selected.def_id).name) if selected.searched else "待鉴定"
+		var caption := LootContentsView.drag_legend()
+		if caption.is_empty() and not _help.button_pressed and not _guide_bar.visible:
+			if selected:
+				caption = "A  "+Loc.t(str(ItemDB.get_item(selected.def_id).name) if selected.searched else "待鉴定")
+			elif UiFeedback.active_pad>=0:
+				caption = "LB/RB  "+Loc.t("换栏")
+			else: caption = "E  "+Loc.t("鉴定或收取")+"     Esc  "+Loc.t("关闭")
 		if _notice.text != caption:
 			_notice.text = caption
 			_notice.add_theme_color_override("font_color", InventorySkin.SILVER)
@@ -482,8 +509,8 @@ func _process(delta: float) -> void:
 
 
 func _update_weight_label() -> void:
-	_pack_heading.text = "随身背包" if FirstDay.stage() == "rescue" else "余 %d 格" % GameState.backpack.free_cells()
-	_pack_heading.accessibility_name = "背包 · " + _pack_heading.text
+	_pack_heading.text = "随身背包" if FirstDay.stage() == "rescue" else Loc.t("背包 · 余 %d 格") % GameState.backpack.free_cells()
+	_pack_heading.accessibility_name = _pack_heading.text
 	var wt := GameState.get_total_weight_kg()
 	var cap := GameState.get_max_carry_kg()
 	var tier := GameState.get_encumbrance_tier()
@@ -563,8 +590,17 @@ func _show_collection_result(moved: int, left: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible or _transfer.visible: return
+	if LootContentsView.pad_input(self,event):
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y and TarkovGridView.drag_state.is_empty():
+		if not _take_all.disabled: _on_take_all_revealed()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
-		close_modal()
+		if event is InputEventKey and not TarkovGridView.drag_state.is_empty(): TarkovGridView.cancel_drag_restore()
+		elif _help.button_pressed: _help.button_pressed=false
+		else: close_modal()
 		get_viewport().set_input_as_handled()
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo): return

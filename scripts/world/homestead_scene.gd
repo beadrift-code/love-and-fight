@@ -57,6 +57,7 @@ const WORK_CYCLES := {
 	"furniture": [0,1,2,3,3,3,2,1,0,0,0,0,0]
 }
 var _steward: EstateSteward
+var _street: STREET
 var _porch_scene := false
 var _gift_time := 0.0
 
@@ -83,10 +84,10 @@ func _ready() -> void:
 	add_child(_npc_layer)
 
 	_build_domain_terrain()
-	var street := STREET.new()
-	street.name = "EstateStreet"
-	add_child(street)
-	street.build(MAP_W, GROUND_Y)
+	_street = STREET.new()
+	_street.name = "EstateStreet"
+	add_child(_street)
+	_street.build(MAP_W, GROUND_Y)
 	var below_estate := ColorRect.new()
 	below_estate.color = Color("#322e3c")
 	below_estate.position.y = MAP_H * TileWorld.TILE_SIZE
@@ -97,6 +98,7 @@ func _ready() -> void:
 
 	player = PlayerSide.new()
 	player.carry_weapon_low = true
+	_street.walker = player
 	player.tile_world = tile_world
 	var spawn_x := 94.75 if FirstDay.stage() in ["reunion","tax"] else 89.0
 	player.position = Vector2(spawn_x * 16.0, float(GROUND_Y * 16))
@@ -123,6 +125,9 @@ func _ready() -> void:
 	hud.bind_player(player, false)
 	add_child(lord_book)
 	lord_book.closed.connect(_sync_player_lock)
+	lord_book.accounts_requested.connect(func():
+		workbench_modal.open_facility("")
+		_sync_player_lock())
 	_book_button=Button.new()
 	_book_button.name="JournalKey"
 	_book_button.visible=false
@@ -139,6 +144,9 @@ func _ready() -> void:
 		if _book_glyph!="": ink.glyph(_book_button,Vector2(11,10),_book_glyph,ink.tone(_book_glyph)))
 
 	map_overlay = RaidMapOverlay.new()
+	map_overlay.full_map_changed.connect(func():
+		map_overlay.layer = 31 if map_overlay.full_map_open else 22
+		_sync_player_lock())
 	add_child(map_overlay)
 	map_overlay.setup(tile_world, false)
 	_reveal_estate()
@@ -174,7 +182,10 @@ func _ready() -> void:
 
 	manor = ManorInterior.new()
 	add_child(manor)
-	manor.suspended = func(): return lord_book.visible or romance_modal.visible or inv_modal.visible or workbench_modal.visible
+	manor.suspended = func():
+		return lord_book.visible or (map_overlay!=null and map_overlay.full_map_open) or romance_modal.visible or inv_modal.visible or workbench_modal.visible \
+			or (story_modal != null and story_modal.visible) or (pause_modal != null and pause_modal.visible) \
+			or (tax_foreclosure != null and tax_foreclosure.visible)
 	manor.station_requested.connect(func(kind: String): _activate_hotspot({"kind":kind}))
 	manor.talk_requested.connect(romance_modal.open_for_girl)
 	manor.closed.connect(_sync_player_lock)
@@ -188,7 +199,21 @@ func _ready() -> void:
 	inv_modal.loadout_requested.connect(func(): workbench_modal.open_tab(4); _sync_player_lock())
 	inv_modal.restock_requested.connect(func(): workbench_modal.open_tab(3); _sync_player_lock())
 	add_child(workbench_modal)
+	workbench_modal.consign_requested.connect(func(uid: int):
+		if _any_modal_open() or EstateBusiness.is_foreclosed(): return
+		auction_modal.open_modal([uid])
+		_sync_player_lock())
+	auction_modal.museum_requested.connect(func(id: String,uid: int):
+		workbench_modal.open_terrace(false,true)
+		workbench_modal.terrace.hall.wing.enter(id,uid)
+		_sync_player_lock())
+	gatehouse_modal.restoration_requested.connect(func():
+		workbench_modal.open_facility("clock")
+		var action := workbench_modal.find_child("RestoreCurio",true,false) as Button
+		if action and not action.disabled: action.grab_focus()
+		_sync_player_lock())
 	departure_modal = DepartureModal.new()
+	departure_modal.select_partner = romance_modal.choose_at_lift
 	departure_modal.closed.connect(_sync_player_lock)
 	departure_modal.loadout_requested.connect(func():
 		_return_to_lift = true
@@ -198,6 +223,8 @@ func _ready() -> void:
 	add_child(departure_modal)
 
 	story_banner = StoryBanner.new()
+	story_banner.compact=true
+	story_banner.street=true
 	add_child(story_banner)
 	hud.narration = story_banner
 
@@ -207,6 +234,7 @@ func _ready() -> void:
 
 	story_modal = StoryCutsceneModal.new()
 	story_modal.finished.connect(_sync_player_lock)
+	story_modal.finished.connect(_show_day_pacing_banner,CONNECT_DEFERRED)
 	add_child(story_modal)
 
 	prologue_cinematic = PrologueCinematic.new()
@@ -227,17 +255,20 @@ func _ready() -> void:
 	add_child(tax_foreclosure)
 
 	report_modal = RaidReportModal.new()
-	report_modal.stories_requested.connect(_open_journal)
+	report_modal.stories_requested.connect(func(id: String):
+		if not _any_modal_open(): _open_journal(id))
 	report_modal.closed.connect(_after_raid_report)
 	report_modal.go_auction_requested.connect(func(item_uids: Array[int]):
-		if EstateBusiness.is_foreclosed(): return
+		if EstateBusiness.is_foreclosed() or _any_modal_open(): return
 		_sync_player_lock()
 		auction_modal.open_modal(item_uids)
 		_sync_player_lock())
 	report_modal.journal_requested.connect(func():
+		if _any_modal_open(): return
 		workbench_modal.open_journal()
 		_sync_player_lock())
 	report_modal.redeploy_requested.connect(func():
+		if _any_modal_open(): return
 		_sync_player_lock()
 		_confirm_and_launch_raid())
 	add_child(report_modal)
@@ -361,10 +392,6 @@ func _build_domain_terrain() -> void:
 			for y in range(top, GROUND_Y):
 				tile_world.set_tile(x, y, TileWorld.T_GRASS if y == top else TileWorld.T_STONE)
 
-	for lx in [26, 42, 58, 74, 121, 145, 165]:
-		for py in range(GROUND_Y - 3, GROUND_Y): tile_world.set_tile(lx, py, TileWorld.T_WOOD_BEAM)
-		tile_world.set_tile(lx, GROUND_Y - 4, TileWorld.T_LANTERN)
-
 	for deck: Vector3i in STREET.DECKS:
 		for tx in range(deck.x,deck.y):
 			tile_world.set_tile(tx,GROUND_Y - deck.z*STREET.STOREY,TileWorld.T_PLATFORM)
@@ -385,21 +412,34 @@ func _refresh_victorian_lights() -> void:
 		return
 	var glows: Array[Dictionary] = []
 	var fy: float = float(GROUND_Y * 16)
-	# 1. 维多利亚煤气路灯暖琥珀光晕
+	# 1. 维多利亚铸铁双臂煤气路灯（暖琥珀光池）
 	for lx in [26, 42, 58, 74, 121, 145, 165]:
 		glows.append({
-			"pos": Vector2(float(lx) * 16.0 + 8.0, float(GROUND_Y - 4) * 16.0 + 6.0),
-			"col": Color(1.0, 0.72, 0.34, 0.34),
-			"r": 64.0, "flicker": 0.08, "phase": float(lx) * 0.7,
+			"pos": Vector2(float(lx) * 16.0 + 8.0, fy - 56.0),
+			"col": Color(1.0, 0.72, 0.32, 0.42),
+			"r": 84.0, "energy": 1.32, "flicker": 0.09, "phase": float(lx) * 0.7,
 		})
-	# 2. 维多利亚商业街特色光源（铁匠炉火、木作行暖窗、炼金铺幽绿灯、矿井冷蓝井口）
-	glows.append({"pos": Vector2(34.0 * 16.0 - 18.0, fy - 28.0), "col": Color(1.0, 0.44, 0.16, 0.36), "r": 76.0, "flicker": 0.14, "phase": 1.1})
-	glows.append({"pos": Vector2(50.0 * 16.0, fy - STREET.STOREY*16 - 34.0), "col": Color(1.0, 0.78, 0.44, 0.24), "r": 62.0, "flicker": 0.05, "phase": 2.3})
-	glows.append({"pos": Vector2(66.0 * 16.0, fy - 32.0), "col": Color(0.28, 0.90, 0.76, 0.28), "r": 68.0, "flicker": 0.10, "phase": 3.5})
-	glows.append({"pos": Vector2(154.5 * 16.0, fy - 12.0), "col": Color(0.42, 0.68, 0.95, 0.24), "r": 74.0, "flicker": 0.06, "phase": 4.7})
-	# Exterior lamps flank the central raven-crest entrance.
-	for x in [98.4,103.6]:
-		glows.append({"pos":Vector2(x*16,fy-42),"col":Color(1.0,0.74,0.42,0.36),"r":52.0,"flicker":0.06})
+	# 2. 灰鸦拍卖行暖色彩窗溢光（增强冷暮与琥珀暖窗的戏剧反差）
+	for wx in [19.5, 26.5]:
+		glows.append({
+			"pos": Vector2(wx * 16.0, fy - 42.0),
+			"col": Color(1.0, 0.68, 0.28, 0.30),
+			"r": 72.0, "energy": 0.92, "flicker": 0.04, "phase": wx * 0.9,
+		})
+		glows.append({
+			"pos": Vector2(wx * 16.0, fy - 106.0),
+			"col": Color(1.0, 0.74, 0.36, 0.26),
+			"r": 64.0, "energy": 0.80, "flicker": 0.04, "phase": wx * 1.3,
+		})
+	# 3. 维多利亚商业街特色光源（铁匠炉火、木作行暖窗、炼金铺幽绿灯、矿井冷蓝井口）
+	glows.append({"pos": Vector2(34.0 * 16.0 - 18.0, fy - 28.0), "col": Color(1.0, 0.44, 0.14, 0.46), "r": 92.0, "energy": 1.45, "flicker": 0.16, "phase": 1.1})
+	glows.append({"pos": Vector2(50.0 * 16.0, fy - STREET.STOREY*16 - 34.0), "col": Color(1.0, 0.78, 0.42, 0.30), "r": 74.0, "energy": 0.95, "flicker": 0.05, "phase": 2.3})
+	glows.append({"pos": Vector2(66.0 * 16.0, fy - 32.0), "col": Color(0.28, 0.92, 0.78, 0.34), "r": 76.0, "energy": 1.05, "flicker": 0.10, "phase": 3.5})
+	glows.append({"pos": Vector2(154.5 * 16.0, fy - 12.0), "col": Color(0.38, 0.68, 1.0, 0.30), "r": 84.0, "energy": 1.02, "flicker": 0.06, "phase": 4.7})
+	# 4. 领主宅正门双灯与二楼彩窗暖光
+	for x in [98.4, 103.6]:
+		glows.append({"pos": Vector2(x * 16.0, fy - 42.0), "col": Color(1.0, 0.72, 0.38, 0.42), "r": 68.0, "energy": 1.24, "flicker": 0.06, "phase": x})
+	glows.append({"pos": Vector2(101.0 * 16.0, fy - 118.0), "col": Color(1.0, 0.74, 0.38, 0.24), "r": 78.0, "energy": 0.84, "flicker": 0.03, "phase": 2.1})
 	atmosphere.set_static_glows(glows)
 
 
@@ -545,12 +585,10 @@ func _after_raid_report() -> void:
 
 
 func _show_day_pacing_banner() -> void:
-	if FirstDay.stage() == "done":
-		if EstateBusiness.tax_days_left() <= 3: guide_tracker.trigger_hint("church_debt")
-		elif GameState.day in [4,5] and not _any_modal_open(): guide_tracker.trigger_hint("bootprints")
-		return
-	if not FirstDay.stage().is_empty(): return
-	if DisplayServer.get_name().contains("headless") or story_banner == null or _any_modal_open():
+	if FirstDay.stage() not in ["","done"]: return
+	if FirstDay.stage() == "done" and GameState.day in [4,5] and not _any_modal_open():
+		guide_tracker.trigger_hint("bootprints")
+	if story_banner == null or _any_modal_open():
 		return
 	var seen: Array = GameState.guide_state.get("seen_hints", [])
 	var key := "pacing_day_%d" % GameState.day
@@ -563,6 +601,7 @@ func _show_day_pacing_banner() -> void:
 	var days := EstateBusiness.tax_days_left()
 	var gap := EstateBusiness.funding_gap()
 	var urgent := false
+	var unlock_key := ""
 	if not GameState.seen_ending and debt > 0 and GameState.day <= deadline:
 		title = "教会催缴令"
 		text = "还欠 %s，最晚第 %d 天到二楼账房补缴。" % [GameState.format_money(debt), deadline]
@@ -573,17 +612,30 @@ func _show_day_pacing_banner() -> void:
 		title = "教会税期 · 第 %d 天" % EstateBusiness.next_tax_day()
 		text = "预计缴纳 %s，手头还差 %s。" % [GameState.format_money(EstateBusiness.current_tax_target()), GameState.format_money(gap)] if gap > 0 else "现有现金已够缴税，留足 %s。" % GameState.format_money(EstateBusiness.current_tax_target())
 		urgent = gap > 0 and days <= 3
+	elif GameState.day == 6:
+		title = "沉钟旧城"
+		text = "古堡深处，钟声响起时可进入旧城。"
+	elif GameState.day >= 31 and not seen.has("terrace_open_banner") and preload("res://scripts/data/estate_terrace.gd").open():
+		title = "月夜露台"
+		text = "工坊 · 领地，可筹建月夜露台。"
+		unlock_key = "terrace_open_banner"
+	elif GameState.day >= 61 and not seen.has("salon_open_banner") and preload("res://scripts/data/estate_salon.gd").unlocked():
+		title = "庄园沙龙"
+		text = "领主宅邸里可以布置展品、筹办宴会。"
+		unlock_key = "salon_open_banner"
 	elif GameState.day == 1 and GameState.prologue_seen:
 		title = "第 1 日 · 初入鸦巢"
 		text = "第 30 天是首季税期，底税 %s。井下带回的寻常矿石和旧物都能抵税，散货也可以先变现。" % GameState.format_money(1500)
-	elif GameState.day == 2:
+	elif GameState.day == 2 and FirstDay.stage().is_empty():
 		title = "第 2 日 · 整理收获"
 		text = "寻常散货先出掉周转，成色好的旧物留到拍卖日更值钱。"
-	elif GameState.day == 3:
+	elif GameState.day == 3 and FirstDay.stage().is_empty():
 		title = "第 3 日 · 工坊与契约"
 		text = "先去工坊备好随身装备，再挑一位信得过的住客结伴下井吧。"
 	if text != "":
 		seen.append(key)
+		if unlock_key != "" and not seen.has(unlock_key):
+			seen.append(unlock_key)
 		GameState.guide_state["seen_hints"] = seen
 		story_banner.show_line(title, text, "#e6a08e" if urgent else "#fae078", 5.5, "", urgent)
 
@@ -604,7 +656,7 @@ func _sync_player_lock() -> void:
 	if player != null:
 		player.controls_locked = modal_open
 	if story_banner != null:
-		story_banner.visible = not inv_modal.visible
+		story_banner.visible = not inv_modal.visible and not map_overlay.full_map_open and not story_modal.visible and not pause_modal.visible
 	if guide_tracker != null:
 		guide_tracker.set_suppressed(modal_open)
 	# Walking around the manor uses a separate camera, but is still live gameplay.
@@ -736,6 +788,7 @@ func _process(delta: float) -> void:
 		if lbl != "" and GameState.day == 1 and str(_nearest_hotspot.get("kind", "")) in ["gatehouse", "gallery", "accounts", "facility"]:
 			lbl = Loc.t(lbl) + Loc.t(" · 第 2 日起常用")
 		hud.context_prompt = UiFeedback.interaction_hint(lbl)
+		if story_banner: story_banner.defer_routine(not lbl.is_empty() or _any_modal_open())
 
 
 func _open_journal(person := "") -> void:
@@ -751,7 +804,26 @@ func _open_journal(person := "") -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_pressed() and not event.is_echo() and not _any_modal_open() and ((event is InputEventKey and event.keycode==KEY_J) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_UP)):
+	if manor.visible and not manor.suspended.call() and not manor.stage.edit and event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_LEFT_SHOULDER: _open_journal()
+			JOY_BUTTON_RIGHT_SHOULDER: inv_modal.open_personal()
+			JOY_BUTTON_BACK: map_overlay.toggle_full_map()
+			JOY_BUTTON_START: pause_modal.open_modal(false)
+			_: return
+		_sync_player_lock()
+		get_viewport().set_input_as_handled()
+		return
+	if manor.visible and not manor.suspended.call() and not manor.stage.edit and event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_J: _open_journal()
+			KEY_TAB,KEY_I: inv_modal.open_personal()
+			KEY_M: map_overlay.toggle_full_map()
+			_: return
+		_sync_player_lock()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_pressed() and not event.is_echo() and not _any_modal_open() and ((event is InputEventKey and event.keycode==KEY_J) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_UP and (_street == null or not _street.near_stair_foot()))):
 		_open_journal()
 		get_viewport().set_input_as_handled()
 		return
@@ -763,7 +835,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			match event.button_index:
 				JOY_BUTTON_START: _on_hud_menu_requested()
 				JOY_BUTTON_BACK: map_overlay.toggle_full_map()
-				JOY_BUTTON_Y: inv_modal.open_modal(true)
+				JOY_BUTTON_Y: inv_modal.open_personal()
 				JOY_BUTTON_A:
 					if _nearest_hotspot.is_empty(): return
 					_activate_hotspot(_nearest_hotspot)
@@ -780,7 +852,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _any_modal_open(): return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_TAB, KEY_I]:
-			inv_modal.open_modal(true)
+			inv_modal.open_personal()
 			_sync_player_lock()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_B:
@@ -845,7 +917,7 @@ func _guide_auction_stairs() -> bool:
 		var foot := top + Vector2(stair.z * 128, STREET.STOREY * 16)
 		var approaching := player.position.y > foot.y - 6 and absf(player.position.x - foot.x) > 14
 		var text := "去西街楼梯，上楼拍卖" if stair.y == 1 else "到二楼左端，向右折返上楼"
-		if not approaching: text = "沿楼梯向左走" if stair.z > 0 else "沿楼梯向右走"
+		if not approaching: text = "↑ + ←" if stair.z > 0 else "↑ + →"
 		guide_tracker.point_to(foot if approaching else top, "楼梯", text)
 		return true
 	return false
@@ -1025,7 +1097,7 @@ func _confirm_and_launch_raid() -> void:
 func _depart_on_route(route: String, custom_seed := -1) -> void:
 	if _departing: return
 	_departing = true
-	if FirstDay.stage() == "rescue" or DisplayServer.get_name() == "headless" or story_modal == null or GameState.day >= 3:
+	if FirstDay.stage() == "rescue" or DisplayServer.get_name() == "headless" or story_modal == null or GameState.day >= 3 or GameState.active_partner_id.is_empty():
 		launch_night_raid(custom_seed,route)
 		return
 	var pid: String = GameState.active_partner_id

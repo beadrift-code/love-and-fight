@@ -66,7 +66,7 @@ func _physics_process(_dt: float) -> void:
 			if mob.scavenger._wind>0.0 and mob.scavenger._wind<.17:
 				key(KEY_SHIFT,true)
 				_rolling = true
-				trace("dodge on red cue")
+				trace("dodge during windup")
 				break
 	while _logged<group.history.size():
 		var h: Dictionary=group.history[_logged]

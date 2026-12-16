@@ -36,7 +36,14 @@ def audit(source, directory, plan, *, legacy=False):
     if ledger != due["accounts"]:
         raise ValueError("Day 120 ledger differs from save")
     verify_accounts(opening.get("accounts", {}), ledger, report, row)
-    if any(d["credited"] or d["credit"] for d in days) or closing.get("freight_credit", 0):
+    # Repaying the last arrears before departing ends _day_loop before _sortie.
+    # Require every expedition to report both fields, even during grace.
+    for d in days:
+        paid_before_departure = (d is days[-1] and d["day"] > 120 and d["paid"] < 0
+                                 and not d["debt"] and "ok" not in d and "reserve" not in d)
+        if not paid_before_departure and not {"credited", "credit"} <= d.keys():
+            raise ValueError(f"Day {d['day']} missing expedition credit fields")
+    if any(d.get("credited", 0) or d.get("credit", 0) for d in days) or closing.get("freight_credit", 0):
         raise ValueError("Freight credit carried over")
     profit = max(0, int(row["taxable"]))
     # Include the fractional progressive tax before rounding the combined amount.
@@ -44,7 +51,7 @@ def audit(source, directory, plan, *, legacy=False):
         bill = 8500 + progressive_tax(profit)
     else:
         scaled = 15 * profit + 7 * max(0, profit - 5000) + 6 * max(0, profit - 15000)
-        bill = 1700 + (scaled + 50 * min(13600, max(0, profit - 4000))) // 100
+        bill = 1700 + (scaled + 12 * max(0, profit - 4000)) // 100
     if row["tax"] != bill:
         raise ValueError(f"Expected {bill}, received {row['tax']}")
 
@@ -109,6 +116,9 @@ def main():
     write_rows(root / "fourth.csv", rows)
     passed = sum(r["tax_cleared_day"] == 120 and not r["foreclosed"] for r in rows)
     print(f"Season four: {passed}/{len(rows)} paid on time")
+    late = [r for r in rows if r["tax_cleared_day"] > 120 and not r["foreclosed"]]
+    for row in late:
+        print(f"{row['run']} cleared during grace on day {row['tax_cleared_day']}")
     if passed != len(rows):
         raise SystemExit(1)
 

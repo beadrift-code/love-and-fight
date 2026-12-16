@@ -151,7 +151,12 @@ func _all_chapters() -> void:
 	_check(GameState.evaluate_room(1).comfort==comfort+6,"Room benefit at furniture rank 6")
 	_check(GameState.gold==cash and J.town()==4 and n==126,"No free cash from permanent arcs")
 	_check(GameState.reforge_cost(GameState.equip_slots.primary,false)==cost-12,"Smith discount")
-	_check(EstateBusiness.appraisal_fee(220,2)==maxi(1,appraisal-3),"Alchemy discount")
+	_check(EstateBusiness.appraisal_fee(220,2)==appraisal and appraisal==100 and EstateBusiness.appraisal_fee(220,1)==20,"Alchemy keeps fixed fees")
+	var quote := {"expert":2,"appraised":1000,"opinion_seed":23}
+	var original := EstateBusiness.appraisal_range(quote)
+	quote.appraisal_precision=J.perk("alchemy")
+	var precise := EstateBusiness.appraisal_range(quote)
+	_check(precise.x>original.x and precise.y<original.y and precise.x<=1000 and precise.y>=1000,"Alchemy narrows the quoted range")
 	_check(EstateBusiness.fee(1000,4)==fee-30 and EstateBusiness.evidence_rate({"found":[1]})==9,"Auction and evidence")
 	_check(EstateBusiness.evidence_rate({})==0,"Need real evidence")
 	for site in J.SITES:
@@ -246,6 +251,7 @@ func _interface() -> void:
 	book._select("vivian")
 	book.page.get_node("Offer").pressed.emit()
 	_check(not GameState.Journey.gifted("vivian"),"Must explicitly offer keepsake")
+	_check(book.page.get_node("CancelChoice").has_focus(),"Repeating accept cannot gift an item")
 	book.page.get_node("ConfirmGift").pressed.emit()
 	_check(J.ready("vivian") and GameState.Journey.gifted("vivian"),"Gift through shared wish transaction")
 	book.page.get_node("Claim").pressed.emit()
@@ -256,6 +262,8 @@ func _interface() -> void:
 	book._select("vivian")
 	await _capture("09-choice.png")
 	book.page.get_node("Keep").pressed.emit()
+	_check(book.page.get_node("CancelChoice").has_focus(),"Branch decision starts on cancel")
+	await _capture("09-confirm.png")
 	_tap_key(KEY_ESCAPE)
 	_check(book.visible and not J.done("vivian"),"Cancel keepsake placement")
 	book.page.get_node("Keep").pressed.emit()
@@ -307,6 +315,12 @@ func _raid() -> void:
 	_check(not candidates.is_empty() and raid.hud._trail_panel.visible,"Target physically generated and tracked")
 	_check(raid.hud.journal_site.is_finite() and raid.hud._trail_direction!=Vector2.ZERO,"Compass gives the nearest open lead")
 	await _capture("08-field.png",16)
+	raid._on_player_damage_received(1,"test")
+	raid._sync_locks()
+	_check(not raid.hud._trail_panel.visible and not raid.hud._help_panel.visible and raid.hud._time_lbl.is_visible_in_tree(),"Danger keeps clock, clears secondary prompts")
+	raid._danger_quiet=0
+	raid._sync_locks()
+	_check(raid.hud._trail_panel.visible and raid.hud._help_panel.visible,"Restore task and controls after danger")
 	if not candidates.is_empty():
 		var target: Dictionary=candidates[0]
 		var tile := raid.tile_world.world_to_tile(target.pos)

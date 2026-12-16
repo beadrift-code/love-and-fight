@@ -114,7 +114,14 @@ static func meter(parent: Control, tint: Color, height := 3) -> ProgressBar:
 
 
 static func armor_condition(host: Control, list := false) -> void:
-	for key: String in ["helmet","armor","legs"]:
+	var slots:=["helmet","armor","legs"]
+	if list:
+		var missing:={}
+		for key in slots:
+			var piece:ItemInstance=GameState.equip_slots[key]
+			missing[key]=piece.get_max_durability()-piece.durability if piece else -1
+		slots.sort_custom(func(a,b): return missing[a]>missing[b])
+	for key: String in slots:
 		var item: ItemInstance = GameState.equip_slots[key]
 		var base := inset(host,4,4,FACE)
 		base.size_flags_vertical = Control.SIZE_SHRINK_CENTER
